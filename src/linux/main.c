@@ -85,6 +85,7 @@ static int g_w = 640, g_h = 480;
 static uint32_t *g_screen;
 static hb_config_t g_cfg_saved, g_cfg;
 static int g_menu_bar_shown = -1;
+static int g_smack_active;
 static int g_cdda_on;
 static char g_cue_path[PATH_MAX];
 static char g_mp_host[128];
@@ -99,7 +100,8 @@ static recomp_func_t hle_fn(const win32hle_shim *t, const char *name) {
 /* win32hle's own answers, under ours. */
 static recomp_func_t g_hle_ini, g_hle_ini_int, g_hle_create, g_hle_show, g_hle_move, g_hle_setpos, g_hle_clientrect,
                      g_hle_invalidate, g_hle_redraw, g_hle_dialog, g_hle_dialog_indirect, g_hle_bitblt, g_hle_stretchblt,
-                     g_hle_stretchdib, g_hle_setmenu, g_hle_getmenu, g_hle_dispatch, g_hle_sendmsg;
+                     g_hle_stretchdib, g_hle_setmenu, g_hle_getmenu, g_hle_dispatch, g_hle_sendmsg,
+                     g_hle_smack_open, g_hle_smack_close;
 static volatile uint32_t g_wnd;    /* the game's frame */
 static volatile uint32_t g_view;   /* MFC's view, where it draws */
 
@@ -112,18 +114,21 @@ static uint32_t call_shim(recomp_func_t fn, int n, const uint32_t *a) {
     return g_eax;
 }
 
-/* Menu bar visibility: shown when not fullscreen and frame has a menu attached. */
+/* Menu bar visibility: shown only when windowed, no Smacker movie is playing,
+ * and the main frame is visible (WS_VISIBLE) with a menu attached. Suppresses
+ * the bar behind Quick Configuration (while g_wnd is hidden) and during FMVs. */
 static void update_menu_bar_visibility(void) {
     int fs = 0;
     hle_screen_settings(NULL, &fs);
+    int vis = g_wnd && (hle_window_style(g_wnd) & WS_VISIBLE);
     uint32_t menu = 0;
-    if (g_wnd && g_hle_getmenu) {
+    if (vis && g_hle_getmenu) {
         uint32_t a[1] = { g_wnd };
         uint32_t saved_eax = g_eax;
         menu = call_shim(g_hle_getmenu, 1, a);
         g_eax = saved_eax;
     }
-    int show = (!fs && (!g_wnd || menu != 0)) ? 1 : 0;
+    int show = (!fs && !g_smack_active && vis && menu != 0) ? 1 : 0;
     if (show != g_menu_bar_shown) {
         g_menu_bar_shown = show;
         hle_ui_paint_menu_bar_visible(show);
@@ -279,6 +284,32 @@ static void hb_ShowWindow(void) {                     /* (hwnd, cmd) */
         call_shim(g_hle_move, 6, a);
     }
     g_hle_show();
+    if (h && h == g_wnd) {
+        uint32_t r = g_eax;
+        update_menu_bar_visibility();
+        g_eax = r;
+    }
+}
+
+static void hb_SmackOpen(void) {
+    g_hle_smack_open();
+    if (g_eax) {
+        uint32_t r = g_eax;
+        g_smack_active++;
+        update_menu_bar_visibility();
+        g_eax = r;
+    }
+}
+
+static void hb_SmackClose(void) {
+    uint32_t h = A32(0);
+    g_hle_smack_close();
+    if (h && g_smack_active > 0) {
+        uint32_t r = g_eax;
+        g_smack_active--;
+        update_menu_bar_visibility();
+        g_eax = r;
+    }
 }
 
 static void hb_MoveWindow(void) {                     /* (hwnd, x, y, w, h, repaint) */
@@ -560,6 +591,8 @@ static const win32hle_shim g_shims[] = {
     { "SetMapMode", hb_ret1_2 }, { "SetStretchBltMode", hb_ret1_2 }, { "CommDlgExtendedError", hb_ret0_0 },
     { "GetOpenFileNameA", hb_GetOpenFileNameA }, { "GetSaveFileNameA", hb_GetSaveFileNameA },
     { "waveOutOpen", hb_waveOutOpen }, { "waveOutWrite", hb_waveOutWrite },
+    { "smackw32.dll#22", hb_SmackOpen }, { "SmackOpen", hb_SmackOpen },
+    { "smackw32.dll#14", hb_SmackClose }, { "SmackClose", hb_SmackClose },
     { 0, 0 }
 };
 
@@ -1004,6 +1037,8 @@ int main(int argc, char **argv) {
     g_hle_stretchdib      = hle_fn(win32hle_gdi32,  "StretchDIBits");
     g_hle_waveopen        = hle_fn(win32hle_winmm,  "waveOutOpen");
     g_hle_wavewrite       = hle_fn(win32hle_winmm,  "waveOutWrite");
+    g_hle_smack_open      = hle_fn(win32hle_smack,  "smackw32.dll#22");
+    g_hle_smack_close     = hle_fn(win32hle_smack,  "smackw32.dll#14");
 
     /* Register Hellbender overrides and Phase 2 subsystems first so they win resolution. */
     win32hle_register(g_shims);
@@ -1055,8 +1090,8 @@ int main(int argc, char **argv) {
     hle_gdi_window_surface((uint8_t *)g_screen, g_w, g_h, g_w * 4, 32);
     hle_set_screen_size(g_w, g_h);
     hle_ui_paint_enable(1);
-    hle_ui_paint_menu_bar_visible(g_cfg.fullscreen ? 0 : 1);
-    g_menu_bar_shown = g_cfg.fullscreen ? 0 : 1;
+    hle_ui_paint_menu_bar_visible(0);
+    g_menu_bar_shown = 0;
 
     hle_screen_scale(g_cfg.scale);
     hle_screen_bars(g_cfg.bars_blur);
