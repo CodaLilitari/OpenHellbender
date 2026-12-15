@@ -7,6 +7,16 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Mouse flying on Windows** (`src/runtime/pad.c`): the mouse, the pad and the
+  arrow keys share the game's joystick. In flight the pointer is held in the
+  window as a cross and the ship turns toward it (or, with `F10 > Mouse >
+  Turn as the mouse moves`, hidden, turning as the mouse moves); left button
+  fire, right button next weapon, wheel throttle, middle button back to the
+  crosshair; `F10 > Mouse` for on/off, invert and speed, saved in
+  `hellbender-recomp.ini`. The arrows are read from the game's own `[Control]`
+  bindings and kept on the stick, since the game, told it has a joystick,
+  stops turning the ship with them (with a pad connected, too). `--no-mouse`,
+  and `--fake-mouse` for scripted runs.
 - **Full Linux (`runtime/win32hle`) and Windows (`runtime/native32`) parity**
   (collaborative bring-up & polish with Vespera (Antigravity, Google DeepMind)):
   - **Drawn Win95 UI on Linux** (`pcrecomp/runtime/win32hle/{ui_paint.c, comctl32_ps.c, gdidc.c, user32.c}`): opt-in Win95 dialog/control compositor (`hle_ui_paint_enable(1)`), scoped window DCs with immutable clip bounds, real owner-draw HDCs (Quick Configuration `265` metallic buttons & combos), all 9 control classes (including `msctls_updown32`), Win95 Menu Bar (`Game | View | Options | Help`, `WM_MDIACTIVATE`/`WM_MDISETMENU`), cascading menus & `TrackPopupMenu`, 4-tab `Options -> Settings...` `PropertySheetA` (`PSPCB_CREATE`/`PSPCB_RELEASE`), and interactive modal Save/Open file dialog (`src/linux/filedlg_linux.c`).

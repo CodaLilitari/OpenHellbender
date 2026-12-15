@@ -112,6 +112,10 @@ static LRESULT CALLBACK game_side(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         present_save_settings();
         return 0;
     }
+    if (m == WM_SETCURSOR && LOWORD(lp) == HTCLIENT && pad_mouse_taken()) {   /* steering: pad.c's pointer */
+        SetCursor(pad_mouse_cursor());
+        return TRUE;
+    }
     if (m >= WM_MOUSEFIRST && m <= WM_MOUSELAST && m != WM_MOUSEWHEEL && g_view) return SendMessageA(g_view, m, wp, lp);
     if (m == WM_WINDOWPOSCHANGING) return DefWindowProcA(h, m, wp, lp);
     if (m == WM_ERASEBKGND) return 1;
@@ -258,6 +262,7 @@ static BOOL WINAPI hb_PeekMessageA(LPMSG m, HWND h, UINT lo, UINT hi, UINT flags
             if (m->hwnd == g_wnd) TranslateMessage(m), DispatchMessageA(m);
             continue;
         }
+        if (r && (flags & PM_REMOVE)) pad_message(m);   /* the arrows and the buttons held */
         return r;
     }
 }
@@ -270,6 +275,7 @@ static BOOL WINAPI hb_GetMessageA(LPMSG m, HWND h, UINT lo, UINT hi) {
             if (m->hwnd == g_wnd) TranslateMessage(m), DispatchMessageA(m);
             continue;
         }
+        if (r > 0) pad_message(m);
         return r;
     }
 }
@@ -334,12 +340,14 @@ static HWND WINAPI hb_CreateDialogIndirectParamA(HINSTANCE hi, LPCDLGTEMPLATEA t
 /* The game's settings, in the log. [Graphics] autoFullScreen is 0 under the
  * presenter and with --windowed (a mission stays in the window: the game's
  * full screen is DirectDraw's exclusive mode), and [Control] joystickActive
- * is 1 with the pad. */
+ * is 1 with the pad or the mouse (pad.c, which also takes the arrows' scan
+ * codes from [Control]). */
 static int g_windowed;
 static UINT WINAPI hb_GetPrivateProfileIntA(LPCSTR sec, LPCSTR key, INT def, LPCSTR file) {
     UINT r = GetPrivateProfileIntA(sec, key, def, file);
     if ((g_windowed || !g_classic) && key && !_stricmp(key, "autoFullScreen")) r = 0;   /* the presenter's F11 */
     if (key && !_stricmp(key, "joystickActive") && pad_active()) r = 1;
+    if (key && sec && !_stricmp(sec, "Control")) pad_bind(key, r);   /* the arrows' scan codes */
     printf("[ini] [%s] %s = %u\n", sec ? sec : "", key ? key : "", r);
     return r;
 }
@@ -902,15 +910,39 @@ static int dir_has_cue(const char* dir) {
     return 1;
 }
 
-/* ---- the F10 menu: the pad -------------------------------------------- */
-enum { CMD_PAD = 1 };
+/* ---- the F10 menu: the pad and the mouse ------------------------------ */
+enum { CMD_PAD = 1, CMD_MOUSE, CMD_POINT, CMD_LOOK, CMD_INVERT, CMD_SLOW, CMD_NORMAL, CMD_FAST };
 static void pad_menu(void* m) {
+    HMENU mouse = CreatePopupMenu();
+    UINT on = g_mouse_on ? 0 : MF_GRAYED;
     AppendMenuA((HMENU)m, MF_STRING | (g_pad_on ? MF_CHECKED : 0), CMD_PAD, "Xbox controller as joystick");
+    AppendMenuA(mouse, MF_STRING | (g_mouse_on ? MF_CHECKED : 0), CMD_MOUSE, "Fly with the mouse");
+    AppendMenuA(mouse, MF_SEPARATOR, 0, NULL);
+    AppendMenuA(mouse, MF_STRING | on | (!g_mouse_look ? MF_CHECKED : 0), CMD_POINT, "Steer toward the pointer");
+    AppendMenuA(mouse, MF_STRING | on | (g_mouse_look ? MF_CHECKED : 0), CMD_LOOK, "Turn as the mouse moves");
+    AppendMenuA(mouse, MF_STRING | on | (g_mouse_invert ? MF_CHECKED : 0), CMD_INVERT, "Mouse up is nose down");
+    AppendMenuA(mouse, MF_SEPARATOR, 0, NULL);
+    AppendMenuA(mouse, MF_STRING | on | (g_mouse_speed < 100 ? MF_CHECKED : 0), CMD_SLOW, "Mouse speed: slow");
+    AppendMenuA(mouse, MF_STRING | on | (g_mouse_speed == 100 ? MF_CHECKED : 0), CMD_NORMAL, "Mouse speed: normal");
+    AppendMenuA(mouse, MF_STRING | on | (g_mouse_speed > 100 ? MF_CHECKED : 0), CMD_FAST, "Mouse speed: fast");
+    AppendMenuA((HMENU)m, MF_POPUP, (UINT_PTR)mouse, "Mouse");
 }
 static void pad_command(int id) {
-    if (id != CMD_PAD) return;
-    g_pad_on = !g_pad_on;
-    present_ini_set_int("hellbender", "pad", g_pad_on);
+    switch (id) {
+    case CMD_PAD: g_pad_on = !g_pad_on; present_ini_set_int("hellbender", "pad", g_pad_on); return;
+    case CMD_MOUSE: g_mouse_on = !g_mouse_on; present_ini_set_int("hellbender", "mouse", g_mouse_on); break;
+    case CMD_POINT: case CMD_LOOK:
+        g_mouse_look = id == CMD_LOOK;
+        present_ini_set_int("hellbender", "mouse_look", g_mouse_look);
+        break;
+    case CMD_INVERT: g_mouse_invert = !g_mouse_invert; present_ini_set_int("hellbender", "mouse_invert", g_mouse_invert); return;
+    case CMD_SLOW: case CMD_NORMAL: case CMD_FAST:
+        g_mouse_speed = id == CMD_SLOW ? 50 : id == CMD_FAST ? 200 : 100;
+        present_ini_set_int("hellbender", "mouse_speed", g_mouse_speed);
+        return;
+    default: return;
+    }
+    pad_mouse_free();   /* taken again, the new way, at the game's next look at the stick */
 }
 
 static int host_main(int argc, char** argv) {
@@ -936,6 +968,12 @@ static int host_main(int argc, char** argv) {
     present_ini_get("display", "resolution", "640x480", res, sizeof res);
     set_resolution(res);
     g_pad_on = present_ini_int("hellbender", "pad", 1);
+    g_mouse_on = present_ini_int("hellbender", "mouse", 1);
+    g_mouse_look = present_ini_int("hellbender", "mouse_look", 0);
+    g_mouse_invert = present_ini_int("hellbender", "mouse_invert", 0);
+    g_mouse_speed = present_ini_int("hellbender", "mouse_speed", 100);
+    if (g_mouse_speed < 25) g_mouse_speed = 25;
+    if (g_mouse_speed > 400) g_mouse_speed = 400;
     for (int i = 1; i < argc; i++) {
         int n = recomp_trace_arg(argc, argv, i);
         if (n) { i += n - 1; continue; }
@@ -997,6 +1035,7 @@ static int host_main(int argc, char** argv) {
             printf("usage: hellbender [--run] [--game DIR] [--classic] [--res WxH] [--headless] [--mute]\n"
                    "                  [--scale sharp|smooth|crt|nearest|integer] [--fullscreen|--windowed]\n"
                    "                  [--vsync 0|1] [--gdi] [--no-pad] [--fake-pad S MS BUTTONS LX LY RX RY LT RT]\n"
+                   "                  [--no-mouse] [--fake-mouse S MS VX VY BUTTONS]\n"
                    "                  [--cue FILE.cue] [--mp-host HOST] [--mp-port PORT] [--mp-bind ADDR] [--native-dplay]\n"
                    "                  [--shot S FILE.bmp] [--wav FILE.wav] [--key VK@S[:MS]] [--type TEXT@S]\n"
                    "                  [--cmd ID@S] [--watchdog S] [--native-trace] [--native-trace-at S]\n");
@@ -1004,8 +1043,9 @@ static int host_main(int argc, char** argv) {
             return argv[i][1] == 'h' || argv[i][2] == 'h' ? 0 : 1;
         }
     }
-    if (g_classic) g_pad_on = 0;
+    if (g_classic) g_pad_on = 0, g_mouse_on = 0;
     g_scripted = g_ninput > 0;
+    pad_headless(g_headless);
     GetFullPathNameA(game, MAX_PATH, g_game_dir, NULL);
     {
         char exe[MAX_PATH];

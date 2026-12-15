@@ -34,6 +34,7 @@ Save/Open file dialog natively via SDL2.
 | Linux | `runtime/win32hle`, gcc `-m32` + SDL2 (no Wine): drawn Win95 dialogs/controls + Menu `129` + 4-tab `Options -> Settings...` `PropertySheetA` + interactive File Open/Save, clean-room `SMK2` movies (all 32 retail `.SMK`s), `--cue` CDDA / `.MOD`, SDL2 gamepad, `--res` + F10/INI, Save & Restore, full 23-mission campaign + victory cutscenes, DirectPlay 1.0 LAN/loopback 2-player flight |
 | Window | Shared presenter (D3D11 on Windows, SDL2 on Linux): resizable window, `--res WxH`, sharp/smooth/CRT/nearest/integer scaling, F11/Alt+Enter/F4 fullscreen, F10 settings menu, `hellbender-recomp.ini`; `--classic` on Windows |
 | Pad | XInput (Windows) and SDL2 `SDL_GameController` (Linux) driving the game's own joystick code and flight model; `--no-pad` and scripted `--fake-pad` on both |
+| Mouse | (Windows) flies the ship through the same joystick code: steer toward a cross pointer, or turn as the mouse moves; left fires, right next weapon, wheel throttle; arrows keep flying alongside; `F10 > Mouse`, `--no-mouse`, scripted `--fake-mouse` |
 | Sound & CDDA | 11 kHz stereo waveOut mix + optional `--cue` BIN/CUE Redbook CD audio (`44.1 kHz` stereo, with clean `.MOD` fallback when no `.cue` is present); exact `--wav` capture on both |
 | Movies | Native `SMACKW32.DLL` on Windows; clean-room pure-C `SMK2`/`SMK4` video + audio decoder on Linux (all 32 `.SMK` files in `system\Story`, 21,379 frames validated) |
 | Multiplayer | Cross-platform DirectPlay 1.0 Service Provider (`dpwsock.dll` / `dpsocket.dll` TCP star + UDP session discovery, loopback `127.0.0.1` bind by default, `--mp-host` / `--mp-port` / `--mp-bind`, `--native-dplay` opt-out on Windows), verified to live 2-player 3D flight in `Box Forest` on both |
@@ -195,6 +196,7 @@ Linux (`build-linux/hellbender`):
                                    runs without --save open a drawn Win95 file dialog)
 --cue FILE.cue                     Redbook BIN/CUE image for CD audio (also auto-detects *.cue in game/)
 --no-pad                           disable XInput / SDL2 gamepad provider
+--no-mouse                         (Windows) no flying with the mouse (F10 > Mouse; [hellbender] mouse=0)
 --mp-host HOST                     DirectPlay 1.0 discovery/join host IP (or env HB_MP_HOST)
 --mp-port PORT                     DirectPlay 1.0 TCP port, UDP on port+1 (default 2300; env HB_MP_PORT)
 --mp-bind ADDR                     DirectPlay 1.0 host bind address (default 127.0.0.1; use 0.0.0.0 for LAN; env HB_MP_BIND)
@@ -207,6 +209,19 @@ End Game in flight, `Arrows` pitch/yaw, `X`/`Z` throttle, `Space` fire,
 `Ctrl+S` save, `F4`/`F11`/`Alt+Enter` fullscreen, `F10` remaster settings,
 `F12` cycle scaling filter.
 
+The mouse flies the ship on Windows (the game itself never had mouse
+control). In flight the pointer becomes a cross held in the window, and the
+ship turns toward it: on the crosshair it flies straight, and the farther the
+pointer is from it the faster it turns. The left button fires, the right one
+picks the next weapon, the wheel moves the throttle, and the middle button
+puts the pointer back on the crosshair. Menus, dialogs, Alt+Tab and the pause
+give the pointer back. `F10 > Mouse` turns it off, inverts it, sets its speed,
+or switches to turning as the mouse moves, with the pointer hidden (saved in
+`hellbender-recomp.ini`'s `[hellbender]`: `mouse`, `mouse_look`,
+`mouse_invert`, `mouse_speed` in percent). It works through the game's own
+joystick code, together with the pad and the arrows, which keep flying the
+ship when the game reads the joystick.
+
 Headless & automated test options (supported on both hosts):
 
 - `--headless`: run on a private desktop (Windows) or dummy SDL driver (Linux).
@@ -217,6 +232,7 @@ Headless & automated test options (supported on both hosts):
 - `--type TEXT@S`: type characters at second `S` (e.g. cheat codes such as `STEROID`, `IMSTUCK`, `AUNTEM8`).
 - `--cmd ID@S`: (Windows) post `WM_COMMAND` `ID` at second `S`.
 - `--fake-pad S MS BUTTONS LX LY RX RY LT RT`: inject scripted gamepad input.
+- `--fake-mouse S MS VX VY BUTTONS`: (Windows) scripted mouse in flight, moving `VX`,`VY` pixels a second of a 640x480 window, `BUTTONS` held (1 left, 2 right, 4 middle).
 - `--windows`, `--trace`: (Linux) log window tree with shots / trace HLE calls.
 
 ## License
