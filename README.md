@@ -29,7 +29,8 @@ HD texture packs, in-game menus, and new netcode. The
 - **Phase 2, replacing the lifted code, has not started.** First come a
   recorder for traces of the unmodified game, to check each replacement
   against, and a survey of the software renderer, the way to higher
-  resolutions and HD textures.
+  resolutions and HD textures. The ordered worklist is in
+  [docs/handoff.md](docs/handoff.md).
 - **Upstream:** fixes the faithful recomp needs also go to
   [sp00nznet/hellbender](https://github.com/sp00nznet/hellbender) and
   [sp00nznet/pcrecomp](https://github.com/sp00nznet/pcrecomp) as pull requests.

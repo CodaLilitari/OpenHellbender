@@ -2,7 +2,7 @@
 
 These rules apply to human contributors and AI agents alike.
 
-Where the work stands: [docs/roadmap.md](docs/roadmap.md). What has been replaced: [docs/replacements.md](docs/replacements.md).
+Where the work stands and what to pick up next: [docs/handoff.md](docs/handoff.md). Why: [docs/roadmap.md](docs/roadmap.md). What has been replaced: [docs/replacements.md](docs/replacements.md).
 
 ## Never commit game files
 
