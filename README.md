@@ -6,138 +6,155 @@ voxel-terrain engine, from its shipping `HELLBEND.EXE` to native C. A 32-bit
 host runs the lifted game on Windows, through Windows' own DLLs, and on
 Linux, through pcrecomp's own Win32 layer, with no Wine. No emulator, and
 nothing from IDA: every line comes from the binary, through the
-[pcrecomp](https://github.com/sp00nznet/pcrecomp) toolchain on its `main`
-branch.
+[pcrecomp](https://github.com/CodaLilitari/pcrecomp/tree/hellbender-linux-needs)
+toolchain (`hellbender-linux-needs`, forked from
+[sp00nznet/pcrecomp](https://github.com/sp00nznet/pcrecomp)).
 
 ## Status
 
-**v0.1.0, pre-alpha.** From a fresh clone it builds on Windows and on Linux
-and plays from the title through New Game into the first mission, in flight,
-on both. On Windows it has the presenter's window, a pad, sound and the
-movies. On Linux it has the game's sound, Save Game and Restore Game, and
-every mission loads (the `IMSTUCK` cheat, one after another); its dialogs
-are not drawn, and it has no movies and no pad yet. Saving and the later
-missions are untested on Windows, and multiplayer on both.
+**Full Linux (`runtime/win32hle`) and Windows (`runtime/native32`) parity.**
+From a fresh clone it catalogs, lifts (`9,362` functions, **0 errors**, 100%
+live callable coverage), and builds natively on both Windows and Linux. Both
+platforms support the full 23-mission campaign through the Mission 23 victory
+cutscene (`ending.smk` + `credits.smk`), Smacker FMVs, Redbook CD audio
+(`--cue`) with `.MOD` fallback, Save/Restore, high-resolution scaling
+(`--res WxH`, F4/F10/F11/F12, `hellbender-recomp.ini`), gamepads
+(XInput on Windows, SDL2 `SDL_GameController` on Linux, plus `--fake-pad`),
+and DirectPlay 1.0 TCP/UDP LAN/loopback multiplayer verified all the way into
+live 2-player 3D flight. On Linux, `win32hle` draws all Win95 dialogs,
+controls, owner-draw buttons/combos, the `Game | View | Options | Help` menu
+bar, the 4-tab `Options -> Settings...` property sheet, and an interactive
+Save/Open file dialog natively via SDL2.
 
 | Stage | State |
 |---|---|
 | Version recompiled | `HELLBEND.EXE`, 1,685,504 bytes, MS Link 3.10, MFC 4; byte-identical to the retail disc's; no copy protection in the file |
-| Lift | 9,361 functions in the dispatch table, 87.9% of `.text`, **0 errors**; pcrecomp `cpp/rtti.py`, `disasm32` and `drive32`, no IDA |
-| Windows | `runtime/native32`: the title, New Game (F2), the movies, and mission 1 in flight, headless on the test VM |
-| Linux | `runtime/win32hle`, gcc `-m32` + SDL2: the title, New Game (F2) and mission 1 in flight by the keyboard, Save Game and Restore Game, and each mission in turn (`--type IMSTUCK`), headless on Ubuntu 24.04 |
-| Window | pcrecomp's presenter: any window size, `--res` for the game's screen, F11/Alt+Enter or the game's own F4, F10, `hellbender-recomp.ini`; `--classic` is the game's own windows |
-| Pad | an XInput pad as the game's joystick (its own flight model and bindings), proven with `--fake-pad` |
-| Sound | the game's own 11 kHz stereo mix through waveOut; a muted run's `--wav` tap proves it, on both |
-| Movies | Smacker's, from the game folder's `system\Story` when the .ini names no CD |
-| Setup | `Setup.cmd` and the installer (Windows), proven from a fresh clone on netlab; `setup.sh` (Linux) |
+| Lift | **9,362** functions in the dispatch table (87.9% of `.text`, **100% live callable coverage** incl. `0x0049E0E0`), **0 errors**; pcrecomp `cpp/rtti.py`, `disasm32` and `drive32`, no IDA |
+| Windows | `runtime/native32`: full campaign (Mission 1 through Mission 23 victory `ending.smk` + `credits.smk`), Smacker movies, `--cue` CDDA / `.MOD`, Save & Restore, XInput pad, D3D11 presenter, DirectPlay 1.0 LAN/loopback 2-player flight |
+| Linux | `runtime/win32hle`, gcc `-m32` + SDL2 (no Wine): drawn Win95 dialogs/controls + Menu `129` + 4-tab `Options -> Settings...` `PropertySheetA` + interactive File Open/Save, clean-room `SMK2` movies (all 32 retail `.SMK`s), `--cue` CDDA / `.MOD`, SDL2 gamepad, `--res` + F10/INI, Save & Restore, full 23-mission campaign + victory cutscenes, DirectPlay 1.0 LAN/loopback 2-player flight |
+| Window | Shared presenter (D3D11 on Windows, SDL2 on Linux): resizable window, `--res WxH`, sharp/smooth/CRT/nearest/integer scaling, F11/Alt+Enter/F4 fullscreen, F10 settings menu, `hellbender-recomp.ini`; `--classic` on Windows |
+| Pad | XInput (Windows) and SDL2 `SDL_GameController` (Linux) driving the game's own joystick code and flight model; `--no-pad` and scripted `--fake-pad` on both |
+| Sound & CDDA | 11 kHz stereo waveOut mix + optional `--cue` BIN/CUE Redbook CD audio (`44.1 kHz` stereo, with clean `.MOD` fallback when no `.cue` is present); exact `--wav` capture on both |
+| Movies | Native `SMACKW32.DLL` on Windows; clean-room pure-C `SMK2`/`SMK4` video + audio decoder on Linux (all 32 `.SMK` files in `system\Story`, 21,379 frames validated) |
+| Multiplayer | Cross-platform DirectPlay 1.0 Service Provider (`dpwsock.dll` / `dpsocket.dll` TCP star + UDP session discovery, `--mp-host` / `--mp-port`, `--native-dplay` opt-out on Windows), verified to live 2-player 3D flight in `Box Forest` on both |
+| Setup | `Setup.cmd` / `tools/setup.ps1` (Windows) and `setup.sh` (Linux), both verified from fresh clones |
 
-[docs/bringup.md](docs/bringup.md) logs each wall and its fix.
+[docs/bringup.md](docs/bringup.md) logs every wall hit on Windows and Linux and its fix.
 
 ## Screenshots
 
-All of these come from the recompiled game, in headless runs on netlab.
+### Linux (`runtime/win32hle`, native SDL2, no Wine)
+
+| Quick Configuration (265) | Options -> Settings (`PropertySheetA`) |
+|:---:|:---:|
+| ![Quick Configuration on Linux](docs/screenshots/linux-quickconfig.png) | ![Options PropertySheet on Linux](docs/screenshots/linux-options.png) |
+
+| Mission 1 at 1280x960 (`--fake-pad` banking & lasers) | Live 2-player DirectPlay 1.0 flight (`Box Forest`) |
+|:---:|:---:|
+| ![Mission 1 1280x960 on Linux](docs/screenshots/linux-mission1-1280.png) | ![2-player multiplayer flight on Linux](docs/screenshots/linux-multiplayer.png) |
+
+### Windows (`runtime/native32`, D3D11 presenter)
 
 | Title | Intro movie | Mission 1 |
 |:---:|:---:|:---:|
 | ![The title](docs/screenshots/title.png) | ![The intro movie](docs/screenshots/intro.png) | ![Mission 1](docs/screenshots/mission1.png) |
 
-![Mission 1 on Linux (win32hle, Ubuntu 24.04): after the throttle, by the keyboard](docs/screenshots/linux-mission1.png)
+![The pad alone, --fake-pad on Windows, at 1280x960: before (top left), left stick right (top right), A fires (bottom left), left stick up (bottom right)](docs/screenshots/pad.png)
 
 ## What the remaster adds
 
-- **Its window:** pcrecomp's shared presenter. The window is resizable to any
-  size, and the picture is scaled sharp, with no blur. F11, Alt+Enter or the
-  game's own F4 (Full Screen) gives borderless fullscreen. F10 opens the
-  settings (scaling, the pad, the window). The window's place and size are
-  kept in `hellbender-recomp.ini` beside the program.
-- **A larger screen:** `--res 1280x960` (or `[display] resolution` in the
-  .ini) is the size the game is told its view has; it stretches its picture
-  to it.
-- **An Xbox pad:** it drives the game's own joystick code, so the analog
-  flight model and the game's button settings apply.
+- **Shared presenter & scaling (Windows & Linux):** resizable window at any
+  size with sharp, smooth, CRT, nearest, or integer scaling (`--scale`),
+  blur or black sidebars (`--bars`), borderless fullscreen via F11,
+  Alt+Enter, or the game's own F4, an F10 in-game settings overlay, and
+  persistent `hellbender-recomp.ini` beside the binary.
+- **High resolution:** `--res 1280x960` (any multiple-of-4 size up to
+  `3840x2160`, or `[display] resolution` in `hellbender-recomp.ini`).
+- **Native Win95 UI on Linux:** opt-in `win32hle` Win95 compositor drawing
+  Quick Configuration (`265`, with full background artwork, owner-draw
+  metallic buttons, and owner-draw combos), New Game (`502`), the
+  `Game | View | Options | Help` menu bar, the 4-tab `Options -> Settings...`
+  `PropertySheetA`, multiplayer setup/lobby/ship-selection dialogs, and an
+  interactive Save/Open file dialog.
+- **Gamepad support (Windows & Linux):** XInput on Windows and SDL2
+  `SDL_GameController` with hotplug on Linux drive the game's own joystick
+  code so its analog flight model and button settings apply:
   - Left stick: pitch and yaw.
   - A or RT: fire. B: next weapon.
   - RB and LB: throttle up and down.
   - Right stick: roll.
   - Y: Enter. Start: Esc.
-- **Sound:** the game's own effects and music. `--wav FILE` saves what it
-  plays.
-- **Movies from a copied folder:** the game looks for its movies on the CD,
-  by the path its setup wrote. When that path is empty or gone, the host
-  answers with the game folder's own `system\Story`.
-- **`--classic`:** the game as it was, in its own windows.
-
-![The pad alone, --fake-pad on the test VM, at 1280x960: before (top left), left stick right (top right), A fires (bottom left), left stick up (bottom right)](docs/screenshots/pad.png)
+- **Movies & CD audio:** automatic `system\Story` discovery when
+  `HELLBEND.INI`'s `[CD-ROM] CDROMPath` is empty or points to a missing
+  drive (using native `SMACKW32.DLL` on Windows and a clean-room pure-C
+  `SMK2`/`SMK4` decoder on Linux), plus optional Redbook CD audio via
+  `--cue FILE.cue` (or auto-detected `*.cue` in the game folder) with clean
+  `.MOD` music fallback when no disc image is present.
+- **LAN / loopback multiplayer:** cross-platform DirectPlay 1.0 Service
+  Provider (`dpwsock.dll` / `dpsocket.dll`) using UDP session discovery
+  (`port+1`) and a framed TCP star (`port`, default `2300`), working out of
+  the box on both Linux and Windows (`--mp-host` / `--mp-port`).
+- **`--classic` (Windows):** the game in its original Win32 windows.
 
 ## Getting Started
 
 You need **your own Hellbender** CD. The game folder is the one its setup
 makes, or the CD's files copied out:
 
-- `HELLBEND.EXE` and `SMACKW32.DLL`;
+- `HELLBEND.EXE` (and `SMACKW32.DLL` on Windows);
 - `system\GAME.POD`, `STARTUP.POD`, `HELLBEND.INI` and `HELLBEND.INF`;
-- `system\Story\` for the movies (optional).
+- `system\Story\` for the movies (optional);
+- a Redbook `.cue`/`.bin` disc image for CD audio (optional; `.MOD` music
+  plays automatically without one).
 
 Nothing from the game is in this repository or downloaded for you. The lifted
 C is generated on your machine, into the gitignored `src/recomp/gen/`.
 
-### The installer
+### The setup scripts
 
-Download the installer from the
-[latest release](https://github.com/sp00nznet/hellbender/releases/latest) and
-run it, then point it at your Hellbender folder. It downloads this repository
-and runs the setup script below, so you end up with the same build.
+Both setup scripts clone `CodaLilitari/pcrecomp` (`hellbender-linux-needs` by
+default; override with `PCRECOMP_URL` / `PCRECOMP_BRANCH`), verify required
+runtime symbols, link the game folder, catalog, lift, build, and create a
+launcher shortcut. Reruns skip completed steps cleanly.
 
-### The setup script
+**Windows:**
 
-1. Download this repository: the green **Code** button, then **Download ZIP**.
-   Unzip it somewhere with 2 GB free.
-2. Double-click **`Setup.cmd`**.
+1. Clone or download this repository into a folder with ~2 GB free.
+2. Double-click **`Setup.cmd`** (or run
+   `Setup.cmd -GameDir D:\HELLBEND -Yes`).
 3. Play with the **`Hellbender`** shortcut in that folder.
 
-The script:
+**Linux:**
 
-- checks for Python 3.10+ (with `pefile` and `capstone`), git, and the Visual
-  Studio 2022 C++ tools, and **asks** before installing any that are missing;
-- clones pcrecomp next to the repository;
-- finds the game, or asks for its folder (`Setup.cmd -GameDir D:\HELLBEND`
-  skips the question, and `-Yes` answers every install question);
-- catalogs, lifts and builds `build\hellbender.exe`, which takes about 15
-  minutes the first time.
+```bash
+./setup.sh --game-dir ~/HELLBEND
+./Hellbender.sh
+```
 
-A rerun skips the steps already done. If the script stops, it says why, and
-the details are in `setup.log`.
-
-**Linux:** `./setup.sh --game-dir ~/HELLBEND`. It does the same steps and
-builds `build-linux/hellbender`. It does not install packages: if any are
-missing, it lists them with the `apt`, `dnf` or `pacman` command, then stops.
-When it finishes, it leaves `Hellbender.sh`, which starts the game.
+If any build packages are missing, `setup.sh` prints the exact `apt`, `dnf`,
+or `pacman` install command and exits cleanly.
 
 ### Step by step
 
 Windows needs Python 3.10+ with `pefile` and `capstone`, and Visual Studio
-2022's C++ x86 tools. Clone pcrecomp next to this folder as `pcrecomp`, or set
-`PCRECOMP` to a pcrecomp checkout. Then:
+2022+ C++ x86 tools. Clone pcrecomp next to this folder, or set `PCRECOMP`:
 
-```
+```cmd
+git clone -b hellbender-linux-needs https://github.com/CodaLilitari/pcrecomp ..\pcrecomp
 mklink /J game D:\HELLBEND
-py -3 tools\catalog.py     & rem the function catalog, about a minute
-py -3 run_lift.py          & rem the C, under a minute
+py -3 tools\catalog.py     & rem the function catalog
+py -3 run_lift.py          & rem the lifted C
 build.cmd                  & rem build\hellbender.exe
 build\hellbender.exe --run
 ```
 
-The last line of `run_lift.py` should read `9361 functions in the dispatch
-table, lift errors 0`. `build\hellbender.exe` without `--run` maps and binds
-the game, then stops.
-
 Linux (Debian 13 or Ubuntu):
 
-```
+```bash
 sudo dpkg --add-architecture i386 && sudo apt update
 sudo apt install gcc-multilib cmake ninja-build pkg-config git python3-pefile python3-capstone \
      fonts-liberation libsdl2-dev:i386 libsdl2-ttf-dev:i386
-git clone https://github.com/sp00nznet/pcrecomp ../pcrecomp
+git clone -b hellbender-linux-needs https://github.com/CodaLilitari/pcrecomp ../pcrecomp
 ln -s ~/HELLBEND game
 python3 tools/catalog.py
 python3 run_lift.py
@@ -145,63 +162,59 @@ python3 run_lift.py
 build-linux/hellbender --run
 ```
 
+The last line of `run_lift.py` should read `9362 functions in the dispatch
+table, lift errors 0, unimplemented instructions 0`. Running either binary
+without `--run` maps and binds the image (0 unresolved imports), then exits.
+
 Common trip-ups:
 
 - On Windows, `python` may open the Microsoft Store; `py -3` does not.
 - A Python installed just now needs a new terminal window before it is on
   PATH.
-- A small install leaves `GAME.POD` on the CD: then the CD must be in the
-  drive, or copy the CD's `system\GAME.POD` into the game folder.
+- A small install leaves `GAME.POD` on the CD: copy `system\GAME.POD` into
+  the game folder or keep the CD mounted.
 
 ## Usage
 
+Most runtime options are shared across Windows (`build\hellbender.exe`) and
+Linux (`build-linux/hellbender`):
+
+```text
+--run                              launch the game (omitting it performs a map+bind dry run)
+--game DIR                         game folder (default: game/)
+--res WxH                          render resolution, e.g. 1280x960 (320x200..3840x2160, multiples of 4)
+--scale MODE                       sharp | smooth | crt | nearest | integer
+--bars MODE                        blur | black
+--fullscreen | --windowed          override fullscreen state (persisted in hellbender-recomp.ini)
+--classic                          (Windows) use the original 1996 Win32 windows
+--start MODE                       (Linux) dialog (default: drawn Quick Config 265) | menu | new |
+                                   multiplayer | restore | demo | close
+--save NAME                        (Linux) deterministic data/NAME.hel for Save/Restore (interactive
+                                   runs without --save open a drawn Win95 file dialog)
+--cue FILE.cue                     Redbook BIN/CUE image for CD audio (also auto-detects *.cue in game/)
+--no-pad                           disable XInput / SDL2 gamepad provider
+--mp-host HOST                     DirectPlay 1.0 discovery/join host IP (or env HB_MP_HOST)
+--mp-port PORT                     DirectPlay 1.0 TCP port, UDP on port+1 (default 2300; env HB_MP_PORT)
+--native-dplay                     (Windows) bypass built-in DirectPlay 1.0 SP and load retail dpwsock.dll
+--wav FILE.wav                     record game audio to a WAV file (exact RIFF/data headers)
 ```
-build\hellbender.exe --run                   the game, in the presenter's window
-build\hellbender.exe --run --classic         the game's own windows, as in 1996
-build\hellbender.exe --run --res 1280x960    a larger screen for the game to draw into
-build\hellbender.exe --run --no-pad          leave the joystick to Windows
-build\hellbender.exe --run --wav out.wav     save what the game plays
-build\hellbender.exe --run --game DIR        the game folder, if not game\
-```
 
-In the game: F2 is New Game, Enter is Begin Mission, and Esc skips a movie
-(in a mission it is End Game).
+In-game controls: `F2` New Game, `Enter` Begin Mission, `Esc` skip movie /
+End Game in flight, `Arrows` pitch/yaw, `X`/`Z` throttle, `Space` fire,
+`Ctrl+S` save, `F4`/`F11`/`Alt+Enter` fullscreen, `F10` remaster settings,
+`F12` cycle scaling filter.
 
-On Linux the game's dialogs work but are not drawn, so the host answers the
-ones the keyboard cannot:
+Headless & automated test options (supported on both hosts):
 
-```
-build-linux/hellbender --run                   the title (Quick Configuration's Main Menu); F2, Enter
-build-linux/hellbender --run --start new       Quick Configuration's New Game
-build-linux/hellbender --run --start restore   Restore Game: data/saved.hel, where Ctrl+S saves
-build-linux/hellbender --run --save NAME       data/NAME.hel for both
-build-linux/hellbender --run --wav out.wav     save what the game plays
-build-linux/hellbender --run --game DIR        the game folder, if not game/
-```
-
-In flight: the arrows, X and Z for the throttle, Space to fire, Ctrl+S to
-save. F12 and F11 are the window's scaling and fullscreen.
-
-The test options, which work the same on both hosts:
-
-- `--headless`: run on a private desktop, with no window.
-- `--watchdog S`: stop after S seconds.
-- `--key VK@S`: press a key at second S.
-- `--shot S FILE`: save a screenshot at second S (a .bmp on Windows, a .ppm
-  on Linux).
-- `--mute`: mute the run.
-
-The Windows host also has `--fake-pad S MS BUTTONS LX LY RX RY LT RT`, a
-scripted pad, and `PCRECOMP_MUTE=1`. The Linux host also has `--key
-VK@S:MS`, a key held for MS milliseconds, `--type TEXT@S`, letters typed one
-after another (a cheat code, in flight), and `--windows`, the windows there
-are, logged with each shot.
-
-## Building from source
-
-See Step by step above; `./build-linux.sh` is the Linux build. On netlab, `netlab build hellbender --slot hellbender`
-builds on the farm, and `tools/vm.sh` runs a build on the test VM, headless
-and muted. Both are described in [docs/bringup.md](docs/bringup.md).
+- `--headless`: run on a private desktop (Windows) or dummy SDL driver (Linux).
+- `--mute` (or `PCRECOMP_MUTE=1` on Windows): silence audio output.
+- `--watchdog S`: stop cleanly after `S` seconds.
+- `--shot S FILE`: save a screenshot at second `S` (`.bmp` on Windows, `.ppm` on Linux).
+- `--key VK@S[:MS]`: press (or hold for `MS` ms) virtual key `VK` at second `S`.
+- `--type TEXT@S`: type characters at second `S` (e.g. cheat codes such as `STEROID`, `IMSTUCK`, `AUNTEM8`).
+- `--cmd ID@S`: (Windows) post `WM_COMMAND` `ID` at second `S`.
+- `--fake-pad S MS BUTTONS LX LY RX RY LT RT`: inject scripted gamepad input.
+- `--windows`, `--trace`: (Linux) log window tree with shots / trace HLE calls.
 
 ## License
 

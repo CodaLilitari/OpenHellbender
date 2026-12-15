@@ -40,8 +40,11 @@ aliases), 87.9% byte coverage and 0 lift errors. The first run then hit
 - **The fix:** `catalog.py` also seeds every pointer in data that lands just
   past such padding (1,105 of them).
 
-With both seed sets, the lift has 9,361 dispatch entries, 87.9% coverage and
-0 errors, and no unresolved ICALL is left at startup.
+With both seed sets, the initial lift had 9,361 dispatch entries, 87.9%
+coverage and 0 errors, and no unresolved ICALL was left at startup. A later
+exhaustive `.reloc` audit (section L17) added `0xc2 xx 00` (`ret imm16`)
+boundary detection, bringing the catalog to **9,362** functions (`1,631`
+padded data pointers) and **100% live callable coverage**.
 
 ## 2. The host (Windows)
 
@@ -355,13 +358,207 @@ mission the same. The host does not hold the mouse in the window
 (`hle_screen_confine(0)`): the game flies by the keyboard or a joystick, and
 under Xvfb SDL's mouse rectangle ended the run with an XFIXES `BadValue`.
 
-### Not there yet
+### L12. Drawn Win95 Dialogs, Controls, Menu Bar & `PropertySheetA`
 
-- The dialogs are not drawn: Quick Configuration, New Game, the options and
-  the multiplayer dialogs work by the keyboard only.
-- No menu bar (the accelerators work: F2, F3, Ctrl+S, Ctrl+R, Esc).
-- No movies (Smacker), no CD audio (`redbookFlag`), no Xbox pad.
-- 640x480 only, and multiplayer is untested.
+Instead of running dialogs unseen, `win32hle` now provides an opt-in Win95 UI
+compositor (`hle_ui_paint_enable(1)` in `ui_paint.c`, `comctl32_ps.c`,
+`gdidc.c`, `user32.c`). Scoped window DCs (`hle_gdi_window_dc_for` /
+`release`) carry immutable window origin (`base_ox/base_oy`) and clip bounds
+(`wclip`) so guest `SetViewportOrgEx` / `SelectClipRgn(NULL)` never escape
+their dialog or control; `owner_draw_as()` supplies a real scoped `hDC`
+instead of `0x0DC00001`; `u_DrawTextA()` rasterizes text via
+`hle_gdi_draw_text_rect()`; and `ui_paint.c` composites Z-ordered dialogs,
+all 9 control classes (including newly registered `msctls_updown32`),
+topmost ComboBox dropdowns, and the 20px Win95 Menu Bar over a saved clean
+backdrop.
+
+Live shakeout on Hellbender's real dialogs exposed six subtle walls, all
+fixed in `pcrecomp/runtime/win32hle` with regression tests in
+`ui_paint_selftest.c`:
+
+- **Blank owner-draw ComboBoxes (`6002`, `6004`) on Quick Configuration `265`:**
+  `CQuickCombo::DrawItem` (`sub_00442380`) called `SelectObject(hdc, &br)`,
+  drew its white `Rectangle`, restored `old = stock(WHITE_BRUSH)`, and called
+  `DrawTextA`. Because `g_DeleteObject()` previously allowed guest code to
+  free stock handles, `g_obj[0]` (`WHITE_BRUSH`) had been reused by an 8-bpp
+  Hellbender DIB; restoring `old` selected that 8-bpp bitmap into the 32-bpp
+  window DC (`d->bpp = 8`), causing `draw_text_at()` to bail out. **Fix:**
+  mark stock and sys-color objects `immortal` in `gdidc.c` (no-op on
+  `DeleteObject`) and reject `GO_BITMAP` selection into window DCs
+  (`d->win != 0`), matching Win32. Both combos now render crisp royal blue
+  `Keyboard` and `Normal` text.
+- **Menu Bar stuck on MFC shell Menu `128` (`File | View | Help`):** MFC
+  activates its MDI child by sending `WM_MDIACTIVATE` (`0x0222`) to
+  `MDICLIENT`, and `CMDIChildWnd::OnMDIActivate` then sends `WM_MDISETMENU`
+  (`0x0230`) to install Hellbender's Menu `129` (`Game | View | Options |
+  Help`). **Fix:** forward `WM_MDIACTIVATE(prev, child)` in `p_MDIClient`,
+  track the active child for `WM_MDIGETACTIVE` (`0x0229`), and handle
+  `WM_MDISETMENU` / `WM_MDIREFRESHMENU` (`0x0234`).
+- **Crash clicking `Options -> Settings...`:** MFC 4.0 `_AfxGetPropSheetFont`
+  (`sub_004E6DB7`) called `FindResourceA(LoadLibraryA("COMCTL32.DLL"), 1006,
+  RT_DIALOG)` against a synthetic unmapped system module (`0x7E0E0000`,
+  `g_mod[m].system = 1`), and `module.c:ensure_rsrc()` dereferenced
+  `MEM16(base)` -> `SIGSEGV`. **Fix:** skip synthetic `g_mod[m].system`
+  modules in `ensure_rsrc()`.
+- **Empty 4-tab `PropertySheetA` & orphaned tab outline on Cancel:** MFC
+  `CPropertyPage::PropPageCallback` relies on `PSP_USECALLBACK` (`0x80`)
+  firing `PSPCB_CREATE (2)` via `PROPSHEETPAGEA.pfnCallback` (`+0x20`) to
+  call `AfxHookWindowCreate` (`WH_CBT`) before `create_dialog()` runs, so
+  `OnInitDialog()` populates `Game`, `Graphics`, `Sound`, and `Controls`.
+  Out-of-band `WM_PAINT` on the sheet also wrote tab borders before
+  `backdrop_save()`. **Fix:** invoke `PSPCB_CREATE` / `PSPCB_RELEASE` in
+  `comctl32_ps.c` and restrict `sheet_paint_tabs()` to `hle_ui_in_paint_pass()`
+  (`0 / 307,200` pixel diff after `Cancel` vs pre-dialog title screen).
+- **Subclassed `CQuickStatic` coordinate leak, `Tab` trap, Menu Bar overlap
+  & `\t` tofu glyphs:** `hle_ui_static_paint_dispatch()` lets custom
+  `OnPaint` statics draw without overdrawing raw `#15,290,150,305` captions
+  while chaining plain MFC `CStatic`s to default paint; `edit_proc` /
+  `listbox_proc` dropped `DLGC_WANTTAB` (`0x02`) so `Tab` cycles controls;
+  `hle_ui_main_menu_hwnd()` and `menu_bar_shown()` require `WS_VISIBLE` and
+  `!hle_smack_active()` so the bar never bleeds behind Quick Config or over
+  FMVs; and `expand_tabs_clean()` expands `\t` to spaces in `gdidc.c`.
+
+### L13. Clean-Room Smacker (`SMK2`/`SMK4`) Movies
+
+`pcrecomp/runtime/win32hle/smack.c` implements all 13 `__cdecl`
+`SMACKW32.DLL` ordinals (`#1,#3,#7,#8,#9,#10,#14,#15,#17,#21,#22,#28,#32`)
+and undecorated names with zero external video dependencies: dynamic 16-bit
+Huffman trees (`MMap`, `MClr`, `Full`, `Type`) with 3-entry MRU escape
+caches, `MONO`/`FULL`/`VOID`/`SOLID` 4x4 blocks, 6-bit VGA (`0..63`) delta
+palettes preloaded ahead of `SmackDoFrame` (matching `HELLBEND.EXE`'s
+pre-frame `NewPalette` check), Huffman DPCM and raw PCM audio tracks routed
+through `hle_audio_stream_*`, and scaled `SmackBufferBlit` onto the window
+surface. Validated across all 32 retail `.SMK` files in `system/Story/`
+(`21,379` frames, 0 failures) and verified live on `MSLOGO.SMK`, `TRI.SMK`,
+`HELL.SMK`, `Intro.smk`, `MORBBRF.SMK`, `SHIV1IN.SMK`, `SHIV1OUT.SMK`,
+`SHIV2OUT.SMK`, `ENDING.SMK`, and `CREDITS.SMK`.
+
+### L14. Redbook CD Audio (`--cue`) & `.MOD` Fallback
+
+Both Linux (`win32hle/winmm.c` + `runtime/cdda/cdda.c`) and Windows
+(`native32/mcicd32.c` + `runtime/cdda/cdda.c`) support `--cue FILE.cue` and
+automatic `*.cue` discovery in the game folder. When no disc image is
+present, `mciSendCommandA` returns `MCIERR_HARDWARE` so the game falls back
+cleanly to its bundled `.MOD` soundtrack. With a `.cue` loaded, `MCI_OPEN`,
+`MCI_SET` (`TMSF`/`MSF`/`MILLISECONDS`), `MCI_STATUS`, `MCI_PLAY` (with
+`MM_MCINOTIFY`), `MCI_STOP`, `MCI_PAUSE`, `MCI_RESUME`, and `MCI_SEEK`
+stream 44.1 kHz stereo PCM cleanly (verified via DFT of Track 2's 261.63 Hz
+tone in Linux `--wav` capture and live `[cdaudio] play track 2` on Windows).
+
+### L15. Linux Remaster Parity: Pad, High-Res, F10/INI, File Dialog & WAV Flush
+
+- **Gamepad (`src/linux/pad_linux.c`):** `SDL_GameController` with hotplug,
+  16% deadzone, focus-neutral polling, `--no-pad`, and `--fake-pad`, wired
+  through `hle_joy_set_provider()` to `winmm.c` (`joyGetNumDevs`,
+  `joyGetDevCapsA`, `joyGetPos`, `joyGetPosEx`) with exact parity against
+  Windows `src/runtime/pad.c`.
+- **Display & Settings (`src/linux/config_linux.c` + `main.c`):** dynamic
+  `--res WxH` (`320x200..3840x2160`), `--scale`, `--bars`, `--fullscreen` /
+  `--windowed`, `WM_COMMAND 32787` (F4) fullscreen toggle, F10
+  `hle_screen_menu()`, and `hellbender-recomp.ini` persistence.
+- **Interactive File Dialog (`src/linux/filedlg_linux.c`):** deterministic
+  `--save` / `--headless` auto-answer preserved, while interactive runs open
+  a drawn Win95 modal `Open Saved Game` / `Save Game As` dialog listing
+  `data/*.hel`.
+- **Exact `--wav` Header Flush:** `hle_exit()` calls `_exit()` on Linux, so
+  `wav_close()` is now wired through `hle_on_exit` (in addition to `atexit`
+  and the watchdog) with mutex protection and `hle_audio_stream_tap`
+  resampling for Smacker/CDDA streams, giving exact `RIFF`/`data` byte parity.
+
+### L16. Mission 23 (`SHIP2.LVL`) "Retry Mission (Y/N)" Root Cause & Victory
+
+The `"Retry Mission (Y/N)"` noted in L11 was authentic original game
+behavior, not a lift or runtime bug:
+
+- Decoding the 31-entry cheat table (`0x500D68`, `sub_0040ED70`) showed
+  `AUNTEM8` warps to Mission 22 (`SHIP.LVL`, Shiva 1), not Mission 23
+  (`SHIP2.LVL`, Shiva 2).
+- On spawning into Mission 23 motionless at 0 throttle, Shiva's point-blank
+  Tall Twin Turret Gun and Bion Fighter deplete the player's shields in ~12
+  seconds (`MEM32(0x5B39EC) <= 0`), exiting `sub_004816C4` via `L_00482630`,
+  playing `sex.mod`, and displaying `"Retry Mission (Y/N)"` (`sub_0049A2E0`)
+  — well before L11's 45-second `IMSTUCK` cadence arrived.
+- With `STEROID` (invulnerability `0x5126A0`) or a fast `IMSTUCK` within 10s
+  of entering `SHIP2.LVL`, the victory fly-out (`sub_0045A2A0`) completes
+  cleanly through `SHIV2OUT.SMK`, `ENDING.SMK`, `CREDITS.SMK`, high score,
+  and back to Title on both Linux and Windows.
+
+### L17. 100% Live Callable Lift Coverage (`0x0049E0E0`)
+
+An exhaustive audit of all `10,676` PE HIGHLOW `.reloc` targets into `.text`
+confirmed `0` missing dispatch entries in covered `.text`, `25/25`
+`IDirectPlay` proxy vtable slots present, and only **1** missed callable
+function in uncovered `.text`: `0x0049E0E0` (MFC `CMDIFrameWnd`
+`ID_WINDOW_NEW` command handler). It immediately followed a function ending
+in `ret 4` (`c2 04 00`) with zero padding bytes, which `tools/catalog.py`'s
+`_after_pad` did not recognize. Adding 4-byte-aligned `0xc2 xx 00` detection
+raised seeded pointers from `1,105` to `1,631` and lifted `sub_0049E0E0`
+(`9,362` functions, 0 lift errors, 0 unimplemented instructions).
+
+### L18. Cross-Platform DirectPlay 1.0 Multiplayer (`dpwsock.dll` / `dpsocket.dll`)
+
+`HELLBEND.EXE` embeds a static DirectPlay 1.0 proxy (`0x4efd50`, 25 outer
+slots) that loads `dpwsock.dll` / `dpsocket.dll` and calls `__cdecl
+CreateNewDirectPlay(LPGUID)` to obtain a shifted 24-slot inner
+`CImpIDirectPlay` vtable (`+0x00..+0x5c`, where e.g. `Close` takes 2 args,
+`CreatePlayer`/`CreateGroup` share slot 5 with a `bPlayer` arg, `Open` takes
+3 args, and `LPDPENUMSESSIONSCALLBACK` uses DirectPlay 1.0's `(lpSDesc,
+lpCtx, lpdwTimeout, dwFlags)` parameter order).
+
+Both `pcrecomp/runtime/win32hle/dplay1_sp.c` (POSIX `poll` + `pthread`) and
+`pcrecomp/runtime/native32/dplay1_sp.c` (Winsock2 `select` + `CreateThread`)
+implement this exact ABI over an identical wire protocol (`DP1Q`/`DP1A` UDP
+discovery on `port+1`, 16-byte LE framed TCP star on `port`, default `2300`).
+
+Live 2-instance testing caught a critical cross-platform bug in `Receive()`:
+Hellbender passes `&g_myPlayerId` directly as `lpidTo` in
+`Receive(&from, &g_myPlayerId, DPRECEIVE_TOPLAYER, ...)`. System messages
+(`DPSYS_ADDPLAYER` / `DPSYS_DELETEPLAYER`) carry `m->to = 0`, which
+unconditionally overwrote `g_myPlayerId` with `0`, stranding all subsequent
+`DP1_W_DATA` messages. Preserving `want_to` when `m->to == 0` fixed both
+platforms immediately; both Linux and Windows now run full 2-instance
+loopback matches through `EnumSessions` -> `Gathering Players` + live TCP
+chat -> `Receive Player Information` (3D ship selection) -> live 2-player
+3D flight in `Box Forest` (`Obj: PLY | Dist: 164` with reciprocal radar
+bearings on both HUDs).
+
+## 10. Windows Parity & Win11 Fixes (`native32.c` & `src/runtime/host.c`)
+
+Testing every feature end-to-end on Windows 11 (MSVC 19.51 / VS 18 Pro)
+uncovered and fixed five Windows-specific walls:
+
+- **W1 (`pcrecomp/runtime/native32/native32.c` `in_place_call` stack
+  overflow):** scanning 24 bridge slots for any self-relative pointer
+  false-positived on normal saved `ebp` / stack out-params during nested
+  Win32 callbacks (`CallWindowProcA`), deducting `IN_PLACE_ROOM = 1 MB` per
+  call from the 4 MB guest stack until the 4th nested callback faulted with
+  `0xC0000005`. Tightened `is_in_place_arg()` to require a 4-byte-aligned
+  backward self-pointer (`0x10..0x38` bytes back) pointing to a readable
+  non-stack vtable of 3 valid code pointers (preserving MSVC `std::function`),
+  clamped `in_place_room` against `StackLimit`, and saved/restored the x87
+  control word (`fnstcw`/`fldcw`).
+- **W2 (`native32.c` `native32_headless()` `-1` relaunch):** mid-mission
+  `Game -> Exit` exits `-1` (`0xFFFFFFFF`), colliding with
+  `native32_headless()`'s `-1` child-launch-error sentinel and relaunching a
+  second copy on the real desktop. Remapped negative child exit codes into
+  positive non-zero values after successful child launch.
+- **W3 (`src/runtime/host.c` Win11 `UAC_InputIndicatorOverlayWnd` key
+  steal):** `EnumWindows(find_window)` matched Windows 11's visible UAC
+  input overlay in the process before `g_wnd`, dropping post-Quick-Config
+  keys. Added `IsWindowVisible` checks in `find_dialog` and prioritized
+  visible `g_wnd`.
+- **W4 (`src/runtime/host.c` CLI shadowing, F4 INI save & Save/Open CWD
+  drift):** intercepted `--windowed` and `--no-pad` before `present_arg()`,
+  called `present_save_settings()` on F4 fullscreen toggle, and added
+  `OFN_NOCHANGEDIR` + CWD save/restore in `GetOpenFileNameA` /
+  `GetSaveFileNameA` (preventing `Unable to open POD file` after saving to
+  `game\data\`).
+- **W5 (`src/runtime/host.c` `CreateSemaphoreA` single-instance guard):**
+  `HELLBEND.EXE @ 0x004398FB` enforces a single-instance named semaphore on
+  real Windows, causing a second local loopback multiplayer instance to exit
+  immediately. `hb_CreateSemaphoreA` scopes non-empty semaphore names by PID
+  (`_%lu`), matching Linux `win32hle` and unlocking 2-instance loopback on
+  Windows.
 
 ## Testing on netlab
 

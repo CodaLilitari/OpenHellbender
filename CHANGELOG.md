@@ -7,17 +7,43 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
-- The native Linux host on `runtime/win32hle` (`src/linux/main.c`,
+- **Full Linux (`runtime/win32hle`) and Windows (`runtime/native32`) parity**
+  (collaborative bring-up & polish with Vespera (Antigravity, Google DeepMind)):
+  - **Drawn Win95 UI on Linux** (`pcrecomp/runtime/win32hle/{ui_paint.c, comctl32_ps.c, gdidc.c, user32.c}`): opt-in Win95 dialog/control compositor (`hle_ui_paint_enable(1)`), scoped window DCs with immutable clip bounds, real owner-draw HDCs (Quick Configuration `265` metallic buttons & combos), all 9 control classes (including `msctls_updown32`), Win95 Menu Bar (`Game | View | Options | Help`, `WM_MDIACTIVATE`/`WM_MDISETMENU`), cascading menus & `TrackPopupMenu`, 4-tab `Options -> Settings...` `PropertySheetA` (`PSPCB_CREATE`/`PSPCB_RELEASE`), and interactive modal Save/Open file dialog (`src/linux/filedlg_linux.c`).
+  - **Clean-room pure-C Smacker (`SMK2`/`SMK4`) movies on Linux** (`pcrecomp/runtime/win32hle/smack.c`): all 13 `__cdecl` `SMACKW32.DLL` ordinals + names with full video + audio decoding validated across all 32 retail `.SMK` files (`21,379` frames), plus automatic `system\Story` discovery in `src/linux/main.c`.
+  - **Redbook CD audio (`--cue`) on both Linux and Windows** (`pcrecomp/runtime/win32hle/winmm.c`, `runtime/native32/mcicd32.c`, `runtime/cdda/cdda.c`): full `mciSendCommandA` + BIN/CUE streaming with automatic `*.cue` discovery and clean `.MOD` fallback when absent.
+  - **Linux remaster parity** (`src/linux/{pad_linux.c, config_linux.c, main.c}`): SDL2 `SDL_GameController` + hotplug + `--no-pad` + `--fake-pad`, dynamic `--res WxH`, `--scale`, `--bars`, `--fullscreen`/`--windowed`, F4 fullscreen (`WM_COMMAND 32787`), F10 settings overlay, `hellbender-recomp.ini` persistence, and default `--start dialog` showing drawn Quick Configuration `265`.
+  - **Cross-platform DirectPlay 1.0 multiplayer** (`pcrecomp/runtime/{win32hle,native32}/dplay1_sp.c`): wire-compatible TCP star + UDP session discovery (`--mp-host`, `--mp-port`, `--native-dplay` opt-out on Windows), verified to live 2-player 3D flight in `Box Forest` on both Linux and Windows.
+  - **100% live callable lift coverage (`tools/catalog.py`)**: 4-byte-aligned `0xc2 xx 00` (`ret imm16`) boundary detection lifts `0x0049E0E0` (`9,362` functions, 0 lift errors, 0 unimplemented instructions).
+  - **Windows test & script parity** (`src/runtime/host.c`, `build.cmd`, `setup.sh`, `tools/setup.ps1`, `launcher/launcher.json`): `--type TEXT@S`, `--key VK@S[:MS]`, `--cmd ID@S`, `CodaLilitari/pcrecomp@hellbender-linux-needs` defaults with symbol checks, VS 18 toolset detection, and curated Linux screenshots in `docs/screenshots/`.
+- Native Linux host foundation on `runtime/win32hle` (`src/linux/main.c`,
   `build-linux.sh`, `cmake/linux-i386.cmake`, `setup.sh`): gcc `-m32` and
-  SDL2, no Wine. From the title through New Game into mission 1, in flight by
-  the keyboard, with the game's sound.
-- On Linux, what its unseen dialogs need: `--start` presses a Quick
-  Configuration button (Main Menu by default), and Save Game and Restore
-  Game take `data/saved.hel` (`--save NAME`) for the file dialog's answer.
-- On Linux, `--wav`, `--key VK@S:MS` (a held key), `--type TEXT@S` (a cheat
-  code typed in flight) and `--windows`.
-- `docs/bringup.md`, "Linux": each wall and its fix, a save and a restore,
-  and every mission loaded in turn with `IMSTUCK`.
+  SDL2, no Wine.
+- `docs/bringup.md`: full Windows & Linux bring-up wall log (L1–L18, W1–W5),
+  including Mission 23 spawn-turret root cause and full campaign victory
+  (`ending.smk` + `credits.smk`) verification on both platforms.
+
+### Fixed
+- **Linux `--wav` RIFF/data header flush** (`src/linux/main.c`): mutex-protected
+  idempotent `wav_close()` wired to `hle_on_exit` (ahead of `_exit()`), plus
+  `hle_audio_stream_tap` resampling for Smacker/CDDA streams.
+- **Win32HLE GDI / MDI / module / PropertySheet bugs** (`pcrecomp/runtime/win32hle`):
+  immortal stock/sys-color objects & window-DC `SelectObject(hBitmap)` guard
+  (fixing blank owner-draw ComboBoxes on Quick Config `265`), `WM_MDIACTIVATE`
+  forwarding, `module.c:ensure_rsrc()` synthetic system-DLL guard (fixing
+  `COMCTL32.DLL` crash on `Options -> Settings...`), `DLGC_WANTTAB` omission
+  for dialog `Tab` navigation, subclassed `Static` paint dispatch, hidden-frame
+  and FMV Menu Bar suppression, and `\t` expansion in `gdidc.c`.
+- **DirectPlay 1.0 `Receive()` `lpidTo` clobber** (`pcrecomp/runtime/{win32hle,native32}/dplay1_sp.c`):
+  preserve caller's `lpidTo` when receiving `m->to == 0` system/broadcast
+  messages so `g_myPlayerId` is never zeroed on `DPSYS_ADDPLAYER`.
+- **Windows 11 & host fixes** (`pcrecomp/runtime/native32/native32.c`, `src/runtime/host.c`):
+  tightened `is_in_place_arg()` + preserved x87 control word (fixing nested
+  callback stack overflow), prevented `native32_headless()` relaunch on `-1`
+  child exit, prevented Win11 `UAC_InputIndicatorOverlayWnd` key steal, fixed
+  `--windowed`/`--no-pad` CLI shadowing and F4 INI persistence, prevented
+  Save/Open file dialog CWD drift (`OFN_NOCHANGEDIR`), and scoped
+  `CreateSemaphoreA` names per PID for local 2-instance loopback multiplayer.
 
 ## [0.1.0] - 2026-12-06
 
