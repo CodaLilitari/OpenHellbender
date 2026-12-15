@@ -5,7 +5,7 @@
 #   build.cmd                 # Windows: vcvarsall amd64_x86 + Ninja -> build/hellbender.exe (runtime/native32)
 #   ./build-linux.sh          # Linux: gcc -m32 + SDL2 -> build-linux/hellbender (runtime/win32hle, no Wine)
 #
-# The toolkit is ../pcrecomp on its main branch, or -DPCRECOMP=<checkout>.
+# The toolkit is ../pcrecomp on hellbender-linux-needs, or -DPCRECOMP=<checkout>.
 # =============================================================================
 cmake_minimum_required(VERSION 3.20)
 # The C runtime linked in: a test VM has no 32-bit VC++ redistributable.

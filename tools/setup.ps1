@@ -11,7 +11,7 @@
 #   -GameDir <folder with HELLBEND.EXE>      skip the question (-Game works too)
 #   -Yes                                     answer yes to every install question
 #
-# The toolkit is ..\pcrecomp on main (PCRECOMP
+# The toolkit is ..\pcrecomp on hellbender-linux-needs (PCRECOMP
 # overrides it). Under recomp-launcher (RECOMP_LAUNCHER=1) it never waits for
 # Enter, and exit code 0 means the shortcut is there.
 param([switch]$Force, [switch]$Yes, [Alias('Game')][string]$GameDir = "")
