@@ -29,6 +29,7 @@
 #include <string.h>
 
 #include "native32.h"
+#include "dplay1_sp.h"
 #include "recomp_trace.h"
 #include "present/present.h"
 #include "present/present_int.h"   /* present_saved_place */
@@ -106,7 +107,11 @@ static void screen_make(void) {
  * DirectDraw's on a 1996 card) is the presenter's fullscreen, and the
  * mouse, which the presenter has mapped to frame pixels, is the view's. */
 static LRESULT CALLBACK game_side(HWND h, UINT m, WPARAM wp, LPARAM lp) {
-    if (m == WM_COMMAND && LOWORD(wp) == 32787) { present_set_fullscreen(!g_present.fullscreen); return 0; }
+    if (m == WM_COMMAND && LOWORD(wp) == 32787) {
+        present_set_fullscreen(!g_present.fullscreen);
+        present_save_settings();
+        return 0;
+    }
     if (m >= WM_MOUSEFIRST && m <= WM_MOUSELAST && m != WM_MOUSEWHEEL && g_view) return SendMessageA(g_view, m, wp, lp);
     if (m == WM_WINDOWPOSCHANGING) return DefWindowProcA(h, m, wp, lp);
     if (m == WM_ERASEBKGND) return 1;
@@ -406,12 +411,34 @@ static INT_PTR WINAPI hb_DialogBoxParamA(HINSTANCE hi, LPCSTR name, HWND parent,
     return r;
 }
 
-/* Load Game and Save Game As: the file dialog, and what it answered. */
+/* Load Game and Save Game As: the file dialog, and what it answered.
+ * Add OFN_NOCHANGEDIR and restore CWD afterwards so relative paths like
+ * system\game.pod and system\hellbend.inf keep resolving after opening data\. */
 static BOOL WINAPI hb_GetOpenFileNameA(LPOPENFILENAMEA o) {
+    char cwd[MAX_PATH];
+    DWORD cwd_n = GetCurrentDirectoryA(sizeof cwd, cwd);
+    DWORD orig_flags = o ? o->Flags : 0;
     BOOL r;
+    if (o) o->Flags |= OFN_NOCHANGEDIR;
     printf("[filedialog] open in \"%s\" at %lu ms\n", o && o->lpstrInitialDir ? o->lpstrInitialDir : "", GetTickCount() - g_t0);
     r = GetOpenFileNameA(o);
-    printf("[filedialog] -> %d \"%s\"\n", r, r && o->lpstrFile ? o->lpstrFile : "");
+    if (o) o->Flags = orig_flags;
+    if (cwd_n && cwd_n < sizeof cwd) SetCurrentDirectoryA(cwd);
+    printf("[filedialog] open -> %d \"%s\"\n", r, r && o->lpstrFile ? o->lpstrFile : "");
+    return r;
+}
+
+static BOOL WINAPI hb_GetSaveFileNameA(LPOPENFILENAMEA o) {
+    char cwd[MAX_PATH];
+    DWORD cwd_n = GetCurrentDirectoryA(sizeof cwd, cwd);
+    DWORD orig_flags = o ? o->Flags : 0;
+    BOOL r;
+    if (o) o->Flags |= OFN_NOCHANGEDIR;
+    printf("[filedialog] save in \"%s\" at %lu ms\n", o && o->lpstrInitialDir ? o->lpstrInitialDir : "", GetTickCount() - g_t0);
+    r = GetSaveFileNameA(o);
+    if (o) o->Flags = orig_flags;
+    if (cwd_n && cwd_n < sizeof cwd) SetCurrentDirectoryA(cwd);
+    printf("[filedialog] save -> %d \"%s\"\n", r, r && o->lpstrFile ? o->lpstrFile : "");
     return r;
 }
 
@@ -489,15 +516,23 @@ static DWORD WINAPI shot_thread(LPVOID unused) {
     return 0;
 }
 
-/* ---- --key VK@S: posted to the game, never SendInput (the user's session) */
-static struct { WORD vk; DWORD at; } g_input[64];
+/* ---- --key VK@S[:MS], --type TEXT@S, --cmd ID@S: posted to the game, never SendInput */
+#define MAX_SCRIPT_EVENTS 256
+typedef struct {
+    DWORD at;
+    WORD  vk;
+    DWORD ms;
+    UINT  cmd;
+    char  text[32];
+} script_ev_t;
+static script_ev_t g_input[MAX_SCRIPT_EVENTS];
 static int g_ninput;
 
 static BOOL CALLBACK find_dialog(HWND w, LPARAM out) {
     DWORD pid;
     char cls[16];
     GetWindowThreadProcessId(w, &pid);
-    if (pid == GetCurrentProcessId() && GetClassNameA(w, cls, sizeof cls) && !strcmp(cls, "#32770")) {
+    if (pid == GetCurrentProcessId() && IsWindowVisible(w) && GetClassNameA(w, cls, sizeof cls) && !strcmp(cls, "#32770")) {
         *(HWND*)out = w;
         return FALSE;
     }
@@ -510,11 +545,14 @@ static BOOL CALLBACK find_window(HWND w, LPARAM out) {
     return TRUE;
 }
 
-/* A dialog's focused control while one is up, else the focus, else the game's window. */
+/* A visible dialog's focused control while one is up, else the game's frame
+ * (preferred over EnumWindows so Windows 11's UAC_InputIndicatorOverlayWnd
+ * never steals scripted keys), else any visible window of our process. */
 static HWND key_window(void) {
     HWND w = NULL;
     GUITHREADINFO gi = { sizeof gi };
     EnumWindows(find_dialog, (LPARAM)&w);
+    if (!w && g_wnd && IsWindowVisible(g_wnd)) w = g_wnd;
     if (!w) EnumWindows(find_window, (LPARAM)&w);
     if (!w) w = g_wnd;
     if (w && GetGUIThreadInfo(GetWindowThreadProcessId(w, NULL), &gi) && gi.hwndFocus &&
@@ -528,19 +566,36 @@ static void post_key(HWND w, WORD vk, int down) {
     PostMessageA(w, down ? WM_KEYDOWN : WM_KEYUP, vk, down ? lp : lp | 0xC0000000);
 }
 
-static DWORD WINAPI input_thread(LPVOID unused) {
-    (void)unused;
-    DWORD t0 = GetTickCount();
-    for (int i = 0; i < g_ninput; i++) {
-        DWORD at = t0 + g_input[i].at, now = GetTickCount();
-        HWND w;
-        if (at > now) Sleep(at - now);
-        if (!(w = key_window())) { printf("[key] no window\n"); continue; }
-        post_key(w, g_input[i].vk, 1);
-        Sleep(150);
-        post_key(w, g_input[i].vk, 0);
-        printf("[key] 0x%02X at %lu ms to %p\n", g_input[i].vk, GetTickCount() - t0, (void*)w);
+static DWORD WINAPI input_event_thread(LPVOID arg) {
+    const script_ev_t* e = (const script_ev_t*)arg;
+    DWORD at = g_t0 + e->at, now = GetTickCount();
+    HWND w;
+    if (at > now) Sleep(at - now);
+    if (e->cmd) {
+        w = g_wnd ? g_wnd : key_window();
+        if (!w) { printf("[cmd] no window\n"); return 0; }
+        PostMessageA(w, WM_COMMAND, e->cmd, 0);
+        printf("[cmd] %u at %lu ms to %p\n", e->cmd, GetTickCount() - g_t0, (void*)w);
+        return 0;
     }
+    if (e->text[0]) {
+        for (const char* c = e->text; *c; c++) {
+            WORD vk = (WORD)(*c >= 'a' && *c <= 'z' ? *c - 32 : *c);
+            if (!(w = key_window())) { printf("[type] no window\n"); break; }
+            post_key(w, vk, 1);
+            Sleep(120);
+            post_key(w, vk, 0);
+            Sleep(180);
+        }
+        printf("[type] \"%s\" done at %lu ms\n", e->text, GetTickCount() - g_t0);
+        return 0;
+    }
+    if (!(w = key_window())) { printf("[key] no window\n"); return 0; }
+    post_key(w, e->vk, 1);
+    Sleep(e->ms ? e->ms : 150);
+    post_key(w, e->vk, 0);
+    printf("[key] 0x%02X (%lu ms) at %lu ms to %p\n", e->vk, (unsigned long)(e->ms ? e->ms : 150),
+           GetTickCount() - g_t0, (void*)w);
     return 0;
 }
 
@@ -608,6 +663,7 @@ static void redirect_calls(void) {
     native32_redirect("GetVolumeInformationA", (void*)hb_GetVolumeInformationA);
     native32_redirect("GetDriveTypeA", (void*)hb_GetDriveTypeA);
     native32_redirect("GetOpenFileNameA", (void*)hb_GetOpenFileNameA);
+    native32_redirect("GetSaveFileNameA", (void*)hb_GetSaveFileNameA);
     native32_redirect("InvalidateRect", (void*)hb_InvalidateRect);
     native32_redirect("InvalidateRgn", (void*)hb_InvalidateRgn);
     native32_redirect("RedrawWindow", (void*)hb_RedrawWindow);
@@ -756,6 +812,81 @@ static int set_resolution(const char* s) {
     return 1;
 }
 
+/* ---- DirectPlay 1.0 Service Provider hook (dpwsock.dll / dpsocket.dll) ---
+ * Intercepts LoadLibraryA / GetProcAddress / FreeLibrary for DirectPlay 1.0
+ * TCP/IP service provider DLLs so Windows <-> Linux cross-play and loopback
+ * TCP/UDP work out of the box via runtime/native32/dplay1_sp.c. --native-dplay
+ * skips these shims and loads the retail DLLs directly. */
+#define DP1_SYNTH_HMOD 0x6D000001u
+static int g_native_dplay;
+
+static void shim_LoadLibraryA(void) {
+    const char* nm = (const char*)(uintptr_t)ARG(0);
+    if (nm && dplay1_sp_is_dll(nm)) {
+        printf("[dplay1] LoadLibraryA(\"%s\") -> synthetic SP 0x%08X\n", nm, DP1_SYNTH_HMOD);
+        g_eax = DP1_SYNTH_HMOD;
+        g_esp += 8;
+        return;
+    }
+    native32_module_t* m = nm ? native32_module_by_name(nm) : NULL;
+    if (m) {
+        g_eax = native32_attach(m->base) ? m->base : 0;
+    } else {
+        HMODULE h = NULL;
+        if (nm && !strpbrk(nm, "\\/:") && g_game_dir[0]) {
+            char path[MAX_PATH];
+            _snprintf(path, sizeof path - 1, "%s\\%s", g_game_dir, nm);
+            path[sizeof path - 1] = 0;
+            if (GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES)
+                h = LoadLibraryExA(path, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
+        }
+        if (!h && nm) h = LoadLibraryA(nm);
+        g_eax = (uint32_t)(uintptr_t)h;
+    }
+    g_esp += 8;
+}
+
+static void shim_GetProcAddress(void) {
+    extern uint32_t codepage_func(const char* name);
+    uint32_t h = ARG(0);
+    const char* nm = (const char*)(uintptr_t)ARG(1);
+    if (h == DP1_SYNTH_HMOD) {
+        if ((uintptr_t)nm >= 0x10000u && !strcmp(nm, "CreateNewDirectPlay")) {
+            printf("[dplay1] GetProcAddress(\"CreateNewDirectPlay\") -> dplay1_sp_create\n");
+            g_eax = (uint32_t)(uintptr_t)dplay1_sp_create;
+        } else {
+            SetLastError(ERROR_PROC_NOT_FOUND);
+            g_eax = 0;
+        }
+        g_esp += 12;
+        return;
+    }
+    g_eax = native32_module_by_base(h) ? native32_export(h, nm) : native32_shim_va(nm);
+    if (!g_eax && !native32_module_by_base(h)) g_eax = codepage_func(nm);
+    if (!g_eax) g_eax = (uint32_t)(uintptr_t)GetProcAddress((HMODULE)(uintptr_t)h, nm);
+    if (!g_eax) SetLastError(ERROR_PROC_NOT_FOUND);
+    g_esp += 12;
+}
+
+static void shim_FreeLibrary(void) {
+    uint32_t h = ARG(0);
+    if (h == DP1_SYNTH_HMOD || native32_module_by_base(h)) g_eax = TRUE;
+    else g_eax = FreeLibrary((HMODULE)(uintptr_t)h);
+    g_esp += 8;
+}
+
+static int dir_has_cue(const char* dir) {
+    char pat[MAX_PATH];
+    WIN32_FIND_DATAA fd;
+    HANDLE h;
+    _snprintf(pat, sizeof pat - 1, "%s\\*.cue", dir);
+    pat[sizeof pat - 1] = 0;
+    h = FindFirstFileA(pat, &fd);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    FindClose(h);
+    return 1;
+}
+
 /* ---- the F10 menu: the pad -------------------------------------------- */
 enum { CMD_PAD = 1 };
 static void pad_menu(void* m) {
@@ -770,6 +901,9 @@ static void pad_command(int id) {
 static int host_main(int argc, char** argv) {
     const char* game = "game";
     const char* wav = NULL;
+    const char* cue = NULL;
+    const char* mp_host = getenv("HB_MP_HOST");
+    uint16_t mp_port = getenv("HB_MP_PORT") ? (uint16_t)strtoul(getenv("HB_MP_PORT"), NULL, 0) : 0;
     char res[32];
     int run = 0;
     setvbuf(stderr, NULL, _IONBF, 0);
@@ -789,32 +923,66 @@ static int host_main(int argc, char** argv) {
     for (int i = 1; i < argc; i++) {
         int n = recomp_trace_arg(argc, argv, i);
         if (n) { i += n - 1; continue; }
+        /* Handle --no-pad and --windowed before present_arg() consumes them so
+         * both the presenter and host/pad flags stay in sync. */
+        if (!strcmp(argv[i], "--no-pad")) { g_pad_on = 0; present_arg(argc, argv, &i); continue; }
+        if (!strcmp(argv[i], "--windowed")) { g_windowed = 1; present_arg(argc, argv, &i); continue; }
         if (present_arg(argc, argv, &i)) continue;
         if (pad_arg(argc, argv, &i)) continue;
         if (!strcmp(argv[i], "--run")) run = 1;
         else if (!strcmp(argv[i], "--classic")) g_classic = 1;
         else if (!strcmp(argv[i], "--res") && i + 1 < argc) { if (!set_resolution(argv[++i])) return 1; }
         else if (!strcmp(argv[i], "--wav") && i + 1 < argc) wav = argv[++i];
+        else if (!strcmp(argv[i], "--cue") && i + 1 < argc) cue = argv[++i];
+        else if (!strcmp(argv[i], "--mp-host") && i + 1 < argc) mp_host = argv[++i];
+        else if (!strcmp(argv[i], "--mp-port") && i + 1 < argc) mp_port = (uint16_t)strtoul(argv[++i], NULL, 0);
+        else if (!strcmp(argv[i], "--native-dplay")) g_native_dplay = 1;
         else if (!strcmp(argv[i], "--headless")) g_headless = 1;
         else if (!strcmp(argv[i], "--mute")) ;
         else if (!strcmp(argv[i], "--game") && i + 1 < argc) game = argv[++i];
         else if (!strcmp(argv[i], "--watchdog") && i + 1 < argc) g_watchdog_s = strtoul(argv[++i], NULL, 0);
         else if (!strcmp(argv[i], "--native-trace")) native32_trace_native = 1;
         else if (!strcmp(argv[i], "--native-trace-at") && i + 1 < argc) g_trace_at = strtoul(argv[++i], NULL, 0);
-        else if (!strcmp(argv[i], "--windowed")) g_windowed = 1;
         else if (!strcmp(argv[i], "--shot") && i + 2 < argc && g_shots < 32) {
             g_shot_s[g_shots] = strtoul(argv[++i], NULL, 0);
             strncpy(g_shot_file[g_shots++], argv[++i], MAX_PATH - 1);
-        } else if (!strcmp(argv[i], "--key") && i + 1 < argc && strchr(argv[i + 1], '@') && g_ninput < 64) {
-            g_input[g_ninput].vk = (WORD)strtoul(argv[++i], NULL, 0);
-            g_input[g_ninput++].at = (DWORD)(atof(strchr(argv[i], '@') + 1) * 1000);
+        } else if (!strcmp(argv[i], "--key") && i + 1 < argc && g_ninput < MAX_SCRIPT_EVENTS) {
+            int vk = 0;
+            double at_s = 0.0;
+            unsigned ms = 150;
+            if (sscanf(argv[++i], "%i@%lf:%u", &vk, &at_s, &ms) >= 2) {
+                memset(&g_input[g_ninput], 0, sizeof g_input[g_ninput]);
+                g_input[g_ninput].vk = (WORD)vk;
+                g_input[g_ninput].at = (DWORD)(at_s * 1000.0);
+                g_input[g_ninput].ms = (DWORD)ms;
+                g_ninput++;
+            } else return 1;
+        } else if (!strcmp(argv[i], "--type") && i + 1 < argc && g_ninput < MAX_SCRIPT_EVENTS) {
+            double at_s = 0.0;
+            char txt[32] = "";
+            if (sscanf(argv[++i], "%31[A-Za-z0-9]@%lf", txt, &at_s) == 2) {
+                memset(&g_input[g_ninput], 0, sizeof g_input[g_ninput]);
+                strncpy(g_input[g_ninput].text, txt, sizeof g_input[g_ninput].text - 1);
+                g_input[g_ninput].at = (DWORD)(at_s * 1000.0);
+                g_ninput++;
+            } else return 1;
+        } else if (!strcmp(argv[i], "--cmd") && i + 1 < argc && g_ninput < MAX_SCRIPT_EVENTS) {
+            unsigned cmd = 0;
+            double at_s = 0.0;
+            if (sscanf(argv[++i], "%u@%lf", &cmd, &at_s) == 2) {
+                memset(&g_input[g_ninput], 0, sizeof g_input[g_ninput]);
+                g_input[g_ninput].cmd = (UINT)cmd;
+                g_input[g_ninput].at = (DWORD)(at_s * 1000.0);
+                g_ninput++;
+            } else return 1;
         }
         else {
             printf("usage: hellbender [--run] [--game DIR] [--classic] [--res WxH] [--headless] [--mute]\n"
                    "                  [--scale sharp|smooth|crt|nearest|integer] [--fullscreen|--windowed]\n"
                    "                  [--vsync 0|1] [--gdi] [--no-pad] [--fake-pad S MS BUTTONS LX LY RX RY LT RT]\n"
-                   "                  [--shot S FILE.bmp] [--wav FILE.wav] [--key VK@S] [--watchdog S]\n"
-                   "                  [--native-trace] [--native-trace-at S]\n");
+                   "                  [--cue FILE.cue] [--mp-host HOST] [--mp-port PORT] [--native-dplay]\n"
+                   "                  [--shot S FILE.bmp] [--wav FILE.wav] [--key VK@S[:MS]] [--type TEXT@S]\n"
+                   "                  [--cmd ID@S] [--watchdog S] [--native-trace] [--native-trace-at S]\n");
             recomp_trace_help();
             return argv[i][1] == 'h' || argv[i][2] == 'h' ? 0 : 1;
         }
@@ -831,6 +999,9 @@ static int host_main(int argc, char** argv) {
     native32_init();
     native32_palette_device();   /* a 256-colour desktop, as the game was made for */
     redirect_calls();
+    if (cue) native32_cdaudio(cue);
+    else if (dir_has_cue(g_game_dir)) native32_cdaudio(g_game_dir);
+    if (!g_native_dplay && (mp_host || mp_port)) dplay1_sp_set_config(mp_host, mp_port);
     /* The game's command line is its own, not the host's: MFC's
      * ProcessShellCommand reads any word that is not a flag as a document to
      * open, a saved game ("--shot 30 C:\x.bmp" opened x.bmp and stopped with
@@ -851,8 +1022,15 @@ static int host_main(int argc, char** argv) {
         fprintf(stderr, "cannot map %s\\HELLBEND.EXE at 0x%08X\n", g_game_dir, EXE_BASE);
         return 1;
     }
-    native32_shim_t shims[] = { { "MessageBoxA", shim_MessageBoxA } };
-    int missing = native32_modules_bind(shims, 1);
+    native32_shim_t shims[4];
+    int nshims = 0;
+    shims[nshims++] = (native32_shim_t){ "MessageBoxA", shim_MessageBoxA, 0 };
+    if (!g_native_dplay) {
+        shims[nshims++] = (native32_shim_t){ "LoadLibraryA", shim_LoadLibraryA, 0 };
+        shims[nshims++] = (native32_shim_t){ "GetProcAddress", shim_GetProcAddress, 0 };
+        shims[nshims++] = (native32_shim_t){ "FreeLibrary", shim_FreeLibrary, 0 };
+    }
+    int missing = native32_modules_bind(shims, nshims);
     if (missing) fprintf(stderr, "warning: %d imports unresolved\n", missing);
     hook_smackopen();
     IMAGE_NT_HEADERS32* nt = (IMAGE_NT_HEADERS32*)(uintptr_t)(EXE_BASE + MEM32(EXE_BASE + 0x3C));
@@ -863,14 +1041,15 @@ static int host_main(int argc, char** argv) {
     }
     if (!SetCurrentDirectoryA(g_game_dir)) { fprintf(stderr, "cannot enter %s\n", g_game_dir); return 1; }
     DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &g_main_thread, 0, FALSE, DUPLICATE_SAME_ACCESS);
+    g_t0 = GetTickCount();
     if (g_watchdog_s) CloseHandle(CreateThread(NULL, 0, watchdog, NULL, 0, NULL));
     shadow_on();
     if (g_shots) CloseHandle(CreateThread(NULL, 0, shot_thread, NULL, 0, NULL));
-    if (g_ninput) CloseHandle(CreateThread(NULL, 0, input_thread, NULL, 0, NULL));
+    for (int i = 0; i < g_ninput; i++)
+        CloseHandle(CreateThread(NULL, 0, input_event_thread, &g_input[i], 0, NULL));
     if (g_trace_at) CloseHandle(CreateThread(NULL, 0, trace_window, NULL, 0, NULL));
     if (!native32_attach_imports(EXE_BASE)) return 1;
     printf("  entering 0x%08X\n\n", entry);
-    g_t0 = GetTickCount();
     native32_call_guest(entry, 0, NULL);
     sound_close();
     printf("\nentry returned eax=%08X\n", g_eax);

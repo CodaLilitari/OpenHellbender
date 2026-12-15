@@ -99,6 +99,8 @@ if ((Exec ($pyargs + @('-c', 'import pefile, capstone'))) -ne 0) {
   Run "Installing pefile and capstone" ($pyargs + @('-m', 'pip', 'install', '--user', 'pefile', 'capstone'))
 }
 
+$PcrecompUrl = if ($env:PCRECOMP_URL) { $env:PCRECOMP_URL } else { 'https://github.com/CodaLilitari/pcrecomp' }
+$PcrecompBranch = if ($env:PCRECOMP_BRANCH) { $env:PCRECOMP_BRANCH } else { 'hellbender-linux-needs' }
 if (-not (Test-Path (Join-Path $Toolkit 'tools\lift\lift32.py'))) {
   Say "  The pcrecomp toolkit is not beside this folder ($Toolkit)."
   if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
@@ -109,26 +111,29 @@ if (-not (Test-Path (Join-Path $Toolkit 'tools\lift\lift32.py'))) {
     if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Fail "Git did not install. Install Git for Windows yourself." }
   }
   if (-not (Ask "  Download it now (git, about 20 MB)?")) { Fail "pcrecomp is required at $Toolkit." }
-  Run "Cloning pcrecomp" @('git', 'clone', '--depth', '1', 'https://github.com/sp00nznet/pcrecomp', $Toolkit)
+  Run "Cloning pcrecomp ($PcrecompUrl @ $PcrecompBranch)" @('git', 'clone', '--depth', '1', '-b', $PcrecompBranch, $PcrecompUrl, $Toolkit)
 }
-# The toolkit changes this game needs (all on main),
-# each found by a line it adds.
+# The toolkit changes this game needs, each found by a line it adds.
 $need = @(@('the headless desktop', 'runtime\native32\native32.c', 'native32_headless'),
           @('the shared module loader', 'runtime\native32\modules32.c', 'native32_modules_map'),
           @('the shared presenter', 'cmake\pcrecomp_present.cmake', 'pcrecomp_present'),
           @('the shared lift driver', 'tools\lift\drive32.py', 'lift_image'),
           @('the RTTI seeds', 'tools\cpp\rtti.py', '--seeds'),
-          @('the headless paint (#254)', 'runtime\native32\codepage.c', 'g_headless_funcs'))
+          @('the headless paint (#254)', 'runtime\native32\codepage.c', 'g_headless_funcs'),
+          @('the MCI CD audio player', 'runtime\native32\mcicd32.c', 'native32_cdaudio'),
+          @('the CDDA BIN/CUE mixer', 'runtime\cdda\cdda.c', 'cdda_open'),
+          @('the DirectPlay 1.0 SP', 'runtime\native32\dplay1_sp.c', 'dplay1_sp_create'),
+          @('the native32 Win11 stack fix', 'runtime\native32\native32.c', 'is_in_place_arg'))
 function Missing { @($need | Where-Object {
   $f = Join-Path $Toolkit $_[1]
   -not ((Test-Path $f) -and (Select-String -Path $f -Pattern $_[2] -SimpleMatch -Quiet)) } | ForEach-Object { $_[0] }) }
 $missing = Missing
 if ($missing) {
-  Fail "your pcrecomp at $Toolkit is missing $($missing -join ', '). Update it to main (git -C `"$Toolkit`" checkout main; git -C `"$Toolkit`" pull), or point PCRECOMP at a checkout that has it."
+  Fail "your pcrecomp at $Toolkit is missing $($missing -join ', '). Update it to $PcrecompBranch (git -C `"$Toolkit`" checkout $PcrecompBranch; git -C `"$Toolkit`" pull), or point PCRECOMP at a checkout that has it."
 }
 Say "  pcrecomp: $Toolkit"
 
-# Visual Studio 2022 or its Build Tools, with the C++ x86 compiler; CMake and
+# Visual Studio 2022/18 or its Build Tools, with the C++ x86 compiler; CMake and
 # Ninja ship inside that workload, so build.cmd needs nothing else.
 function Find-VS {
   foreach ($p in @("${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe",
@@ -138,7 +143,7 @@ function Find-VS {
       if ($vs) { return $vs }
     }
   }
-  foreach ($d in (Get-ChildItem "$env:ProgramFiles\Microsoft Visual Studio\2022", "${env:ProgramFiles(x86)}\Microsoft Visual Studio\2022" -Directory -ErrorAction SilentlyContinue)) {
+  foreach ($d in (Get-ChildItem "$env:ProgramFiles\Microsoft Visual Studio\18", "$env:ProgramFiles\Microsoft Visual Studio\2022", "${env:ProgramFiles(x86)}\Microsoft Visual Studio\2022" -Directory -ErrorAction SilentlyContinue)) {
     if (Test-Path "$($d.FullName)\VC\Auxiliary\Build\vcvarsall.bat") { return $d.FullName }
   }
   return $null
@@ -196,7 +201,7 @@ if ((Test-Path 'src\recomp\gen\recomp_dispatch.c') -and -not $Force) { Say "  Li
 else { Run "Lifting" ($pyargs + @('run_lift.py')) }
 if ((Test-Path 'build\hellbender.exe') -and -not $Force) { Say "  Already built (skipping)." }
 else {
-  $env:CMAKE_ARGS = "-DPCRECOMP=$($Toolkit -replace '\\', '/')"
+  $env:PCRECOMP = ($Toolkit -replace '\\', '/')
   Run "Compiling" @('cmd', '/d', '/c', "`"$Root\build.cmd`"")
 }
 

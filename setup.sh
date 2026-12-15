@@ -49,12 +49,19 @@ fi
 
 # The toolkit: PCRECOMP, else ../pcrecomp (cloned there if it is missing).
 PCRECOMP=${PCRECOMP:-$(cd .. && pwd)/pcrecomp}
+PCRECOMP_URL=${PCRECOMP_URL:-https://github.com/CodaLilitari/pcrecomp}
+PCRECOMP_BRANCH=${PCRECOMP_BRANCH:-hellbender-linux-needs}
 if [ ! -d "$PCRECOMP/runtime/win32hle" ]; then
-  say "  cloning pcrecomp into $PCRECOMP"
-  git clone -q --depth 1 https://github.com/sp00nznet/pcrecomp "$PCRECOMP" || fail "could not clone pcrecomp into $PCRECOMP"
+  say "  cloning pcrecomp ($PCRECOMP_URL @ $PCRECOMP_BRANCH) into $PCRECOMP"
+  git clone -q --depth 1 -b "$PCRECOMP_BRANCH" "$PCRECOMP_URL" "$PCRECOMP" || fail "could not clone pcrecomp into $PCRECOMP"
 fi
-grep -q u_TranslateMDISysAccel "$PCRECOMP/runtime/win32hle/user32.c" && grep -q wout_retire "$PCRECOMP/runtime/win32hle/winmm.c" \
-  || fail "$PCRECOMP is too old for Hellbender (MFC's MDI child and view, waveOut on a stream): git -C $PCRECOMP pull"
+grep -q u_TranslateMDISysAccel "$PCRECOMP/runtime/win32hle/user32.c" \
+  && grep -q wout_retire "$PCRECOMP/runtime/win32hle/winmm.c" \
+  && grep -q hle_ui_paint_enable "$PCRECOMP/runtime/win32hle/ui_paint.c" \
+  && grep -q hle_smack_register "$PCRECOMP/runtime/win32hle/smack.c" \
+  && grep -q hle_dplay1_register "$PCRECOMP/runtime/win32hle/dplay1_sp.c" \
+  && grep -q cdda_open "$PCRECOMP/runtime/cdda/cdda.c" \
+  || fail "$PCRECOMP is missing required win32hle/cdda support (ui_paint, smack, dplay1_sp, cdda): update to $PCRECOMP_BRANCH or set PCRECOMP"
 export PCRECOMP
 say "  pcrecomp: $PCRECOMP"
 
