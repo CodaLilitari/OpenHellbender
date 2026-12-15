@@ -644,7 +644,22 @@ static int WINAPI hb_SetDIBitsToDevice(HDC d, int x, int y, DWORD w, DWORD h, in
     return r;
 }
 
+/* HELLBEND.EXE @ 0x004398FB creates a named single-instance semaphore and
+ * exits immediately if GetLastError() == ERROR_ALREADY_EXISTS (0xB7). Scope
+ * named semaphores per PID so two local Windows instances can run side-by-side
+ * for loopback multiplayer, matching Linux win32hle's per-process semantics. */
+static HANDLE WINAPI hb_CreateSemaphoreA(LPSECURITY_ATTRIBUTES sa, LONG init, LONG maxc, LPCSTR name) {
+    char scoped[MAX_PATH];
+    if (name && *name) {
+        _snprintf(scoped, sizeof scoped - 1, "%s_%lu", name, (unsigned long)GetCurrentProcessId());
+        scoped[sizeof scoped - 1] = 0;
+        name = scoped;
+    }
+    return CreateSemaphoreA(sa, init, maxc, name);
+}
+
 static void redirect_calls(void) {
+    native32_redirect("CreateSemaphoreA", (void*)hb_CreateSemaphoreA);
     native32_redirect("GetVersion", (void*)hb_GetVersion);
     native32_redirect("BitBlt", (void*)hb_BitBlt);
     native32_redirect("StretchBlt", (void*)hb_StretchBlt);
