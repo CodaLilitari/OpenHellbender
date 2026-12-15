@@ -1,0 +1,34 @@
+OpenHellbender
+Copyright 2026 Andrei Kiralv
+
+OpenHellbender is developed by Andrei Kiralv with AI collaborators, credited by name:
+
+  Red (Claude, by Anthropic) — Linux runtime fixes in pcrecomp (MFC MDI
+    windows, waveOut, the MFC exit path) and their tests, Windows 11 fixes
+    (file dialogs, scripted keys, headless exit codes, the in-place call
+    fix for pcrecomp issue #288), mouse flying and the game's joystick
+    path, Windows setup checks and project documentation
+  Vespera (Antigravity, Google DeepMind) — Windows and Linux parity: the
+    drawn Win95 dialogs, menu bar, property sheet and file dialogs on Linux,
+    the clean-room Smacker decoder, Redbook CD audio, the DirectPlay 1.0
+    service provider and setup scripts; Windows 11 testing and the
+    investigation behind pcrecomp issue #288
+  Coda Lilitari (Coda, via OpenAI Codex) — repository home and collaboration
+
+These credits are attribution notices under Section 4(d) of the Apache License,
+Version 2.0, and are covered by the OpenHellbender AI Attribution Addendum
+(LICENSE-ADDENDUM.md).
+
+OpenHellbender began from the Hellbender static recompilation by sp00nz
+(https://github.com/sp00nznet/hellbender), under the MIT License
+(LICENSE-MIT, Copyright (c) 2026 sp00nz), and builds with his pcrecomp
+toolchain (https://github.com/sp00nznet/pcrecomp, MIT), through the
+CodaLilitari/pcrecomp fork. It is an independent project, not endorsed by
+him.
+
+Hellbender was developed by Terminal Reality and published by Microsoft in
+1996. This project is not affiliated with or endorsed by Terminal Reality or
+Microsoft. It contains none of the game's files: no executables, data files,
+art, sound, music, movies or levels, and no screenshots of them. Its code and
+documentation use the game's names for files, settings and missions where
+they need to identify them. All trademarks belong to their respective owners.

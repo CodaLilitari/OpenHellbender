@@ -1,117 +1,57 @@
-# Hellbender: Static Recompilation
+# OpenHellbender
 
-Static recompilation of **Hellbender** (Terminal Reality for Microsoft, 1996),
-the sequel to [Fury3](https://github.com/sp00nznet/fury3) on the same
-voxel-terrain engine, from its shipping `HELLBEND.EXE` to native C. A 32-bit
-host runs the lifted game on Windows, through Windows' own DLLs, and on
-Linux, through pcrecomp's own Win32 layer, with no Wine. No emulator, and
-nothing from IDA: every line comes from the binary, through the
-[pcrecomp](https://github.com/CodaLilitari/pcrecomp/tree/hellbender-linux-needs)
-toolchain (`hellbender-linux-needs`, forked from
-[sp00nznet/pcrecomp](https://github.com/sp00nznet/pcrecomp)).
+A reverse-engineering and reimplementation project for **Hellbender**
+(Terminal Reality / Microsoft, 1996), with the goal of running it natively and
+well on modern PCs, in the spirit of
+[OpenJKDF2](https://github.com/shinyquagsire23/OpenJKDF2) and
+[OpenOutwars](https://github.com/CodaLilitari/OpenOutwars).
 
-## Status
+It starts from [sp00nznet's static recompilation](https://github.com/sp00nznet/hellbender)
+of the game's `HELLBEND.EXE`: every function of the game, lifted to C by the
+[pcrecomp](https://github.com/sp00nznet/pcrecomp) toolchain, running on a
+32-bit host on Windows (through Windows' own DLLs) and on Linux (through
+pcrecomp's own Win32 layer, with no Wine). OpenHellbender keeps that game
+running while its code is replaced, piece by piece, with readable C, and
+modernised: SDL3, a renderer on the graphics card with higher resolutions and
+HD texture packs, in-game menus, and new netcode. The
+[roadmap](docs/roadmap.md) has the plan.
 
-**Full Linux (`runtime/win32hle`) and Windows (`runtime/native32`) parity.**
-From a fresh clone it catalogs, lifts (`9,362` functions, **0 errors**, 100%
-live callable coverage), and builds natively on both Windows and Linux. Both
-platforms support the full 23-mission campaign through the Mission 23 victory
-cutscene (`ending.smk` + `credits.smk`), Smacker FMVs, Redbook CD audio
-(`--cue`) with `.MOD` fallback, Save/Restore, high-resolution scaling
-(`--res WxH`, F4/F10/F11/F12, `hellbender-recomp.ini`), gamepads
-(XInput on Windows, SDL2 `SDL_GameController` on Linux, plus `--fake-pad`),
-and DirectPlay 1.0 TCP/UDP LAN/loopback multiplayer verified all the way into
-live 2-player 3D flight. On Linux, `win32hle` draws all Win95 dialogs,
-controls, owner-draw buttons/combos, the `Game | View | Options | Help` menu
-bar, the 4-tab `Options -> Settings...` property sheet, and an interactive
-Save/Open file dialog natively via SDL2.
+## Project status
 
-| Stage | State |
-|---|---|
-| Version recompiled | `HELLBEND.EXE`, 1,685,504 bytes, MS Link 3.10, MFC 4; byte-identical to the retail disc's; no copy protection in the file |
-| Lift | **9,362** functions in the dispatch table (87.9% of `.text`, **100% live callable coverage** incl. `0x0049E0E0`), **0 errors**; pcrecomp `cpp/rtti.py`, `disasm32` and `drive32`, no IDA |
-| Windows | `runtime/native32`: full campaign (Mission 1 through Mission 23 victory `ending.smk` + `credits.smk`), Smacker movies, `--cue` CDDA / `.MOD`, Save & Restore, XInput pad, D3D11 presenter, DirectPlay 1.0 LAN/loopback 2-player flight |
-| Linux | `runtime/win32hle`, gcc `-m32` + SDL2 (no Wine): drawn Win95 dialogs/controls + Menu `129` + 4-tab `Options -> Settings...` `PropertySheetA` + interactive File Open/Save, clean-room `SMK2` movies (all 32 retail `.SMK`s), `--cue` CDDA / `.MOD`, SDL2 gamepad, `--res` + F10/INI, Save & Restore, full 23-mission campaign + victory cutscenes, DirectPlay 1.0 LAN/loopback 2-player flight |
-| Window | Shared presenter (D3D11 on Windows, SDL2 on Linux): resizable window, `--res WxH`, sharp/smooth/CRT/nearest/integer scaling, F11/Alt+Enter/F4 fullscreen, F10 settings menu, `hellbender-recomp.ini`; `--classic` on Windows |
-| Pad | XInput (Windows) and SDL2 `SDL_GameController` (Linux) driving the game's own joystick code and flight model; `--no-pad` and scripted `--fake-pad` on both |
-| Mouse | (Windows) flies the ship through the same joystick code: steer toward a cross pointer, or turn as the mouse moves; left fires, right next weapon, wheel throttle; arrows keep flying alongside; `F10 > Mouse`, `--no-mouse`, scripted `--fake-mouse` |
-| Sound & CDDA | 11 kHz stereo waveOut mix + optional `--cue` BIN/CUE Redbook CD audio (`44.1 kHz` stereo, with clean `.MOD` fallback when no `.cue` is present); exact `--wav` capture on both |
-| Movies | Native `SMACKW32.DLL` on Windows; clean-room pure-C `SMK2`/`SMK4` video + audio decoder on Linux (all 32 `.SMK` files in `system\Story`, 21,379 frames validated) |
-| Multiplayer | Cross-platform DirectPlay 1.0 Service Provider (`dpwsock.dll` / `dpsocket.dll` TCP star + UDP session discovery, loopback `127.0.0.1` bind by default, `--mp-host` / `--mp-port` / `--mp-bind`, `--native-dplay` opt-out on Windows), verified to live 2-player 3D flight in `Box Forest` on both |
-| Setup | `Setup.cmd` / `tools/setup.ps1` (Windows) and `setup.sh` (Linux), both verified from fresh clones |
+- **Runs today (the recomp, extended):** from a fresh clone it catalogs and
+  lifts the game (9,362 functions, 0 errors) and builds natively on Windows
+  and Linux. Every mission and the ending can be reached (checked by skipping
+  ahead with the game's own cheat), and movies, Redbook CD audio from a disc
+  image (or the game's `.MOD` music), saves, scaling to any window size,
+  controllers, mouse flying (Windows) and two-player DirectPlay 1.0 on a LAN
+  work. [docs/bringup.md](docs/bringup.md) logs every wall hit on Windows and
+  Linux and its fix.
+- **Phase 2, replacing the lifted code, has not started.** First come a
+  recorder for traces of the unmodified game, to check each replacement
+  against, and a survey of the software renderer, the way to higher
+  resolutions and HD textures.
+- **Upstream:** fixes the faithful recomp needs also go to
+  [sp00nznet/hellbender](https://github.com/sp00nznet/hellbender) and
+  [sp00nznet/pcrecomp](https://github.com/sp00nznet/pcrecomp) as pull requests.
 
-[docs/bringup.md](docs/bringup.md) logs every wall hit on Windows and Linux and its fix.
+## Bring your own copy
 
-## Screenshots
-
-### Linux (`runtime/win32hle`, native SDL2, no Wine)
-
-| Quick Configuration (265) | Options -> Settings (`PropertySheetA`) |
-|:---:|:---:|
-| ![Quick Configuration on Linux](docs/screenshots/linux-quickconfig.png) | ![Options PropertySheet on Linux](docs/screenshots/linux-options.png) |
-
-| Mission 1 at 1280x960 (`--fake-pad` banking & lasers) | Live 2-player DirectPlay 1.0 flight (`Box Forest`) |
-|:---:|:---:|
-| ![Mission 1 1280x960 on Linux](docs/screenshots/linux-mission1-1280.png) | ![2-player multiplayer flight on Linux](docs/screenshots/linux-multiplayer.png) |
-
-### Windows (`runtime/native32`, D3D11 presenter)
-
-| Title | Intro movie | Mission 1 |
-|:---:|:---:|:---:|
-| ![The title](docs/screenshots/title.png) | ![The intro movie](docs/screenshots/intro.png) | ![Mission 1](docs/screenshots/mission1.png) |
-
-![The pad alone, --fake-pad on Windows, at 1280x960: before (top left), left stick right (top right), A fires (bottom left), left stick up (bottom right)](docs/screenshots/pad.png)
-
-## What the remaster adds
-
-- **Shared presenter & scaling (Windows & Linux):** resizable window at any
-  size with sharp, smooth, CRT, nearest, or integer scaling (`--scale`),
-  blur or black sidebars (`--bars`), borderless fullscreen via F11,
-  Alt+Enter, or the game's own F4, an F10 in-game settings overlay, and
-  persistent `hellbender-recomp.ini` beside the binary.
-- **High resolution:** `--res 1280x960` (any multiple-of-4 size up to
-  `3840x2160`, or `[display] resolution` in `hellbender-recomp.ini`).
-- **Native Win95 UI on Linux:** opt-in `win32hle` Win95 compositor drawing
-  Quick Configuration (`265`, with full background artwork, owner-draw
-  metallic buttons, and owner-draw combos), New Game (`502`), the
-  `Game | View | Options | Help` menu bar, the 4-tab `Options -> Settings...`
-  `PropertySheetA`, multiplayer setup/lobby/ship-selection dialogs, and an
-  interactive Save/Open file dialog.
-- **Gamepad support (Windows & Linux):** XInput on Windows and SDL2
-  `SDL_GameController` with hotplug on Linux drive the game's own joystick
-  code so its analog flight model and button settings apply:
-  - Left stick: pitch and yaw.
-  - A or RT: fire. B: next weapon.
-  - RB and LB: throttle up and down.
-  - Right stick: roll.
-  - Y: Enter. Start: Esc.
-- **Movies & CD audio:** automatic `system\Story` discovery when
-  `HELLBEND.INI`'s `[CD-ROM] CDROMPath` is empty or points to a missing
-  drive (using native `SMACKW32.DLL` on Windows and a clean-room pure-C
-  `SMK2`/`SMK4` decoder on Linux), plus optional Redbook CD audio via
-  `--cue FILE.cue` (or auto-detected `*.cue` in the game folder) with clean
-  `.MOD` music fallback when no disc image is present.
-- **LAN / loopback multiplayer:** cross-platform DirectPlay 1.0 Service
-  Provider (`dpwsock.dll` / `dpsocket.dll`) using UDP session discovery
-  (`port+1`) and a framed TCP star (`port`, default `2300`), working out of
-  the box on both Linux and Windows (`--mp-host` / `--mp-port` / `--mp-bind`).
-  Listening sockets bind `127.0.0.1` (loopback) by default; pass
-  `--mp-bind 0.0.0.0` (or `HB_MP_BIND=0.0.0.0`) to host on LAN or cross-OS.
-- **`--classic` (Windows):** the game in its original Win32 windows.
-
-## Getting Started
-
-You need **your own Hellbender** CD. The game folder is the one its setup
-makes, or the CD's files copied out:
+This repository contains **code, documentation and hashes only**. It never
+ships the game's executable or DLLs, its data files, art, sound, music, movies
+or levels, or screenshots of them. The lifted C is generated on your machine,
+from your own copy, into the gitignored `src/recomp/gen/`. You need your own
+Hellbender CD, or its files copied out:
 
 - `HELLBEND.EXE` (and `SMACKW32.DLL` on Windows);
 - `system\GAME.POD`, `STARTUP.POD`, `HELLBEND.INI` and `HELLBEND.INF`;
 - `system\Story\` for the movies (optional);
-- a Redbook `.cue`/`.bin` disc image for CD audio (optional; `.MOD` music
-  plays automatically without one).
+- a Redbook `.cue`/`.bin` disc image for CD audio (optional; the game's
+  `.MOD` music plays without one).
 
-Nothing from the game is in this repository or downloaded for you. The lifted
-C is generated on your machine, into the gitignored `src/recomp/gen/`.
+The reference executable is the retail CD's `HELLBEND.EXE`: 1,685,504 bytes,
+SHA-256 `0044f711594744450040cefe7fee14a1e0f2c1136434fe54a680e99ea9424a5b`.
+
+## Getting started
 
 ### The setup scripts
 
@@ -177,66 +117,98 @@ Common trip-ups:
 - A small install leaves `GAME.POD` on the CD: copy `system\GAME.POD` into
   the game folder or keep the CD mounted.
 
-## Usage
+Every option, the in-game controls and the scripted test options are in
+[docs/usage.md](docs/usage.md).
 
-Most runtime options are shared across Windows (`build\hellbender.exe`) and
-Linux (`build-linux/hellbender`):
+## What it adds today
 
-```text
---run                              launch the game (omitting it performs a map+bind dry run)
---game DIR                         game folder (default: game/)
---res WxH                          render resolution, e.g. 1280x960 (320x200..3840x2160, multiples of 4)
---scale MODE                       sharp | smooth | crt | nearest | integer
---bars MODE                        blur | black
---fullscreen | --windowed          override fullscreen state (persisted in hellbender-recomp.ini)
---classic                          (Windows) use the original 1996 Win32 windows
---start MODE                       (Linux) dialog (default: drawn Quick Config 265) | menu | new |
-                                   multiplayer | restore | demo | close
---save NAME                        (Linux) deterministic data/NAME.hel for Save/Restore (interactive
-                                   runs without --save open a drawn Win95 file dialog)
---cue FILE.cue                     Redbook BIN/CUE image for CD audio (also auto-detects *.cue in game/)
---no-pad                           disable XInput / SDL2 gamepad provider
---no-mouse                         (Windows) no flying with the mouse (F10 > Mouse; [hellbender] mouse=0)
---mp-host HOST                     DirectPlay 1.0 discovery/join host IP (or env HB_MP_HOST)
---mp-port PORT                     DirectPlay 1.0 TCP port, UDP on port+1 (default 2300; env HB_MP_PORT)
---mp-bind ADDR                     DirectPlay 1.0 host bind address (default 127.0.0.1; use 0.0.0.0 for LAN; env HB_MP_BIND)
---native-dplay                     (Windows) bypass built-in DirectPlay 1.0 SP and load retail dpwsock.dll
---wav FILE.wav                     record game audio to a WAV file (exact RIFF/data headers)
-```
+- **Shared presenter & scaling (Windows & Linux):** resizable window at any
+  size with sharp, smooth, CRT, nearest, or integer scaling (`--scale`),
+  blur or black sidebars (`--bars`), borderless fullscreen via F11,
+  Alt+Enter, or the game's own F4, an F10 in-game settings overlay, and
+  persistent `hellbender-recomp.ini` beside the binary.
+- **High resolution:** `--res 1280x960` (any multiple-of-4 size up to
+  `3840x2160`, or `[display] resolution` in `hellbender-recomp.ini`) for the
+  picture the window shows. The game still draws its 3D at its own
+  resolution; the renderer work in the [roadmap](docs/roadmap.md) changes that.
+- **Native Win95 UI on Linux:** opt-in `win32hle` Win95 compositor drawing
+  Quick Configuration (`265`, with full background artwork, owner-draw
+  metallic buttons, and owner-draw combos), New Game (`502`), the
+  `Game | View | Options | Help` menu bar, the 4-tab `Options -> Settings...`
+  `PropertySheetA`, multiplayer setup/lobby/ship-selection dialogs, and an
+  interactive Save/Open file dialog.
+- **Gamepad support (Windows & Linux):** XInput on Windows and SDL2
+  `SDL_GameController` with hotplug on Linux drive the game's own joystick
+  code so its analog flight model and button settings apply:
+  - Left stick: pitch and yaw.
+  - A or RT: fire. B: next weapon.
+  - RB and LB: throttle up and down.
+  - Right stick: roll.
+  - Y: Enter. Start: Esc.
+- **Mouse flying (Windows):** in flight the pointer becomes a cross held in
+  the window and the ship turns toward it; left button fire, right button
+  next weapon, wheel throttle, middle button back to the crosshair; the
+  arrows keep flying the ship alongside the pad. `F10 > Mouse` for its
+  settings ([usage](docs/usage.md)).
+- **Movies & CD audio:** automatic `system\Story` discovery when
+  `HELLBEND.INI`'s `[CD-ROM] CDROMPath` is empty or points to a missing
+  drive (using native `SMACKW32.DLL` on Windows and a clean-room pure-C
+  `SMK2`/`SMK4` decoder on Linux), plus optional Redbook CD audio via
+  `--cue FILE.cue` (or auto-detected `*.cue` in the game folder) with clean
+  `.MOD` music fallback when no disc image is present.
+- **LAN / loopback multiplayer:** cross-platform DirectPlay 1.0 Service
+  Provider (`dpwsock.dll` / `dpsocket.dll`) using UDP session discovery
+  (`port+1`) and a framed TCP star (`port`, default `2300`), working out of
+  the box on both Linux and Windows (`--mp-host` / `--mp-port` / `--mp-bind`).
+  Listening sockets bind `127.0.0.1` (loopback) by default; pass
+  `--mp-bind 0.0.0.0` (or `HB_MP_BIND=0.0.0.0`) to host on LAN or cross-OS.
+- **`--classic` (Windows):** the game in its original Win32 windows.
 
-In-game controls: `F2` New Game, `Enter` Begin Mission, `Esc` skip movie /
-End Game in flight, `Arrows` pitch/yaw, `X`/`Z` throttle, `Space` fire,
-`Ctrl+S` save, `F4`/`F11`/`Alt+Enter` fullscreen, `F10` remaster settings,
-`F12` cycle scaling filter.
+## What we know so far
 
-The mouse flies the ship on Windows (the game itself never had mouse
-control). In flight the pointer becomes a cross held in the window, and the
-ship turns toward it: on the crosshair it flies straight, and the farther the
-pointer is from it the faster it turns. The left button fires, the right one
-picks the next weapon, the wheel moves the throttle, and the middle button
-puts the pointer back on the crosshair. Menus, dialogs, Alt+Tab and the pause
-give the pointer back. `F10 > Mouse` turns it off, inverts it, sets its speed,
-or switches to turning as the mouse moves, with the pointer hidden (saved in
-`hellbender-recomp.ini`'s `[hellbender]`: `mouse`, `mouse_look`,
-`mouse_invert`, `mouse_speed` in percent). It works through the game's own
-joystick code, together with the pad and the arrows, which keep flying the
-ship when the game reads the joystick.
+| | |
+| --- | --- |
+| Executable | `HELLBEND.EXE`, linked 4 September 1996 (PE timestamp `0x322DFC6A`) by MS Link 3.10, with MFC 4 (its window classes, such as `AfxFrameOrView40s`); image base `0x400000`, entry `0x4ADD30` |
+| Graphics | 3D drawn in software into 8-bit pictures (320×200, 320×400 and 640×480 seen), shown through GDI, or DirectDraw in the game's own full screen |
+| Input | the keyboard through window messages; a joystick through WINMM: `joyGetPos`, imported, and `joyGetPosEx`, which `0x45BDE0` looks up on `winmm.dll` and `0x45BF90` reads in flight |
+| Audio | one waveOut mix at 11,025 Hz; music from the CD's audio tracks (MCI) or `.MOD` |
+| Movies | Smacker (`SMACKW32.DLL`), 32 `.SMK` files in `system\Story` |
+| Multiplayer | DirectPlay 1.0, with `DPWSOCK.DLL`, `DPSOCKET.DLL` and `DPSERIAL.DLL` in `system\` |
+| Data | `system\GAME.POD` and `STARTUP.POD`; settings in `system\HELLBEND.INI` |
 
-Headless & automated test options (supported on both hosts):
+Names and findings go in the [symbol map](symbols/hellbender_retail.csv).
 
-- `--headless`: run on a private desktop (Windows) or dummy SDL driver (Linux).
-- `--mute` (or `PCRECOMP_MUTE=1` on Windows): silence audio output.
-- `--watchdog S`: stop cleanly after `S` seconds.
-- `--shot S FILE`: save a screenshot at second `S` (`.bmp` on Windows, `.ppm` on Linux).
-- `--key VK@S[:MS]`: press (or hold for `MS` ms) virtual key `VK` at second `S`.
-- `--type TEXT@S`: type characters at second `S` (e.g. cheat codes such as `STEROID`, `IMSTUCK`, `AUNTEM8`).
-- `--cmd ID@S`: (Windows) post `WM_COMMAND` `ID` at second `S`.
-- `--fake-pad S MS BUTTONS LX LY RX RY LT RT`: inject scripted gamepad input.
-- `--fake-mouse S MS VX VY BUTTONS`: (Windows) scripted mouse in flight, moving `VX`,`VY` pixels a second of a 640x480 window, `BUTTONS` held (1 left, 2 right, 4 middle).
-- `--windows`, `--trace`: (Linux) log window tree with shots / trace HLE calls.
+## Roadmap
+
+The plan follows the path that worked for OpenJKDF2 and OpenOutwars: keep the
+game running while its code is replaced piece by piece, then drop the
+original executable. Details in [docs/roadmap.md](docs/roadmap.md).
+
+| Phase | What it covers | State |
+| --- | --- | --- |
+| 0. Survey | fingerprint the executable, document the formats, compare the demo with retail | started: the retail executable is fingerprinted |
+| 1. Map | name the recomp's functions and the game's data in the [symbol map](symbols/hellbender_retail.csv) | started: the joystick code |
+| 2. Replace | readable C in place of lifted functions, each checked against traces of the unmodified game ([ledger](docs/replacements.md)) | not started; the trace recorder comes first |
+| 3. Modernise | SDL3 platform layer; a renderer on the GPU with a classic and an enhanced mode, higher resolutions and HD texture packs; in-game menus in place of the Win95 dialogs; internet play through a lobby beside DirectPlay | planned |
+| 4. Standalone | a 64-bit program without the original executable, on more platforms | planned |
+
+## Credits
+
+- **Andrei Kiralv**, who leads the project.
+- AI collaborators, also credited in [NOTICE](NOTICE): **Red** (Claude, by
+  Anthropic), **Vespera** (Antigravity, Google DeepMind) and **Coda Lilitari**
+  (Coda, via OpenAI Codex).
+- **sp00nz** ([sp00nznet](https://github.com/sp00nznet)), whose Hellbender
+  static recompilation this project starts from, and whose pcrecomp it builds
+  with.
+- Hellbender was made by Terminal Reality and published by Microsoft.
 
 ## License
 
-MIT for this repository's own code ([LICENSE](LICENSE)). Hellbender is
-© 1996 Microsoft Corporation and Terminal Reality, Inc. None of its files,
-and nothing generated from them, is in this repository.
+OpenHellbender is licensed under the Apache License, Version 2.0
+([LICENSE](LICENSE)), with the [AI attribution addendum](LICENSE-ADDENDUM.md);
+[NOTICE](NOTICE) holds the credits it protects. The project began from
+sp00nznet's Hellbender recompilation, under the MIT License
+([LICENSE-MIT](LICENSE-MIT), Copyright (c) 2026 sp00nz), whose notice it
+keeps. Hellbender is © 1996 Microsoft Corporation and Terminal Reality, Inc.
+None of its files, and nothing generated from them, is in this repository.

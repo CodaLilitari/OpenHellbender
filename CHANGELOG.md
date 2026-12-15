@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **OpenHellbender** begins here, from sp00nznet's Hellbender static
+  recompilation (MIT, kept in `LICENSE-MIT`), Vespera's Windows and Linux
+  parity and mouse flying: Apache-2.0 with the AI attribution addendum
+  (`LICENSE`, `LICENSE-ADDENDUM.md`, `NOTICE`), `AGENTS.md`, the roadmap
+  (`docs/roadmap.md`), the replacement ledger (`docs/replacements.md`), the
+  symbol map (`symbols/hellbender_retail.csv`, starting with the joystick
+  code) and `docs/usage.md`, moved out of the README.
 - **Mouse flying on Windows** (`src/runtime/pad.c`): the mouse, the pad and the
   arrow keys share the game's joystick. In flight the pointer is held in the
   window as a cross and the ship turns toward it (or, with `F10 > Mouse >
@@ -56,6 +63,10 @@ All notable changes to this project are documented here. The format follows
   `--windowed`/`--no-pad` CLI shadowing and F4 INI persistence, prevented
   Save/Open file dialog CWD drift (`OFN_NOCHANGEDIR`), and scoped
   `CreateSemaphoreA` names per PID for local 2-instance loopback multiplayer.
+
+### Removed
+- The screenshots of the game's art in `docs/screenshots/` (bring your own
+  copy; pictures go on GitHub as attachments, `AGENTS.md`).
 
 ## [0.1.0] - 2026-12-06
 

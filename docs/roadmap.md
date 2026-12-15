@@ -1,0 +1,43 @@
+# Roadmap
+
+The plan follows the path that worked for OpenJKDF2 and OpenOutwars: keep the game running while its code is replaced piece by piece, then drop the original executable entirely.
+
+OpenHellbender starts further along that path than OpenOutwars did. OpenOutwars runs its C inside the original 32-bit program through a hook DLL. Here, sp00nznet's static recompilation already runs every function of `HELLBEND.EXE` as C on Windows and Linux ([bringup.md](bringup.md)), so the game is already ours to change, function by function, and the recomp's own builds are the reference to check each change against.
+
+## Phase 0: survey (started)
+
+- The retail CD's `HELLBEND.EXE` is fingerprinted: 1,685,504 bytes, SHA-256 `0044f711594744450040cefe7fee14a1e0f2c1136434fe54a680e99ea9424a5b`, linked 4 September 1996 by MS Link 3.10, MFC 4, image base `0x400000`, entry `0x4ADD30` ([README](../README.md#what-we-know-so-far)).
+- To do: document the game's files (`.POD` archives, `HELLBEND.INI` and `.INF`, missions, models and textures) with a read-only tool for each; hashes for other builds.
+- To do: compare the Hellbender demo with retail. It may hold things the retail game does not.
+
+## Phase 1: map the executable (started)
+
+The recomp's catalog finds every function (9,362 entries in the dispatch table, from 620 seeds in the RTTI of the game's C++ classes and the code they reach) and lifts each to C. What it does not do is name them: that is the [symbol map](../symbols/hellbender_retail.csv), in OpenOutwars' five-field format ([AGENTS.md](../AGENTS.md#symbols)). It starts with the joystick code found while adding mouse flying: `0x45BDE0` looks up `joyGetPosEx` on `winmm.dll`, and `0x45BF90` reads the stick through it in flight.
+
+Next: the renderer's functions (Phase 3 needs them first), the input and the mission loop, then the rest by subsystem.
+
+## Phase 2: replace (not started)
+
+Readable C takes the place of lifted functions, one batch at a time. No hook DLL is needed, because the recomp already builds every function from C: a replacement takes the lifted function's place in the build. How it takes that place (the lifter leaving the function out, or the link preferring ours) is the first job of this phase, with the trace recorder.
+
+- **Traces:** scripted, headless runs of the unmodified recomp (`--key`, `--fake-pad`, `--fake-mouse`, `--shot`) recorded tick by tick, so a run with replacements can be compared with them, as OpenOutwars does with traces of its original game.
+- **The ledger:** every replacement, with its address and how it was checked, in [replacements.md](replacements.md).
+
+## Phase 3: modernise (planned)
+
+Each subsystem moves behind a portable platform layer, as in OpenOutwars' Phase 3:
+
+- **Platform:** SDL3 for the window, the keyboard and raw mouse, controllers and rebinding, and audio; it takes the place of the Win32 the game runs on today (`native32` on Windows, `win32hle` on SDL2 on Linux).
+- **Renderer:** the game draws its 3D in software into 8-bit pictures no larger than 640×480. Moving that drawing onto the graphics card (OpenGL 3.3 / ES 3.0 and the SDL3 GPU API) gives higher resolutions, and textures keyed by their content let HD texture packs replace them. A classic mode keeps the software look; an enhanced mode is the new one.
+- **Interface:** in-game menus in place of the Windows 95 dialogs (Quick Configuration, New Game, the Options property sheet, the file dialogs).
+- **Network:** internet play through a lobby, beside a DirectPlay-compatible transport, keeping the game's own way of staying in sync. Deeper changes, such as hiding lag, wait for Phase 4.
+- **Sound:** the 11 kHz mix and the CD music, with room for HD sound packs, as OpenOutwars plans them.
+
+## Phase 4: standalone (planned)
+
+A 64-bit program that needs no `HELLBEND.EXE`, reading the player's own game files, on Windows, Linux and more, once the game's code has been replaced.
+
+## Alongside
+
+- **Upstream:** fixes the faithful recomp needs go to [sp00nznet/hellbender](https://github.com/sp00nznet/hellbender) and [sp00nznet/pcrecomp](https://github.com/sp00nznet/pcrecomp) as pull requests.
+- **Linux mouse flying:** the Windows host has it (`src/runtime/pad.c`); `src/linux/pad_linux.c` does not yet.

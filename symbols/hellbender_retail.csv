@@ -1,0 +1,10 @@
+# HELLBEND.EXE retail CD sha256=0044f711594744450040cefe7fee14a1e0f2c1136434fe54a680e99ea9424a5b image_base=0x400000
+address,name,kind,confidence,comment
+004ADD30,entry,func,confirmed,"PE entry point"
+0043ACD0,cursor_recenter,func,likely,"GetWindowRect of the window at [[ecx+0x1C]+0x1C], then SetCursorPos(left + 160, top + 100) while [0x57976C] is set and [0x512644] is not 480; no direct callers, reached through a table"
+0045BDE0,joystick_init,func,confirmed,"GetModuleHandleA(""winmm.dll"") to [0x50C8DC], GetProcAddress(""joyGetPosEx"") to [0x50C8D8], then joyGetDevCapsA(0, buffer, 0x194); called from 0x448889, 0x448D87, 0x473BB9, 0x4901E8 and 0x4902D9"
+0045BF90,joystick_poll,func,confirmed,"reads the stick through [0x50C8D8] (joyGetPosEx) at 0x45BFB2, or joyGetPos at 0x45C096; called from 0x40E867, 0x425C57, 0x463E01, 0x4817D8 and 0x490E68"
+0049E0E0,window_new_handler,func,likely,"MFC's ID_WINDOW_NEW command handler, in none of the game's menus; its start was found by the catalog's ret imm16 rule"
+00512578,joystick_active,data,confirmed,"[Control] joystickActive, read at 0x42CD19 and stored at 0x42CD28; the Quick Configuration shows 0 as Keyboard and 1 as Gamepad"
+0050C8D8,p_joyGetPosEx,data,confirmed,"joyGetPosEx, from GetProcAddress at 0x45BE30; 0x45BF90 calls through it"
+0050C8DC,h_winmm,data,confirmed,"winmm.dll's module handle, from GetModuleHandleA at 0x45BE1B"
