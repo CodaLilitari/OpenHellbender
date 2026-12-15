@@ -36,7 +36,7 @@ Save/Open file dialog natively via SDL2.
 | Pad | XInput (Windows) and SDL2 `SDL_GameController` (Linux) driving the game's own joystick code and flight model; `--no-pad` and scripted `--fake-pad` on both |
 | Sound & CDDA | 11 kHz stereo waveOut mix + optional `--cue` BIN/CUE Redbook CD audio (`44.1 kHz` stereo, with clean `.MOD` fallback when no `.cue` is present); exact `--wav` capture on both |
 | Movies | Native `SMACKW32.DLL` on Windows; clean-room pure-C `SMK2`/`SMK4` video + audio decoder on Linux (all 32 `.SMK` files in `system\Story`, 21,379 frames validated) |
-| Multiplayer | Cross-platform DirectPlay 1.0 Service Provider (`dpwsock.dll` / `dpsocket.dll` TCP star + UDP session discovery, `--mp-host` / `--mp-port`, `--native-dplay` opt-out on Windows), verified to live 2-player 3D flight in `Box Forest` on both |
+| Multiplayer | Cross-platform DirectPlay 1.0 Service Provider (`dpwsock.dll` / `dpsocket.dll` TCP star + UDP session discovery, loopback `127.0.0.1` bind by default, `--mp-host` / `--mp-port` / `--mp-bind`, `--native-dplay` opt-out on Windows), verified to live 2-player 3D flight in `Box Forest` on both |
 | Setup | `Setup.cmd` / `tools/setup.ps1` (Windows) and `setup.sh` (Linux), both verified from fresh clones |
 
 [docs/bringup.md](docs/bringup.md) logs every wall hit on Windows and Linux and its fix.
@@ -93,7 +93,9 @@ Save/Open file dialog natively via SDL2.
 - **LAN / loopback multiplayer:** cross-platform DirectPlay 1.0 Service
   Provider (`dpwsock.dll` / `dpsocket.dll`) using UDP session discovery
   (`port+1`) and a framed TCP star (`port`, default `2300`), working out of
-  the box on both Linux and Windows (`--mp-host` / `--mp-port`).
+  the box on both Linux and Windows (`--mp-host` / `--mp-port` / `--mp-bind`).
+  Listening sockets bind `127.0.0.1` (loopback) by default; pass
+  `--mp-bind 0.0.0.0` (or `HB_MP_BIND=0.0.0.0`) to host on LAN or cross-OS.
 - **`--classic` (Windows):** the game in its original Win32 windows.
 
 ## Getting Started
@@ -195,6 +197,7 @@ Linux (`build-linux/hellbender`):
 --no-pad                           disable XInput / SDL2 gamepad provider
 --mp-host HOST                     DirectPlay 1.0 discovery/join host IP (or env HB_MP_HOST)
 --mp-port PORT                     DirectPlay 1.0 TCP port, UDP on port+1 (default 2300; env HB_MP_PORT)
+--mp-bind ADDR                     DirectPlay 1.0 host bind address (default 127.0.0.1; use 0.0.0.0 for LAN; env HB_MP_BIND)
 --native-dplay                     (Windows) bypass built-in DirectPlay 1.0 SP and load retail dpwsock.dll
 --wav FILE.wav                     record game audio to a WAV file (exact RIFF/data headers)
 ```

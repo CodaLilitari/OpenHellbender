@@ -40,11 +40,13 @@
 #define VGA_PROBE_FN 0x00439EB0u   /* the startup's VGA probe, and the flag it sets */
 #define VGA_FLAG     0x0050D740u
 
-#define WM_SIZE    0x0005u
-#define WM_PAINT   0x000Fu
-#define WM_COMMAND 0x0111u
-#define WS_VISIBLE 0x10000000u
-#define ID_FULLSCR 32787u          /* Hellbender's F4 / View -> Full Screen command */
+#define WM_SIZE       0x0005u
+#define WM_PAINT      0x000Fu
+#define WM_KEYDOWN    0x0100u
+#define WM_SYSKEYDOWN 0x0104u
+#define WM_COMMAND    0x0111u
+#define WS_VISIBLE    0x10000000u
+#define ID_FULLSCR    32787u          /* Hellbender's F4 / View -> Full Screen command */
 
 /* ---- cross-module Linux host interfaces (config_linux.c, pad_linux.c, filedlg_linux.c) ---- */
 
@@ -89,6 +91,7 @@ static int g_smack_active;
 static int g_cdda_on;
 static char g_cue_path[PATH_MAX];
 static char g_mp_host[128];
+static char g_mp_bind[128];
 static uint16_t g_mp_port;
 static int g_mp_configured;
 
@@ -101,7 +104,7 @@ static recomp_func_t hle_fn(const win32hle_shim *t, const char *name) {
 static recomp_func_t g_hle_ini, g_hle_ini_int, g_hle_create, g_hle_show, g_hle_move, g_hle_setpos, g_hle_clientrect,
                      g_hle_invalidate, g_hle_redraw, g_hle_dialog, g_hle_dialog_indirect, g_hle_bitblt, g_hle_stretchblt,
                      g_hle_stretchdib, g_hle_setmenu, g_hle_getmenu, g_hle_dispatch, g_hle_sendmsg,
-                     g_hle_smack_open, g_hle_smack_close;
+                     g_hle_translate_accel, g_hle_smack_open, g_hle_smack_close;
 static volatile uint32_t g_wnd;    /* the game's frame */
 static volatile uint32_t g_view;   /* MFC's view, where it draws */
 
@@ -227,6 +230,20 @@ static void toggle_fullscreen_cmd(void) {
     int fs = 0;
     hle_screen_settings(NULL, &fs);
     hle_screen_fullscreen(!fs);
+    update_menu_bar_visibility();
+}
+
+static void hb_TranslateAcceleratorA(void) {                /* (hwnd, haccel, MSG*) */
+    uint32_t t = A32(1), mp = A32(2);
+    if (t && t != 0x1C000005u && mp) {
+        uint32_t m = MEM32(mp + 4), k = MEM32(mp + 8);
+        if ((m == WM_KEYDOWN || m == WM_SYSKEYDOWN) && k == 0x73u /* VK_F4 */ &&
+            !(hle_input_vk(0x10) & 0x80) && !(hle_input_vk(0x11) & 0x80) && !(hle_input_vk(0x12) & 0x80)) {
+            toggle_fullscreen_cmd();
+            RET(1, 3);
+        }
+    }
+    g_hle_translate_accel();
 }
 
 static void hb_DispatchMessageA(void) {                     /* (const MSG*) */
@@ -582,7 +599,8 @@ static const win32hle_shim g_shims[] = {
     { "GetPrivateProfileStringA", hb_GetPrivateProfileStringA }, { "GetPrivateProfileIntA", hb_GetPrivateProfileIntA },
     { "CreateWindowExA", hb_CreateWindowExA }, { "ShowWindow", hb_ShowWindow },
     { "MoveWindow", hb_MoveWindow }, { "SetWindowPos", hb_SetWindowPos }, { "GetClientRect", hb_GetClientRect },
-    { "SetMenu", hb_SetMenu }, { "DispatchMessageA", hb_DispatchMessageA }, { "SendMessageA", hb_SendMessageA },
+    { "SetMenu", hb_SetMenu }, { "TranslateAcceleratorA", hb_TranslateAcceleratorA },
+    { "DispatchMessageA", hb_DispatchMessageA }, { "SendMessageA", hb_SendMessageA },
     { "InvalidateRect", hb_InvalidateRect }, { "RedrawWindow", hb_RedrawWindow },
     { "BitBlt", hb_BitBlt }, { "StretchBlt", hb_StretchBlt }, { "StretchDIBits", hb_StretchDIBits },
     { "CreateDialogIndirectParamA", hb_CreateDialogIndirectParamA }, { "DialogBoxParamA", hb_DialogBoxParamA },
@@ -796,22 +814,29 @@ static void windows_log(void) {
 
 static void shot(const char *file) {
     mach_enter();
+    update_menu_bar_visibility();
     hle_ui_paint_flush();
     if (g_log_windows) windows_log();
+    const uint8_t *px = (const uint8_t *)g_screen;
+    int sw = g_w, sh = g_h, spitch = g_w * 4, sbpp = 32;
+    hle_ui_present_frame(&px, &sw, &sh, &spitch, &sbpp, NULL);
     FILE *f = fopen(file, "wb");
     if (!f) {
         mach_leave();
         fprintf(stderr, "[shot] cannot write %s\n", file);
         return;
     }
-    fprintf(f, "P6\n%d %d\n255\n", g_w, g_h);
-    for (int i = 0; i < g_w * g_h; i++) {
-        uint8_t rgb[3] = { (uint8_t)(g_screen[i] >> 16), (uint8_t)(g_screen[i] >> 8), (uint8_t)g_screen[i] };
-        fwrite(rgb, 1, 3, f);
+    fprintf(f, "P6\n%d %d\n255\n", sw, sh);
+    for (int y = 0; y < sh; y++) {
+        const uint32_t *row = (const uint32_t *)(px + (size_t)y * (size_t)spitch);
+        for (int x = 0; x < sw; x++) {
+            uint8_t rgb[3] = { (uint8_t)(row[x] >> 16), (uint8_t)(row[x] >> 8), (uint8_t)row[x] };
+            fwrite(rgb, 1, 3, f);
+        }
     }
     fclose(f);
     mach_leave();
-    fprintf(stderr, "[shot] %dx%d -> %s\n", g_w, g_h, file);
+    fprintf(stderr, "[shot] %dx%d -> %s\n", sw, sh, file);
 }
 
 static uint32_t scan_of(uint32_t vk) {
@@ -892,7 +917,7 @@ static void usage(void) {
            "                  [--res WxH] [--scale sharp|smooth|crt|nearest|integer]\n"
            "                  [--bars blur|black] [--fullscreen|--windowed]\n"
            "                  [--start dialog|menu|new|multiplayer|restore|demo|close] [--save NAME]\n"
-           "                  [--cue FILE.cue] [--mp-host HOST] [--mp-port PORT]\n"
+           "                  [--cue FILE.cue] [--mp-host HOST] [--mp-port PORT] [--mp-bind ADDR]\n"
            "                  [--no-pad] [--fake-pad S MS BUTTONS LX LY RX RY LT RT]\n"
            "                  [--wav out.wav] [--watchdog S] [--shot S out.ppm]\n"
            "                  [--key VK@S[:MS]] [--type TEXT@S] [--windows] [--trace]\n");
@@ -908,9 +933,10 @@ int main(int argc, char **argv) {
     hb_config_load(&g_cfg_saved);
     g_cfg = g_cfg_saved;
 
-    /* Environment defaults for multiplayer host/port. */
+    /* Environment defaults for multiplayer host/port/bind (bind defaults to 127.0.0.1). */
     const char *env_mp_host = getenv("HB_MP_HOST");
     const char *env_mp_port = getenv("HB_MP_PORT");
+    const char *env_mp_bind = getenv("HB_MP_BIND");
     if (env_mp_host && env_mp_host[0]) {
         snprintf(g_mp_host, sizeof g_mp_host, "%s", env_mp_host);
         g_mp_configured = 1;
@@ -918,6 +944,9 @@ int main(int argc, char **argv) {
     if (env_mp_port && env_mp_port[0]) {
         unsigned long p = strtoul(env_mp_port, NULL, 10);
         if (p > 0 && p <= 65535) g_mp_port = (uint16_t)p, g_mp_configured = 1;
+    }
+    if (env_mp_bind && env_mp_bind[0]) {
+        snprintf(g_mp_bind, sizeof g_mp_bind, "%s", env_mp_bind);
     }
 
     for (int i = 1; i < argc; i++) {
@@ -958,6 +987,8 @@ int main(int argc, char **argv) {
             if (p == 0 || p > 65535) { fprintf(stderr, "invalid --mp-port\n"); return 1; }
             g_mp_port = (uint16_t)p;
             g_mp_configured = 1;
+        } else if (!strcmp(argv[i], "--mp-bind") && i + 1 < argc) {
+            snprintf(g_mp_bind, sizeof g_mp_bind, "%s", argv[++i]);
         } else if (!strcmp(argv[i], "--wav") && i + 1 < argc) {
             char path[PATH_MAX];
             absolute(argv[++i], path);
@@ -1026,6 +1057,7 @@ int main(int argc, char **argv) {
     g_hle_clientrect      = hle_fn(win32hle_user32, "GetClientRect");
     g_hle_setmenu         = hle_fn(win32hle_user32, "SetMenu");
     g_hle_getmenu         = hle_fn(win32hle_user32, "GetMenu");
+    g_hle_translate_accel = hle_fn(win32hle_user32, "TranslateAcceleratorA");
     g_hle_dispatch        = hle_fn(win32hle_user32, "DispatchMessageA");
     g_hle_sendmsg         = hle_fn(win32hle_user32, "SendMessageA");
     g_hle_invalidate      = hle_fn(win32hle_user32, "InvalidateRect");
@@ -1040,7 +1072,7 @@ int main(int argc, char **argv) {
     g_hle_smack_open      = hle_fn(win32hle_smack,  "smackw32.dll#22");
     g_hle_smack_close     = hle_fn(win32hle_smack,  "smackw32.dll#14");
 
-    /* Register Hellbender overrides and Phase 2 subsystems first so they win resolution. */
+    /* Register Hellbender overrides and opt-in title subsystems before core win32hle. */
     win32hle_register(g_shims);
     hle_comctl32_ps_register();
     hle_smack_register();
@@ -1052,6 +1084,10 @@ int main(int argc, char **argv) {
         hle_dplay1_set_config(g_mp_host[0] ? g_mp_host : NULL, g_mp_port);
         fprintf(stderr, "[mp] config host=%s port=%u\n",
                 g_mp_host[0] ? g_mp_host : "(default)", (unsigned)g_mp_port);
+    }
+    if (g_mp_bind[0]) {
+        hle_dplay1_set_bind(g_mp_bind);
+        fprintf(stderr, "[mp] bind=%s\n", g_mp_bind);
     }
 
     printf("Hellbender recomp host (native Linux)\n  lifted functions in dispatch: %u\n  %dx%d, scale=%s, bars=%s, %s\n",

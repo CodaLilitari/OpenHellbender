@@ -57,9 +57,9 @@ if [ ! -d "$PCRECOMP/runtime/win32hle" ]; then
 fi
 grep -q u_TranslateMDISysAccel "$PCRECOMP/runtime/win32hle/user32.c" \
   && grep -q wout_retire "$PCRECOMP/runtime/win32hle/winmm.c" \
-  && grep -q hle_ui_paint_enable "$PCRECOMP/runtime/win32hle/ui_paint.c" \
+  && grep -q hle_ui_present_frame "$PCRECOMP/runtime/win32hle/ui_paint.c" \
   && grep -q hle_smack_register "$PCRECOMP/runtime/win32hle/smack.c" \
-  && grep -q hle_dplay1_register "$PCRECOMP/runtime/win32hle/dplay1_sp.c" \
+  && grep -q hle_dplay1_set_bind "$PCRECOMP/runtime/win32hle/dplay1_sp.c" \
   && grep -q cdda_open "$PCRECOMP/runtime/cdda/cdda.c" \
   || fail "$PCRECOMP is missing required win32hle/cdda support (ui_paint, smack, dplay1_sp, cdda): update to $PCRECOMP_BRANCH or set PCRECOMP"
 export PCRECOMP

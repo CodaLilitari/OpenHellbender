@@ -918,6 +918,7 @@ static int host_main(int argc, char** argv) {
     const char* wav = NULL;
     const char* cue = NULL;
     const char* mp_host = getenv("HB_MP_HOST");
+    const char* mp_bind = getenv("HB_MP_BIND");
     uint16_t mp_port = getenv("HB_MP_PORT") ? (uint16_t)strtoul(getenv("HB_MP_PORT"), NULL, 0) : 0;
     char res[32];
     int run = 0;
@@ -951,6 +952,7 @@ static int host_main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--cue") && i + 1 < argc) cue = argv[++i];
         else if (!strcmp(argv[i], "--mp-host") && i + 1 < argc) mp_host = argv[++i];
         else if (!strcmp(argv[i], "--mp-port") && i + 1 < argc) mp_port = (uint16_t)strtoul(argv[++i], NULL, 0);
+        else if (!strcmp(argv[i], "--mp-bind") && i + 1 < argc) mp_bind = argv[++i];
         else if (!strcmp(argv[i], "--native-dplay")) g_native_dplay = 1;
         else if (!strcmp(argv[i], "--headless")) g_headless = 1;
         else if (!strcmp(argv[i], "--mute")) ;
@@ -995,7 +997,7 @@ static int host_main(int argc, char** argv) {
             printf("usage: hellbender [--run] [--game DIR] [--classic] [--res WxH] [--headless] [--mute]\n"
                    "                  [--scale sharp|smooth|crt|nearest|integer] [--fullscreen|--windowed]\n"
                    "                  [--vsync 0|1] [--gdi] [--no-pad] [--fake-pad S MS BUTTONS LX LY RX RY LT RT]\n"
-                   "                  [--cue FILE.cue] [--mp-host HOST] [--mp-port PORT] [--native-dplay]\n"
+                   "                  [--cue FILE.cue] [--mp-host HOST] [--mp-port PORT] [--mp-bind ADDR] [--native-dplay]\n"
                    "                  [--shot S FILE.bmp] [--wav FILE.wav] [--key VK@S[:MS]] [--type TEXT@S]\n"
                    "                  [--cmd ID@S] [--watchdog S] [--native-trace] [--native-trace-at S]\n");
             recomp_trace_help();
@@ -1017,6 +1019,7 @@ static int host_main(int argc, char** argv) {
     if (cue) native32_cdaudio(cue);
     else if (dir_has_cue(g_game_dir)) native32_cdaudio(g_game_dir);
     if (!g_native_dplay && (mp_host || mp_port)) dplay1_sp_set_config(mp_host, mp_port);
+    if (!g_native_dplay && mp_bind && mp_bind[0]) dplay1_sp_set_bind(mp_bind);
     /* The game's command line is its own, not the host's: MFC's
      * ProcessShellCommand reads any word that is not a flag as a document to
      * open, a saved game ("--shot 30 C:\x.bmp" opened x.bmp and stopped with

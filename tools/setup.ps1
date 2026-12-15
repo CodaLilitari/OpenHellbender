@@ -122,7 +122,7 @@ $need = @(@('the headless desktop', 'runtime\native32\native32.c', 'native32_hea
           @('the headless paint (#254)', 'runtime\native32\codepage.c', 'g_headless_funcs'),
           @('the MCI CD audio player', 'runtime\native32\mcicd32.c', 'native32_cdaudio'),
           @('the CDDA BIN/CUE mixer', 'runtime\cdda\cdda.c', 'cdda_open'),
-          @('the DirectPlay 1.0 SP', 'runtime\native32\dplay1_sp.c', 'dplay1_sp_create'),
+          @('the DirectPlay 1.0 SP', 'runtime\native32\dplay1_sp.c', 'dplay1_sp_set_bind'),
           @('the native32 Win11 stack fix', 'runtime\native32\native32.c', 'is_in_place_arg'))
 function Missing { @($need | Where-Object {
   $f = Join-Path $Toolkit $_[1]

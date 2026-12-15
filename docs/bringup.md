@@ -414,9 +414,16 @@ fixed in `pcrecomp/runtime/win32hle` with regression tests in
   `OnPaint` statics draw without overdrawing raw `#15,290,150,305` captions
   while chaining plain MFC `CStatic`s to default paint; `edit_proc` /
   `listbox_proc` dropped `DLGC_WANTTAB` (`0x02`) so `Tab` cycles controls;
-  `hle_ui_main_menu_hwnd()` and `menu_bar_shown()` require `WS_VISIBLE` and
-  `!hle_smack_active()` so the bar never bleeds behind Quick Config or over
-  FMVs; and `expand_tabs_clean()` expands `\t` to spaces in `gdidc.c`.
+  `hle_ui_present_frame()` prepends the 20px Win95 Menu Bar above client
+  `y = 0` (`w x (h+20)` when windowed; zero-copy `w x h` when hidden,
+  fullscreen, or playing an FMV) so it never covers the top 20px of Title
+  artwork or cockpit HUD; `is_dialog_message()` supports `WS_GROUP`-scoped
+  arrow-key cycling for radio buttons and `comctl32_ps.c` supports `Ctrl+Tab`
+  / `Ctrl+Shift+Tab` tab switching; `ShowOwnedPopups` + `WM_MDIDESTROY`
+  (merged from `win32hle-mfc-quit`) allow clean `Game -> Exit` and `[X]`
+  shutdown; `comctl32_ps`/`smack`/`dplay1` registrations are opt-in per-title
+  in `src/linux/main.c`; and `expand_tabs_clean()` expands `\t` to spaces in
+  `gdidc.c`.
 
 ### L13. Clean-Room Smacker (`SMK2`/`SMK4`) Movies
 
@@ -438,7 +445,7 @@ surface. Validated across all 32 retail `.SMK` files in `system/Story/`
 Both Linux (`win32hle/winmm.c` + `runtime/cdda/cdda.c`) and Windows
 (`native32/mcicd32.c` + `runtime/cdda/cdda.c`) support `--cue FILE.cue` and
 automatic `*.cue` discovery in the game folder. When no disc image is
-present, `mciSendCommandA` returns `MCIERR_HARDWARE` so the game falls back
+present, `mciSendCommandA` returns `MCIERR_HARDWARE` (`262`, `MCIERR_BASE + 6`) so the game falls back
 cleanly to its bundled `.MOD` soundtrack. With a `.cue` loaded, `MCI_OPEN`,
 `MCI_SET` (`TMSF`/`MSF`/`MILLISECONDS`), `MCI_STATUS`, `MCI_PLAY` (with
 `MM_MCINOTIFY`), `MCI_STOP`, `MCI_PAUSE`, `MCI_RESUME`, and `MCI_SEEK`
@@ -508,7 +515,12 @@ lpCtx, lpdwTimeout, dwFlags)` parameter order).
 Both `pcrecomp/runtime/win32hle/dplay1_sp.c` (POSIX `poll` + `pthread`) and
 `pcrecomp/runtime/native32/dplay1_sp.c` (Winsock2 `select` + `CreateThread`)
 implement this exact ABI over an identical wire protocol (`DP1Q`/`DP1A` UDP
-discovery on `port+1`, 16-byte LE framed TCP star on `port`, default `2300`).
+discovery on `port+1`, 16-byte LE framed TCP star on `port`, default `2300`),
+hardened so UDP `DP1A` replies never leak session passwords, TCP join validates
+passwords (`DPERR_INVALIDPASSWORD`), the host verifies sender player-ID
+ownership per peer, all wire strings are explicitly NUL-terminated, and
+listening sockets bind `127.0.0.1` loopback by default (`--mp-bind 0.0.0.0` or
+`HB_MP_BIND=0.0.0.0` to opt into LAN/cross-OS hosting).
 
 Live 2-instance testing caught a critical cross-platform bug in `Receive()`:
 Hellbender passes `&g_myPlayerId` directly as `lpidTo` in
