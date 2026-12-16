@@ -13,8 +13,8 @@ December), and leaves all `--wide` off paths (software, Direct3D, and 4:3
 
 **Where things are**
 
-- This repository: branch `widescreen-hor-plus` (off `main` at `fb79d62`),
-  awaiting final verification and PR review.
+- This repository: branch `widescreen-hor-plus`, open pull request into
+  `main` (off `fb79d62`).
 - The toolkit: [CodaLilitari/pcrecomp](https://github.com/CodaLilitari/pcrecomp), branch `win32hle-d3d-dx3`, at `f4a8386`. It is `hellbender-linux-needs` (`576c899`) plus:
   - the DirectX 2 and 3 layer (`a8b0c75`);
   - `hle_d3d_execute_hook` (`89289d1`);
@@ -41,9 +41,9 @@ build-linux/hellbender --run --headless --mute --direct3d --wide --start new \
 
 **The references**, on this build (`widescreen-hor-plus` + `pcrecomp` `f4a8386`):
 
-- The software replay (the script in [usage](usage.md#replays)) ends at 512 frames (frame 259 picture `2a12e942562a4c58`, end data `37e2d6f69a583509`; identical with `--wide` passed without `--direct3d`, which logs and ignores `--wide`).
-- With `--direct3d` and the throttle held from second 20 (`--key 0x58@20:3000`): 740 frames and `5206400c55528133`. `--wide` off matches `OHB_LIFTED=1` and `--hires 1280x960` byte-for-byte in both `--frame-log` and `--d3d-log`.
-- With `--direct3d --wide` (1280 × 720) and the throttle held from second 20: 740 frames and `a57f684fe10c65f1`; two consecutive runs produce identical `--frame-log`, `--d3d-log`, and `--hires-shot` pictures (SHA-256 `43abbec7…`, 44 s wall time).
+- The software replay (the script in [usage](usage.md#replays)) ends at 512 frames (frame 259 picture `2a12e942562a4c58`, end data `a877c11b02f024d1`; identical with `OHB_LIFTED` and with `--wide` passed without `--direct3d`, which logs and ignores `--wide`).
+- With `--direct3d` and the throttle held from second 20 (`--key 0x58@20:3000`): 740 frames and `763acfa0a81253f3`. `--wide` off matches PR #14's baseline, `OHB_LIFTED=1`, and `--hires 1280x960` byte-for-byte in both `--frame-log` and `--d3d-log`.
+- With `--direct3d --wide` (1280 × 720) and the throttle held from second 20: 740 frames and `1714e1877f5b8cdd`; two consecutive runs produce identical `--frame-log`, `--d3d-log`, and `--hires-shot` pictures (SHA-256 `43abbec7…`, 44 s wall time).
 - Active turning flight at 44 s (the 45-second script above): the centred 960 × 720 strip of 16:9 `1280 × 720` matches 4:3 `960 × 720` at 98.89% bit-exact and 100.00% within one RGB565 step in the 3D window (`x = 4..956, y = 108..540`), while left and right 3D wings show 78.5% / 95.8% non-dark world geometry ([direct3d.md](direct3d.md#wider-view-hor-widescreen)).
 - Passing `--wide` with a 4:3 `--hires 960x720` keeps the 4:3 view without distortion (byte-identical to `--wide` off).
 - Data hashes compare within one build of the host (moving host pointers/stacks shift the FNV-1a data hash across builds; [traces.md](traces.md)); across builds compare pictures, frame counts, watched dwords, or dumps.

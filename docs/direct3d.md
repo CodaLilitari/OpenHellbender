@@ -365,10 +365,11 @@ side panels are drawn.
   logs and runs software mode identically (`512` frames).
 - **Determinism & `--wide` off parity**: two consecutive 25-second
   `--direct3d --wide` replays (`--key 0x58@20:3000`, 740 frames, data
-  `a57f684fe10c65f1`) produce byte-identical `--frame-log`, `--d3d-log`, and
+  `1714e1877f5b8cdd`) produce byte-identical `--frame-log`, `--d3d-log`, and
   `--hires-shot` PPMs (SHA-256 `43abbec7…`, 44 s wall time). With `--wide`
-  off, Direct3D (`740` frames, `5206400c55528133`) matches `OHB_LIFTED=1` and
-  `--hires 1280x960` byte-for-byte, and `system\HELLBEND.INI` is unchanged.
+  off, Direct3D (`740` frames, `763acfa0a81253f3`) matches PR #14's baseline,
+  `OHB_LIFTED=1`, and `--hires 1280x960` byte-for-byte, and
+  `system\HELLBEND.INI` is unchanged.
 
 ## What it means for Phase 3
 
