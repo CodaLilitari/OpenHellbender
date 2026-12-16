@@ -27,8 +27,8 @@ The phases come from screenshots taken in the same run: the intro movies
 and the mission's loading screen, the camera flying over the base in the 3D
 engine, then the cockpit. The times are wall-clock seconds on a cloud
 machine with two cores, in a traced build, so they move from run to run
-(item 4 is the fix) and the rates are low: about 10.7 frames a second in
-flight here.
+(the handoff's deterministic replay is the fix): about 113 frames a second
+in flight here.
 
 ## The phases
 
@@ -63,13 +63,13 @@ The 12 busiest functions:
 
 | Address | Name | Calls a second | Share |
 |---|---|---:|---:|
-| `004A9581` |  | 530,067 | 18.5% |
-| `004A7C18` |  | 465,223 | 16.3% |
+| `004A9581` | span_call | 530,067 | 18.5% |
+| `004A7C18` | span_textured | 465,223 | 16.3% |
 | `004ABDDC` |  | 143,362 | 5.0% |
 | `0041BA40` |  | 127,075 | 4.4% |
 | `0041BA30` |  | 127,075 | 4.4% |
-| `0042A690` |  | 123,022 | 4.3% |
-| `004564B0` |  | 122,309 | 4.3% |
+| `0042A690` | vertex_transform | 123,022 | 4.3% |
+| `004564B0` | dl_origin | 122,309 | 4.3% |
 | `00437B20` |  | 76,774 | 2.7% |
 | `0048B550` |  | 63,935 | 2.2% |
 | `0048B1E0` |  | 59,510 | 2.1% |
@@ -79,8 +79,8 @@ The 12 busiest functions:
 102 functions no earlier phase entered.
 
 Two functions, `0x4A9581` and `0x4A7C18`, take a third of flight's entries,
-about half a million a second each. Whatever the frame does a great many
-times goes through them, so the survey starts there.
+about half a million a second each: the call for each span of a polygon and
+the textured span routine ([renderer survey](renderer.md#scan-conversion-and-spans)).
 
 ## Rhythms in flight
 
@@ -98,7 +98,7 @@ show the game's clocks:
 | `004CC53C` |  | 10.7 | 10 | 11 |
 | `004DEEEC` |  | 10.7 | 10 | 11 |
 | `004DF0D6` |  | 10.7 | 10 | 11 |
-| `00488FC0` |  | 18.5 | 18 | 19 |
+| `00488FC0` | sound_submit | 18.5 | 18 | 19 |
 | `004CB264` |  | 21.5 | 20 | 22 |
 | `004CBCF9` |  | 21.5 | 20 | 22 |
 | `004DF27E` |  | 21.5 | 20 | 22 |
@@ -119,16 +119,18 @@ show the game's clocks:
 
 Leads for the survey, not findings yet:
 
-- **About 10.7 a second**, likely the frame rate here: `0x43BA10` and
-  `0x49E340` are the candidates for the frame. `0x43BA10` makes virtual
-  calls (`[eax+0xCC]`, `[eax+0xC8]`, `[eax+0x64]` ...), so it belongs to a
-  C++ object.
+- **About 10.7 a second**: `0x43BA10` and `0x49E340`. `0x43BA10` makes
+  virtual calls (`[eax+0xCC]`, `[eax+0xC8]`, `[eax+0x64]` ...), so it
+  belongs to a C++ object. It is not the frame, as this page first guessed:
+  the [renderer survey](renderer.md#the-frame) found the frame at
+  `0x4811E0`, which is not on this list because its rate moves with the
+  frame rate, about 113 a second here.
 - **About 58 a second, on the second thread**: `0x451E30`, `0x452580`,
   `0x4532E0`, `0x453D40` and `0x4AD4A0`. A rate that holds while the frame
   rate is low suggests a timer: a fixed simulation tick, or input.
 - **`0x488FC0`, about 18.5 a second**, calls `waveOutWrite`: the sound
   buffers.
-- **`0x438620`, about 104 a second**: it calls `BitBlt`, `StretchBlt` and
-  `RealizePalette`, so it puts the picture on the window, around ten times a
-  frame (one per changed part of the screen?). `0x46F160`, which reads
-  `timeGetTime`, runs exactly as often.
+- **`0x438620`, about 104 a second over 19–30 s**: it calls `BitBlt`,
+  `StretchBlt` and `RealizePalette`, so it puts the picture on the window,
+  once a frame. `0x46F160`, which reads `timeGetTime`, runs exactly as
+  often.

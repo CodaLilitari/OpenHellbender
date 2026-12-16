@@ -16,6 +16,14 @@ All notable changes to this project are documented here. The format follows
   function an interval at a time; the tool splits a run into phases and
   finds the busiest functions and the steady rates.
   `docs/profile-mission1.md` profiles the start into mission 1's flight.
+- **The renderer survey** (`docs/renderer.md`): the frame and what each of
+  its stages draws (found by knocking them out one at a time), the display
+  lists and their 38 commands, the polygon path from vertices to the 22 span
+  routines, the picture, palette and blit, the texture data in the POD
+  archives, and the game's second renderer, Direct3D with DirectX 2 and 3's
+  execute buffers, with what it means for Phase 3. 41 new names in the symbol
+  map. `tools/callgraph.py` reads the call graph from the lifted C, with
+  imports named and profile rates.
 - **OpenHellbender** begins here, from sp00nznet's Hellbender static
   recompilation (MIT, kept in `LICENSE-MIT`), Vespera's Windows and Linux
   parity and mouse flying: Apache-2.0 with the AI attribution addendum

@@ -48,7 +48,7 @@ def read_symbols(path):
     names = {}
     if path and os.path.exists(path):
         with open(path, newline='') as f:
-            for row in csv.DictReader(f):
+            for row in csv.DictReader(line for line in f if not line.startswith('#')):
                 try:
                     names[int(row['address'], 16)] = row['name']
                 except (KeyError, ValueError):

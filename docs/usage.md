@@ -93,6 +93,11 @@ The options are the same on both hosts (`--help` lists them):
   steady rates (`--steady`), which show the frame and tick rates. Linux
   only for now. [docs/profile-mission1.md](profile-mission1.md) is one.
 
+`tools/callgraph.py` needs no special build: it reads the call graph from
+the lifted C (`src/recomp/gen`), naming imports from the exe's import table,
+and takes a profile for rates (`callees`, `callers`, `imports`,
+`who-imports`, `info`; `--help`).
+
 A fault prints the last 1024 functions entered, too. For example, the
 functions the game enters, in order, from the start into mission 1:
 

@@ -170,12 +170,12 @@ Every option, the in-game controls and the scripted test options are in
 | | |
 | --- | --- |
 | Executable | `HELLBEND.EXE`, linked 4 September 1996 (PE timestamp `0x322DFC6A`) by MS Link 3.10, with MFC 4 (its window classes, such as `AfxFrameOrView40s`); image base `0x400000`, entry `0x4ADD30` |
-| Graphics | 3D drawn in software into 8-bit pictures (320×200, 320×400 and 640×480 seen), shown through GDI, or DirectDraw in the game's own full screen |
+| Graphics | 3D drawn in software, from display lists of polygons through 22 span routines, into an 8-bit picture of `gamePIXX` × `gamePIXY` (320×400 by default; 320×200 and 640×480 seen), stretched onto the window through GDI, or DirectDraw in the game's own full screen. A second renderer, Direct3D with DirectX 2 and 3's execute buffers, is there for 3D cards ([docs/renderer.md](docs/renderer.md)) |
 | Input | the keyboard through window messages; a joystick through WINMM: `joyGetPos`, imported, and `joyGetPosEx`, which `0x45BDE0` looks up on `winmm.dll` and `0x45BF90` reads in flight |
 | Audio | one waveOut mix at 11,025 Hz; music from the CD's audio tracks (MCI) or `.MOD` |
 | Movies | Smacker (`SMACKW32.DLL`), 32 `.SMK` files in `system\Story` |
 | Multiplayer | DirectPlay 1.0, with `DPWSOCK.DLL`, `DPSOCKET.DLL` and `DPSERIAL.DLL` in `system\` |
-| Data | `system\GAME.POD` and `STARTUP.POD`; settings in `system\HELLBEND.INI` |
+| Data | `system\GAME.POD` and `STARTUP.POD`, Terminal Reality's POD archives: textures 64×64 at 8 bits, `.ACT` palettes, a texture list per level; settings in `system\HELLBEND.INI` |
 
 Names and findings go in the [symbol map](symbols/hellbender_retail.csv).
 
@@ -188,7 +188,7 @@ original executable. Details in [docs/roadmap.md](docs/roadmap.md).
 | Phase | What it covers | State |
 | --- | --- | --- |
 | 0. Survey | fingerprint the executable, document the formats, compare the demo with retail | started: the retail executable is fingerprinted |
-| 1. Map | name the recomp's functions and the game's data in the [symbol map](symbols/hellbender_retail.csv) | started: the joystick code |
+| 1. Map | name the recomp's functions and the game's data in the [symbol map](symbols/hellbender_retail.csv) | started: the joystick code, the renderer ([survey](docs/renderer.md)) |
 | 2. Replace | readable C in place of lifted functions, each checked against traces of the unmodified game ([ledger](docs/replacements.md)) | not started; the trace recorder comes first |
 | 3. Modernise | SDL3 platform layer; a renderer on the GPU with a classic and an enhanced mode, higher resolutions and HD texture packs; in-game menus in place of the Win95 dialogs; internet play through a lobby beside DirectPlay | planned |
 | 4. Standalone | a 64-bit program without the original executable, on more platforms | planned |
