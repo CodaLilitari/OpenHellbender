@@ -84,6 +84,12 @@ screen scaled; F11 still toggles the window's own full screen.
   pictures against the runtime's, batch by batch. A record holds the
   game's own textures and pictures: never commit one (`*.d3dframes` and
   `*.d3dblob` are ignored for it).
+- `--hires WxH` (with `--direct3d`) draws the batches at that size —
+  the window's size, for a window made to match — with the CPU's 2D
+  (the cockpit, instruments, text) laid over them upscaled; the
+  game's own picture is unchanged. `--hires-shot S FILE` writes that
+  enhanced picture where a `--shot` writes the game's
+  ([direct3d.md](direct3d.md#drawn-bigger-higher-resolutions)).
 
 On the cloud machine (two cores, no graphics card) mission 1 flies at about
 15 to 25 frames a second this way, a frame mostly three or four batches, drawn

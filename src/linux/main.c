@@ -92,6 +92,9 @@ int g_headless;
 /* --direct3d: the game's Direct3D renderer (DirectX 2 and 3, in pcrecomp's d3d.c)
  * in place of its software one. */
 static int g_direct3d;
+/* --hires WxH: the Direct3D batches drawn at that size (the window's size,
+ * for a window made to match), the CPU's 2D laid over them. */
+static int g_hires_w, g_hires_h;
 static unsigned g_watchdog_s;
 static int g_w = 640, g_h = 480;
 static uint32_t *g_screen;
@@ -872,9 +875,44 @@ static uint32_t frame_rgb(const uint8_t *row, int x, int bpp, const uint32_t *pa
     return v & 0xFFFFFFu;
 }
 
+/* --hires-shot: the enhanced picture (the batches at --hires size), taken
+ * where a --shot of the same file name would take the game's. */
+#define MAX_HIRES_SHOTS 16
+static char g_hires_shot_files[MAX_HIRES_SHOTS][PATH_MAX];
+static int g_nhires_shots;
+static int is_hires_shot(const char *file) {
+    for (int i = 0; i < g_nhires_shots; i++) if (!strcmp(g_hires_shot_files[i], file)) return 1;
+    return 0;
+}
+static void shot_hires(const char *file) {
+    mach_enter();
+    const uint32_t *px = NULL;
+    int sw = 0, sh = 0;
+    if (!hle_d3d_enhanced_frame(&px, &sw, &sh, NULL)) {
+        mach_leave();
+        fprintf(stderr, "[hires-shot] no enhanced picture yet (needs --direct3d --hires WxH and a drawn frame)\n");
+        return;
+    }
+    FILE *f = fopen(file, "wb");
+    if (!f) {
+        mach_leave();
+        fprintf(stderr, "[hires-shot] cannot write %s\n", file);
+        return;
+    }
+    fprintf(f, "P6\n%d %d\n255\n", sw, sh);
+    for (int i = 0; i < sw * sh; i++) {
+        uint8_t rgb[3] = { (uint8_t)(px[i] >> 16), (uint8_t)(px[i] >> 8), (uint8_t)px[i] };
+        fwrite(rgb, 1, 3, f);
+    }
+    fclose(f);
+    mach_leave();
+    fprintf(stderr, "[hires-shot] %dx%d -> %s\n", sw, sh, file);
+}
+
 /* The window's picture: the game's own full screen (a DirectDraw primary,
  * as Direct3D draws), else the GDI window with its menu bar. */
 static void shot(const char *file) {
+    if (is_hires_shot(file)) { shot_hires(file); return; }
     mach_enter();
     update_menu_bar_visibility();
     hle_ui_paint_flush();
@@ -987,6 +1025,7 @@ static void usage(void) {
            "                  [--wav out.wav] [--watchdog S] [--shot S out.ppm]\n"
            "                  [--key VK@S[:MS]] [--type TEXT@S] [--windows] [--trace] [--d3d-log FILE]\n"
            "                  [--d3d-record F FILE (frame F's Direct3D batches, frame-log numbering)]\n"
+           "                  [--hires WxH (with --direct3d: the batches at that size)] [--hires-shot S out.ppm]\n"
            "                  [--replay [--replay-step MS] [--frame-log FILE] [--trace-dword ADDR]\n"
            "                            [--state-dump F FILE]]\n");
     replay_help();
@@ -1038,6 +1077,12 @@ int main(int argc, char **argv) {
         if (!strcmp(argv[i], "--run")) run = 1;
         else if (!strcmp(argv[i], "--headless")) g_headless = 1;
         else if (!strcmp(argv[i], "--direct3d")) g_direct3d = 1, hle_d3d_dx3 = 1;
+        else if (!strcmp(argv[i], "--hires") && i + 1 < argc) {
+            if (sscanf(argv[++i], "%dx%d", &g_hires_w, &g_hires_h) != 2 || g_hires_w <= 0 || g_hires_h <= 0) {
+                fprintf(stderr, "--hires wants a size like 1280x960\n");
+                return 1;
+            }
+        }
         else if (!strcmp(argv[i], "--mute")) hle_dsound_set_master(0.0f);
         else if (!strcmp(argv[i], "--game") && i + 1 < argc) game = argv[++i];
         else if (!strcmp(argv[i], "--exe") && i + 1 < argc) exe = argv[++i];
@@ -1084,6 +1129,10 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--shot") && i + 2 < argc && g_nev < MAX_EVENTS) {
             g_ev[g_nev].t = atof(argv[++i]);
             absolute(argv[++i], g_ev[g_nev++].file);
+        } else if (!strcmp(argv[i], "--hires-shot") && i + 2 < argc && g_nev < MAX_EVENTS && g_nhires_shots < MAX_HIRES_SHOTS) {
+            g_ev[g_nev].t = atof(argv[++i]);
+            absolute(argv[++i], g_ev[g_nev++].file);
+            strcpy(g_hires_shot_files[g_nhires_shots++], g_ev[g_nev - 1].file);
         } else if (!strcmp(argv[i], "--key") && i + 1 < argc && g_nev < MAX_EVENTS) {
             g_ev[g_nev].ms = 150;
             if (sscanf(argv[++i], "%i@%lf:%u", (int *)&g_ev[g_nev].vk, &g_ev[g_nev].t, &g_ev[g_nev].ms) >= 2) g_nev++;
@@ -1235,6 +1284,11 @@ int main(int argc, char **argv) {
     hle_proc_filter          = on_proc_filter;
 
     if (hle_screen_open("Hellbender", g_cfg.fullscreen, g_headless) != 0) return 1;
+    if (g_hires_w) {
+        if (!g_direct3d) fprintf(stderr, "[hires] --hires draws the Direct3D batches: add --direct3d\n");
+        hle_d3d_render_size(g_hires_w, g_hires_h);
+        fprintf(stderr, "[hires] the Direct3D batches at %dx%d\n", g_hires_w, g_hires_h);
+    }
     g_screen_primary_hook = hle_dd_primary_hook, hle_dd_primary_hook = on_primary;
     d3d_log_start();
     d3d_record_start();   /* after the log's: the recorder chains its hook */

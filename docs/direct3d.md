@@ -250,6 +250,36 @@ batch is 99.9984% exact (3 pixels a step out of 182,468), frame
 in both. The records carry the game's own textures and pictures and
 are never committed.
 
+## Drawn bigger: higher resolutions
+
+`--direct3d --hires WxH` draws each batch a second time, at W × H,
+through the runtime's enhanced rendering (`hle_d3d_render_size` on the
+fork's `win32hle-d3d-dx3`, `e75a478`): a scaled target and z-buffer of
+the layer's own, the screen-space vertices scaled by the same factor,
+the same software rasteriser. The CPU's 2D is laid over it the way the
+recorder's base pictures taught us: the layer keeps the target as it
+last left it, so what differs from that is the CPU's drawing, and each
+such pixel is painted into the scaled target over the rectangle it
+scales to — before each batch (a blended batch reads it as its
+destination, as at 640 × 480) and again at the Flip, where the
+composite is made and the presenter shows it in the frame's place
+(`hle_screen_picture_hook`). The game's own surfaces are drawn exactly
+as without it; a run's frame log, `--d3d-log` and `--shot` pictures are
+unchanged with `--hires` on, and two runs give the same enhanced
+picture. Ask for the window's own size and the 3D is drawn at the
+window's resolution. `--hires-shot S FILE` writes the enhanced picture
+where a `--shot` writes the game's.
+
+Measured in mission 1's flight (the same run), at 1280 × 960, the
+frame `--shot 44` takes: the enhanced picture downsampled 2 × 2
+against the game's own is 84.39% bit-exact and 99.73% within one
+565 step a channel — the rest is where drawing the world at twice
+the size legitimately samples textures and edges the 640 × 480
+picture points past. The cockpit band (the CPU's own drawing, laid
+over) is 99.998% exact. The fork's selftest draws the same checks on
+a synthetic batch: the triangle at the asked size, a CPU pixel over
+it scaled, the game's surface untouched.
+
 ## What it means for Phase 3
 
 The seam is `IDirect3DDevice::Execute`. Everything a batch draws is in its
@@ -258,9 +288,8 @@ coordinates, the states, the triangles. A DirectX 2 and 3 layer in the
 runtime that turns each `Execute` into GPU draws (SDL3's GPU API) would
 give:
 
-- **Higher resolutions**: the vertices are in the display mode's pixels; the
-  layer can draw them into a bigger target, scaled, so the 3D is drawn at the
-  window's resolution and not stretched.
+- **Higher resolutions**: done, above — the layer draws the vertices into a
+  bigger target, scaled, with the CPU's 2D over it.
 - **HD textures**: each texture passes through `Lock`, `Unlock` and `Load` as
   16-bit pixels the game converted from a named 64 × 64 file; the layer can
   recognise it (by its contents) and use an HD picture in its place.

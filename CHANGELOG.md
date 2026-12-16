@@ -27,6 +27,14 @@ All notable changes to this project are documented here. The format follows
   `tools/d3d_record_compare.py` judges it against the runtime's
   pictures: frames 1249 and 1706 of mission 1's flight match (the world
   batch 99.97%+ bit-exact, the rest exact). Records are never committed.
+- **Higher resolutions** (`--hires WxH` with `--direct3d`): the batches
+  drawn at that size — ask for the window's size — on the fork's
+  enhanced rendering (`hle_d3d_render_size`, `hle_d3d_enhanced_frame`,
+  the presenter's `hle_screen_picture_hook`), the CPU's 2D laid over
+  them upscaled, the game's own picture and traces unchanged.
+  `--hires-shot S FILE` writes the enhanced picture. At 1280 × 960 in
+  mission 1's flight it downsamples to the game's own at 99.73%
+  within a step (the cockpit band 99.998% exact).
 - **Replacements** (`src/replace`, `tools/replacements.py`,
   `docs/replacements.md`): a hand-written C function takes a lifted one's
   place in the build, the lifted body renamed `sub_XXXXXXXX_lifted` and kept
