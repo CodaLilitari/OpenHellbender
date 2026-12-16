@@ -174,7 +174,12 @@ build-linux/hellbender --run --headless --mute --start new --key 0x0D@3 $K \
   what it held before depend on the host's own allocations, its environment
   and its build: one more environment variable, or a replaced function, used
   to move every pointer in the game's data, and the game reads some blocks
-  before writing them.
+  before writing them. The game's own thread has an arena of the heap to
+  itself, and every other thread shares a second one: a thread entering the
+  game's code for the first time takes its thread block at a moment that
+  varies, and with one arena it reordered the game's next blocks of that
+  size (in about one run in three on the cloud machine, three of the files
+  `0x431110` loads came back in another order; more often under WSL).
 - **The script**: `--key`, `--type`, `--shot` and `--watchdog` take virtual
   seconds, and happen on the game's thread; the run ends at the watchdog's
   second, exit code 4. The real watchdog stays, 20 times longer plus a

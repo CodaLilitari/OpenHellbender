@@ -17,12 +17,22 @@
  * read them. A pointer from before, or from elsewhere, goes back to the
  * runtime. The per-thread scratch the runtime hands to the game comes from
  * here too.
+ *
+ * Two arenas, one for the game's own thread (the process's first) and one for
+ * every other: a thread entering the machine for the first time takes its
+ * thread block (host_lite.c's make_tib) before it holds the machine, at a
+ * moment that varies from run to run, and with one set of lists that block
+ * reordered the game thread's next allocations of its size (seen: three of
+ * the nine files 0x431110 loads came back in another order). Each arena keeps
+ * its own lists, and a block goes back to the arena it came from.
  */
 #define _GNU_SOURCE
 #include <pthread.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 
 #include "win32hle.h"
 #include "replay.h"
@@ -33,20 +43,28 @@
 
 #define GH_BASE  0x40000000u
 #define GH_SIZE  0x30000000u          /* 768 MB reserved; pages are taken as they are touched */
+#define GH_OTHER 0x28000000u          /* the other threads' arena: its last 128 MB */
 #define HDR      16u                  /* [size][magic][class][next free], as guest_mem.c's */
 #define MAGIC    0x48454150u          /* 'HEAP' */
 #define CLASSES  26                   /* blocks of 32 << k bytes: 32 B to 1 GB */
 #define SCRATCH  0x40000u             /* the runtime's per-thread scratch, 256 KB */
 
-static uint8_t *g_top, *g_end;
-static uint8_t *g_free[CLASSES];
+static uint8_t *g_base;                  /* the reservation, once made */
+typedef struct { uint8_t *top, *end; uint8_t *free[CLASSES]; } arena_t;
+static arena_t g_ar[2];                  /* 0: the game's thread; 1: the others */
 static pthread_mutex_t g_mx = PTHREAD_MUTEX_INITIALIZER;
 static int g_failed;
 
 static int on(void) { return replay_on() && !g_failed; }
 static int mine(const void *u) {
-    return g_top && (const uint8_t *)u >= (const uint8_t *)(uintptr_t)GH_BASE + HDR && (const uint8_t *)u < g_top;
+    return g_base && (const uint8_t *)u >= g_base + HDR && (const uint8_t *)u < g_base + GH_SIZE;
 }
+static int arena_of_thread(void) {
+    static __thread int a = -1;
+    if (a < 0) a = syscall(SYS_gettid) == getpid() ? 0 : 1;
+    return a;
+}
+static int arena_of(const void *b) { return (const uint8_t *)b >= g_base + GH_OTHER; }
 static uint32_t *hdr(void *u) { return (uint32_t *)((uint8_t *)u - HDR); }
 
 static int reserve(void) {
@@ -58,7 +76,9 @@ static int reserve(void) {
         g_failed = 1;
         return 0;
     }
-    g_top = (uint8_t *)p, g_end = g_top + GH_SIZE;
+    g_base = (uint8_t *)p;
+    g_ar[0].top = g_base, g_ar[0].end = g_base + GH_OTHER;
+    g_ar[1].top = g_base + GH_OTHER, g_ar[1].end = g_base + GH_SIZE;
     return 1;
 }
 
@@ -68,10 +88,12 @@ static void *gh_alloc(uint32_t n) {
     while (k < CLASSES - 1 && (32u << k) < total) k++;
     if ((32u << k) < total) return NULL;
     pthread_mutex_lock(&g_mx);
-    uint8_t *b = g_free[k];
-    if (b) g_free[k] = (uint8_t *)(uintptr_t)((uint32_t *)b)[3];
-    else if (g_top || reserve()) {
-        if ((size_t)(g_end - g_top) >= (32u << k)) b = g_top, g_top += 32u << k;
+    uint8_t *b = NULL;
+    if (g_base || reserve()) {
+        arena_t *a = &g_ar[arena_of_thread()];
+        b = a->free[k];
+        if (b) a->free[k] = (uint8_t *)(uintptr_t)((uint32_t *)b)[3];
+        else if ((size_t)(a->end - a->top) >= (32u << k)) b = a->top, a->top += 32u << k;
     }
     pthread_mutex_unlock(&g_mx);
     if (!b) {
@@ -88,9 +110,10 @@ static void gh_free(void *u) {
     uint32_t *h = hdr(u);
     if (h[1] != MAGIC) { fprintf(stderr, "[replay] free of a block not handed out: %p\n", u); return; }
     pthread_mutex_lock(&g_mx);
+    arena_t *a = &g_ar[arena_of(h)];
     h[1] = 0;
-    h[3] = (uint32_t)(uintptr_t)g_free[h[2]];
-    g_free[h[2]] = (uint8_t *)h;
+    h[3] = (uint32_t)(uintptr_t)a->free[h[2]];
+    a->free[h[2]] = (uint8_t *)h;
     pthread_mutex_unlock(&g_mx);
 }
 
