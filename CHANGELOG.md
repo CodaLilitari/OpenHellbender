@@ -7,6 +7,17 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Direct3D** (Linux, `--direct3d`): the game's own 1996 Direct3D renderer,
+  on the DirectX 2 and 3 layer of pcrecomp's `win32hle-d3d-dx3` branch, which
+  the build, `setup.sh`, `tools/setup.ps1` and the launcher now use. The
+  option sets the runtime's flag and answers `useDirect3D` 1,
+  `autoFullScreen` 1 and `preferredDisplay` 2, as the game draws with
+  Direct3D only in its own full screen at 640 × 480. Shots and `--replay`
+  frame logs take that full screen's picture (a Flip is a frame); two
+  Direct3D replays match. `--d3d-log FILE` writes each batch the renderer
+  runs and the render states over the run (`src/linux/d3d_log.c`).
+  `docs/direct3d.md` says what a run shows: the batches of a frame, the
+  vertices and states, the cockpit drawn by the CPU between batches.
 - **Replacements** (`src/replace`, `tools/replacements.py`,
   `docs/replacements.md`): a hand-written C function takes a lifted one's
   place in the build, the lifted body renamed `sub_XXXXXXXX_lifted` and kept

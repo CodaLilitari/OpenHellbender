@@ -35,6 +35,7 @@
 #include "pe_loader.h"
 #include "host.h"
 #include "replay.h"
+#include "d3d_log.h"
 #ifdef RECOMP_TRACE
 #include "recomp_trace.h"   /* the build with -DHELLBENDER_TRACE=ON */
 #include "profile.h"
@@ -87,6 +88,9 @@ extern void        hb_GetSaveFileNameA(void);
 /* ---- host state ---------------------------------------------------------- */
 
 int g_headless;
+/* --direct3d: the game's Direct3D renderer (DirectX 2 and 3, in pcrecomp's d3d.c)
+ * in place of its software one. */
+static int g_direct3d;
 static unsigned g_watchdog_s;
 static int g_w = 640, g_h = 480;
 static uint32_t *g_screen;
@@ -203,8 +207,10 @@ static void hb_GetPrivateProfileIntA(void) {                /* (sec, key, def, f
     snprintf(sec, sizeof sec, "%s", A32(0) ? ASTR(0) : "");
     snprintf(key, sizeof key, "%s", A32(1) ? ASTR(1) : "");
     g_hle_ini_int();
-    if (!strcasecmp(key, "autoFullScreen")) g_eax = 0;
+    if (!strcasecmp(key, "autoFullScreen")) g_eax = g_direct3d;   /* Direct3D draws only in the game's own full screen */
     if (g_headless && !strcasecmp(key, "showQuickHelpFlag")) g_eax = 0;
+    if (g_direct3d && !strcasecmp(key, "useDirect3D")) g_eax = 1;
+    if (g_direct3d && !strcasecmp(key, "preferredDisplay")) g_eax = 2;   /* 640 x 480: the game's full screen needs it */
     if (!strcasecmp(key, "joystickActive") && pad_linux_active()) g_eax = 1;
     fprintf(stderr, "[ini] [%s] %s = %u\n", sec, key, g_eax);
 }
@@ -384,6 +390,19 @@ static void blitlog(const char *f, uint32_t d, int w, int h, int sw, int sh) {
     if (n < 32) seen[n].f = f, seen[n].w = w, seen[n].h = h, seen[n].sw = sw, seen[n].sh = sh, n++;
     fprintf(stderr, "[blit] %s to %08X %dx%d from %dx%d\n", f, d, w, h, sw, sh);
 }
+/* The game's own full screen (DirectDraw, as Direct3D draws): its frames
+ * reach the screen by IDirectDrawSurface::Flip, not GDI's blits. The
+ * presenter's hook (screen.c) runs first. */
+static void (*g_screen_primary_hook)(void);
+static int g_primary_log = -1;                              /* OHB_PRIMARY_LOG=1: each change of the primary */
+static void on_primary(void) {
+    if (g_screen_primary_hook) g_screen_primary_hook();
+    int flip = hle_dd_flipping();
+    if (g_primary_log < 0) g_primary_log = getenv("OHB_PRIMARY_LOG") != NULL;
+    if (g_primary_log) fprintf(stderr, "[primary] %s\n", flip ? "flip" : "changed");
+    if (flip) replay_frame(), d3d_log_frame();
+}
+
 static void hb_BitBlt(void) {
     blitlog("BitBlt", A32(0), (int)A32(3), (int)A32(4), (int)A32(3), (int)A32(4));
     g_hle_bitblt();
@@ -770,6 +789,7 @@ static void on_screen_poll(void) {
 static void on_host_exit(int code) {
     (void)code;
     replay_close();
+    d3d_log_close();
 #ifdef RECOMP_TRACE
     recomp_trace_flush();
     profile_stop();
@@ -832,14 +852,36 @@ static void windows_log(void) {
     }
 }
 
+/* A pixel of a frame as 0xRRGGBB: 32-bit, 16-bit (565), or 8-bit through a
+ * palette of PALETTEENTRYs. */
+static uint32_t frame_rgb(const uint8_t *row, int x, int bpp, const uint32_t *pal) {
+    if (bpp == 16) {
+        uint16_t v;
+        memcpy(&v, row + 2 * x, 2);
+        uint32_t r = (v >> 11) & 31u, g = (v >> 5) & 63u, b = v & 31u;
+        return (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2);
+    }
+    if (bpp == 8) {
+        uint32_t e = pal ? pal[row[x]] : 0;
+        return (e & 0xFFu) << 16 | (e & 0xFF00u) | (e >> 16 & 0xFFu);
+    }
+    uint32_t v;
+    memcpy(&v, row + 4 * x, 4);
+    return v & 0xFFFFFFu;
+}
+
+/* The window's picture: the game's own full screen (a DirectDraw primary,
+ * as Direct3D draws), else the GDI window with its menu bar. */
 static void shot(const char *file) {
     mach_enter();
     update_menu_bar_visibility();
     hle_ui_paint_flush();
     if (g_log_windows) windows_log();
     const uint8_t *px = (const uint8_t *)g_screen;
+    const uint32_t *pal = NULL;
     int sw = g_w, sh = g_h, spitch = g_w * 4, sbpp = 32;
-    hle_ui_present_frame(&px, &sw, &sh, &spitch, &sbpp, NULL);
+    if (!hle_dd_frame(&px, &sw, &sh, &spitch, &sbpp, &pal, NULL))
+        hle_ui_present_frame(&px, &sw, &sh, &spitch, &sbpp, NULL);
     FILE *f = fopen(file, "wb");
     if (!f) {
         mach_leave();
@@ -848,9 +890,10 @@ static void shot(const char *file) {
     }
     fprintf(f, "P6\n%d %d\n255\n", sw, sh);
     for (int y = 0; y < sh; y++) {
-        const uint32_t *row = (const uint32_t *)(px + (size_t)y * (size_t)spitch);
+        const uint8_t *row = px + (size_t)y * (size_t)spitch;
         for (int x = 0; x < sw; x++) {
-            uint8_t rgb[3] = { (uint8_t)(row[x] >> 16), (uint8_t)(row[x] >> 8), (uint8_t)row[x] };
+            uint32_t c = frame_rgb(row, x, sbpp, pal);
+            uint8_t rgb[3] = { (uint8_t)(c >> 16), (uint8_t)(c >> 8), (uint8_t)c };
             fwrite(rgb, 1, 3, f);
         }
     }
@@ -933,14 +976,14 @@ static int set_start(const char *name) {
 }
 
 static void usage(void) {
-    printf("usage: hellbender [--run] [--game DIR] [--exe PATH] [--headless] [--mute]\n"
+    printf("usage: hellbender [--run] [--game DIR] [--exe PATH] [--headless] [--mute] [--direct3d]\n"
            "                  [--res WxH] [--scale sharp|smooth|crt|nearest|integer]\n"
            "                  [--bars blur|black] [--fullscreen|--windowed]\n"
            "                  [--start dialog|menu|new|multiplayer|restore|demo|close] [--save NAME]\n"
            "                  [--cue FILE.cue] [--mp-host HOST] [--mp-port PORT] [--mp-bind ADDR]\n"
            "                  [--no-pad] [--fake-pad S MS BUTTONS LX LY RX RY LT RT]\n"
            "                  [--wav out.wav] [--watchdog S] [--shot S out.ppm]\n"
-           "                  [--key VK@S[:MS]] [--type TEXT@S] [--windows] [--trace]\n"
+           "                  [--key VK@S[:MS]] [--type TEXT@S] [--windows] [--trace] [--d3d-log FILE]\n"
            "                  [--replay [--replay-step MS] [--frame-log FILE] [--trace-dword ADDR]\n"
            "                            [--state-dump F FILE]]\n");
     replay_help();
@@ -986,9 +1029,11 @@ int main(int argc, char **argv) {
         if (n) { i += n - 1; continue; }
 #endif
         if (replay_arg(argc, argv, &i)) continue;
+        if (d3d_log_arg(argc, argv, &i)) continue;
         if (pad_linux_arg(argc, argv, &i)) continue;
         if (!strcmp(argv[i], "--run")) run = 1;
         else if (!strcmp(argv[i], "--headless")) g_headless = 1;
+        else if (!strcmp(argv[i], "--direct3d")) g_direct3d = 1, hle_d3d_dx3 = 1;
         else if (!strcmp(argv[i], "--mute")) hle_dsound_set_master(0.0f);
         else if (!strcmp(argv[i], "--game") && i + 1 < argc) game = argv[++i];
         else if (!strcmp(argv[i], "--exe") && i + 1 < argc) exe = argv[++i];
@@ -1186,6 +1231,8 @@ int main(int argc, char **argv) {
     hle_proc_filter          = on_proc_filter;
 
     if (hle_screen_open("Hellbender", g_cfg.fullscreen, g_headless) != 0) return 1;
+    g_screen_primary_hook = hle_dd_primary_hook, hle_dd_primary_hook = on_primary;
+    d3d_log_start();
     g_t0 = hle_ticks_ms();
     pad_linux_init(g_t0, g_headless);
 #ifdef RECOMP_TRACE

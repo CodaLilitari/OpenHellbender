@@ -56,6 +56,29 @@ Headless & automated test options (supported on both hosts):
 - `--fake-mouse S MS VX VY BUTTONS`: (Windows) scripted mouse in flight, moving `VX`,`VY` pixels a second of a 640x480 window, `BUTTONS` held (1 left, 2 right, 4 middle).
 - `--windows`, `--trace`: (Linux) log window tree with shots / trace HLE calls.
 
+## Direct3D
+
+`--direct3d` (Linux) draws with the game's own Direct3D renderer, through the
+DirectX 2 and 3 layer on pcrecomp's `win32hle-d3d-dx3` branch, instead of its
+software renderer. The game uses Direct3D only in its own full screen at 640
+× 480 ([direct3d.md](direct3d.md#when-it-is-used)), so the option sets the
+runtime's flag (`hle_d3d_dx3`) and answers three of the game's settings as it
+reads them: `useDirect3D` 1, `autoFullScreen` 1 and `preferredDisplay` 2 (640
+× 480). HELLBEND.INI itself is not changed. The window shows the game's full
+screen scaled; F11 still toggles the window's own full screen.
+
+- Shots (`--shot`) and replays' pictures are the game's full screen when it
+  has one: a Flip is a frame.
+- `--d3d-log FILE` writes a line for each batch the renderer runs (each
+  `IDirect3DDevice::Execute`): the frame, the batch, its vertices and
+  triangles, the ranges of its depth, `rhw`, fog and texture coordinates,
+  and the render states it sets; at the end, each state's values over the
+  run. With `--replay`, two runs give the same log.
+
+On the cloud machine (two cores, no graphics card) mission 1 flies at about
+15 to 25 frames a second this way, each frame three or four batches, drawn
+by the runtime's software rasteriser (its Vulkan back end is not turned on by
+this host yet).
 
 ## Tracing
 

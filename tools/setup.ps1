@@ -11,7 +11,7 @@
 #   -GameDir <folder with HELLBEND.EXE>      skip the question (-Game works too)
 #   -Yes                                     answer yes to every install question
 #
-# The toolkit is ..\pcrecomp on hellbender-linux-needs (PCRECOMP
+# The toolkit is ..\pcrecomp on win32hle-d3d-dx3 (PCRECOMP
 # overrides it). Under recomp-launcher (RECOMP_LAUNCHER=1) it never waits for
 # Enter, and exit code 0 means the shortcut is there.
 param([switch]$Force, [switch]$Yes, [Alias('Game')][string]$GameDir = "")
@@ -100,7 +100,7 @@ if ((Exec ($pyargs + @('-c', 'import pefile, capstone'))) -ne 0) {
 }
 
 $PcrecompUrl = if ($env:PCRECOMP_URL) { $env:PCRECOMP_URL } else { 'https://github.com/CodaLilitari/pcrecomp' }
-$PcrecompBranch = if ($env:PCRECOMP_BRANCH) { $env:PCRECOMP_BRANCH } else { 'hellbender-linux-needs' }
+$PcrecompBranch = if ($env:PCRECOMP_BRANCH) { $env:PCRECOMP_BRANCH } else { 'win32hle-d3d-dx3' }
 if (-not (Test-Path (Join-Path $Toolkit 'tools\lift\lift32.py'))) {
   Say "  The pcrecomp toolkit is not beside this folder ($Toolkit)."
   if (-not (Get-Command git -ErrorAction SilentlyContinue)) {

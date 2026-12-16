@@ -50,7 +50,7 @@ fi
 # The toolkit: PCRECOMP, else ../pcrecomp (cloned there if it is missing).
 PCRECOMP=${PCRECOMP:-$(cd .. && pwd)/pcrecomp}
 PCRECOMP_URL=${PCRECOMP_URL:-https://github.com/CodaLilitari/pcrecomp}
-PCRECOMP_BRANCH=${PCRECOMP_BRANCH:-hellbender-linux-needs}
+PCRECOMP_BRANCH=${PCRECOMP_BRANCH:-win32hle-d3d-dx3}
 if [ ! -d "$PCRECOMP/runtime/win32hle" ]; then
   say "  cloning pcrecomp ($PCRECOMP_URL @ $PCRECOMP_BRANCH) into $PCRECOMP"
   git clone -q --depth 1 -b "$PCRECOMP_BRANCH" "$PCRECOMP_URL" "$PCRECOMP" || fail "could not clone pcrecomp into $PCRECOMP"
@@ -61,7 +61,8 @@ grep -q u_TranslateMDISysAccel "$PCRECOMP/runtime/win32hle/user32.c" \
   && grep -q hle_smack_register "$PCRECOMP/runtime/win32hle/smack.c" \
   && grep -q hle_dplay1_set_bind "$PCRECOMP/runtime/win32hle/dplay1_sp.c" \
   && grep -q cdda_open "$PCRECOMP/runtime/cdda/cdda.c" \
-  || fail "$PCRECOMP is missing required win32hle/cdda support (ui_paint, smack, dplay1_sp, cdda): update to $PCRECOMP_BRANCH or set PCRECOMP"
+  && grep -q hle_d3d_execute_hook "$PCRECOMP/runtime/win32hle/d3d.c" \
+  || fail "$PCRECOMP is missing required win32hle/cdda support (ui_paint, smack, dplay1_sp, cdda, DirectX 3's d3d): update to $PCRECOMP_BRANCH or set PCRECOMP"
 export PCRECOMP
 say "  pcrecomp: $PCRECOMP"
 

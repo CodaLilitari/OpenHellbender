@@ -8,7 +8,8 @@
  * hands buffers back as the sound card plays them. With --replay:
  *
  *  - the clock is virtual. It moves --replay-step ms (default 1000/60) each
- *    time a picture reaches the window, 1 ms each time the game's thread
+ *    time a picture reaches the window (a GDI blit, or a Flip in the game's
+ *    own full screen, where Direct3D draws), 1 ms each time the game's thread
  *    finds its message queue empty, 20 us each time the game's thread reads
  *    it (0x41F510 waits for the clock to move, reading it in a loop), and as
  *    long as the game's thread asks to sleep. timeGetTime, GetTickCount, the date, and the runtime's own clock
@@ -87,6 +88,13 @@ static uint64_t now_us(void) { return __atomic_load_n(&g_now_us, __ATOMIC_ACQUIR
 static uint64_t fnv64(const uint32_t *p, size_t n) {
     uint64_t h = 1469598103934665603ull;
     for (size_t i = 0; i < n; i++) h = (h ^ p[i]) * 1099511628211ull;
+    return h;
+}
+/* The same over bytes, a 32-bit word at a time where whole. */
+static uint64_t fnv64_bytes(uint64_t h, const uint8_t *p, size_t n) {
+    size_t i = 0;
+    for (; i + 4 <= n; i += 4) { uint32_t v; memcpy(&v, p + i, 4); h = (h ^ v) * 1099511628211ull; }
+    for (; i < n; i++) h = (h ^ p[i]) * 1099511628211ull;
     return h;
 }
 
@@ -248,12 +256,27 @@ static void dump_data(const char *file) {
     fprintf(stderr, "[replay] the game's data at frame %llu -> %s\n", (unsigned long long)g_frames, file);
 }
 
+/* What the player sees: the game's own full screen when it has one (a
+ * DirectDraw primary: the Direct3D renderer's), else the window. */
+static uint64_t picture_hash(void) {
+    const uint8_t *px;
+    const uint32_t *pal;
+    int w, h, pitch, bpp;
+    if (hle_dd_frame(&px, &w, &h, &pitch, &bpp, &pal, NULL)) {
+        uint64_t x = 1469598103934665603ull;
+        for (int y = 0; y < h; y++) x = fnv64_bytes(x, px + (size_t)y * (size_t)pitch, (size_t)w * (size_t)(bpp / 8));
+        if (bpp == 8 && pal) x = fnv64_bytes(x, (const uint8_t *)pal, 256u * 4u);
+        return x;
+    }
+    return fnv64(g_screen, (size_t)g_w * (size_t)g_h);
+}
+
 void replay_frame(void) {
     if (!g_on || !is_main()) return;
     g_frames++;
     if (g_flog && g_screen) {
         fprintf(g_flog, "%llu %.3f %016llx %016llx", (unsigned long long)g_frames, g_now_us / 1000.0,
-                (unsigned long long)fnv64(g_screen, (size_t)g_w * (size_t)g_h),
+                (unsigned long long)picture_hash(),
                 (unsigned long long)data_hash());
         for (int k = 0; k < g_nwatch; k++) fprintf(g_flog, " %d", (int32_t)MEM32(g_watch[k]));
         fputc('\n', g_flog);
