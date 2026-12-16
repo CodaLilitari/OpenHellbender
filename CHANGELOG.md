@@ -7,6 +7,16 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Replacements** (`src/replace`, `tools/replacements.py`,
+  `docs/replacements.md`): a hand-written C function takes a lifted one's
+  place in the build, the lifted body renamed `sub_XXXXXXXX_lifted` and kept
+  for entries into its middle and for comparing (`OHB_LIFTED`). The first:
+  display list command 1 (`0x4564B0`), whose trace matches the lifted
+  body's, 512 frames into mission 1. Under
+  `--replay` the game's heap is now one of its own at `0x40000000`
+  (`src/linux/replay_heap.c`), zeroed and in the game's order, so neither
+  the host's environment nor the build moves a pointer: traces compare
+  across builds, data hashes included.
 - **Traces** (`docs/traces.md`): the replay frame log also hashes the game's
   data each frame (heap pointers counted whatever their value, so builds
   compare) and watches chosen dwords (`--trace-dword`); `--state-dump`

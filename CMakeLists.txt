@@ -25,6 +25,21 @@ if(NOT EXISTS "${PCRECOMP}/cmake/pcrecomp_gen.cmake")
 endif()
 include(${PCRECOMP}/cmake/pcrecomp_gen.cmake)
 
+# Hand-written replacements for lifted functions (src/replace,
+# docs/replacements.md): the lifted ones they take the place of are renamed
+# sub_XXXXXXXX_lifted, here at configure time as after each lift.
+file(GLOB REPLACE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/replace/*.c")
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND)
+  execute_process(COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/replacements.py
+                  RESULT_VARIABLE REPLACE_RESULT)
+  if(NOT REPLACE_RESULT EQUAL 0)
+    message(FATAL_ERROR "tools/replacements.py failed")
+  endif()
+else()
+  message(WARNING "no Python 3: the lifted C may not agree with src/replace (tools/replacements.py)")
+endif()
+
 # pcrecomp's function tracing (--calltrace, --firsthit, --watch ...: README,
 # Tracing). Off by default: every lifted function's entry then pays for it.
 option(HELLBENDER_TRACE "build with pcrecomp's function tracing" OFF)
@@ -41,22 +56,28 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   set(LINUX_HOST_SOURCES
     src/linux/main.c
     src/linux/replay.c
+    src/linux/replay_heap.c
     src/linux/config_linux.c
     src/linux/pad_linux.c
     src/linux/filedlg_linux.c
   )
-  add_executable(hellbender ${LINUX_HOST_SOURCES} ${HLE_SOURCES} ${CDDA}/cdda.c)
+  add_executable(hellbender ${LINUX_HOST_SOURCES} ${HLE_SOURCES} ${CDDA}/cdda.c ${REPLACE_SOURCES})
   pcrecomp_gen_sources(hellbender)
-  target_include_directories(hellbender PRIVATE src/linux src/recomp/gen ${HLE} ${CDDA} ${PCRECOMP}/runtime/recomp32)
+  target_include_directories(hellbender PRIVATE src/linux src/replace src/recomp/gen ${HLE} ${CDDA} ${PCRECOMP}/runtime/recomp32)
   target_compile_definitions(hellbender PRIVATE RECOMP_RETADDR=0u RECOMP_FLAT_MEMORY RECOMP_LOCAL_REGS)
   # 64-bit file offsets: a 32-bit stat fails with EOVERFLOW on a disk with
   # 64-bit inode numbers (XFS, Btrfs, WSL's /mnt), and the game's files with it.
   set_source_files_properties(${LINUX_HOST_SOURCES} ${HLE_SOURCES} ${CDDA}/cdda.c PROPERTIES COMPILE_DEFINITIONS "_FILE_OFFSET_BITS=64")
   target_compile_options(hellbender PRIVATE -fno-strict-aliasing -fwrapv)
   target_link_libraries(hellbender PRIVATE PkgConfig::SDL2 PkgConfig::SDL2_TTF pthread m)
-  # --replay's virtual clock: the runtime's own clock calls go through
-  # src/linux/replay.c, which passes them on unless the clock is virtual.
-  target_link_options(hellbender PRIVATE -Wl,--wrap=hle_ticks_ms -Wl,--wrap=hle_mono_ns)
+  # --replay (src/linux/replay.c, replay_heap.c): the runtime's clock calls,
+  # and its heap calls, go through the host, which passes them on unless a
+  # replay is running.
+  target_link_options(hellbender PRIVATE -Wl,--wrap=hle_ticks_ms -Wl,--wrap=hle_mono_ns
+    -Wl,--wrap=hle_heap_alloc -Wl,--wrap=hle_heap_realloc -Wl,--wrap=hle_heap_free
+    -Wl,--wrap=hle_alloc -Wl,--wrap=hle_free -Wl,--wrap=hle_guest_strdup
+    -Wl,--wrap=hle_scratch -Wl,--wrap=hle_scratch_copy -Wl,--wrap=hle_scratch_mark
+    -Wl,--wrap=hle_scratch_release)
   if(HELLBENDER_TRACE)
     # The tracer is Windows code; the two calls it makes come from
     # src/linux/compat/windows.h, which only it sees.
@@ -89,6 +110,7 @@ add_executable(hellbender
   ${PCRECOMP}/runtime/cdda/cdda.c
   ${PCRECOMP}/runtime/recomp32/image_loader.c
   ${PCRECOMP}/runtime/recomp32/recomp_trace.c
+  ${REPLACE_SOURCES}
 )
 # The generated C at /Od (-DPCRECOMP_GEN_OPT=ON for /O2).
 pcrecomp_gen_sources(hellbender)
@@ -96,7 +118,7 @@ pcrecomp_gen_sources(hellbender)
 include(${PCRECOMP}/cmake/pcrecomp_present.cmake)
 pcrecomp_present(hellbender)
 target_include_directories(hellbender PRIVATE
-  src/runtime src/recomp/gen ${PCRECOMP}/runtime ${PCRECOMP}/runtime/native32 ${PCRECOMP}/runtime/cdda ${PCRECOMP}/runtime/recomp32)
+  src/runtime src/replace src/recomp/gen ${PCRECOMP}/runtime ${PCRECOMP}/runtime/native32 ${PCRECOMP}/runtime/cdda ${PCRECOMP}/runtime/recomp32)
 target_compile_definitions(hellbender PRIVATE RECOMP_RETADDR=0u _CRT_SECURE_NO_WARNINGS
                                               RECOMP_FLAT_MEMORY RECOMP_LOCAL_REGS)
 # Linked high and not relocatable, so the guest's 0x00400000.. range is free.

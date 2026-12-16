@@ -26,11 +26,11 @@ HD texture packs, in-game menus, and new netcode. The
   controllers, mouse flying (Windows) and two-player DirectPlay 1.0 on a LAN
   work. [docs/bringup.md](docs/bringup.md) logs every wall hit on Windows and
   Linux and its fix.
-- **Phase 2, replacing the lifted code, has not started.** First come a
-  recorder for traces of the unmodified game, to check each replacement
-  against, and a survey of the software renderer, the way to higher
-  resolutions and HD textures. The ordered worklist is in
-  [docs/handoff.md](docs/handoff.md).
+- **Phase 2, replacing the lifted code, has begun.** Replays on a virtual
+  clock repeat exactly, traces record each frame's picture and the game's
+  data, and a replaced function must give the same trace as the lifted one
+  ([ledger](docs/replacements.md)); the first is in. The ordered worklist is
+  in [docs/handoff.md](docs/handoff.md).
 - **Upstream:** fixes the faithful recomp needs also go to
   [sp00nznet/hellbender](https://github.com/sp00nznet/hellbender) and
   [sp00nznet/pcrecomp](https://github.com/sp00nznet/pcrecomp) as pull requests.
@@ -189,7 +189,7 @@ original executable. Details in [docs/roadmap.md](docs/roadmap.md).
 | --- | --- | --- |
 | 0. Survey | fingerprint the executable, document the formats, compare the demo with retail | started: the retail executable is fingerprinted |
 | 1. Map | name the recomp's functions and the game's data in the [symbol map](symbols/hellbender_retail.csv) | started: the joystick code, the renderer ([survey](docs/renderer.md)) |
-| 2. Replace | readable C in place of lifted functions, each checked against traces of the unmodified game ([ledger](docs/replacements.md)) | not started; the trace recorder comes first |
+| 2. Replace | readable C in place of lifted functions, each checked against traces of the unmodified game ([ledger](docs/replacements.md)) | started: replays, traces and the mechanism; one function replaced |
 | 3. Modernise | SDL3 platform layer; a renderer on the GPU with a classic and an enhanced mode, higher resolutions and HD texture packs; in-game menus in place of the Win95 dialogs; internet play through a lobby beside DirectPlay | planned |
 | 4. Standalone | a 64-bit program without the original executable, on more platforms | planned |
 

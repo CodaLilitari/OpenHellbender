@@ -26,10 +26,9 @@ build-linux/hellbender --run --headless --mute --start new --key 0x0D@3 $K \
 - **virtual ms**: the replay clock when the picture reached the window.
 - **picture hash**: the window's picture, as the player sees it.
 - **data hash**: the game's data, its `.data` and `.bss` (`0x500000` to
-  `0x878360`). A dword that points into the host's heap counts as "a heap
-  pointer", whatever its value: the heap moves between builds, and the game
-  rounds some of its buffers to 64 KB, so the values differ when nothing
-  else does.
+  `0x878360`), pointers included: under `--replay` the game's heap is one of
+  its own at a fixed address ([usage](usage.md#replays)), so a pointer has
+  the same value in every run, on every build.
 - **watched**: dwords given with `--trace-dword ADDR` (hex, up to 16). The
   default three move in flight with the controls (below); give the option to
   watch others instead.
@@ -45,18 +44,18 @@ python3 tools/trace_compare.py --dumps ref_262.bin new_262.bin
 
 For frame logs, the tool names the first frame at which the runs part and,
 for each column, the first frame it differs at. For state dumps, it lists the
-dwords that differ, gathered into ranges and named from the symbol map;
-pointers into the heap that moved between builds by one amount are set
-aside.
+dwords that differ, gathered into ranges and named from the symbol map; if
+most of them differ by one amount (pointers into a heap that moved, which a
+replay no longer lets happen), it says so and sets them aside.
 
 What has been checked:
 
 - Two runs of the script above, 512 frames into mission 1's flight: the same
-  trace, end included.
-- The same script on the traced build (`-DHELLBENDER_TRACE=ON`): the same
-  trace as the plain build, data hashes included. Its state dumps differ from
-  the plain build's in 1,081 heap pointers, all moved by `0x1F000`, which the
-  tool sets aside, and nothing else.
+  trace, end included. So does a run with one more environment variable.
+- The same script on the traced build (`-DHELLBENDER_TRACE=ON`), and with a
+  replaced function's lifted body run in its place
+  ([replacements.md](replacements.md)): the same trace as the plain build,
+  data hashes included.
 - Holding the right arrow from second 20: the trace parts at frame 259, the
   first frame after the key, in the picture, the data and the watched dwords.
 

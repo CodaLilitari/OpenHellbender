@@ -15,6 +15,7 @@ header always come from one tree.
 import argparse
 import json
 import os
+import subprocess
 import sys
 import time
 
@@ -58,6 +59,8 @@ def main():
         'const recomp_dispatch_entry_t recomp_dispatch_table[] = {\n'
         + ''.join('    { 0x%08Xu, sub_%08X },\n' % (e, e) for e in entries)
         + '};\nconst uint32_t recomp_dispatch_count = %d;\n' % len(entries))
+    # The hand-written replacements (src/replace): their lifted functions renamed.
+    subprocess.call([sys.executable, os.path.join(HERE, 'tools', 'replacements.py')])
     print('=' * 60)
     print('  %d functions in the dispatch table, lift errors %d, unimplemented instructions %d, %.0fs'
           % (len(entries), st['errors'], sum(st['unimplemented'].values()), time.time() - t0))
