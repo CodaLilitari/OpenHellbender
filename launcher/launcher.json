@@ -9,7 +9,7 @@
     "name": "Hellbender (Microsoft, 1996)",
     "files": ["HELLBEND.EXE", "system/STARTUP.POD"]
   },
-  "sources": [{ "repo": "CodaLilitari/pcrecomp", "ref": "hellbender-linux-needs", "dir": "pcrecomp" }],
+  "sources": [{ "repo": "CodaLilitari/pcrecomp", "ref": "win32hle-d3d-dx3", "dir": "pcrecomp" }],
   "setup": {
     "windows": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tools\\setup.ps1", "-Yes", "-GameDir", "{game}"]
   },

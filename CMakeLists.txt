@@ -5,7 +5,7 @@
 #   build.cmd                 # Windows: vcvarsall amd64_x86 + Ninja -> build/hellbender.exe (runtime/native32)
 #   ./build-linux.sh          # Linux: gcc -m32 + SDL2 -> build-linux/hellbender (runtime/win32hle, no Wine)
 #
-# The toolkit is ../pcrecomp on hellbender-linux-needs, or -DPCRECOMP=<checkout>.
+# The toolkit is ../pcrecomp on win32hle-d3d-dx3, or -DPCRECOMP=<checkout>.
 # =============================================================================
 cmake_minimum_required(VERSION 3.20)
 # The C runtime linked in: a test VM has no 32-bit VC++ redistributable.
@@ -19,9 +19,9 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE RelWithDebInfo)
 endif()
 
-set(PCRECOMP "${CMAKE_SOURCE_DIR}/../pcrecomp" CACHE PATH "pcrecomp checkout (hellbender-linux-needs)")
+set(PCRECOMP "${CMAKE_SOURCE_DIR}/../pcrecomp" CACHE PATH "pcrecomp checkout (win32hle-d3d-dx3)")
 if(NOT EXISTS "${PCRECOMP}/cmake/pcrecomp_gen.cmake")
-  message(FATAL_ERROR "no pcrecomp at ${PCRECOMP}: git clone -b hellbender-linux-needs https://github.com/CodaLilitari/pcrecomp next to this folder, or -DPCRECOMP=<checkout>")
+  message(FATAL_ERROR "no pcrecomp at ${PCRECOMP}: git clone -b win32hle-d3d-dx3 https://github.com/CodaLilitari/pcrecomp next to this folder, or -DPCRECOMP=<checkout>")
 endif()
 include(${PCRECOMP}/cmake/pcrecomp_gen.cmake)
 
@@ -57,6 +57,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     src/linux/main.c
     src/linux/replay.c
     src/linux/replay_heap.c
+    src/linux/d3d_log.c
     src/linux/config_linux.c
     src/linux/pad_linux.c
     src/linux/filedlg_linux.c

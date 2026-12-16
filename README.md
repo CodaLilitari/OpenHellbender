@@ -56,8 +56,9 @@ SHA-256 `0044f711594744450040cefe7fee14a1e0f2c1136434fe54a680e99ea9424a5b`.
 
 ### The setup scripts
 
-Both setup scripts clone `CodaLilitari/pcrecomp` (`hellbender-linux-needs` by
-default; override with `PCRECOMP_URL` / `PCRECOMP_BRANCH`), verify required
+Both setup scripts clone `CodaLilitari/pcrecomp` (`win32hle-d3d-dx3` by
+default: `hellbender-linux-needs` and the DirectX 2 and 3 layer; override with
+`PCRECOMP_URL` / `PCRECOMP_BRANCH`), verify required
 runtime symbols, link the game folder, catalog, lift, build, and create a
 launcher shortcut. Reruns skip completed steps cleanly.
 
@@ -84,7 +85,7 @@ Windows needs Python 3.10+ with `pefile` and `capstone`, and Visual Studio
 2022+ C++ x86 tools. Clone pcrecomp next to this folder, or set `PCRECOMP`:
 
 ```cmd
-git clone -b hellbender-linux-needs https://github.com/CodaLilitari/pcrecomp ..\pcrecomp
+git clone -b win32hle-d3d-dx3 https://github.com/CodaLilitari/pcrecomp ..\pcrecomp
 mklink /J game D:\HELLBEND
 py -3 tools\catalog.py     & rem the function catalog
 py -3 run_lift.py          & rem the lifted C
@@ -98,7 +99,7 @@ Linux (Debian 13 or Ubuntu):
 sudo dpkg --add-architecture i386 && sudo apt update
 sudo apt install gcc-multilib cmake ninja-build pkg-config git python3-pefile python3-capstone \
      fonts-liberation libsdl2-dev:i386 libsdl2-ttf-dev:i386
-git clone -b hellbender-linux-needs https://github.com/CodaLilitari/pcrecomp ../pcrecomp
+git clone -b win32hle-d3d-dx3 https://github.com/CodaLilitari/pcrecomp ../pcrecomp
 ln -s ~/HELLBEND game
 python3 tools/catalog.py
 python3 run_lift.py
@@ -132,6 +133,11 @@ Every option, the in-game controls and the scripted test options are in
   `3840x2160`, or `[display] resolution` in `hellbender-recomp.ini`) for the
   picture the window shows. The game still draws its 3D at its own
   resolution; the renderer work in the [roadmap](docs/roadmap.md) changes that.
+- **The game's Direct3D renderer (Linux):** `--direct3d` runs Hellbender's
+  own 1996 Direct3D renderer, at 640 × 480 in the game's full screen, on
+  pcrecomp's DirectX 2 and 3 layer ([usage](docs/usage.md#direct3d),
+  [direct3d.md](docs/direct3d.md)). It is the seam for higher resolutions,
+  HD textures and widescreen.
 - **Native Win95 UI on Linux:** opt-in `win32hle` Win95 compositor drawing
   Quick Configuration (`265`, with full background artwork, owner-draw
   metallic buttons, and owner-draw combos), New Game (`502`), the

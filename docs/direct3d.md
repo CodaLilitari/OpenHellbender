@@ -2,11 +2,12 @@
 
 Hellbender's second renderer, for the 3D cards of 1996: Direct3D as DirectX
 2 and 3 had it, with execute buffers. This is a map of it from reading the
-lifted code (worklist item 4 in the [handoff](handoff.md)); it has not been
-seen running, because the runtime reports no 3D device
-([renderer.md](renderer.md#the-direct3d-renderer)). Addresses are in the
-retail `HELLBEND.EXE`. DirectX names (methods by vtable slot, structure
-fields by offset, flags by value) are as the DirectX 3 headers define them.
+lifted code (worklist item 4 in the [handoff](handoff.md)), and from running
+it (item 8): pcrecomp's Linux layer answers DirectX 2 and 3 on the
+CodaLilitari fork's `win32hle-d3d-dx3` branch, and `--direct3d` turns this
+renderer on ([usage](usage.md#direct3d)). Addresses are in the retail
+`HELLBEND.EXE`. DirectX names (methods by vtable slot, structure fields by
+offset, flags by value) are as the DirectX 3 headers define them.
 
 ## In one paragraph
 
@@ -33,9 +34,21 @@ GPU wants: the seam for Phase 3.
 - With a 3D device, `DirectDrawCreate` on it, then `0x402C90`:
   `QueryInterface(IID_IDirect3D)` and `EnumDevices`. When the device lacks a
   needed feature, the game says so (below) and draws in software.
+- `0x402720` then lets every object go: that check is all `0x402160` does
+  with them. They are made again when the game takes its own full screen.
+- **Only in the game's own full screen, at 640 × 480.** `0x43A900` sets the
+  view mode (0 and 1 a window, 2 the game's full screen), and only mode 2
+  calls `0x4022B0`: `SetCooperativeLevel`, `SetDisplayMode(640, 480, 16)`, the
+  primary's flipping chain (640 × 480, 16 bits), its back buffer; then
+  `0x402F80` makes the device on the back buffer. Mode 2 needs DirectDraw
+  (`[0x50D764]`, `0x402160`'s answer) and the 640 × 480 picture (`[0x50D76C]`,
+  set by `0x43A7D0` when `[Graphics] preferredDisplay` is 2; 0 is 320 × 200
+  and 1, the default, 320 × 400). The game takes it by itself when a mission
+  starts if `[Graphics] autoFullScreen` is 1 (`0x46FE51`), or from View → Full
+  Screen. In a window the game draws in software whatever `useDirect3D` says.
 - The drawing code reaches the module through switches at `0x4261B0` ..
   `0x426260`: each calls into it when `useDirect3D` is set and returns 0
-  otherwise.
+  otherwise (what each one is: [below](#the-switches)).
 
 ## The objects
 
@@ -114,19 +127,93 @@ is kept.
   (`SetColorKey`, for transparency) and is loaded into the card with
   `IDirect3DTexture::Load`.
 
-## Open questions
+## What a run shows
 
-These want a run, which needs the runtime to answer DirectX 2 and 3:
+From a `--replay` of mission 1 with `--direct3d` (45 virtual seconds: the
+briefing skipped, the throttle held from second 30, a turn at 38), its
+`--d3d-log` ([usage](usage.md#direct3d)), a `--profile` of the traced build,
+and runs that skipped one batch at a time.
 
-- What the frame's execute buffers hold in a mission: how many triangles,
-  which states change between batches, the vertex layout as written.
-- How the cockpit and instruments get on screen in this mode (`Blt` to the
-  back buffer through `0x404380`, reached from the switch at `0x426220`, is
-  one candidate), and the sky.
-- Which of the software renderer's polygon commands have a Direct3D twin:
-  the switches at `0x4261B0` .. `0x426260` are called from the display list
-  commands (`0x48A150`, command 13, calls `0x4261B0`).
-- The display mode: `SetDisplayMode` in `0x4022B0`, its size and depth.
+**The display.** 640 × 480 at 16 bits in the game's own full screen: a
+flipping chain with one back buffer, and no z-buffer. 240 textures
+(`maxD3DTextures`) are made at once: 64 × 64, 16-bit,
+`DDSCAPS_ALLOCONLOAD` in system memory, each filled from one staging
+texture through `Load`.
+
+**A frame.** `0x4811E0` draws it as in software, but the polygon scan
+(`0x437F90`) hands every polygon to `0x403EF0` through the switch `0x4261F0`
+instead of turning it into spans, so no span routine runs (`0x4A9581`: none).
+`0x403EF0` adds the polygon to the execute buffer: its texture, fog and
+shading as `STATERENDER`, then its triangles. `0x403780` runs the buffer when
+it is full and when a layer is done, each time in its own `BeginScene` ..
+`EndScene`. Over 1,440 frames of flight:
+
+- 3 or 4 batches a frame; 337 triangles (159 to 1,275) and 839 vertices a
+  frame on average. A batch holds at most 2,048 vertices: the frame's buffer
+  is 147,456 bytes.
+- The first batch is the world: `0x4A00DA` fills the view with the
+  background colour (in this mode `0x404440`, a quad; the sky's `0x458CC0`
+  does not run), then the terrain and the objects.
+- The others are a quad or two each: the radar's dark disc, the weapon's
+  picture in the top left panel (blended), the radar's heading arrow.
+
+**The vertices** (`D3DTLVERTEX`, copied as written):
+
+- `sz` is always 0, and Z is off (`ZENABLE` 0): the game draws back to
+  front itself.
+- `rhw` runs from 1 (the farthest) to a few hundred.
+- Fog is the specular colour's alpha (0 to 255; `FOGTABLEMODE` 0, fog by
+  vertex).
+- Texture coordinates stay within 0 .. 1, clamped.
+- For its 2D quads the game writes `rhw` as `0xFFC00000`, the x87's
+  "indefinite" NaN. pcrecomp's rasteriser and its GPU back ends take an
+  `rhw` that is not a positive number as 1.
+
+**The render states.** Set once (`0x403470`): `TEXTUREADDRESS` 3 (clamp),
+`TEXTUREPERSPECTIVE` 1, `ZENABLE` 0, `FILLMODE` 3, `SHADEMODE` 2 (Gouraud),
+`ZWRITEENABLE` 0, `TEXTUREMAG` and `TEXTUREMIN` 2 (linear: `filterFlag`),
+`SRCBLEND` 2 (one), `DESTBLEND` 6 (inverse source alpha), `TEXTUREMAPBLEND`
+4 (modulate alpha), `CULLMODE` 1 (none), `DITHERENABLE` 1 (`ditherFlag`),
+`BLENDENABLE` 0, `FOGENABLE` 0, `SPECULARENABLE` 0, `SUBPIXEL` 1,
+`FOGCOLOR` 0x0F0F0F in the mission (0xFFFFFF in the set-up before it), the
+rest 0. Set per polygon:
+
+- `TEXTUREHANDLE`, with `MONOENABLE` (0 or 1) beside it each time;
+- `FOGENABLE`;
+- `SHADEMODE` (flat or Gouraud);
+- `BLENDENABLE`, for a few polygons.
+
+**The cockpit and instruments are not Direct3D's.** With the first batch
+skipped, or every batch but the first, the cockpit, the instrument bars, the
+panels' text and the radar's lines are still drawn. The CPU writes them into
+the back buffer between batches:
+
+- `0x4025F0` and `0x402640` lock and unlock the back buffer, through
+  `0x4027D0` and `0x402870`. They are called from the cockpit's `0x41FE70`,
+  among others.
+- `0x4027D0` points the software renderer's row table (`0x5F1D70`) at the
+  back buffer's rows, and `0x402870` puts the table back.
+- The 16-bit colours come from the palette, through the table `0x404660`
+  builds at `0x602E70`.
+
+Which routine writes the cockpit's pixels is still to name: it is not one of
+the span routines measured. So the 2D is drawn at 640 × 480, as the 3D is,
+and both meet in one buffer.
+
+## The switches
+
+| Switch | Calls | From | What it is |
+|---|---|---|---|
+| `0x4261B0` | `0x4038B0` | `0x48A150` (display list command 13) | a texture for the polygons that follow (`0x4039F0` loads it) |
+| `0x4261D0` | `0x403D20` | `0x48A5D0` | a texture too (`0x4039F0` loads it); how it differs from `0x4038B0` is open |
+| `0x4261F0` | `0x403EF0` | `0x437F90`, the polygon scan | the polygon itself, into the execute buffer |
+| `0x426220` | `0x404380` | `0x49FFB0`, clearing the screen | a colour-fill `Blt` of the back buffer |
+| `0x426240` | `0x404440` | `0x4A00DA`, filling the view | a quad over the view in one colour |
+| `0x426260` | `0x403E60` | `0x486BB0` | whether Direct3D draws: 640 × 480, the full screen and `useDirect3D` set `[0x502268]` |
+
+Still open: what the two texture switches choose between, and the sky (it is
+not drawn in this mode; a mission with a bright sky will show whether the
+fill's colour stands in for it).
 
 ## What it means for Phase 3
 
@@ -144,6 +231,12 @@ give:
   recognise it (by its contents) and use an HD picture in its place.
 - **Recording and comparing** (worklist items 6 and 8): an `Execute` call is
   a complete, documented record of a batch.
+
+What the run adds: the cockpit and instruments are drawn by the CPU into the
+same back buffer, between the batches. A higher resolution has to draw the
+batches bigger and lay the CPU's pixels over them; widening the view
+(widescreen) is a change to the game's own projection and view rectangle, as
+the vertices arrive already projected for 640 × 480.
 
 pcrecomp's Linux layer already draws Direct3D as DirectX 6 has it
 (`runtime/win32hle/d3d.c`), with Vulkan, Metal and software back ends that
