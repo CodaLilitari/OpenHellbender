@@ -20,6 +20,9 @@ docs/screenshots/
 # --- Generated from your copy: never committed ---
 work/
 src/recomp/gen/
+*.d3dframes
+*.d3dblob
+*.frames
 *.bmp
 *.ppm
 *.wav

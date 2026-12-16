@@ -74,6 +74,16 @@ screen scaled; F11 still toggles the window's own full screen.
   triangles, the ranges of its depth, `rhw`, fog and texture coordinates,
   and the render states it sets; at the end, each state's values over the
   run. With `--replay`, two runs give the same log.
+- `--d3d-record F FILE` (up to 8) records frame F's batches for drawing
+  elsewhere: the execute buffers as written, the textures they name, the
+  state and processed vertices the frame starts with, and the target's
+  picture as each batch found it and just after it ran. Frames are
+  frame-log frames. `tools/d3d_draw` (a standalone OpenGL 3.3 program:
+  `cmake -S tools/d3d_draw -B tools/d3d_draw/build`) draws a record off
+  screen, and `tools/d3d_record_compare.py RECORD DRAWDIR` sets its
+  pictures against the runtime's, batch by batch. A record holds the
+  game's own textures and pictures: never commit one (`*.d3dframes` and
+  `*.d3dblob` are ignored for it).
 
 On the cloud machine (two cores, no graphics card) mission 1 flies at about
 15 to 25 frames a second this way, a frame mostly three or four batches, drawn

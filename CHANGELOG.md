@@ -18,6 +18,15 @@ All notable changes to this project are documented here. The format follows
   runs and the render states over the run (`src/linux/d3d_log.c`).
   `docs/direct3d.md` says what a run shows: the batches of a frame, the
   vertices and states, the cockpit drawn by the CPU between batches.
+- **Direct3D records** (`--d3d-record F FILE`, `src/linux/d3d_record.c`):
+  frame F's batches recorded — buffers, textures, starting state, the
+  target as each batch found it and after it ran — on pcrecomp's new
+  recorder's helpers (`hle_d3d_texture_pixels`, `hle_d3d_target_pixels`,
+  `hle_d3d_state`, an execute-done hook). `tools/d3d_draw` (OpenGL 3.3,
+  off screen) draws a record batch by batch and
+  `tools/d3d_record_compare.py` judges it against the runtime's
+  pictures: frames 1249 and 1706 of mission 1's flight match (the world
+  batch 99.97%+ bit-exact, the rest exact). Records are never committed.
 - **Replacements** (`src/replace`, `tools/replacements.py`,
   `docs/replacements.md`): a hand-written C function takes a lifted one's
   place in the build, the lifted body renamed `sub_XXXXXXXX_lifted` and kept

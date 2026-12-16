@@ -218,6 +218,38 @@ Still open: what the two texture switches choose between, and the sky (it is
 not drawn in this mode; a mission with a bright sky will show whether the
 fill's colour stands in for it).
 
+## Recorded and drawn again (item 8c)
+
+`--d3d-record F FILE` records frame F (frame-log numbering) as its
+batches run, through the runtime's execute hooks: the execute buffers
+as written, a snapshot of the processed vertices and of every render
+and stage state as the frame starts (the processed vertices persist
+across batches, so a record can join mid-run), each texture a batch
+names (snapshot per surface generation, handles mapped to ordinals:
+a handle is a host address, so it never identifies a texture in the
+file), and the target's picture as each batch found it and just after
+it ran. The "as it found it" picture matters: the CPU draws its 2D
+between batches, and a blended batch reads that as its destination.
+
+`tools/d3d_draw` draws a record off screen with OpenGL 3.3, one
+bounding-box quad a triangle, the fragment stage walking the
+software rasteriser's own edge functions and shade arithmetic in
+double precision (the 32-bit runtime's floats ride the x87's wide
+intermediates; single precision left half the terrain a step out).
+Each batch is drawn onto its base picture and read back;
+`tools/d3d_record_compare.py` judges each batch against the
+runtime's picture after it, the CPU's pixels set aside: at least
+99.9% of drawn pixels bit-exact, the rest within a step a channel on
+an edge or in textured area, flat batches exact.
+
+Measured in mission 1's flight (the handoff's Direct3D run, clean
+HELLBEND.INI), frames 1249 (35 s in) and 1706 (the frame `--shot 44`
+takes, 44.0 s in), four batches each: both match. Frame 1706's world
+batch is 99.9984% exact (3 pixels a step out of 182,468), frame
+1249's 99.9742% (47); the radar, weapon and arrow batches are 100%
+in both. The records carry the game's own textures and pictures and
+are never committed.
+
 ## What it means for Phase 3
 
 The seam is `IDirect3DDevice::Execute`. Everything a batch draws is in its
