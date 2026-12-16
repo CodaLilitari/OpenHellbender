@@ -7,6 +7,10 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Function tracing on Linux**: `-DHELLBENDER_TRACE=ON` now builds the Linux
+  host with pcrecomp's tracer, too (`--calltrace`, `--firsthit`,
+  `--argtrace`, `--watch`, `--poison` ...; `docs/usage.md`, Tracing). A fault
+  in a traced build prints the last functions entered.
 - **OpenHellbender** begins here, from sp00nznet's Hellbender static
   recompilation (MIT, kept in `LICENSE-MIT`), Vespera's Windows and Linux
   parity and mouse flying: Apache-2.0 with the AI attribution addendum
