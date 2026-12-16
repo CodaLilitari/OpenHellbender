@@ -2,14 +2,19 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
-## Handoff note: paused 15 December 2026
+## Handoff note: item 8c done 16 December 2026
 
-Andrei paused the work after item 8b. The scheduled check-in that resumed it is switched off. Pick it up again only when he asks.
+Andrei paused the work after item 8b (15 December) and asked for it back
+the next day. Item 8c is done on branch `d3d-record`, built and measured
+on his PC (WSL Ubuntu; the game extracted from his ISO, its
+`HELLBEND.EXE` hashing to `0044f711…`). The fork's branch gained one
+commit, `0910aa3` (a recorder's helpers), with his approval; nothing
+went to sp00nznet.
 
 **Where things are**
 
 - This repository: `main`, with item 8b (PR #9) and this note merged. No pull request is open.
-- The toolkit: [CodaLilitari/pcrecomp](https://github.com/CodaLilitari/pcrecomp), branch `win32hle-d3d-dx3`, at `89289d1`. It is `hellbender-linux-needs` (`576c899`) plus two commits: the DirectX 2 and 3 layer (`a8b0c75`) and `hle_d3d_execute_hook` (`89289d1`). Nothing of it went to sp00nznet.
+- The toolkit: [CodaLilitari/pcrecomp](https://github.com/CodaLilitari/pcrecomp), branch `win32hle-d3d-dx3`, at `0910aa3`: `hellbender-linux-needs` (`576c899`), the DirectX 2 and 3 layer (`a8b0c75`), `hle_d3d_execute_hook` (`89289d1`), and a recorder's helpers (`0910aa3`: `hle_d3d_texture_pixels`, `hle_d3d_target_pixels`, `hle_d3d_state`, `hle_d3d_execute_done_hook`; all 27 selftests pass, the dx3 selftest extended). Nothing of it went to sp00nznet.
 - The fork's other branches were not touched. That includes the four open upstream ones: `linux-win32hle`, `win32hle-mfc-mdi`, `win32hle-waveout`, `selftests-pkgconf-depth`.
 - Both repositories are public, as Andrei wants them.
 
@@ -37,11 +42,25 @@ The game writes to HELLBEND.INI, so put back a clean copy before each run you me
 - `sz` is 0 and there is no z-buffer. The quads that fill the screen with one colour carry a NaN `rhw`, which every back end takes as 1.
 - `--direct3d` is the Linux host's only. The Windows host runs on the real DirectX (`native32`), untested in this mode, and the PC is not to be used unattended.
 
-**Next: item 8c** (below).
+**Item 8c, as it was done**
 
-1. Record chosen frames through `hle_d3d_execute_hook`: each batch's buffer, and the 64 × 64 textures its handles name. Reading a texture's pixels from its handle needs a small helper on the fork's branch: the handle is the `IDirect3DTexture` object, whose surface `d3d.c` keeps.
-2. Draw the record off screen. The cloud machine has no graphics card, so OpenGL 3.3 here means Mesa's software GL (llvmpipe, through EGL or OSMesa).
-3. Compare with the runtime's picture after each batch, before the CPU's 2D lands.
+1. Record chosen frames through `hle_d3d_execute_hook`: each batch's buffer, and the 64 × 64 textures its handles name. Reading a texture's pixels from its handle needed its helper on the fork's branch, and two more beside it: the hook is *before* the batch runs, so a picture of the result needs a hook as it ends, and joining mid-run needs the device's state and processed vertices (they persist across batches).
+2. Draw the record off screen. The PC's WSL has no graphics card either, so OpenGL 3.3 here means Mesa's software GL (llvmpipe, surfaceless EGL). The drawer walks the software rasteriser's edge functions in double precision; anything less left the terrain a step out (the 32-bit runtime's floats ride the x87).
+3. Compare with the runtime's picture after each batch. The CPU's 2D lands *between* batches and a blended batch reads it, so the record carries the target as each batch found it, and the comparison sets the CPU's pixels aside.
+
+Measured: frames 1249 and 1706 (the `--shot 44` frame) of the run above, four batches each, both match — the world batch 99.97%+ bit-exact (the rest within a step), the small batches exact
+([direct3d.md](direct3d.md#recorded-and-drawn-again-item-8c)). With the
+recorder on, the Direct3D frame log's pictures, its `--d3d-log` and the
+44-second shot are unchanged; the software replay's trace is unchanged.
+
+Two verification notes from this pickup, both environmental: the cloud
+run's software data hash (`2b529f58…`) did not reproduce here — this
+ISO's HELLBEND.INI is a repacked install's, and under WSL some 200
+heap-pointer dwords land 0x2000 apart between processes (state dumps
+compare the same but for that offset, and pictures match throughout),
+so judge WSL traces by their pictures and dump comparisons; and the
+game files land read-only off the ISO, which moves frame 1's data —
+make them writable and put back a clean INI before comparable runs.
 
 After 8c come the Phase 3 goals listed after the worklist: higher resolutions and widescreen.
 
@@ -63,7 +82,7 @@ Each item lists what "done" means. Work them in order; an item may start before 
 8. **The renderer seam: the game's Direct3D on the runtime.** In three steps, each its own pull request:
    - **8a, pcrecomp (a new branch of the CodaLilitari/pcrecomp fork, from `hellbender-linux-needs`; nothing to sp00nznet):** DirectX 2 and 3's Direct3D in `runtime/win32hle`, beside `d3d.c`'s DirectX 6: `IDirect3D` (from `IDirectDraw::QueryInterface`, `EnumDevices` offering one hardware device with what [direct3d.md](direct3d.md) lists), `IDirect3DDevice` (from the back buffer's `QueryInterface`), `IDirect3DViewport`, `IDirect3DExecuteBuffer` (`Lock`, `Unlock`, `SetExecuteData`), `IDirect3DTexture` (`GetHandle`, `Load`), and `Execute` turning `D3DOP_PROCESSVERTICES` (copy), `D3DOP_STATERENDER`, `D3DOP_TRIANGLE` and `D3DOP_EXIT` into `d3d.c`'s triangles (its software, Vulkan and Metal back ends). `DDCAPS_3D` is reported only when a host asks (a flag), so other games see no change. Selftests in the style of `ddraw_selftest.c`. Done: the selftests pass, and Hellbender with `useDirect3D=1` draws its 3D this way. **Done (15 December):** branch `win32hle-d3d-dx3` of the fork, `a8b0c75` (the layer, `d3d_dx3_selftest.c`) and `89289d1` (`hle_d3d_execute_hook`, each batch for a host); all 27 selftests pass; the game's renderer draws mission 1 with it.
    - **8b, here:** build against that branch; a host option for the Direct3D path (setting `useDirect3D` and the runtime's flag); `--replay` traces of it; the open questions in direct3d.md answered (the cockpit, the batches of a frame) and the doc updated. **Done:** `--direct3d` (the flag, and `useDirect3D` 1, `autoFullScreen` 1, `preferredDisplay` 2: the game draws with Direct3D only in its own full screen at 640 × 480); shots and replays take the full screen's picture, a Flip being a frame (two Direct3D replays match, and the software replay's trace is unchanged); `--d3d-log`; the build, `setup.sh`, `tools/setup.ps1` and the launcher on `win32hle-d3d-dx3`; [direct3d.md](direct3d.md) says what a run shows.
-   - **8c, here:** record `Execute` calls (the seam) for chosen frames, and a tool that draws them off screen with OpenGL 3.3 or SDL3's GPU API and compares the picture with the runtime's.
+   - **8c, here:** record `Execute` calls (the seam) for chosen frames, and a tool that draws them off screen with OpenGL 3.3 or SDL3's GPU API and compares the picture with the runtime's. **Done (16 December):** `--d3d-record F FILE` (`src/linux/d3d_record.c`, chained on 8b's hook; records never committed), the fork's `0910aa3` helpers, `tools/d3d_draw` (OpenGL 3.3, llvmpipe) and `tools/d3d_record_compare.py`; frames 1249 and 1706 match batch by batch (world 99.97%+ exact, the rest exact).
 
 After 8, the next milestones come from the roadmap's Phase 3: the SDL3 platform layer, and the renderer on the graphics card at higher resolutions. Andrei asked for both of these by name (15 December):
 
@@ -72,7 +91,7 @@ After 8, the next milestones come from the roadmap's Phase 3: the SDL3 platform 
 
 ## How the work is done
 
-- **Where:** the Linux build, in a cloud session, from the player's own game files (not in the repository). Windows runs need Andrei's PC; leave them for when he is there.
+- **Where:** the Linux build, from the player's own game files (not in the repository): a cloud session, or WSL on Andrei's PC as for 8c (run git from Windows there — WSL's git argues with the clones' line endings). Windows runs need Andrei's PC; leave them for when he is there.
 - **Checks:** every change is checked with scripted, headless runs before and after it ([usage.md](usage.md)), and later against traces.
 - **Git:** one branch per worklist item, a pull request into `main` with what was done and how it was checked, merged once the checks pass. No force-pushes to `main`, no tags or releases.
 - **Stop and ask Andrei** before anything outside this repository (sp00nznet's repositories, the forks' existing branches, anything on his PC), before releases, and when a choice would be hard to undo or could reasonably go either way.
@@ -80,6 +99,7 @@ After 8, the next milestones come from the roadmap's Phase 3: the SDL3 platform 
 
 ## Done so far
 
+- Item 8c, Direct3D records drawn again: `--d3d-record`, `tools/d3d_draw`, `tools/d3d_record_compare.py`, the fork's recorder's helpers (`0910aa3`). Frames 1249 and 1706 match the runtime batch by batch. Found on the way: a blended batch reads the CPU's 2D drawn since the last batch, so a record carries the target as each batch found it; the PC's WSL gives the same pictures as the cloud machine, its data hashes apart (above).
 - Item 8b, Direct3D on the Linux host: `--direct3d`, `--d3d-log`, full-screen shots and replays, the build on pcrecomp's `win32hle-d3d-dx3`; direct3d.md's questions answered. Found on the way: Direct3D draws only in the game's own full screen at 640 × 480, which the host had kept the game out of; the cockpit and instruments are the CPU's, drawn into the back buffer between batches; about 15 to 25 frames a second in software on the cloud machine.
 - Item 8a, DirectX 2 and 3 in pcrecomp (the fork's `win32hle-d3d-dx3`): Hellbender's own Direct3D renderer runs on Linux.
 - Item 7, the replacement mechanism: `src/replace`, `tools/replacements.py`, `OHB_LIFTED`; display list command 1 replaced and checked. On the way, replays got a heap of their own at a fixed address: the host's environment and its build had moved the game's pointers, and its stale memory had reached the game's state.

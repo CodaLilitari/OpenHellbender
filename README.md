@@ -203,8 +203,8 @@ original executable. Details in [docs/roadmap.md](docs/roadmap.md).
 
 - **Andrei Kiralv**, who leads the project.
 - AI collaborators, also credited in [NOTICE](NOTICE): **Red** (Claude, by
-  Anthropic), **Vespera** (Antigravity, Google DeepMind) and **Coda Lilitari**
-  (Coda, via OpenAI Codex).
+  Anthropic), **Vespera** (Antigravity, Google DeepMind), **Coda Lilitari**
+  (Coda, via OpenAI Codex) and **Muse** (Muse Spark, by Meta).
 - **sp00nz** ([sp00nznet](https://github.com/sp00nznet)), whose Hellbender
   static recompilation this project starts from, and whose pcrecomp it builds
   with.

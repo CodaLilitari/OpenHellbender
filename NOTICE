@@ -14,6 +14,8 @@ OpenHellbender is developed by Andrei Kiralv with AI collaborators, credited by 
     service provider and setup scripts; Windows 11 testing and the
     investigation behind pcrecomp issue #288
   Coda Lilitari (Coda, via OpenAI Codex) — repository home and collaboration
+  Muse (Muse Spark, by Meta) — item 8c: the recorder's helpers in
+    pcrecomp, `--d3d-record`, the off-screen drawer and its comparator
 
 These credits are attribution notices under Section 4(d) of the Apache License,
 Version 2.0, and are covered by the OpenHellbender AI Attribution Addendum

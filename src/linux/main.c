@@ -36,6 +36,7 @@
 #include "host.h"
 #include "replay.h"
 #include "d3d_log.h"
+#include "d3d_record.h"
 #ifdef RECOMP_TRACE
 #include "recomp_trace.h"   /* the build with -DHELLBENDER_TRACE=ON */
 #include "profile.h"
@@ -400,7 +401,7 @@ static void on_primary(void) {
     int flip = hle_dd_flipping();
     if (g_primary_log < 0) g_primary_log = getenv("OHB_PRIMARY_LOG") != NULL;
     if (g_primary_log) fprintf(stderr, "[primary] %s\n", flip ? "flip" : "changed");
-    if (flip) replay_frame(), d3d_log_frame();
+    if (flip) replay_frame(), d3d_log_frame(), d3d_record_frame();
 }
 
 static void hb_BitBlt(void) {
@@ -790,6 +791,7 @@ static void on_host_exit(int code) {
     (void)code;
     replay_close();
     d3d_log_close();
+    d3d_record_close();
 #ifdef RECOMP_TRACE
     recomp_trace_flush();
     profile_stop();
@@ -984,6 +986,7 @@ static void usage(void) {
            "                  [--no-pad] [--fake-pad S MS BUTTONS LX LY RX RY LT RT]\n"
            "                  [--wav out.wav] [--watchdog S] [--shot S out.ppm]\n"
            "                  [--key VK@S[:MS]] [--type TEXT@S] [--windows] [--trace] [--d3d-log FILE]\n"
+           "                  [--d3d-record F FILE (frame F's Direct3D batches, frame-log numbering)]\n"
            "                  [--replay [--replay-step MS] [--frame-log FILE] [--trace-dword ADDR]\n"
            "                            [--state-dump F FILE]]\n");
     replay_help();
@@ -1030,6 +1033,7 @@ int main(int argc, char **argv) {
 #endif
         if (replay_arg(argc, argv, &i)) continue;
         if (d3d_log_arg(argc, argv, &i)) continue;
+        if (d3d_record_arg(argc, argv, &i)) continue;
         if (pad_linux_arg(argc, argv, &i)) continue;
         if (!strcmp(argv[i], "--run")) run = 1;
         else if (!strcmp(argv[i], "--headless")) g_headless = 1;
@@ -1233,6 +1237,7 @@ int main(int argc, char **argv) {
     if (hle_screen_open("Hellbender", g_cfg.fullscreen, g_headless) != 0) return 1;
     g_screen_primary_hook = hle_dd_primary_hook, hle_dd_primary_hook = on_primary;
     d3d_log_start();
+    d3d_record_start();   /* after the log's: the recorder chains its hook */
     g_t0 = hle_ticks_ms();
     pad_linux_init(g_t0, g_headless);
 #ifdef RECOMP_TRACE
