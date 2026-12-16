@@ -27,6 +27,13 @@ The rules a replacement keeps: it is called with `g_esp` at the dummy return add
 | Address | Name | Replacement | Checked by |
 | --- | --- | --- | --- |
 | `0x4564B0` | `dl_origin`: display list command 1, a model's origin and the camera seen from it | [`004564B0_dl_origin.c`](../src/replace/004564B0_dl_origin.c) | the mission-1 script, 512 frames into flight, where it runs about 120,000 times a second: the same trace, data included, as the lifted body run in its place (`OHB_LIFTED`), on the plain build and on the traced one |
+
+## Widescreen hooks
+
+These ten go in the same way, but they are not replacements in Phase 2's sense yet. With `--wide` off each runs the lifted body untouched. With `--wide` on, most still run it and change what goes in or comes out; `0x437F90` and `0x404380` do the lifted work themselves for the wider view (the same arithmetic as the lifted instructions, checked at review), and `0x451210` skips a border that only fits 4:3. Because they step straight aside with `--wide` off, so a trace with them and one with `OHB_LIFTED` agree by construction: that shows they leave the 4:3 game alone, not that their own code is right. What checks their code is the wide view ([direct3d.md](direct3d.md#wider-view-hor-widescreen)): the middle of a 16:9 picture against a 4:3 one, and two wide replays giving the same frames.
+
+| Address | Name | Hook | Checked by |
+| --- | --- | --- | --- |
 | `0x485910` | `view_rect_set`: sets `[0x5B3650..0x5B365C]` and `[0x5B37EC..0x5B37FC]`; widens `[0x5B3650]` (`proj_half_w`) in Hor+ `--wide` mode while keeping 640×480 CPU-2D bounds | [`00485910_view_rect_set.c`](../src/replace/00485910_view_rect_set.c) | `--wide` off: software 512 frames (`a877c11b02f024d1`) and Direct3D 740 frames (`763acfa0a81253f3`) match baseline and `OHB_LIFTED=1` byte-for-byte in `--frame-log` and `--d3d-log`; `--wide` on: verified Hor+ projection |
 | `0x42A690` | `vertex_transform`: adds `+OHB_WIDE_SX_BIAS` (`1024<<16`) to in-frustum `[v+0x18]` in widened main 3D view so negative `sx < 0` does not collide with bit-31 outcode flag | [`0042A690_vertex_transform.c`](../src/replace/0042A690_vertex_transform.c) | same `--wide` off / `OHB_LIFTED=1` exact trace check; `--wide` on keeps `0x40F7B0` and terrain/sky outcode checks intact across `x < 0` |
 | `0x42A8C0` | `vertex_project_clip`: same `+OHB_WIDE_SX_BIAS` for in-frustum terrain subdivision vertices (`0x415420`) | [`0042A8C0_vertex_project_clip.c`](../src/replace/0042A8C0_vertex_project_clip.c) | same `--wide` off / `OHB_LIFTED=1` exact trace check |

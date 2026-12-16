@@ -24,8 +24,8 @@ All notable changes to this project are documented here. The format follows
 - **Hor+ widescreen** (`--wide` with `--direct3d`, Linux): true Hor+ widescreen
   at any aspect wider than 4:3 (`--hires 1280x720`, `1920x1080`, `1280x800`,
   `1680x720`, defaulting to `1280x720` when `--hires` is omitted; 4:3 or
-  narrower keeps 4:3 cleanly). Ten hand-written replacements (`src/replace/`,
-  [docs/replacements.md](docs/replacements.md)) widen `[0x5B3650]` (`proj_half_w`)
+  narrower keeps 4:3 cleanly). Ten hooks around lifted functions (`src/replace/`,
+  [docs/replacements.md](docs/replacements.md#widescreen-hooks)) widen `[0x5B3650]` (`proj_half_w`)
   so `0x429F00` derives exact Hor+ horizontal aspect with identical vertical
   FOV, bias in-frustum main-3D `sx` by `+1024<<16` across `0x42A690`/`0x42A8C0`/`0x437F90`
   so `x < 0` clears bit-31 outcode checks, widen `0x404440`/`0x404380` backdrop

@@ -29,9 +29,9 @@ HD texture packs, in-game menus, and new netcode. The
 - **Phase 2, replacing the lifted code, has begun.** Replays on a virtual
   clock repeat exactly, traces record each frame's picture and the game's
   data, and a replaced function must give the same trace as the lifted one
-  ([ledger](docs/replacements.md)); 11 functions are in (display list command 1
-  and the Hor+ widescreen projection/clipping/cockpit hooks). The ordered
-  worklist is in [docs/handoff.md](docs/handoff.md).
+  ([ledger](docs/replacements.md)); one is in, and ten hooks around lifted
+  functions carry `--wide`. The ordered worklist is in
+  [docs/handoff.md](docs/handoff.md).
 - **Upstream:** fixes the faithful recomp needs also go to
   [sp00nznet/hellbender](https://github.com/sp00nznet/hellbender) and
   [sp00nznet/pcrecomp](https://github.com/sp00nznet/pcrecomp) as pull requests.
@@ -204,7 +204,7 @@ original executable. Details in [docs/roadmap.md](docs/roadmap.md).
 | --- | --- | --- |
 | 0. Survey | fingerprint the executable, document the formats, compare the demo with retail | started: the retail executable is fingerprinted |
 | 1. Map | name the recomp's functions and the game's data in the [symbol map](symbols/hellbender_retail.csv) | started: the joystick code, the renderer ([survey](docs/renderer.md)) |
-| 2. Replace | readable C in place of lifted functions, each checked against traces of the unmodified game ([ledger](docs/replacements.md)) | started: replays, traces and the mechanism; 11 functions replaced |
+| 2. Replace | readable C in place of lifted functions, each checked against traces of the unmodified game ([ledger](docs/replacements.md)) | started: replays, traces and the mechanism; one function replaced, ten widescreen hooks |
 | 3. Modernise | SDL3 platform layer; a renderer on the GPU with a classic and an enhanced mode, higher resolutions and HD texture packs; in-game menus in place of the Win95 dialogs; internet play through a lobby beside DirectPlay | planned |
 | 4. Standalone | a 64-bit program without the original executable, on more platforms | planned |
 
