@@ -25,6 +25,10 @@ if(NOT EXISTS "${PCRECOMP}/cmake/pcrecomp_gen.cmake")
 endif()
 include(${PCRECOMP}/cmake/pcrecomp_gen.cmake)
 
+# pcrecomp's function tracing (--calltrace, --firsthit, --watch ...: README,
+# Tracing). Off by default: every lifted function's entry then pays for it.
+option(HELLBENDER_TRACE "build with pcrecomp's function tracing" OFF)
+
 # ---- native Linux: the lifted C on runtime/win32hle (src/linux, cmake/linux-i386.cmake)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   find_package(PkgConfig REQUIRED)
@@ -49,6 +53,18 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   set_source_files_properties(${LINUX_HOST_SOURCES} ${HLE_SOURCES} ${CDDA}/cdda.c PROPERTIES COMPILE_DEFINITIONS "_FILE_OFFSET_BITS=64")
   target_compile_options(hellbender PRIVATE -fno-strict-aliasing -fwrapv)
   target_link_libraries(hellbender PRIVATE PkgConfig::SDL2 PkgConfig::SDL2_TTF pthread m)
+  if(HELLBENDER_TRACE)
+    # The tracer is Windows code; the two calls it makes come from
+    # src/linux/compat/windows.h, which only it sees.
+    set(TRACE_C ${PCRECOMP}/runtime/recomp32/recomp_trace.c)
+    target_sources(hellbender PRIVATE ${TRACE_C})
+    set_source_files_properties(${TRACE_C} PROPERTIES
+      INCLUDE_DIRECTORIES ${CMAKE_CURRENT_SOURCE_DIR}/src/linux/compat)
+    # host_lite.c and the tracer both define g_cur_import, the name of the last
+    # native call: with -fcommon the tracer's definition is the one both use.
+    set_source_files_properties(${HLE}/host_lite.c PROPERTIES COMPILE_OPTIONS -fcommon)
+    target_compile_definitions(hellbender PRIVATE RECOMP_TRACE=1)
+  endif()
   return()
 endif()
 
@@ -87,7 +103,6 @@ target_link_options(hellbender PRIVATE /BASE:0x60000000 /FIXED:NO /DYNAMICBASE:N
 set_source_files_properties(src/runtime/host.c src/runtime/pad.c src/runtime/sound.c PROPERTIES COMPILE_OPTIONS "/W3")
 target_link_libraries(hellbender PRIVATE user32 gdi32 kernel32 winmm advapi32 comdlg32 dbghelp ws2_32)
 
-option(HELLBENDER_TRACE "record a ring buffer of lifted function entries" OFF)
 if(HELLBENDER_TRACE)
   target_compile_definitions(hellbender PRIVATE RECOMP_TRACE=1)
 endif()

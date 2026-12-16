@@ -56,3 +56,41 @@ Headless & automated test options (supported on both hosts):
 - `--fake-mouse S MS VX VY BUTTONS`: (Windows) scripted mouse in flight, moving `VX`,`VY` pixels a second of a 640x480 window, `BUTTONS` held (1 left, 2 right, 4 middle).
 - `--windows`, `--trace`: (Linux) log window tree with shots / trace HLE calls.
 
+
+## Tracing
+
+A build with pcrecomp's function tracing writes down which lifted functions
+the game enters, for finding where something happens and, later, for checking
+a replacement against the original. Each lifted function's entry costs a few
+checks more, so it is a separate build:
+
+```sh
+BUILD_DIR=build-linux-trace CMAKE_ARGS=-DHELLBENDER_TRACE=ON ./build-linux.sh
+```
+
+On Windows, add `-DHELLBENDER_TRACE=ON` to the CMake line `build.cmd` runs.
+The options are the same on both hosts (`--help` lists them):
+
+- `--calltrace FILE`: every lifted function's entry, one line each with the
+  thread: `260 004ADD30`. A run into mission 1's flight (26 seconds) writes
+  about 17 million lines, 220 MB.
+- `--firsthit LO HI`: the first entry to each function between `LO` and `HI`,
+  in order, on stderr: did the game ever get here, and in what order.
+- `--argtrace VA`: one line for each entry to `VA`, with its first three
+  stack arguments.
+- `--watch VA` (and `--watchspan LO HI`): the registers, the arguments and the
+  object `ecx` points at, on each entry to `VA`.
+- `--argobj VA N`, `--chase VA OFFSETS`: the object an argument points at; a
+  chain of pointers from `ecx`.
+- `--poison ADDR` (and `--poisonval V`): every change to the dword at `ADDR`,
+  with the function it changed in.
+- `--poke ADDR VAL VA`: write one byte at `ADDR` on the first entry to `VA`.
+
+A fault prints the last 1024 functions entered, too. For example, the
+functions the game enters, in order, from the start into mission 1:
+
+```sh
+K=""; for t in 6 8 10 12 14 16 18; do K="$K --key 0x1B@$t"; done
+build-linux-trace/hellbender --run --headless --mute --start new \
+    --key 0x0D@3 $K --watchdog 26 --firsthit 0x401000 0x4E0000
+```

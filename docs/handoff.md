@@ -30,4 +30,6 @@ After 7, the next milestones come from the roadmap's Phase 3: the SDL3 platform 
 
 ## Done so far
 
+- Item 1, tracing on Linux: `-DHELLBENDER_TRACE=ON` builds the Linux host with the tracer; a traced run reaches mission 1's flight and writes its call trace (16.9 million entries in 26 seconds).
+
 - 15 December 2026: the repository, from sp00nznet's recomp, Vespera's Windows and Linux parity, and mouse flying; licence, `AGENTS.md`, roadmap, ledger, symbol map (the joystick code), usage.

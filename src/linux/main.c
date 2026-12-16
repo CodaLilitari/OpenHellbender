@@ -34,6 +34,9 @@
 #include "win32hle.h"
 #include "pe_loader.h"
 #include "host.h"
+#ifdef RECOMP_TRACE
+#include "recomp_trace.h"   /* the build with -DHELLBENDER_TRACE=ON */
+#endif
 
 #define IMAGE_BASE   0x00400000u
 #define GUEST_EXE    "C:\\HELLBEND.EXE"
@@ -759,6 +762,9 @@ static void on_screen_poll(void) {
 
 static void on_host_exit(int code) {
     (void)code;
+#ifdef RECOMP_TRACE
+    recomp_trace_flush();
+#endif
     wav_close();
     if (g_cdda_on) hle_cdda_close();
     pad_linux_shutdown();
@@ -793,6 +799,10 @@ static void on_fault(int sig, siginfo_t *si, void *uc) {
             g_cur_func, g_cur_import ? g_cur_import : "(none)");
     void *frames[32];
     backtrace_symbols_fd(frames, backtrace(frames, 32), 2);
+#ifdef RECOMP_TRACE
+    recomp_dump_trace("fault");   /* the last lifted functions entered */
+    recomp_trace_flush();
+#endif
     _exit(3);
 }
 
@@ -921,6 +931,11 @@ static void usage(void) {
            "                  [--no-pad] [--fake-pad S MS BUTTONS LX LY RX RY LT RT]\n"
            "                  [--wav out.wav] [--watchdog S] [--shot S out.ppm]\n"
            "                  [--key VK@S[:MS]] [--type TEXT@S] [--windows] [--trace]\n");
+#ifdef RECOMP_TRACE
+    fflush(stdout);
+    fprintf(stderr, "function tracing (this build):\n");
+    recomp_trace_help();
+#endif
 }
 
 int main(int argc, char **argv) {
@@ -950,6 +965,10 @@ int main(int argc, char **argv) {
     }
 
     for (int i = 1; i < argc; i++) {
+#ifdef RECOMP_TRACE
+        int n = recomp_trace_arg(argc, argv, i);
+        if (n) { i += n - 1; continue; }
+#endif
         if (pad_linux_arg(argc, argv, &i)) continue;
         if (!strcmp(argv[i], "--run")) run = 1;
         else if (!strcmp(argv[i], "--headless")) g_headless = 1;
