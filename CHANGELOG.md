@@ -11,6 +11,11 @@ All notable changes to this project are documented here. The format follows
   host with pcrecomp's tracer, too (`--calltrace`, `--firsthit`,
   `--argtrace`, `--watch`, `--poison` ...; `docs/usage.md`, Tracing). A fault
   in a traced build prints the last functions entered.
+- **Function profiles** (`src/trace/profile.c`, `tools/profile.py`): with
+  `--profile FILE`, a traced build counts the entries to each lifted
+  function an interval at a time; the tool splits a run into phases and
+  finds the busiest functions and the steady rates.
+  `docs/profile-mission1.md` profiles the start into mission 1's flight.
 - **OpenHellbender** begins here, from sp00nznet's Hellbender static
   recompilation (MIT, kept in `LICENSE-MIT`), Vespera's Windows and Linux
   parity and mouse flying: Apache-2.0 with the AI attribution addendum

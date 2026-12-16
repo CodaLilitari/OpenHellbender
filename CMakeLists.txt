@@ -57,7 +57,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # The tracer is Windows code; the two calls it makes come from
     # src/linux/compat/windows.h, which only it sees.
     set(TRACE_C ${PCRECOMP}/runtime/recomp32/recomp_trace.c)
-    target_sources(hellbender PRIVATE ${TRACE_C})
+    target_sources(hellbender PRIVATE ${TRACE_C} src/trace/profile.c)
+    target_include_directories(hellbender PRIVATE src/trace)
     set_source_files_properties(${TRACE_C} PROPERTIES
       INCLUDE_DIRECTORIES ${CMAKE_CURRENT_SOURCE_DIR}/src/linux/compat)
     # host_lite.c and the tracer both define g_cur_import, the name of the last

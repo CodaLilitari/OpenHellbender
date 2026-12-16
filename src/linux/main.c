@@ -36,6 +36,7 @@
 #include "host.h"
 #ifdef RECOMP_TRACE
 #include "recomp_trace.h"   /* the build with -DHELLBENDER_TRACE=ON */
+#include "profile.h"
 #endif
 
 #define IMAGE_BASE   0x00400000u
@@ -764,6 +765,7 @@ static void on_host_exit(int code) {
     (void)code;
 #ifdef RECOMP_TRACE
     recomp_trace_flush();
+    profile_stop();
 #endif
     wav_close();
     if (g_cdda_on) hle_cdda_close();
@@ -802,6 +804,7 @@ static void on_fault(int sig, siginfo_t *si, void *uc) {
 #ifdef RECOMP_TRACE
     recomp_dump_trace("fault");   /* the last lifted functions entered */
     recomp_trace_flush();
+    profile_stop();
 #endif
     _exit(3);
 }
@@ -935,6 +938,7 @@ static void usage(void) {
     fflush(stdout);
     fprintf(stderr, "function tracing (this build):\n");
     recomp_trace_help();
+    profile_help();
 #endif
 }
 
@@ -967,6 +971,7 @@ int main(int argc, char **argv) {
     for (int i = 1; i < argc; i++) {
 #ifdef RECOMP_TRACE
         int n = recomp_trace_arg(argc, argv, i);
+        if (!n) n = profile_arg(argc, argv, i);
         if (n) { i += n - 1; continue; }
 #endif
         if (pad_linux_arg(argc, argv, &i)) continue;
@@ -1024,6 +1029,16 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "--type") && i + 1 < argc && g_nev < MAX_EVENTS) {
             if (sscanf(argv[++i], "%31[A-Za-z0-9]@%lf", g_ev[g_nev].text, &g_ev[g_nev].t) == 2) g_nev++;
         } else {
+#ifndef RECOMP_TRACE
+            static const char *const traced[] = {
+                "--calltrace", "--firsthit", "--argtrace", "--watch", "--watchspan", "--argobj",
+                "--chase", "--poison", "--poisonval", "--poke", "--profile", "--profile-every" };
+            for (unsigned k = 0; k < sizeof traced / sizeof *traced; k++)
+                if (!strcmp(argv[i], traced[k])) {
+                    fprintf(stderr, "%s needs the build with -DHELLBENDER_TRACE=ON (docs/usage.md, Tracing)\n", argv[i]);
+                    return 1;
+                }
+#endif
             usage();
             return !strcmp(argv[i], "--help") || !strcmp(argv[i], "-h") ? 0 : 1;
         }
@@ -1160,6 +1175,9 @@ int main(int argc, char **argv) {
     if (hle_screen_open("Hellbender", g_cfg.fullscreen, g_headless) != 0) return 1;
     g_t0 = hle_ticks_ms();
     pad_linux_init(g_t0, g_headless);
+#ifdef RECOMP_TRACE
+    profile_start(g_t0);   /* the same clock as the scripted events */
+#endif
 
     if (g_watchdog_s) start_thread(watchdog, NULL);
     for (int i = 0; i < g_nev; i++) start_thread(script_event, &g_ev[i]);
