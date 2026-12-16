@@ -128,19 +128,27 @@ build-linux/hellbender --run --headless --mute --start new --key 0x0D@3 $K \
   clock passes the end of its 50 ms sleep, while the game's thread waits.
 - **Sound**: each waveOut buffer is done as soon as it is written; nothing
   plays.
+- **Memory**: the game's heap is one of its own (`src/linux/replay_heap.c`),
+  at `0x40000000`, its blocks handed out in the order the game asks and
+  zeroed. The runtime's heap is the host's `malloc`, where a block lands and
+  what it held before depend on the host's own allocations, its environment
+  and its build: one more environment variable, or a replaced function, used
+  to move every pointer in the game's data, and the game reads some blocks
+  before writing them.
 - **The script**: `--key`, `--type`, `--shot` and `--watchdog` take virtual
   seconds, and happen on the game's thread; the run ends at the watchdog's
   second, exit code 4. The real watchdog stays, 20 times longer plus a
   minute, as a guard.
 - **Addresses**: the host restarts itself without address randomisation, so
-  the heap, and the game's pointers into it, land in the same places each
-  run.
+  the rest of memory (thread stacks, the runtime's own mappings) lands in the
+  same places each run too.
 - **`--frame-log FILE`**: a line a frame with its virtual time, a hash of the
   window's picture, a hash of the game's data and the dwords `--trace-dword`
   watches; `--state-dump F FILE` writes the game's data at frame `F`.
   `tools/trace_compare.py` compares two logs or two dumps; the format and the
   checks are in [traces.md](traces.md). Two runs of one script give the same
-  log, on any build (a traced build's too).
+  log, on any build (a traced build's, or one with a replaced function), in
+  any environment.
 - `OHB_REPLAY_LOG=1` logs every message the game's thread takes, with its
   virtual time.
 

@@ -32,11 +32,9 @@
  * The runtime's heap is the host's, so its addresses move from run to run
  * with address randomisation, and the game's pointers with them: with
  * --replay the host restarts itself without it (replay_pin_addresses). The
- * heap still starts after the host's own image, so it moves between builds,
- * and not by whole 64 KB (the game rounds some buffers to them): the data
- * hash counts a dword pointing into the heap as "a heap pointer", whatever
- * its value, so that a build with a replaced function, or with tracing,
- * hashes the same state the same.
+ * heap still starts after the host's own image, so it moves between builds:
+ * the data hash compares runs of one build, and tools/trace_compare.py sets
+ * moved heap pointers aside when it compares two builds' state dumps.
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -92,19 +90,11 @@ static uint64_t fnv64(const uint32_t *p, size_t n) {
     return h;
 }
 
-/* The game's data, a pointer into the host's heap (from the end of its image
- * to the program break) counted as one, whatever its value. */
-extern char end;                          /* the end of the host's image (ld) */
+/* The game's data, as it is. Within one build every run lays memory out the
+ * same, pointers included; another build moves the host's heap, so its data
+ * hash differs even when the game's state does not (docs/traces.md). */
 static uint64_t data_hash(void) {
-    const uint32_t *p = (const uint32_t *)hle_ptr(DATA_LO);
-    uint32_t lo = ((uint32_t)(uintptr_t)&end + 0xFFFu) & ~0xFFFu, hi = (uint32_t)(uintptr_t)sbrk(0);
-    uint64_t h = 1469598103934665603ull;
-    for (uint32_t i = 0; i < (DATA_HI - DATA_LO) / 4u; i++) {
-        uint32_t v = p[i];
-        if (v >= lo && v < hi) v = 0x4B4F4F48u;            /* "a heap pointer" */
-        h = (h ^ v) * 1099511628211ull;
-    }
-    return h;
+    return fnv64((const uint32_t *)hle_ptr(DATA_LO), (DATA_HI - DATA_LO) / 4u);
 }
 static uint32_t now_ms(void) { return BASE_MS + (uint32_t)(now_us() / 1000u); }
 
@@ -113,6 +103,8 @@ uint32_t __real_hle_ticks_ms(void);
 uint32_t __wrap_hle_ticks_ms(void) { return g_on ? now_ms() : __real_hle_ticks_ms(); }
 uint64_t __real_hle_mono_ns(void);
 uint64_t __wrap_hle_mono_ns(void) { return g_on ? (uint64_t)BASE_MS * 1000000u + now_us() * 1000u : __real_hle_mono_ns(); }
+
+/* The game's heap, under --replay: replay_heap.c. */
 
 /* ---- the script: keys, shots, at virtual times ---------------------------- */
 

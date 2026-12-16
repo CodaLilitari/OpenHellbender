@@ -33,7 +33,10 @@
 #define TEXT_HI 0x004EB000u
 #define SLOTS   (TEXT_HI - TEXT_LO)
 
-static uint32_t *g_count[2], *g_said[2];   /* [0] the first thread, [1] the others */
+/* [0] the first thread, [1] the others. Static, not from the heap: 15 MB of
+ * calloc would come from mmap and move every later mapping, the game's
+ * memory among them, and a replay's data hash with it (docs/traces.md). */
+static uint32_t g_count[2][SLOTS], g_said[2][SLOTS];
 static uint32_t g_first_tid, g_outside;
 static FILE *g_out;
 static unsigned g_every_ms = 1000;
@@ -85,11 +88,6 @@ int profile_arg(int argc, char **argv, int i) {
     if (strcmp(argv[i], "--profile") || i + 1 >= argc) return 0;
     g_out = fopen(argv[i + 1], "w");
     if (!g_out) { fprintf(stderr, "[profile] cannot write %s\n", argv[i + 1]); return 2; }
-    for (int t = 0; t < 2; t++) {
-        g_count[t] = calloc(SLOTS, sizeof(uint32_t));
-        g_said[t] = calloc(SLOTS, sizeof(uint32_t));
-        if (!g_count[t] || !g_said[t]) { fprintf(stderr, "[profile] out of memory\n"); exit(1); }
-    }
     fprintf(g_out, "# OpenHellbender profile 1: lifted-function entries an interval;"
                    " 't SECONDS' ends an interval, then 'VA FIRST-THREAD OTHERS'\n");
     recomp_trace_extra = on_enter;
