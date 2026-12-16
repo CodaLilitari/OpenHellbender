@@ -86,6 +86,13 @@ The options are the same on both hosts (`--help` lists them):
   with the function it changed in.
 - `--poke ADDR VAL VA`: write one byte at `ADDR` on the first entry to `VA`.
 
+- `--profile FILE` (and `--profile-every MS`): how often each lifted
+  function is entered, an interval at a time (default a second), apart for
+  the game's first thread and the others. `tools/profile.py` reads it:
+  phases, the busiest functions, the ones a phase starts entering, and
+  steady rates (`--steady`), which show the frame and tick rates. Linux
+  only for now. [docs/profile-mission1.md](profile-mission1.md) is one.
+
 A fault prints the last 1024 functions entered, too. For example, the
 functions the game enters, in order, from the start into mission 1:
 
