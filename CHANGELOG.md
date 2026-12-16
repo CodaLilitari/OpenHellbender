@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- **Settings** (Linux): the game's `system\HELLBEND.INI` is written in place now
+  (pcrecomp's `win32hle-d3d-dx3`, `007d9dd`), so an option changed in the game
+  comes back the next run and the file no longer grows (it had reached 12,000
+  lines). The host does not write back the values it answers itself
+  (`autoFullScreen`, the `[CD-ROM]` paths, `showQuickHelpFlag` when headless,
+  `joystickActive` with a pad, `useDirect3D` and `preferredDisplay` under
+  `--direct3d`), so a run leaves the file as it found it. The docs had said to
+  restore a HELLBEND.INI the game never opens; they name the right one.
+- **Replays** repeat exactly: the game's thread has an arena of the replay heap
+  to itself (PR #13).
+- **Higher resolutions** run about twice as fast: the CPU's drawing is found
+  once per pass of the CPU's, not per polygon (`1fc5d0d`).
+
 ### Added
 - **Direct3D** (Linux, `--direct3d`): the game's own 1996 Direct3D renderer,
   on the DirectX 2 and 3 layer of pcrecomp's `win32hle-d3d-dx3` branch, which

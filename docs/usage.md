@@ -64,7 +64,8 @@ software renderer. The game uses Direct3D only in its own full screen at 640
 × 480 ([direct3d.md](direct3d.md#when-it-is-used)), so the option sets the
 runtime's flag (`hle_d3d_dx3`) and answers three of the game's settings as it
 reads them: `useDirect3D` 1, `autoFullScreen` 1 and `preferredDisplay` 2 (640
-× 480). HELLBEND.INI itself is not changed. The window shows the game's full
+× 480). `system\HELLBEND.INI` itself is not changed: the host does not write
+back the values it answers. The window shows the game's full
 screen scaled; F11 still toggles the window's own full screen.
 
 - Shots (`--shot`) and replays' pictures are the game's full screen when it
@@ -192,8 +193,17 @@ build-linux/hellbender --run --headless --mute --start new --key 0x0D@3 $K \
   watches; `--state-dump F FILE` writes the game's data at frame `F`.
   `tools/trace_compare.py` compares two logs or two dumps; the format and the
   checks are in [traces.md](traces.md). Two runs of one script give the same
-  log, on any build (a traced build's, or one with a replaced function), in
-  any environment.
+  log, in any environment, on a traced build or one with a replaced
+  function; a change to the host's shims moves one pointer in the game's
+  data ([traces.md](traces.md)), so data hashes compare within one build.
+- **Settings**: the game reads and writes `system\HELLBEND.INI`, the only
+  HELLBEND.INI it opens. The runtime writes it in place, as Windows does
+  (it used to append every write, and the file grew each run), and the
+  host does not write back the values it answers itself: `autoFullScreen`
+  and the `[CD-ROM]` paths always, `showQuickHelpFlag` when headless,
+  `joystickActive` with a pad, and `useDirect3D` and `preferredDisplay`
+  under `--direct3d`. A run leaves the file as it found it unless an option
+  is changed in the game; start comparable runs from the same copy.
 - `OHB_REPLAY_LOG=1` logs every message the game's thread takes, with its
   virtual time.
 
