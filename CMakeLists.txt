@@ -40,6 +40,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   list(FILTER HLE_SOURCES EXCLUDE REGEX "_selftest\\.c$")   # includes ui_paint.c, comctl32_ps.c, smack.c, dplay1_sp.c
   set(LINUX_HOST_SOURCES
     src/linux/main.c
+    src/linux/replay.c
     src/linux/config_linux.c
     src/linux/pad_linux.c
     src/linux/filedlg_linux.c
@@ -53,6 +54,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   set_source_files_properties(${LINUX_HOST_SOURCES} ${HLE_SOURCES} ${CDDA}/cdda.c PROPERTIES COMPILE_DEFINITIONS "_FILE_OFFSET_BITS=64")
   target_compile_options(hellbender PRIVATE -fno-strict-aliasing -fwrapv)
   target_link_libraries(hellbender PRIVATE PkgConfig::SDL2 PkgConfig::SDL2_TTF pthread m)
+  # --replay's virtual clock: the runtime's own clock calls go through
+  # src/linux/replay.c, which passes them on unless the clock is virtual.
+  target_link_options(hellbender PRIVATE -Wl,--wrap=hle_ticks_ms -Wl,--wrap=hle_mono_ns)
   if(HELLBENDER_TRACE)
     # The tracer is Windows code; the two calls it makes come from
     # src/linux/compat/windows.h, which only it sees.

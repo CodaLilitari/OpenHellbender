@@ -7,6 +7,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Replays** (`src/linux/replay.c`, Linux): `--replay` runs the game on a
+  virtual clock that moves with the frames, the empty message queues and the
+  game's own clock reads; the sound thread runs in turn at its sleep's end;
+  the script happens on the game's thread at virtual seconds; the host
+  restarts without address randomisation. Two runs of one script give the
+  same frames, messages and game data (`--frame-log`); a traced build gives
+  the same frames. `docs/usage.md`, Replays.
 - **Function tracing on Linux**: `-DHELLBENDER_TRACE=ON` now builds the Linux
   host with pcrecomp's tracer, too (`--calltrace`, `--firsthit`,
   `--argtrace`, `--watch`, `--poison` ...; `docs/usage.md`, Tracing). A fault
