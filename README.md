@@ -131,13 +131,17 @@ Every option, the in-game controls and the scripted test options are in
   persistent `hellbender-recomp.ini` beside the binary.
 - **High resolution:** `--res 1280x960` (any multiple-of-4 size up to
   `3840x2160`, or `[display] resolution` in `hellbender-recomp.ini`) for the
-  picture the window shows. The game still draws its 3D at its own
-  resolution; the renderer work in the [roadmap](docs/roadmap.md) changes that.
+  picture the window shows. In software the game still draws its 3D at its
+  own resolution; with `--direct3d --hires WxH` (below) the 3D is drawn at W × H.
 - **The game's Direct3D renderer (Linux):** `--direct3d` runs Hellbender's
   own 1996 Direct3D renderer, at 640 × 480 in the game's full screen, on
   pcrecomp's DirectX 2 and 3 layer ([usage](docs/usage.md#direct3d),
-  [direct3d.md](docs/direct3d.md)). It is the seam for higher resolutions,
-  HD textures and widescreen.
+  [direct3d.md](docs/direct3d.md)). `--hires 1280x960` (or the window's own
+  size) draws its 3D again at that size, the cockpit and instruments laid
+  over it; it is drawn in software, so it asks a lot of the CPU. HD textures
+  and widescreen come next.
+- **Settings that stick (Linux):** options changed in the game are written
+  back into `system\HELLBEND.INI` in place, as on Windows.
 - **Native Win95 UI on Linux:** opt-in `win32hle` Win95 compositor drawing
   Quick Configuration (`265`, with full background artwork, owner-draw
   metallic buttons, and owner-draw combos), New Game (`502`), the

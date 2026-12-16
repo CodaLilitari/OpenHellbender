@@ -2,67 +2,64 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
-## Handoff note: item 8c done 16 December 2026
+## Handoff note: 16 December 2026, before widescreen
 
-Andrei paused the work after item 8b (15 December) and asked for it back
-the next day. Item 8c is done on branch `d3d-record`, built and measured
-on his PC (WSL Ubuntu; the game extracted from his ISO, its
-`HELLBEND.EXE` hashing to `0044f711…`). The fork's branch gained one
-commit, `0910aa3` (a recorder's helpers), with his approval; nothing
-went to sp00nznet.
+Item 8 is done, and the first of Andrei's two Phase 3 goals (higher
+resolutions) is in. Muse Code did item 8c and the higher resolutions on
+his PC (WSL); Claude checked both on the cloud machine, made the higher
+resolutions about twice as fast, made replays repeat exactly, and fixed
+the settings file. The next item is **widescreen** (below).
 
 **Where things are**
 
-- This repository: `main`, with item 8b (PR #9) and this note merged. No pull request is open.
-- The toolkit: [CodaLilitari/pcrecomp](https://github.com/CodaLilitari/pcrecomp), branch `win32hle-d3d-dx3`, at `0910aa3`: `hellbender-linux-needs` (`576c899`), the DirectX 2 and 3 layer (`a8b0c75`), `hle_d3d_execute_hook` (`89289d1`), and a recorder's helpers (`0910aa3`: `hle_d3d_texture_pixels`, `hle_d3d_target_pixels`, `hle_d3d_state`, `hle_d3d_execute_done_hook`; all 27 selftests pass, the dx3 selftest extended). Nothing of it went to sp00nznet.
-- The fork's other branches were not touched. That includes the four open upstream ones: `linux-win32hle`, `win32hle-mfc-mdi`, `win32hle-waveout`, `selftests-pkgconf-depth`.
+- This repository: `main` at the merge of PR #14. No pull request is open.
+- The toolkit: [CodaLilitari/pcrecomp](https://github.com/CodaLilitari/pcrecomp), branch `win32hle-d3d-dx3`, at `007d9dd`. It is `hellbender-linux-needs` (`576c899`) plus:
+  - the DirectX 2 and 3 layer (`a8b0c75`);
+  - `hle_d3d_execute_hook` (`89289d1`);
+  - a recorder's helpers (`0910aa3`);
+  - enhanced rendering, `hle_d3d_render_size` (`e75a478`), made faster in `1fc5d0d`;
+  - the in-place `.ini` writer (`007d9dd`).
+
+  Nothing of it went to sp00nznet.
+- The fork's other branches were not touched, the four open upstream ones included: `linux-win32hle`, `win32hle-mfc-mdi`, `win32hle-waveout`, `selftests-pkgconf-depth`.
 - Both repositories are public, as Andrei wants them.
 
-**How to run it.** Set up as the README's Linux steps say (or `./setup.sh`, which clones the toolkit at `win32hle-d3d-dx3` into `../pcrecomp`), then:
+**How to run it.** Set up as the README's Linux steps say (or `./setup.sh`, which clones the toolkit at `win32hle-d3d-dx3` into `../pcrecomp` and checks it is new enough), then:
 
 ```sh
 ./build-linux.sh
 K=""; for t in 6 8 10 12 14 16 18; do K="$K --key 0x1B@$t"; done
-build-linux/hellbender --run --headless --mute --direct3d --start new --key 0x0D@3 $K \
-    --key 0x58@30:6000 --key 0x27@38:1500 --watchdog 45 --replay \
-    --frame-log d3d.frames --d3d-log d3d.log --shot 44 d3d44.ppm
+build-linux/hellbender --run --headless --mute --direct3d --hires 1280x960 --start new \
+    --key 0x0D@3 $K --key 0x58@30:6000 --key 0x27@38:1500 --watchdog 45 --replay \
+    --frame-log d3d.frames --d3d-log d3d.log --shot 44 d3d44.ppm --hires-shot 44 hires44.ppm
 ```
 
-The game keeps its settings in `system\HELLBEND.INI`, the only HELLBEND.INI it opens (a copy at the top of the game folder was never read). Start comparable runs from the same copy of it; a run now leaves it as it found it. The references, on the cloud machine:
+Without `--headless` the window shows the 1280 × 960 picture. The game keeps its settings in `system\HELLBEND.INI`, the only HELLBEND.INI it opens; start comparable runs from the same copy of it (a run leaves it as it found it).
 
-- The software replay (the script in [usage](usage.md#replays)) ends at 512 frames with data `a877c11b02f024d1`. With `--direct3d` and the throttle held from second 20 (`--key 0x58@20:3000`), 740 frames and `763acfa0a81253f3`. Data hashes compare within one build of the host ([traces.md](traces.md)): earlier ones (`2b529f58…`, `252552242…`) came before the replay heap's two arenas and the host's settings filter, with the same pictures.
-- Two Direct3D replays give the same frame log and the same `--d3d-log`.
-- The runtime's selftests (`runtime/win32hle/build_selftests.sh` in pcrecomp) are 27, all passing on 32-bit. The 64-bit build fails on the cloud machine with or without these changes.
+**The references**, on the cloud machine, the build at PR #14:
+
+- The software replay (the script in [usage](usage.md#replays)) ends at 512 frames with data `a877c11b02f024d1`.
+- With `--direct3d` and the throttle held from second 20 (`--key 0x58@20:3000`): 740 frames and `763acfa0a81253f3`. Two runs give the same frame log and the same `--d3d-log`, and `--hires` leaves both unchanged.
+- Data hashes compare within one build of the host. The one pointer into the host in the game's data (`p_joyGetPosEx`) moves when the host's shims change ([traces.md](traces.md)); across such builds, compare pictures or dumps.
+- Records of frames 1249 and 1706 (the 45-second run above) match the off-screen drawing batch by batch: 47 and 3 pixels a step out in the world batch, the rest exact ([direct3d.md](direct3d.md#recorded-and-drawn-again-item-8c)). That is the same on the PC's WSL and the cloud machine.
+- The runtime's selftests (`runtime/win32hle/build_selftests.sh` in pcrecomp): 27, all passing on 32-bit. The 64-bit build fails on the cloud machine with or without these changes.
 
 **What to know before going on** ([direct3d.md](direct3d.md#what-a-run-shows) has the evidence):
 
-- The game uses Direct3D only in its own full screen at 640 × 480. `--direct3d` sets `preferredDisplay` 2 and `autoFullScreen` 1 for that.
-- In that mode a Flip is a frame. `HLE_D3DFPS` counts scenes, one per `Execute`, and a frame in flight mostly has three or four of them. In flight that is about 15 to 25 frames a second on the cloud machine (two cores, software, no graphics card).
-- Direct3D draws the world, and in small batches of a quad or two the radar's disc, the weapon's picture and the radar's arrow. The cockpit, the instrument bars, the panels' text and the radar's lines are written by the CPU into the locked back buffer between batches. The routine that writes the cockpit's pixels is not named yet.
+- The game uses Direct3D only in its own full screen at 640 × 480. `--direct3d` answers `useDirect3D` 1, `autoFullScreen` 1 and `preferredDisplay` 2 for that, and never writes them into the settings file.
+- In that mode a Flip is a frame. `HLE_D3DFPS` counts scenes, one per `Execute`; a frame in flight mostly has three or four.
+- In flight that is about 15 to 25 frames a second on the cloud machine (two cores, software, no graphics card). At `--hires 1280x960` a 25-second replay takes about three times as long as without it: the rest is four times the pixels in software, which the graphics card is for.
+- Direct3D draws the world, and in small batches the radar's disc, the weapon's picture and the radar's arrow. The cockpit, the instrument bars, the panels' text and the radar's lines are written by the CPU into the locked back buffer between batches. The routine that writes the cockpit's pixels is not named yet.
 - `sz` is 0 and there is no z-buffer. The quads that fill the screen with one colour carry a NaN `rhw`, which every back end takes as 1.
-- `--direct3d` is the Linux host's only. The Windows host runs on the real DirectX (`native32`), untested in this mode, and the PC is not to be used unattended.
+- `--direct3d` and `--hires` are the Linux host's only. The Windows host runs on the real DirectX (`native32`), untested in this mode, and the PC is not to be used unattended.
+- Under WSL on the PC, the game files come off the ISO read-only: make them writable first. The heap pointers Muse saw shuffled between WSL runs are what the replay heap's two arenas (PR #13) fixed on the cloud machine; WSL has not been rechecked since.
 
-**Item 8c, as it was done**
+**Next: widescreen** (Andrei's second Phase 3 goal). A wider view, not a stretched one. The 640-wide cockpit stays centred, and its sides get plain panel extensions: Andrei's choice, 16 December. What is known, and where to start:
 
-1. Record chosen frames through `hle_d3d_execute_hook`: each batch's buffer, and the 64 × 64 textures its handles name. Reading a texture's pixels from its handle needed its helper on the fork's branch, and two more beside it: the hook is *before* the batch runs, so a picture of the result needs a hook as it ends, and joining mid-run needs the device's state and processed vertices (they persist across batches).
-2. Draw the record off screen. The PC's WSL has no graphics card either, so OpenGL 3.3 here means Mesa's software GL (llvmpipe, surfaceless EGL). The drawer walks the software rasteriser's edge functions in double precision; anything less left the terrain a step out (the 32-bit runtime's floats ride the x87).
-3. Compare with the runtime's picture after each batch. The CPU's 2D lands *between* batches and a blended batch reads it, so the record carries the target as each batch found it, and the comparison sets the CPU's pixels aside.
-
-Measured: frames 1249 and 1706 (the `--shot 44` frame) of the run above, four batches each, both match — the world batch 99.97%+ bit-exact (the rest within a step), the small batches exact
-([direct3d.md](direct3d.md#recorded-and-drawn-again-item-8c)). With the
-recorder on, the Direct3D frame log's pictures, its `--d3d-log` and the
-44-second shot are unchanged; the software replay's trace is unchanged.
-
-Two verification notes from this pickup, both environmental: the cloud
-run's software data hash (`2b529f58…`) did not reproduce here — this
-ISO's HELLBEND.INI is a repacked install's, and under WSL some 200
-heap-pointer dwords land 0x2000 apart between processes (state dumps
-compare the same but for that offset, and pictures match throughout),
-so judge WSL traces by their pictures and dump comparisons; and the
-game files land read-only off the ISO, which moves frame 1's data —
-make them writable and put back a clean INI before comparable runs.
-
-After 8c come the Phase 3 goals listed after the worklist: higher resolutions and widescreen.
+- The game projects and clips its polygons itself, for its view rectangle. That rectangle looks to be `[0x5B37EC]`, `[0x5B37F0]`, `[0x5B37F8]`, `[0x5B37FC]`, which `0x4A00DA` fills and `0x404440` draws as a quad (read, not yet tested). `0x40F7B0` gathers and clips polygons; `0x42A690` transforms vertices; `0x43A7D0` sets the picture's size from `preferredDisplay`. These and the other functions named in this work are in the [symbol map](../symbols/hellbender_retail.csv). So widening the view is a change to the game's projection, view rectangle and clipping, made as replacements (`src/replace`, [replacements.md](replacements.md)) and checked by traces.
+- The vertices arrive in `Execute` already projected for 640 × 480. A wider view gives vertices left of 0 and right of 640. The runtime's enhanced target can be made wider than 4:3 and offset to take them. The game's own 640 × 480 surface keeps the middle, so its traces stay comparable.
+- The CPU's 2D (the cockpit) is laid over the enhanced picture at 640 wide. The side panels are drawn beside it.
+- Check each step with replays: the game's frame log unchanged where the view is unchanged, and pictures of the wider view.
 
 ## The goal
 
@@ -99,6 +96,9 @@ After 8, the next milestones come from the roadmap's Phase 3: the SDL3 platform 
 
 ## Done so far
 
+- Higher resolutions, about twice as fast (16 December): the CPU's drawing is found where DirectDraw lets the CPU at the screen, not around every polygon (the fork's `1fc5d0d`); the same pictures, byte for byte, in 160 s instead of 292 for a 25-second replay at 1280 × 960.
+- Replays repeat exactly (PR #13): the game's thread has an arena of the replay heap to itself. A thread entering the game's code for the first time had taken its thread block from the game's lists at a varying moment, and shuffled the game's next blocks (about one run in three here, more under WSL).
+- Settings (PR #14): `system\HELLBEND.INI` written in place (the fork's `007d9dd`; it had grown to 12,000 lines and options never came back), the host's own answers kept out of it, and the docs naming the file the game opens.
 - Higher resolutions (Phase 3, first of Andrei's two): `--hires WxH` draws the Direct3D batches at that size through the fork's enhanced rendering (`e75a478`: scaled target, the CPU's 2D found as what differs from the target as the layer left it, a composite at each Flip, the presenter's new picture hook), `--hires-shot` beside it. Checked in WSL: with it off, frame log, `--d3d-log` and shot unchanged; with it on at 1280 × 960, the game's traces and picture identical to off, two runs' enhanced pictures identical, and the frame downsamples to the game's own at 99.73% within a step (cockpit band 99.998% exact). The fork's 27 selftests pass with new enhanced-rendering checks.
 - Item 8c, Direct3D records drawn again: `--d3d-record`, `tools/d3d_draw`, `tools/d3d_record_compare.py`, the fork's recorder's helpers (`0910aa3`). Frames 1249 and 1706 match the runtime batch by batch. Found on the way: a blended batch reads the CPU's 2D drawn since the last batch, so a record carries the target as each batch found it; the PC's WSL gives the same pictures as the cloud machine, its data hashes apart (above).
 - Item 8b, Direct3D on the Linux host: `--direct3d`, `--d3d-log`, full-screen shots and replays, the build on pcrecomp's `win32hle-d3d-dx3`; direct3d.md's questions answered. Found on the way: Direct3D draws only in the game's own full screen at 640 × 480, which the host had kept the game out of; the cockpit and instruments are the CPU's, drawn into the back buffer between batches; about 15 to 25 frames a second in software on the cloud machine.
