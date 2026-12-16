@@ -37,6 +37,8 @@
 #include "replay.h"
 #include "d3d_log.h"
 #include "d3d_record.h"
+#include "widescreen.h"
+#include "wide_panel.h"
 #ifdef RECOMP_TRACE
 #include "recomp_trace.h"   /* the build with -DHELLBENDER_TRACE=ON */
 #include "profile.h"
@@ -95,6 +97,9 @@ static int g_direct3d;
 /* --hires WxH: the Direct3D batches drawn at that size (the window's size,
  * for a window made to match), the CPU's 2D laid over them. */
 static int g_hires_w, g_hires_h;
+/* --wide: Hor+ widescreen with --direct3d (wider view, identical vertical FOV,
+ * centred 640-wide cockpit with plain metallic side panels). */
+static int g_wide, g_wide_active;
 static unsigned g_watchdog_s;
 static int g_w = 640, g_h = 480;
 static uint32_t *g_screen;
@@ -424,7 +429,12 @@ static void on_primary(void) {
     int flip = hle_dd_flipping();
     if (g_primary_log < 0) g_primary_log = getenv("OHB_PRIMARY_LOG") != NULL;
     if (g_primary_log) fprintf(stderr, "[primary] %s\n", flip ? "flip" : "changed");
-    if (flip) replay_frame(), d3d_log_frame(), d3d_record_frame();
+    if (flip) {
+        replay_frame();
+        d3d_log_frame();
+        d3d_record_frame();
+        if (g_wide_active) ohb_wide_on_flip();
+    }
 }
 
 static void hb_BitBlt(void) {
@@ -911,7 +921,7 @@ static void shot_hires(const char *file) {
     int sw = 0, sh = 0;
     if (!hle_d3d_enhanced_frame(&px, &sw, &sh, NULL)) {
         mach_leave();
-        fprintf(stderr, "[hires-shot] no enhanced picture yet (needs --direct3d --hires WxH and a drawn frame)\n");
+        fprintf(stderr, "[hires-shot] no enhanced picture yet (needs --direct3d --hires WxH or --wide, and a drawn frame)\n");
         return;
     }
     FILE *f = fopen(file, "wb");
@@ -1047,6 +1057,7 @@ static void usage(void) {
            "                  [--key VK@S[:MS]] [--type TEXT@S] [--windows] [--trace] [--d3d-log FILE]\n"
            "                  [--d3d-record F FILE (frame F's Direct3D batches, frame-log numbering)]\n"
            "                  [--hires WxH (with --direct3d: the batches at that size)] [--hires-shot S out.ppm]\n"
+           "                  [--wide (with --direct3d: Hor+ widescreen; defaults to 1280x720 without --hires)]\n"
            "                  [--replay [--replay-step MS] [--frame-log FILE] [--trace-dword ADDR]\n"
            "                            [--state-dump F FILE]]\n");
     replay_help();
@@ -1104,6 +1115,7 @@ int main(int argc, char **argv) {
                 return 1;
             }
         }
+        else if (!strcmp(argv[i], "--wide")) g_wide = 1;
         else if (!strcmp(argv[i], "--mute")) hle_dsound_set_master(0.0f);
         else if (!strcmp(argv[i], "--game") && i + 1 < argc) game = argv[++i];
         else if (!strcmp(argv[i], "--exe") && i + 1 < argc) exe = argv[++i];
@@ -1306,10 +1318,60 @@ int main(int argc, char **argv) {
     hle_proc_filter          = on_proc_filter;
 
     if (hle_screen_open("Hellbender", g_cfg.fullscreen, g_headless) != 0) return 1;
+    if (g_wide) {
+        if (!g_direct3d) {
+            fprintf(stderr, "[wide] --wide draws the Direct3D batches wider: add --direct3d (ignoring --wide)\n");
+        } else {
+            if (!g_hires_w) {
+                if ((long long)g_cfg.width * 3 > (long long)g_cfg.height * 4) {
+                    g_hires_w = g_cfg.width;
+                    g_hires_h = g_cfg.height;
+                } else {
+                    g_hires_w = 1280;
+                    g_hires_h = 720;
+                }
+            }
+            if ((long long)g_hires_w * 3 > (long long)g_hires_h * 4) {
+                double wide_w = 480.0 * (double)g_hires_w / (double)g_hires_h;
+                double x_min = (640.0 - wide_w) * 0.5;
+                double x_max = 640.0 - x_min;
+                ohb_wide_set(1, wide_w, x_min, x_max);
+                g_wide_active = 1;
+                fprintf(stderr, "[wide] Hor+ widescreen at %dx%d (virtual %.2fx480, x %.2f..%.2f)\n",
+                        g_hires_w, g_hires_h, wide_w, x_min, x_max);
+            } else {
+                fprintf(stderr, "[wide] %dx%d is not wider than 4:3; keeping 4:3 view\n", g_hires_w, g_hires_h);
+            }
+        }
+    }
     if (g_hires_w) {
         if (!g_direct3d) fprintf(stderr, "[hires] --hires draws the Direct3D batches: add --direct3d\n");
         hle_d3d_render_size(g_hires_w, g_hires_h);
+        if (g_wide_active) {
+            hle_d3d_render_wide(1);
+            hle_d3d_composite_hook(wide_panel_composite);
+        }
         fprintf(stderr, "[hires] the Direct3D batches at %dx%d\n", g_hires_w, g_hires_h);
+    }
+    if (!g_headless && !g_cfg.fullscreen && g_wide_active) {
+        SDL_Window *win = hle_screen_sdl_window();
+        if (win) {
+            int ww = g_hires_w, wh = g_hires_h, dw = 0, dh = 0;
+            if (hle_screen_desktop(&dw, &dh) && dw > 128 && dh > 128) {
+                int max_w = dw - 64, max_h = dh - 96;
+                if (ww > max_w || wh > max_h) {
+                    double sx = (double)max_w / (double)ww;
+                    double sy = (double)max_h / (double)wh;
+                    double sc = sx < sy ? sx : sy;
+                    ww = (int)((double)ww * sc + 0.5);
+                    wh = (int)((double)wh * sc + 0.5);
+                    if (ww < 320) ww = 320;
+                    if (wh < 200) wh = 200;
+                }
+            }
+            SDL_SetWindowSize(win, ww, wh);
+            SDL_SetWindowPosition(win, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+        }
     }
     g_screen_primary_hook = hle_dd_primary_hook, hle_dd_primary_hook = on_primary;
     d3d_log_start();

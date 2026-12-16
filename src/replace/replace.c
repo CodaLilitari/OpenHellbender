@@ -21,6 +21,6 @@ int ohb_use_lifted(uint32_t va) {
         }
     }
     for (int i = 0; i < n; i++)
-        if (set[i] == va) return 1;
+        if (set[i] == 1u || set[i] == va) return 1;
     return 0;
 }

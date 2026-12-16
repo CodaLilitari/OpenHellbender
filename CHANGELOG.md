@@ -21,6 +21,28 @@ All notable changes to this project are documented here. The format follows
   once per pass of the CPU's, not per polygon (`1fc5d0d`).
 
 ### Added
+- **Hor+ widescreen** (`--wide` with `--direct3d`, Linux): true Hor+ widescreen
+  at any aspect wider than 4:3 (`--hires 1280x720`, `1920x1080`, `1280x800`,
+  `1680x720`, defaulting to `1280x720` when `--hires` is omitted; 4:3 or
+  narrower keeps 4:3 cleanly). Ten hooks around lifted functions (`src/replace/`,
+  [docs/replacements.md](docs/replacements.md#widescreen-hooks)) widen `[0x5B3650]` (`proj_half_w`)
+  so `0x429F00` derives exact Hor+ horizontal aspect with identical vertical
+  FOV, bias in-frustum main-3D `sx` by `+1024<<16` across `0x42A690`/`0x42A8C0`/`0x437F90`
+  so `x < 0` clears bit-31 outcode checks, widen `0x404440`/`0x404380` backdrop
+  and clear quads, suppress `0x451210`'s 1-pixel 4:3 border lines, bounds-guard
+  CPU-2D stars and rain (`0x485760`/`0x484F00`), and latch per-frame cockpit
+  visibility in `0x420A60` (+44 confirmed symbols in `symbols/hellbender_retail.csv`).
+  Built on pcrecomp `win32hle-d3d-dx3` (`f4a8386`: `hle_d3d_render_wide`,
+  `hle_d3d_composite_hook`, centred 2D black pillars, `screen.c` picture-hook
+  aspect scaling; 27/27 selftests + ASan/UBSan pass; checked in `setup.sh`).
+  `src/linux/wide_panel.c` paints plain dark-steel cockpit side panels beside
+  the centred 640-wide top visor and bottom console strictly when full cockpit
+  draws, leaving the 3D canopy unobstructed and zero leakage on title, briefing,
+  movie, HUD-only, HUD-off, and chase views; non-headless windows open sized to
+  `W × H`. Checked: `--wide` off matches `OHB_LIFTED=1` and `--hires 1280x960`
+  byte-for-byte; two `--wide` replays repeat identically; active flight at 44 s
+  (`1280 × 720` centre strip vs 4:3 `960 × 720`) is 98.89% exact / 100.00%
+  within one 565 step.
 - **Direct3D** (Linux, `--direct3d`): the game's own 1996 Direct3D renderer,
   on the DirectX 2 and 3 layer of pcrecomp's `win32hle-d3d-dx3` branch, which
   the build, `setup.sh`, `tools/setup.ps1` and the launcher now use. The
