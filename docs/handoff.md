@@ -86,8 +86,8 @@ Each item lists what "done" means. Work them in order; an item may start before 
 
 After 8, the next milestones come from the roadmap's Phase 3: the SDL3 platform layer, and the renderer on the graphics card at higher resolutions. Andrei asked for both of these by name (15 December):
 
-- **Higher resolutions:** the Direct3D batches drawn at the window's resolution (their 640 × 480 coordinates scaled), with the 2D the CPU writes into the back buffer between batches (the cockpit, instruments, text: [direct3d.md](direct3d.md#what-a-run-shows)) laid over them, upscaled.
-- **Widescreen:** a wider view, not a stretched one. The game projects its vertices for 640 × 480 itself, so its projection and view rectangle are widened, with its clipping and culling. The 640-wide cockpit stays centred; what fills its sides is a design choice to bring to Andrei.
+- **Higher resolutions:** the Direct3D batches drawn at the window's resolution (their 640 × 480 coordinates scaled), with the 2D the CPU writes into the back buffer between batches (the cockpit, instruments, text: [direct3d.md](direct3d.md#what-a-run-shows)) laid over them, upscaled. **Done (16 December):** the fork's enhanced rendering (`hle_d3d_render_size`, a flip-time composite, `win32hle-d3d-dx3` `e75a478`; software scale first and window size, as Andrei settled) and `--hires WxH` / `--hires-shot` here; [direct3d.md](direct3d.md#drawn-bigger-higher-resolutions) has the measurements. The GPU back ends behind the same seam are the later step.
+- **Widescreen:** a wider view, not a stretched one. The game projects its vertices for 640 × 480 itself, so its projection and view rectangle are widened, with its clipping and culling. The 640-wide cockpit stays centred; its sides get plain panel extensions (Andrei's choice, 16 December).
 
 ## How the work is done
 
@@ -99,6 +99,7 @@ After 8, the next milestones come from the roadmap's Phase 3: the SDL3 platform 
 
 ## Done so far
 
+- Higher resolutions (Phase 3, first of Andrei's two): `--hires WxH` draws the Direct3D batches at that size through the fork's enhanced rendering (`e75a478`: scaled target, the CPU's 2D found as what differs from the target as the layer left it, a composite at each Flip, the presenter's new picture hook), `--hires-shot` beside it. Checked in WSL: with it off, frame log, `--d3d-log` and shot unchanged; with it on at 1280 × 960, the game's traces and picture identical to off, two runs' enhanced pictures identical, and the frame downsamples to the game's own at 99.73% within a step (cockpit band 99.998% exact). The fork's 27 selftests pass with new enhanced-rendering checks.
 - Item 8c, Direct3D records drawn again: `--d3d-record`, `tools/d3d_draw`, `tools/d3d_record_compare.py`, the fork's recorder's helpers (`0910aa3`). Frames 1249 and 1706 match the runtime batch by batch. Found on the way: a blended batch reads the CPU's 2D drawn since the last batch, so a record carries the target as each batch found it; the PC's WSL gives the same pictures as the cloud machine, its data hashes apart (above).
 - Item 8b, Direct3D on the Linux host: `--direct3d`, `--d3d-log`, full-screen shots and replays, the build on pcrecomp's `win32hle-d3d-dx3`; direct3d.md's questions answered. Found on the way: Direct3D draws only in the game's own full screen at 640 × 480, which the host had kept the game out of; the cockpit and instruments are the CPU's, drawn into the back buffer between batches; about 15 to 25 frames a second in software on the cloud machine.
 - Item 8a, DirectX 2 and 3 in pcrecomp (the fork's `win32hle-d3d-dx3`): Hellbender's own Direct3D renderer runs on Linux.
