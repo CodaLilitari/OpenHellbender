@@ -59,6 +59,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     src/linux/replay_heap.c
     src/linux/d3d_log.c
     src/linux/d3d_record.c
+    src/linux/wide_panel.c
     src/linux/config_linux.c
     src/linux/pad_linux.c
     src/linux/filedlg_linux.c

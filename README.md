@@ -29,8 +29,9 @@ HD texture packs, in-game menus, and new netcode. The
 - **Phase 2, replacing the lifted code, has begun.** Replays on a virtual
   clock repeat exactly, traces record each frame's picture and the game's
   data, and a replaced function must give the same trace as the lifted one
-  ([ledger](docs/replacements.md)); the first is in. The ordered worklist is
-  in [docs/handoff.md](docs/handoff.md).
+  ([ledger](docs/replacements.md)); 11 functions are in (display list command 1
+  and the Hor+ widescreen projection/clipping/cockpit hooks). The ordered
+  worklist is in [docs/handoff.md](docs/handoff.md).
 - **Upstream:** fixes the faithful recomp needs also go to
   [sp00nznet/hellbender](https://github.com/sp00nznet/hellbender) and
   [sp00nznet/pcrecomp](https://github.com/sp00nznet/pcrecomp) as pull requests.
@@ -133,13 +134,17 @@ Every option, the in-game controls and the scripted test options are in
   `3840x2160`, or `[display] resolution` in `hellbender-recomp.ini`) for the
   picture the window shows. In software the game still draws its 3D at its
   own resolution; with `--direct3d --hires WxH` (below) the 3D is drawn at W × H.
-- **The game's Direct3D renderer (Linux):** `--direct3d` runs Hellbender's
-  own 1996 Direct3D renderer, at 640 × 480 in the game's full screen, on
-  pcrecomp's DirectX 2 and 3 layer ([usage](docs/usage.md#direct3d),
-  [direct3d.md](docs/direct3d.md)). `--hires 1280x960` (or the window's own
-  size) draws its 3D again at that size, the cockpit and instruments laid
-  over it; it is drawn in software, so it asks a lot of the CPU. HD textures
-  and widescreen come next.
+- **The game's Direct3D renderer, higher resolutions, and Hor+ widescreen (Linux):**
+  `--direct3d` runs Hellbender's own 1996 Direct3D renderer, at 640 × 480 in
+  the game's full screen, on pcrecomp's DirectX 2 and 3 layer
+  ([usage](docs/usage.md#direct3d), [direct3d.md](docs/direct3d.md)).
+  `--hires 1280x960` (or the window's own size) draws its 3D again at that
+  size with the cockpit and instruments laid over it; `--wide` (defaulting to
+  `1280x720`, or any wider `--hires WxH` such as `1920x1080`, `1280x800`, or
+  `1680x720`) widens the 3D view horizontally with identical vertical FOV,
+  keeping the 640-wide cockpit centred with plain metallic side panels and
+  full-width 3D in HUD-only/chase views. Drawn in software for now; GPU back
+  ends and HD texture packs come next.
 - **Settings that stick (Linux):** options changed in the game are written
   back into `system\HELLBEND.INI` in place, as on Windows.
 - **Native Win95 UI on Linux:** opt-in `win32hle` Win95 compositor drawing
@@ -199,7 +204,7 @@ original executable. Details in [docs/roadmap.md](docs/roadmap.md).
 | --- | --- | --- |
 | 0. Survey | fingerprint the executable, document the formats, compare the demo with retail | started: the retail executable is fingerprinted |
 | 1. Map | name the recomp's functions and the game's data in the [symbol map](symbols/hellbender_retail.csv) | started: the joystick code, the renderer ([survey](docs/renderer.md)) |
-| 2. Replace | readable C in place of lifted functions, each checked against traces of the unmodified game ([ledger](docs/replacements.md)) | started: replays, traces and the mechanism; one function replaced |
+| 2. Replace | readable C in place of lifted functions, each checked against traces of the unmodified game ([ledger](docs/replacements.md)) | started: replays, traces and the mechanism; 11 functions replaced |
 | 3. Modernise | SDL3 platform layer; a renderer on the GPU with a classic and an enhanced mode, higher resolutions and HD texture packs; in-game menus in place of the Win95 dialogs; internet play through a lobby beside DirectPlay | planned |
 | 4. Standalone | a 64-bit program without the original executable, on more platforms | planned |
 

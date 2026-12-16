@@ -291,16 +291,97 @@ around every polygon; its pictures are byte-identical to the faster
 one's). The rest is drawing four times the pixels in software; the
 graphics card is where that goes next.
 
+## Wider view: Hor+ widescreen
+
+`--direct3d --wide` (optionally with `--hires WxH`, defaulting to 1280 × 720
+when `--hires` is omitted and no wider `--res` is configured) gives a true
+Hor+ widescreen view: wider horizontal field of view, identical vertical FOV,
+and 1:1 square pixels with no stretching.
+
+**Game-side projection, clipping, and culling (`src/replace/`, [replacements.md](replacements.md)).**
+`0x485910` (`view_rect_set`) writes `[0x5B3650]` (`proj_half_w`), `[0x5B3654]`
+(`-half_h`), `[0x5B3658..0x5B365C]` (screen centre), and `[0x5B37EC..0x5B37FC]`
+(the 2D view rectangle). `0x429F00` (`camera_matrix_build`) computes the
+horizontal aspect scale directly from `(+half_h << 16) / ([0x5B3650] >> 16)`.
+Widening only `[0x5B3650]` to `(ceil(wide_w / 2) + 1) << 16` (where
+`wide_w = 480 * W / H`, e.g. `853.33` -> half-width `428` for 16:9) in the
+main 3D viewport (stack depth `[0x5029D4] == 0`, not off-screen shadow render
+`[0x512664]`) automatically preserves exact 4:3 vertical and horizontal pixel
+scale, widens frustum clipping (`|x| <= z`) and object sphere culling
+(`0x42F710`), keeps 360° terrain (`0x413D80`/`0x419FA0`) and sky (`0x44FB10`)
+visible to the outer edges, keeps targeting brackets (`0x47C4B0`/`0x47C910`)
+aligned, and leaves the radar and weapon sub-viewports (`0x42C9D0`) untouched.
+
+- **Signed `sx` bias**: `0x40F7B0` (`polygon_gather`) and terrain/sky routines
+  test bit 31 (`0x80000000`) of `[v+0x18]` (`sx`) as an off-screen outcode
+  flag. `0x42A690` (`vertex_transform`) and `0x42A8C0` (`vertex_project_clip`)
+  add `+OHB_WIDE_SX_BIAS` (`1024 << 16`) to in-frustum main-3D vertices so
+  `x < 0` stays positive during clipping; `0x437F90` (`polygon_scan`) strips
+  the bias and projects clipped vertices to signed 16.16 before `0x403EF0`.
+- **View fill, borders, and CPU-2D guards**: `0x404440` (`d3d_fill_view`) and
+  `0x404380` (`d3d_clear`) widen backdrop/clear quads across
+  `[320 - wide_half_w, 320 + wide_half_w]` (and expand `0x404440` Y to `0..480`
+  in full-screen views so row `479` does not retain stale cockpit pixels after
+  toggling views); `0x451210` (`view_border_draw`) suppresses the 1-pixel grey
+  CPU-2D frame at `x = 1` and `x = 639`; `0x485760` (`star_pixel_draw`) and
+  `0x484F00` (`line_draw_unclipped`) guard CPU-2D writes against out-of-range
+  coordinates.
+
+**Runtime target and plain cockpit side panels.** On the fork's
+`win32hle-d3d-dx3` (`f4a8386`), `hle_d3d_render_wide(1)` scales the enhanced
+target uniformly by height (`scale = enh_h / 480`), centres the 640-wide game
+region at `x_off = (enh_w - mid_w) / 2` (`mid_w = round(640 * scale)`), maps
+vertices with `ex = sx * scale + x_off, ey = sy * scale`, composites CPU 2D
+strictly into `[x_off, x_off + mid_w)`, and centres pure-2D Flip frames
+(title, briefings, movies) with black side pillars. `screen.c` uses the
+enhanced picture's `pw × ph` aspect ratio when presenting so non-headless
+windows display widescreen frames without horizontal squishing.
+
+In full cockpit mode (`[0x5125D4] == 2 && [0x512568] == 0`), the 3D view rect
+occupies `y = 73..359` framed by a riveted gunmetal top visor (`y = 0..103`
+left, `0..101` right) and bottom instrument console (`y = 357..479`).
+`0x420A60` (`cockpit_draw`) latches a per-frame cockpit-drawn flag (cleared
+after each Flip), and `src/linux/wide_panel.c` (via `hle_d3d_composite_hook`)
+extends both top and bottom bulkheads into `[0, x_off)` and `[x_off + mid_w, w)`
+as plain dark-steel panels matched to the cockpit edge extent and console
+shelf, healing the retail bitmap's 1-pixel black column at `x = 639`, while
+leaving the middle 3D windshield completely unobstructed. On HUD-only (`I`),
+HUD-off (`I`), chase/external (`O`), title, briefing, and movie frames, no
+side panels are drawn.
+
+**Measured checks** (mission 1 replays, from immutable `system\HELLBEND.INI`):
+
+- **4:3 vs 16:9 Hor+ geometry (`flight44`, 44 s active turning flight)**:
+  comparing 4:3 `--hires 960x720` against 16:9 `--hires 1280x720 --wide`
+  (identical 720-pixel height), the centred 960 × 720 3D window (`x = 4..956`,
+  `y = 108..540`) is 98.89% bit-exact and 100.00% within one RGB565 step per
+  channel; the top and bottom cockpit bands are 100% bit-exact (apart from the
+  2-pixel right-edge black-hair heal at `x = 639`); and the left and right 3D
+  wings contain 78.5% and 95.8% non-dark world pixels.
+- **Aspect ratios & fallbacks**: verified at `1280 × 720` (16:9, default),
+  `1280 × 800` (16:10), `1680 × 720` (21:9), and `1920 × 1080` (16:9).
+  Passing `--wide` with 4:3 `--hires 960x720` logs and keeps the 4:3 view
+  (byte-identical to `--wide` off); passing `--wide` without `--direct3d`
+  logs and runs software mode identically (`512` frames).
+- **Determinism & `--wide` off parity**: two consecutive 25-second
+  `--direct3d --wide` replays (`--key 0x58@20:3000`, 740 frames, data
+  `a57f684fe10c65f1`) produce byte-identical `--frame-log`, `--d3d-log`, and
+  `--hires-shot` PPMs (SHA-256 `43abbec7…`, 44 s wall time). With `--wide`
+  off, Direct3D (`740` frames, `5206400c55528133`) matches `OHB_LIFTED=1` and
+  `--hires 1280x960` byte-for-byte, and `system\HELLBEND.INI` is unchanged.
+
 ## What it means for Phase 3
 
 The seam is `IDirect3DDevice::Execute`. Everything a batch draws is in its
 execute buffer: screen-space vertices with colour, fog and texture
 coordinates, the states, the triangles. A DirectX 2 and 3 layer in the
-runtime that turns each `Execute` into GPU draws (SDL3's GPU API) would
-give:
+runtime that turns each `Execute` into GPU draws (SDL3's GPU API) builds on:
 
 - **Higher resolutions**: done, above — the layer draws the vertices into a
   bigger target, scaled, with the CPU's 2D over it.
+- **Hor+ widescreen**: done, above — widened game projection/clipping paired
+  with the layer's uniform height-scaled Hor+ target and plain cockpit side
+  panels.
 - **HD textures**: each texture passes through `Lock`, `Unlock` and `Load` as
   16-bit pixels the game converted from a named 64 × 64 file; the layer can
   recognise it (by its contents) and use an HD picture in its place.
@@ -308,10 +389,9 @@ give:
   a complete, documented record of a batch.
 
 What the run adds: the cockpit and instruments are drawn by the CPU into the
-same back buffer, between the batches. A higher resolution has to draw the
-batches bigger and lay the CPU's pixels over them; widening the view
-(widescreen) is a change to the game's own projection and view rectangle, as
-the vertices arrive already projected for 640 × 480.
+same back buffer, between the batches. Higher resolutions and widescreen draw
+the batches into the enhanced target and lay the CPU's 640-wide pixels over
+them (centred in widescreen, with plain side panels beside the cockpit).
 
 pcrecomp's Linux layer already draws Direct3D as DirectX 6 has it
 (`runtime/win32hle/d3d.c`), with Vulkan, Metal and software back ends that

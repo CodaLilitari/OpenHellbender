@@ -91,6 +91,18 @@ screen scaled; F11 still toggles the window's own full screen.
   game's own picture is unchanged. `--hires-shot S FILE` writes that
   enhanced picture where a `--shot` writes the game's
   ([direct3d.md](direct3d.md#drawn-bigger-higher-resolutions)).
+- `--wide` (with `--direct3d`) enables true Hor+ widescreen: wider horizontal
+  3D view with identical vertical FOV and zero stretching, the 640-wide
+  cockpit centred with plain dark-steel side panels in full cockpit view,
+  unobstructed full-screen 3D in HUD-only (`I`), HUD-off (`I`), and chase/external
+  (`O`) views, and centred 4:3 with black pillars on 2D menus, briefings, and
+  movies ([direct3d.md](direct3d.md#wider-view-hor-widescreen)). Pair with any
+  wider `--hires WxH` (e.g. `1280x720`, `1920x1080`, `1280x800`, `1680x720`);
+  without `--hires` it defaults to `1280x720` (or a wider `--res` /
+  `hellbender-recomp.ini` size). A 4:3 or narrower `--hires WxH` keeps the 4:3
+  view cleanly without distortion, and omitting `--wide` leaves all 4:3 paths
+  unchanged. Non-headless windows open sized to `W × H` (clamped to the desktop
+  if larger) with matching aspect scaling.
 
 On the cloud machine (two cores, no graphics card) mission 1 flies at about
 15 to 25 frames a second this way, a frame mostly three or four batches, drawn

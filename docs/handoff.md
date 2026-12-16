@@ -2,23 +2,26 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
-## Handoff note: 16 December 2026, before widescreen
+## Handoff note: 16 December 2026, Hor+ widescreen done
 
-Item 8 is done, and the first of Andrei's two Phase 3 goals (higher
-resolutions) is in. Muse Code did item 8c and the higher resolutions on
-his PC (WSL); Claude checked both on the cloud machine, made the higher
-resolutions about twice as fast, made replays repeat exactly, and fixed
-the settings file. The next item is **widescreen** (below).
+Both of Andrei's Phase 3 goals (higher resolutions and Hor+ widescreen) are now
+implemented. `--direct3d --wide` widens the 3D view horizontally with identical
+vertical FOV and square pixels (no stretching), keeps the 640-wide cockpit
+centred with plain dark-steel side panel extensions (Andrei's choice, 16
+December), and leaves all `--wide` off paths (software, Direct3D, and 4:3
+`--hires`) unchanged.
 
 **Where things are**
 
-- This repository: `main` at the merge of PR #14. No pull request is open.
-- The toolkit: [CodaLilitari/pcrecomp](https://github.com/CodaLilitari/pcrecomp), branch `win32hle-d3d-dx3`, at `007d9dd`. It is `hellbender-linux-needs` (`576c899`) plus:
+- This repository: branch `widescreen-hor-plus` (off `main` at `fb79d62`),
+  awaiting final verification and PR review.
+- The toolkit: [CodaLilitari/pcrecomp](https://github.com/CodaLilitari/pcrecomp), branch `win32hle-d3d-dx3`, at `f4a8386`. It is `hellbender-linux-needs` (`576c899`) plus:
   - the DirectX 2 and 3 layer (`a8b0c75`);
   - `hle_d3d_execute_hook` (`89289d1`);
   - a recorder's helpers (`0910aa3`);
   - enhanced rendering, `hle_d3d_render_size` (`e75a478`), made faster in `1fc5d0d`;
-  - the in-place `.ini` writer (`007d9dd`).
+  - the in-place `.ini` writer (`007d9dd`);
+  - Hor+ widescreen enhanced target (`hle_d3d_render_wide`, `hle_d3d_composite_hook`, and `screen.c` picture-hook aspect scaling: `f4a8386`).
 
   Nothing of it went to sp00nznet.
 - The fork's other branches were not touched, the four open upstream ones included: `linux-win32hle`, `win32hle-mfc-mdi`, `win32hle-waveout`, `selftests-pkgconf-depth`.
@@ -29,37 +32,35 @@ the settings file. The next item is **widescreen** (below).
 ```sh
 ./build-linux.sh
 K=""; for t in 6 8 10 12 14 16 18; do K="$K --key 0x1B@$t"; done
-build-linux/hellbender --run --headless --mute --direct3d --hires 1280x960 --start new \
+build-linux/hellbender --run --headless --mute --direct3d --wide --start new \
     --key 0x0D@3 $K --key 0x58@30:6000 --key 0x27@38:1500 --watchdog 45 --replay \
-    --frame-log d3d.frames --d3d-log d3d.log --shot 44 d3d44.ppm --hires-shot 44 hires44.ppm
+    --frame-log d3d.frames --d3d-log d3d.log --shot 44 d3d44.ppm --hires-shot 44 wide44.ppm
 ```
 
-Without `--headless` the window shows the 1280 × 960 picture. The game keeps its settings in `system\HELLBEND.INI`, the only HELLBEND.INI it opens; start comparable runs from the same copy of it (a run leaves it as it found it).
+`--direct3d --wide` defaults to 1280 × 720 (16:9) when `--hires` is omitted (or uses a wider `--res` / `hellbender-recomp.ini` size); pass `--hires 1920x1080`, `--hires 1280x800` (16:10), or `--hires 1680x720` (21:9) for other aspects. Without `--headless`, the window opens sized to match `W × H` with crisp aspect scaling. The game keeps its settings in `system\HELLBEND.INI`, the only HELLBEND.INI it opens; start comparable runs from the same copy of it (a run leaves it as it found it).
 
-**The references**, on the cloud machine, the build at PR #14:
+**The references**, on this build (`widescreen-hor-plus` + `pcrecomp` `f4a8386`):
 
-- The software replay (the script in [usage](usage.md#replays)) ends at 512 frames with data `a877c11b02f024d1`.
-- With `--direct3d` and the throttle held from second 20 (`--key 0x58@20:3000`): 740 frames and `763acfa0a81253f3`. Two runs give the same frame log and the same `--d3d-log`, and `--hires` leaves both unchanged.
-- Data hashes compare within one build of the host. The one pointer into the host in the game's data (`p_joyGetPosEx`) moves when the host's shims change ([traces.md](traces.md)); across such builds, compare pictures or dumps.
-- Records of frames 1249 and 1706 (the 45-second run above) match the off-screen drawing batch by batch: 47 and 3 pixels a step out in the world batch, the rest exact ([direct3d.md](direct3d.md#recorded-and-drawn-again-item-8c)). That is the same on the PC's WSL and the cloud machine.
-- The runtime's selftests (`runtime/win32hle/build_selftests.sh` in pcrecomp): 27, all passing on 32-bit. The 64-bit build fails on the cloud machine with or without these changes.
+- The software replay (the script in [usage](usage.md#replays)) ends at 512 frames (frame 259 picture `2a12e942562a4c58`, end data `37e2d6f69a583509`; identical with `--wide` passed without `--direct3d`, which logs and ignores `--wide`).
+- With `--direct3d` and the throttle held from second 20 (`--key 0x58@20:3000`): 740 frames and `5206400c55528133`. `--wide` off matches `OHB_LIFTED=1` and `--hires 1280x960` byte-for-byte in both `--frame-log` and `--d3d-log`.
+- With `--direct3d --wide` (1280 × 720) and the throttle held from second 20: 740 frames and `a57f684fe10c65f1`; two consecutive runs produce identical `--frame-log`, `--d3d-log`, and `--hires-shot` pictures (SHA-256 `43abbec7…`, 44 s wall time).
+- Active turning flight at 44 s (the 45-second script above): the centred 960 × 720 strip of 16:9 `1280 × 720` matches 4:3 `960 × 720` at 98.89% bit-exact and 100.00% within one RGB565 step in the 3D window (`x = 4..956, y = 108..540`), while left and right 3D wings show 78.5% / 95.8% non-dark world geometry ([direct3d.md](direct3d.md#wider-view-hor-widescreen)).
+- Passing `--wide` with a 4:3 `--hires 960x720` keeps the 4:3 view without distortion (byte-identical to `--wide` off).
+- Data hashes compare within one build of the host (moving host pointers/stacks shift the FNV-1a data hash across builds; [traces.md](traces.md)); across builds compare pictures, frame counts, watched dwords, or dumps.
+- Records of frames 1249 and 1706 (the 45-second run above) match the off-screen drawing batch by batch: 47 and 3 pixels a step out in the world batch, the rest exact ([direct3d.md](direct3d.md#recorded-and-drawn-again-item-8c)).
+- The runtime's selftests (`runtime/win32hle/build_selftests.sh` in pcrecomp): 27, all passing on 32-bit with 0 warnings on touched files, and `d3d_dx3_selftest.c` passes under `-m32 -fsanitize=address,undefined` with `HLE_D3DTHREADS=1` and `4`.
 
 **What to know before going on** ([direct3d.md](direct3d.md#what-a-run-shows) has the evidence):
 
 - The game uses Direct3D only in its own full screen at 640 × 480. `--direct3d` answers `useDirect3D` 1, `autoFullScreen` 1 and `preferredDisplay` 2 for that, and never writes them into the settings file.
 - In that mode a Flip is a frame. `HLE_D3DFPS` counts scenes, one per `Execute`; a frame in flight mostly has three or four.
 - In flight that is about 15 to 25 frames a second on the cloud machine (two cores, software, no graphics card). At `--hires 1280x960` a 25-second replay takes about three times as long as without it: the rest is four times the pixels in software, which the graphics card is for.
-- Direct3D draws the world, and in small batches the radar's disc, the weapon's picture and the radar's arrow. The cockpit, the instrument bars, the panels' text and the radar's lines are written by the CPU into the locked back buffer between batches. The routine that writes the cockpit's pixels is not named yet.
+- Direct3D draws the world, and in small batches the radar's disc, the weapon's picture and the radar's arrow. The cockpit, the instrument bars, the panels' text and the radar's lines are written by the CPU into the locked back buffer between batches (`0x420A60` -> `0x45C540`/`0x45C570`).
 - `sz` is 0 and there is no z-buffer. The quads that fill the screen with one colour carry a NaN `rhw`, which every back end takes as 1.
-- `--direct3d` and `--hires` are the Linux host's only. The Windows host runs on the real DirectX (`native32`), untested in this mode, and the PC is not to be used unattended.
+- `--direct3d`, `--hires`, and `--wide` are the Linux host's only. The Windows host runs on the real DirectX (`native32`), untested in this mode, and the PC is not to be used unattended.
 - Under WSL on the PC, the game files come off the ISO read-only: make them writable first. The heap pointers Muse saw shuffled between WSL runs are what the replay heap's two arenas (PR #13) fixed on the cloud machine; WSL has not been rechecked since.
 
-**Next: widescreen** (Andrei's second Phase 3 goal). A wider view, not a stretched one. The 640-wide cockpit stays centred, and its sides get plain panel extensions: Andrei's choice, 16 December. What is known, and where to start:
-
-- The game projects and clips its polygons itself, for its view rectangle. That rectangle looks to be `[0x5B37EC]`, `[0x5B37F0]`, `[0x5B37F8]`, `[0x5B37FC]`, which `0x4A00DA` fills and `0x404440` draws as a quad (read, not yet tested). `0x40F7B0` gathers and clips polygons; `0x42A690` transforms vertices; `0x43A7D0` sets the picture's size from `preferredDisplay`. These and the other functions named in this work are in the [symbol map](../symbols/hellbender_retail.csv). So widening the view is a change to the game's projection, view rectangle and clipping, made as replacements (`src/replace`, [replacements.md](replacements.md)) and checked by traces.
-- The vertices arrive in `Execute` already projected for 640 × 480. A wider view gives vertices left of 0 and right of 640. The runtime's enhanced target can be made wider than 4:3 and offset to take them. The game's own 640 × 480 surface keeps the middle, so its traces stay comparable.
-- The CPU's 2D (the cockpit) is laid over the enhanced picture at 640 wide. The side panels are drawn beside it.
-- Check each step with replays: the game's frame log unchanged where the view is unchanged, and pictures of the wider view.
+**Next:** GPU back ends (Vulkan / SDL3 GPU) behind the enhanced/widescreen Direct3D seam, HD texture packs keyed by texture contents/name, and the SDL3 platform layer.
 
 ## The goal
 
@@ -84,7 +85,7 @@ Each item lists what "done" means. Work them in order; an item may start before 
 After 8, the next milestones come from the roadmap's Phase 3: the SDL3 platform layer, and the renderer on the graphics card at higher resolutions. Andrei asked for both of these by name (15 December):
 
 - **Higher resolutions:** the Direct3D batches drawn at the window's resolution (their 640 × 480 coordinates scaled), with the 2D the CPU writes into the back buffer between batches (the cockpit, instruments, text: [direct3d.md](direct3d.md#what-a-run-shows)) laid over them, upscaled. **Done (16 December):** the fork's enhanced rendering (`hle_d3d_render_size`, a flip-time composite, `win32hle-d3d-dx3` `e75a478`; software scale first and window size, as Andrei settled) and `--hires WxH` / `--hires-shot` here; [direct3d.md](direct3d.md#drawn-bigger-higher-resolutions) has the measurements. The GPU back ends behind the same seam are the later step.
-- **Widescreen:** a wider view, not a stretched one. The game projects its vertices for 640 × 480 itself, so its projection and view rectangle are widened, with its clipping and culling. The 640-wide cockpit stays centred; its sides get plain panel extensions (Andrei's choice, 16 December).
+- **Widescreen:** a wider view, not a stretched one. The game projects its vertices for 640 × 480 itself, so its projection and view rectangle are widened, with its clipping and culling. The 640-wide cockpit stays centred; its sides get plain panel extensions (Andrei's choice, 16 December). **Done (16 December):** 10 hand-written replacements (`src/replace/`, [replacements.md](replacements.md)) + 44 confirmed symbols in `symbols/hellbender_retail.csv`; `pcrecomp` `win32hle-d3d-dx3` `f4a8386` (`hle_d3d_render_wide`, `hle_d3d_composite_hook`, `screen.c` picture-hook aspect scaling); and `--wide` + plain metallic cockpit side panels (`src/linux/wide_panel.c`) here ([direct3d.md](direct3d.md#wider-view-hor-widescreen)).
 
 ## How the work is done
 
@@ -96,6 +97,7 @@ After 8, the next milestones come from the roadmap's Phase 3: the SDL3 platform 
 
 ## Done so far
 
+- Hor+ widescreen (Phase 3, second of Andrei's two goals, 16 December): `--direct3d --wide` (defaulting to 1280 × 720, or any wider `--hires WxH`: checked at 1280 × 720, 1280 × 800, 1680 × 720, 1920 × 1080, plus 4:3 graceful fallback). 10 replacements in `src/replace/` widen `[0x5B3650]` (`proj_half_w`) so `0x429F00` derives exact Hor+ horizontal aspect while keeping vertical FOV and 4:3 pixel scale identical, add `+1024<<16` `sx` bias across `0x42A690`/`0x42A8C0`/`0x437F90` so negative `x < 0` clears bit-31 outcode checks, widen `0x404440`/`0x404380` fill quads, suppress `0x451210`'s 1px 4:3 border lines, bounds-guard CPU-2D stars/rain (`0x485760`/`0x484F00`), and latch per-frame cockpit visibility in `0x420A60`; 44 new confirmed symbols added to `symbols/hellbender_retail.csv`. The fork's `f4a8386` adds `hle_d3d_render_wide`, `hle_d3d_composite_hook`, centred pure-2D black pillars, and `screen.c` picture-hook aspect scaling (27/27 selftests + ASan/UBSan pass). `src/linux/wide_panel.c` extends the top visor and bottom console with plain dark-steel side panels strictly when the full cockpit draws, leaving the 3D canopy unobstructed and zero leakage on title/briefing/movies/HUD-only/HUD-off/chase. Checked: `--wide` off matches `OHB_LIFTED=1` and `--hires 1280x960` byte-for-byte; two `--wide` replays repeat identically; `flight44` 16:9 centre strip matches 4:3 `960 × 720` at 98.89% exact / 100.00% within one 565 step.
 - Higher resolutions, about twice as fast (16 December): the CPU's drawing is found where DirectDraw lets the CPU at the screen, not around every polygon (the fork's `1fc5d0d`); the same pictures, byte for byte, in 160 s instead of 292 for a 25-second replay at 1280 × 960.
 - Replays repeat exactly (PR #13): the game's thread has an arena of the replay heap to itself. A thread entering the game's code for the first time had taken its thread block from the game's lists at a varying moment, and shuffled the game's next blocks (about one run in three here, more under WSL).
 - Settings (PR #14): `system\HELLBEND.INI` written in place (the fork's `007d9dd`; it had grown to 12,000 lines and options never came back), the host's own answers kept out of it, and the docs naming the file the game opens.
