@@ -24,6 +24,11 @@ All notable changes to this project are documented here. The format follows
   execute buffers, with what it means for Phase 3. 41 new names in the symbol
   map. `tools/callgraph.py` reads the call graph from the lifted C, with
   imports named and profile rates.
+- **The Direct3D renderer's map** (`docs/direct3d.md`): when the game uses
+  it, its DirectDraw and Direct3D objects and the methods it calls on each,
+  the device features it requires, its 16-bit textures, and its execute
+  buffers (pre-transformed vertices copied, a render state list, triangle
+  lists), with what that means for Phase 3. 24 new names in the symbol map.
 - **OpenHellbender** begins here, from sp00nznet's Hellbender static
   recompilation (MIT, kept in `LICENSE-MIT`), Vespera's Windows and Linux
   parity and mouse flying: Apache-2.0 with the AI attribution addendum
