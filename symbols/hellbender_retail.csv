@@ -76,3 +76,6 @@ address,name,kind,confidence,comment
 0046F750,sound_thread,func,confirmed,"the sound thread's start (CreateThread in 0x439EB0): sound_submit 0x488FC0, then Sleep(50), until [0x512634] is set"
 00512634,sound_thread_stop,data,likely,"ends the sound thread's loop when set"
 0041F510,clock_tick_wait,func,confirmed,"waits for the clock's next tick: reads clock_read (0x46F160) until its value >> 16 changes; 29 callers"
+0050CC58,flight_turn_a,data,guess,"moves only while turning: the right arrow held from second 20 of mission 1 gives 0, -1312, -7582, -9864, -17412 at frames 262, 300, 340, 400 (docs/traces.md)"
+0050CC5C,flight_turn_b,data,guess,"rises while turning (2256, then 18723) and holds: a turn rate or a bank"
+005112E8,flight_speed,data,guess,"68 at the start of mission 1's flight, rising with the throttle key (115, 127, 327); other values before flight"

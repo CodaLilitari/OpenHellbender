@@ -941,7 +941,8 @@ static void usage(void) {
            "                  [--no-pad] [--fake-pad S MS BUTTONS LX LY RX RY LT RT]\n"
            "                  [--wav out.wav] [--watchdog S] [--shot S out.ppm]\n"
            "                  [--key VK@S[:MS]] [--type TEXT@S] [--windows] [--trace]\n"
-           "                  [--replay [--replay-step MS] [--frame-log FILE]]\n");
+           "                  [--replay [--replay-step MS] [--frame-log FILE] [--trace-dword ADDR]\n"
+           "                            [--state-dump F FILE]]\n");
     replay_help();
 #ifdef RECOMP_TRACE
     fflush(stdout);

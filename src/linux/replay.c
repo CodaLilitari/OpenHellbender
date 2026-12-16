@@ -21,14 +21,22 @@
  *  - the scripted keys, shots and the end happen on the game's thread, at
  *    their virtual times.
  *
- * --frame-log FILE writes each frame's number, virtual time and a hash of
- * the window's picture: two runs give the same file, or the first line that
- * differs says where they parted. At the end, a hash of the game's data
- * (the exe's .data and .bss) says whether the state came out the same.
+ * --frame-log FILE writes a line a frame: its number, virtual time, a hash
+ * of the window's picture, a hash of the game's data (the exe's .data and
+ * .bss), and the dwords --trace-dword asks for (by default three that move
+ * with the arrows and the throttle in flight). Two runs give the same file,
+ * or tools/trace_compare.py names the first frame they part at and what
+ * parted. --state-dump F FILE writes the game's data as it
+ * is at frame F, for the tool to compare address by address (docs/traces.md).
  *
  * The runtime's heap is the host's, so its addresses move from run to run
  * with address randomisation, and the game's pointers with them: with
- * --replay the host restarts itself without it (replay_pin_addresses).
+ * --replay the host restarts itself without it (replay_pin_addresses). The
+ * heap still starts after the host's own image, so it moves between builds,
+ * and not by whole 64 KB (the game rounds some buffers to them): the data
+ * hash counts a dword pointing into the heap as "a heap pointer", whatever
+ * its value, so that a build with a replaced function, or with tracing,
+ * hashes the same state the same.
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -52,6 +60,7 @@
 #define READ_US        20             /* the clock moves this much each time the game's thread reads it */
 #define DATA_LO        0x00500000u    /* HELLBEND.EXE's .data and .bss */
 #define DATA_HI        0x00878360u
+#define MAX_WATCH      16
 
 static int g_on;
 static double g_step_ms = 1000.0 / 60.0, g_carry_us;
@@ -65,6 +74,12 @@ static int g_w, g_h;
 static void (*g_key)(uint32_t vk, int down);
 static void (*g_shot)(const char *file);
 static unsigned long g_empty_peeks, g_getmessages, g_handovers, g_settle_timeouts;
+static struct { uint64_t frame; char *file; } g_dump[8];
+static int g_ndump;
+/* Watched dwords; the defaults move in flight with the arrows (0x50CC58,
+ * 0x50CC5C) and the throttle (0x5112E8): docs/traces.md. */
+static uint32_t g_watch[MAX_WATCH] = { 0x0050CC58u, 0x0050CC5Cu, 0x005112E8u };
+static int g_nwatch = 3, g_watch_set;
 static uint32_t g_wave_out, g_wave_cb, g_wave_flags;
 
 static recomp_func_t g_hle_peek, g_hle_getmsg, g_hle_sleep, g_hle_thread;
@@ -74,6 +89,21 @@ static uint64_t now_us(void) { return __atomic_load_n(&g_now_us, __ATOMIC_ACQUIR
 static uint64_t fnv64(const uint32_t *p, size_t n) {
     uint64_t h = 1469598103934665603ull;
     for (size_t i = 0; i < n; i++) h = (h ^ p[i]) * 1099511628211ull;
+    return h;
+}
+
+/* The game's data, a pointer into the host's heap (from the end of its image
+ * to the program break) counted as one, whatever its value. */
+extern char end;                          /* the end of the host's image (ld) */
+static uint64_t data_hash(void) {
+    const uint32_t *p = (const uint32_t *)hle_ptr(DATA_LO);
+    uint32_t lo = ((uint32_t)(uintptr_t)&end + 0xFFFu) & ~0xFFFu, hi = (uint32_t)(uintptr_t)sbrk(0);
+    uint64_t h = 1469598103934665603ull;
+    for (uint32_t i = 0; i < (DATA_HI - DATA_LO) / 4u; i++) {
+        uint32_t v = p[i];
+        if (v >= lo && v < hi) v = 0x4B4F4F48u;            /* "a heap pointer" */
+        h = (h ^ v) * 1099511628211ull;
+    }
     return h;
 }
 static uint32_t now_ms(void) { return BASE_MS + (uint32_t)(now_us() / 1000u); }
@@ -208,7 +238,7 @@ static void advance(uint64_t us) {
     run_actions();
     run_others();
     if (g_now_us >= g_end_us) {
-        uint64_t state = fnv64((const uint32_t *)hle_ptr(DATA_LO), (DATA_HI - DATA_LO) / 4u);
+        uint64_t state = data_hash();
         fprintf(stderr, "\n[replay] the end, at %.3f s: %llu frames, the game's data %016llx\n",
                 g_now_us / 1e6, (unsigned long long)g_frames, (unsigned long long)state);
         if (g_flog) fprintf(g_flog, "# the end at %.3f ms: the game's data %016llx\n", g_now_us / 1000.0,
@@ -218,12 +248,26 @@ static void advance(uint64_t us) {
 }
 
 
+static void dump_data(const char *file) {
+    FILE *f = fopen(file, "wb");
+    if (!f) { fprintf(stderr, "[replay] cannot write %s\n", file); return; }
+    fwrite(hle_ptr(DATA_LO), 1, DATA_HI - DATA_LO, f);
+    fclose(f);
+    fprintf(stderr, "[replay] the game's data at frame %llu -> %s\n", (unsigned long long)g_frames, file);
+}
+
 void replay_frame(void) {
     if (!g_on || !is_main()) return;
     g_frames++;
-    if (g_flog && g_screen)
-        fprintf(g_flog, "%llu %.3f %016llx\n", (unsigned long long)g_frames, g_now_us / 1000.0,
-                (unsigned long long)fnv64(g_screen, (size_t)g_w * (size_t)g_h));
+    if (g_flog && g_screen) {
+        fprintf(g_flog, "%llu %.3f %016llx %016llx", (unsigned long long)g_frames, g_now_us / 1000.0,
+                (unsigned long long)fnv64(g_screen, (size_t)g_w * (size_t)g_h),
+                (unsigned long long)data_hash());
+        for (int k = 0; k < g_nwatch; k++) fprintf(g_flog, " %d", (int32_t)MEM32(g_watch[k]));
+        fputc('\n', g_flog);
+    }
+    for (int k = 0; k < g_ndump; k++)
+        if (g_dump[k].frame == g_frames) dump_data(g_dump[k].file);
     g_carry_us += g_step_ms * 1000.0;
     uint64_t us = (uint64_t)g_carry_us;
     g_carry_us -= (double)us;
@@ -323,6 +367,21 @@ int replay_arg(int argc, char **argv, int *i) {
         if (g_step_ms < 0.1) g_step_ms = 0.1;
         return 1;
     }
+    if (!strcmp(a, "--trace-dword") && *i + 1 < argc) {
+        if (!g_watch_set) g_nwatch = 0, g_watch_set = 1;      /* given: only these */
+        if (g_nwatch < MAX_WATCH) g_watch[g_nwatch++] = (uint32_t)strtoul(argv[*i + 1], NULL, 16);
+        ++*i;
+        return 1;
+    }
+    if (!strcmp(a, "--state-dump") && *i + 2 < argc) {
+        if (g_ndump < (int)(sizeof g_dump / sizeof *g_dump)) {
+            g_dump[g_ndump].frame = strtoull(argv[*i + 1], NULL, 0);
+            g_dump[g_ndump].file = argv[*i + 2];
+            g_ndump++;
+        }
+        *i += 2;
+        return 1;
+    }
     if (!strcmp(a, "--frame-log") && *i + 1 < argc) {
         g_flog = fopen(argv[++*i], "w");
         if (!g_flog) fprintf(stderr, "[replay] cannot write %s\n", argv[*i]);
@@ -353,7 +412,11 @@ void replay_start(const uint32_t *screen, int w, int h) {
     g_screen = screen, g_w = w, g_h = h;
     g_main_tid = hle_thread_id();
     qsort(g_act, (size_t)g_nact, sizeof *g_act, by_time);
-    if (g_flog) fprintf(g_flog, "# OpenHellbender frame log 1: frame, virtual ms, FNV-1a 64 of the window's picture\n");
+    if (g_flog) {
+        fprintf(g_flog, "# OpenHellbender frame log 2: frame, virtual ms, picture hash, data hash (FNV-1a 64), watched:");
+        for (int k = 0; k < g_nwatch; k++) fprintf(g_flog, " %08X", g_watch[k]);
+        fputc('\n', g_flog);
+    }
     fprintf(stderr, "[replay] a virtual clock: %.3f ms a frame, 1 ms an empty message queue; %d scripted actions\n",
             g_step_ms, g_nact);
 }
@@ -371,5 +434,7 @@ void replay_help(void) {
     printf("  --replay              a virtual clock: two runs of one script repeat exactly (--watchdog,\n"
            "                        --key, --type and --shot times are then virtual seconds)\n"
            "  --replay-step MS      the clock's step a frame (default 16.667)\n"
-           "  --frame-log FILE      each frame's number, virtual time and picture hash\n");
+           "  --frame-log FILE      a line a frame: virtual time, picture and data hashes, watched dwords\n"
+           "  --trace-dword ADDR    a dword to watch in the frame log (hex, up to 16; default 50CC58 50CC5C 5112E8)\n"
+           "  --state-dump F FILE   the game's data (.data and .bss) at frame F (up to 8)\n");
 }
