@@ -28,9 +28,9 @@ build-linux/hellbender --run --headless --mute --direct3d --start new --key 0x0D
     --frame-log d3d.frames --d3d-log d3d.log --shot 44 d3d44.ppm
 ```
 
-The game writes to HELLBEND.INI, so put back a clean copy before each run you mean to compare. The references:
+The game keeps its settings in `system\HELLBEND.INI`, the only HELLBEND.INI it opens (a copy at the top of the game folder was never read). Start comparable runs from the same copy of it; a run now leaves it as it found it. The references, on the cloud machine:
 
-- The software replay (the script in [usage](usage.md#replays)) ends at 512 frames with data `252552242a02e181`. With `--direct3d` and the throttle held from second 20 (`--key 0x58@20:3000`), 740 frames and `f1c44f420feceb23`. These are the cloud machine's, since the replay heap's two arenas (16 December); earlier hashes (`2b529f58…`) came from one arena and do not compare.
+- The software replay (the script in [usage](usage.md#replays)) ends at 512 frames with data `a877c11b02f024d1`. With `--direct3d` and the throttle held from second 20 (`--key 0x58@20:3000`), 740 frames and `763acfa0a81253f3`. Data hashes compare within one build of the host ([traces.md](traces.md)): earlier ones (`2b529f58…`, `252552242…`) came before the replay heap's two arenas and the host's settings filter, with the same pictures.
 - Two Direct3D replays give the same frame log and the same `--d3d-log`.
 - The runtime's selftests (`runtime/win32hle/build_selftests.sh` in pcrecomp) are 27, all passing on 32-bit. The 64-bit build fails on the cloud machine with or without these changes.
 

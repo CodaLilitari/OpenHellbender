@@ -61,8 +61,9 @@ grep -q u_TranslateMDISysAccel "$PCRECOMP/runtime/win32hle/user32.c" \
   && grep -q hle_smack_register "$PCRECOMP/runtime/win32hle/smack.c" \
   && grep -q hle_dplay1_set_bind "$PCRECOMP/runtime/win32hle/dplay1_sp.c" \
   && grep -q cdda_open "$PCRECOMP/runtime/cdda/cdda.c" \
-  && grep -q hle_d3d_execute_hook "$PCRECOMP/runtime/win32hle/d3d.c" \
-  || fail "$PCRECOMP is missing required win32hle/cdda support (ui_paint, smack, dplay1_sp, cdda, DirectX 3's d3d): update to $PCRECOMP_BRANCH or set PCRECOMP"
+  && grep -q hle_d3d_render_size "$PCRECOMP/runtime/win32hle/d3d.c" \
+  && grep -q ini_keyline "$PCRECOMP/runtime/win32hle/kernel32_ext.c" \
+  || fail "$PCRECOMP is missing required win32hle/cdda support (ui_paint, smack, dplay1_sp, cdda, DirectX 3's d3d and enhanced rendering, the in-place .ini writer): update to $PCRECOMP_BRANCH or set PCRECOMP"
 export PCRECOMP
 say "  pcrecomp: $PCRECOMP"
 

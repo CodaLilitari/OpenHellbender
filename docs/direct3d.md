@@ -242,8 +242,8 @@ runtime's picture after it, the CPU's pixels set aside: at least
 99.9% of drawn pixels bit-exact, the rest within a step a channel on
 an edge or in textured area, flat batches exact.
 
-Measured in mission 1's flight (the handoff's Direct3D run, clean
-HELLBEND.INI), frames 1249 (35 s in) and 1706 (the frame `--shot 44`
+Measured in mission 1's flight (the handoff's Direct3D run, from a
+clean `system\HELLBEND.INI`), frames 1249 (35 s in) and 1706 (the frame `--shot 44`
 takes, 44.0 s in), four batches each: both match. Frame 1706's world
 batch is 99.9984% exact (3 pixels a step out of 182,468), frame
 1249's 99.9742% (47); the radar, weapon and arrow batches are 100%

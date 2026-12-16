@@ -3,8 +3,15 @@
 A trace is a record of a run, frame by frame, made with `--replay`
 ([usage](usage.md#replays)). Two runs of one script give the same trace; a
 change to the game's code that keeps its behaviour gives the same trace too,
-on any build. That is the check every replaced function (the
-[ledger](replacements.md)) has to pass.
+on a traced build or one with replaced functions. That is the check every
+replaced function (the [ledger](replacements.md)) has to pass.
+
+One pointer in the game's data points into the host itself: `0x50C8D8`
+(`p_joyGetPosEx`), the address `GetProcAddress` gave for `joyGetPosEx`,
+which moves when the host's table of shims changes (16 December, one
+more shim moved it by 0x10). So data hashes compare runs of one build of
+the host; across builds that change its shims, compare the pictures, or
+dumps (`--dumps` names that one dword).
 
 ## Recording one
 

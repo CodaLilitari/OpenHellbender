@@ -219,6 +219,26 @@ static void hb_GetPrivateProfileIntA(void) {                /* (sec, key, def, f
     fprintf(stderr, "[ini] [%s] %s = %u\n", sec, key, g_eax);
 }
 
+/* The game writes its settings back (system\HELLBEND.INI), and the runtime
+ * now changes them in place, as Windows does. A value the host answered in
+ * this run (above) is the host's, not the player's, so it is not written:
+ * the file keeps the player's own. */
+static recomp_func_t g_hle_ini_write;
+static int host_answers(const char *sec, const char *key) {
+    if (!sec || !key) return 0;
+    if (!strcasecmp(sec, "CD-ROM"))
+        return !strcasecmp(key, "startupPodName") || !strcasecmp(key, "gamePodName") || !strcasecmp(key, "CDROMPath");
+    if (!strcasecmp(key, "autoFullScreen")) return 1;
+    if (g_headless && !strcasecmp(key, "showQuickHelpFlag")) return 1;
+    if (g_direct3d && (!strcasecmp(key, "useDirect3D") || !strcasecmp(key, "preferredDisplay"))) return 1;
+    if (!strcasecmp(key, "joystickActive") && pad_linux_active()) return 1;
+    return 0;
+}
+static void hb_WritePrivateProfileStringA(void) {           /* (sec, key, val, file) */
+    if (host_answers(A32(0) ? ASTR(0) : NULL, A32(1) ? ASTR(1) : NULL)) RET(1, 4);
+    g_hle_ini_write();
+}
+
 /* The game's windows, in the log: the frame (no parent) and MFC's view. */
 static void hb_CreateWindowExA(void) {
     uint32_t parent = A32(8), st = A32(3);
@@ -630,6 +650,7 @@ static void hb_waveOutWrite(void) {                       /* (hwo, &WAVEHDR, siz
 static const win32hle_shim g_shims[] = {
     { "GetVersion", hb_GetVersion }, { "MessageBoxA", hb_MessageBoxA },
     { "GetPrivateProfileStringA", hb_GetPrivateProfileStringA }, { "GetPrivateProfileIntA", hb_GetPrivateProfileIntA },
+    { "WritePrivateProfileStringA", hb_WritePrivateProfileStringA },
     { "CreateWindowExA", hb_CreateWindowExA }, { "ShowWindow", hb_ShowWindow },
     { "MoveWindow", hb_MoveWindow }, { "SetWindowPos", hb_SetWindowPos }, { "GetClientRect", hb_GetClientRect },
     { "SetMenu", hb_SetMenu }, { "TranslateAcceleratorA", hb_TranslateAcceleratorA },
@@ -1194,6 +1215,7 @@ int main(int argc, char **argv) {
 
     g_hle_ini             = hle_fn(win32hle_kernel32_ext, "GetPrivateProfileStringA");
     g_hle_ini_int         = hle_fn(win32hle_kernel32_ext, "GetPrivateProfileIntA");
+    g_hle_ini_write       = hle_fn(win32hle_kernel32_ext, "WritePrivateProfileStringA");
     g_hle_create          = hle_fn(win32hle_user32, "CreateWindowExA");
     g_hle_show            = hle_fn(win32hle_user32, "ShowWindow");
     g_hle_move            = hle_fn(win32hle_user32, "MoveWindow");
