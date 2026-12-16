@@ -17,10 +17,11 @@ Rates are from a traced build on a two-core cloud machine, in mission 1.
 
 ## In one picture
 
-The game has two renderers. The software one is on by default and is the one
-that runs today. A Direct3D one (DirectX 2 and 3, execute buffers) is there
-too, switched on by `[Graphics] useDirect3D` when a 3D device is found
-([below](#the-direct3d-renderer)).
+The game has two renderers. The software one is on by default. A Direct3D
+one (DirectX 2 and 3, execute buffers) is there too, switched on by
+`[Graphics] useDirect3D` when a 3D device is found
+([below](#the-direct3d-renderer)); since worklist item 8 it runs on Linux
+with `--direct3d` ([direct3d.md](direct3d.md)).
 
 In software, each frame draws the 3D world and then the cockpit and
 instruments into one 8-bit picture, `gamePIXX` by `gamePIXY` (320 by 400 by
@@ -195,8 +196,10 @@ So an HD texture pack can be keyed by file name: every texture has one.
   each secondary device, and `0x402680`, which creates the device and checks
   `DDCAPS_3D` in `IDirectDraw::GetCaps`; failing those it checks the primary
   display. Without one, it turns `useDirect3D` off and draws in software
-  (read). That is what happens here: with `useDirect3D=1` the Linux build
-  still blits with `StretchBlt` and makes no Direct3D call (log).
+  (read). That is what happened here before item 8: with `useDirect3D=1` the
+  Linux build blitted with `StretchBlt` and made no Direct3D call (log). With
+  `--direct3d` the runtime reports a 3D device, and the game draws with it in
+  its own full screen at 640 × 480 ([direct3d.md](direct3d.md#when-it-is-used)).
 - **Its setup**, `0x402C90`: `QueryInterface` for `IDirect3D`
   (`{3BBA0080-2421-11CF-A31A-00AA00B93356}`, DirectX 2 and 3) on the
   DirectDraw object at `[0x500230]` into `[0x500278]`, then `EnumDevices`
@@ -212,8 +215,9 @@ So an HD texture pack can be keyed by file name: every texture has one.
 - **Its settings**: `maxD3DTextures=240`, `filterFlag`, `blendFlag`,
   `antialiasFlag`, `ditherFlag`, `useMMXFlag`.
 - **The runtime**: pcrecomp's Linux layer has Direct3D as DirectX 6 has it
-  (`IDirect3D3`, drawn by Vulkan, Metal or software back ends), not DirectX
-  2 and 3's execute buffers.
+  (`IDirect3D3`, drawn by Vulkan, Metal or software back ends). DirectX 2
+  and 3's execute buffers came in item 8, on the CodaLilitari fork's
+  `win32hle-d3d-dx3` branch, for a host that asks (`hle_d3d_dx3`).
 
 ## What this means for Phase 3
 
@@ -231,10 +235,13 @@ There are two roads onto the graphics card:
    textures can be swapped for HD ones as the game uploads them; and the seam
    is a documented API, easy to record and compare.
 
-The second road looks shorter, if the Direct3D renderer draws what the
-software one does. The next item in the [handoff](handoff.md) maps it:
-which interfaces and calls it makes, its execute buffers' commands and
-render states, and what it does with the cockpit.
+The second road looked shorter, if the Direct3D renderer draws what the
+software one does. It does: item 8 runs it on the runtime, and mission 1
+shows the software renderer's scene, at 640 × 480. It is the road taken.
+What it does with the cockpit, the instruments and the text matters for it:
+the CPU draws them into the back buffer between the batches
+([direct3d.md](direct3d.md#what-a-run-shows)), so a higher resolution has to
+lay them over the batches it draws.
 
 ## How this was found
 

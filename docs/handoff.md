@@ -2,6 +2,49 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
+## Handoff note: paused 15 December 2026
+
+Andrei paused the work after item 8b. The scheduled check-in that resumed it is switched off. Pick it up again only when he asks.
+
+**Where things are**
+
+- This repository: `main`, with item 8b (PR #9) and this note merged. No pull request is open.
+- The toolkit: [CodaLilitari/pcrecomp](https://github.com/CodaLilitari/pcrecomp), branch `win32hle-d3d-dx3`, at `89289d1`. It is `hellbender-linux-needs` (`576c899`) plus two commits: the DirectX 2 and 3 layer (`a8b0c75`) and `hle_d3d_execute_hook` (`89289d1`). Nothing of it went to sp00nznet.
+- The fork's other branches were not touched. That includes the four open upstream ones: `linux-win32hle`, `win32hle-mfc-mdi`, `win32hle-waveout`, `selftests-pkgconf-depth`.
+- Both repositories are public, as Andrei wants them.
+
+**How to run it.** Set up as the README's Linux steps say (or `./setup.sh`, which clones the toolkit at `win32hle-d3d-dx3` into `../pcrecomp`), then:
+
+```sh
+./build-linux.sh
+K=""; for t in 6 8 10 12 14 16 18; do K="$K --key 0x1B@$t"; done
+build-linux/hellbender --run --headless --mute --direct3d --start new --key 0x0D@3 $K \
+    --key 0x58@30:6000 --key 0x27@38:1500 --watchdog 45 --replay \
+    --frame-log d3d.frames --d3d-log d3d.log --shot 44 d3d44.ppm
+```
+
+The game writes to HELLBEND.INI, so put back a clean copy before each run you mean to compare. The references:
+
+- The software replay (the script in [usage](usage.md#replays)) ends at 512 frames with data `2b529f586f7d5a41`.
+- Two Direct3D replays give the same frame log and the same `--d3d-log`.
+- The runtime's selftests (`runtime/win32hle/build_selftests.sh` in pcrecomp) are 27, all passing on 32-bit. The 64-bit build fails on the cloud machine with or without these changes.
+
+**What to know before going on** ([direct3d.md](direct3d.md#what-a-run-shows) has the evidence):
+
+- The game uses Direct3D only in its own full screen at 640 × 480. `--direct3d` sets `preferredDisplay` 2 and `autoFullScreen` 1 for that.
+- In that mode a Flip is a frame. `HLE_D3DFPS` counts scenes, one per `Execute`, and a frame in flight mostly has three or four of them. In flight that is about 15 to 25 frames a second on the cloud machine (two cores, software, no graphics card).
+- Direct3D draws the world, and in small batches of a quad or two the radar's disc, the weapon's picture and the radar's arrow. The cockpit, the instrument bars, the panels' text and the radar's lines are written by the CPU into the locked back buffer between batches. The routine that writes the cockpit's pixels is not named yet.
+- `sz` is 0 and there is no z-buffer. The quads that fill the screen with one colour carry a NaN `rhw`, which every back end takes as 1.
+- `--direct3d` is the Linux host's only. The Windows host runs on the real DirectX (`native32`), untested in this mode, and the PC is not to be used unattended.
+
+**Next: item 8c** (below).
+
+1. Record chosen frames through `hle_d3d_execute_hook`: each batch's buffer, and the 64 × 64 textures its handles name. Reading a texture's pixels from its handle needs a small helper on the fork's branch: the handle is the `IDirect3DTexture` object, whose surface `d3d.c` keeps.
+2. Draw the record off screen. The cloud machine has no graphics card, so OpenGL 3.3 here means Mesa's software GL (llvmpipe, through EGL or OSMesa).
+3. Compare with the runtime's picture after each batch, before the CPU's 2D lands.
+
+After 8c come the Phase 3 goals listed after the worklist: higher resolutions and widescreen.
+
 ## The goal
 
 **First milestone set: a measured harness, the renderer mapped, and the first replacements.** By the end of it, any change to the game's code can be checked against the unmodified recomp, tick by tick, and the software renderer is understood well enough to put it on the graphics card (Phase 3), which is what higher resolutions and HD texture packs need.
@@ -13,7 +56,7 @@ Each item lists what "done" means. Work them in order; an item may start before 
 1. **Tracing on Linux.** The Windows host can be built with pcrecomp's function tracing (`HELLBENDER_TRACE`, `-DRECOMP_TRACE`: `--calltrace`, `--argtrace`, `--watch`, `--poison` ...); the Linux host cannot yet. Done: `build-linux.sh` takes the same option, `src/linux/main.c` passes the options to `recomp_trace_arg`, and a traced headless run into mission 1 writes a call trace.
 2. **A function profile of the game.** Done: a tool in `tools/` that turns a call trace into counts per function, per phase of a scripted run (menus, movies, flight), and a profile of a mission-1 flight committed as a doc (counts and addresses only).
 3. **Renderer survey.** Done: `docs/renderer.md` describes the frame from the mission loop to the picture on screen (3D world, cockpit and HUD, the blit), the rasterizer's functions, the frame buffer and palette, and the texture formats, each claim pointing at an address or a log; the functions named in the [symbol map](../symbols/hellbender_retail.csv).
-4. **The Direct3D renderer.** Done from reading: [direct3d.md](direct3d.md) maps the interfaces and methods it calls, the device features and texture formats it requires, and its execute buffers: it hands Direct3D pre-transformed, pre-lit triangles, so `IDirect3DDevice::Execute` is the seam. Seeing it run needs the runtime to answer DirectX 2 and 3. Andrei left where it lives to us (15 December): the generic part (the interfaces, execute buffers, drawing through the GPU back ends) goes on a new branch of the CodaLilitari/pcrecomp fork, and Hellbender's part (HD packs keyed by texture file name, the resolution and look settings, the cockpit's composing) in this repository's host, through hooks the layer offers. Nothing goes to sp00nznet's pcrecomp without asking him. That run answers the doc's open questions (the cockpit in this mode, the batches of a mission frame); it belongs with item 8.
+4. **The Direct3D renderer.** Done from reading: [direct3d.md](direct3d.md) maps the interfaces and methods it calls, the device features and texture formats it requires, and its execute buffers: it hands Direct3D pre-transformed, pre-lit triangles, so `IDirect3DDevice::Execute` is the seam. Seeing it run needed the runtime to answer DirectX 2 and 3, which it does since item 8. Andrei left where it lives to us (15 December): the generic part (the interfaces, execute buffers, drawing through the GPU back ends) goes on a new branch of the CodaLilitari/pcrecomp fork, and Hellbender's part (HD packs keyed by texture file name, the resolution and look settings, the cockpit's composing) in this repository's host, through hooks the layer offers. Nothing goes to sp00nznet's pcrecomp without asking him. That run answered the doc's open questions (the cockpit in this mode, the batches of a mission frame) in item 8b.
 5. **Deterministic replay.** Done: `--replay` (`src/linux/replay.c`, [usage](usage.md#replays)): a virtual clock moved by the frames, the empty message queues and the clock reads; the sound thread in turn; the script at virtual seconds on the game's thread; no address randomisation. Two runs into mission 1's flight give the same 512 frames, the same messages and the same game data; a traced build gives the same frames. Virtual seconds stand in for frame numbers: the clock is the same each run, so they are as exact.
 6. **Traces.** Done: the replay frame log hashes the picture and the game's data each frame and watches chosen dwords (`--trace-dword`); `--state-dump` writes the data at a frame; `tools/trace_compare.py` names the first frame two traces part at, and what two dumps differ in; [traces.md](traces.md). The plain and the traced builds give the same trace. The player's position is not found yet (traces.md says what was tried); the watched defaults are three guesses that move with the controls.
 7. **The replacement mechanism.** Done: `src/replace/XXXXXXXX_name.c` defines `sub_XXXXXXXX`; `tools/replacements.py` (run by CMake and after each lift) renames the lifted body `sub_XXXXXXXX_lifted`; `OHB_LIFTED` runs the lifted body instead, to compare in one build; [replacements.md](replacements.md) has the rules and the ledger. The first, display list command 1 (`0x4564B0`), gives the same trace as the lifted body, on the plain and the traced builds.
