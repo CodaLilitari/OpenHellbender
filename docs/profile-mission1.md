@@ -42,11 +42,11 @@ in flight here.
 | flight (19–30 s) | 11 | 305 | 2,860,629 | 100% |
 
 
-All but 0.2% of the entries are on the game's first thread. From the
-flyover on, a second thread of the game's own runs the group entered about
-58 times a second (below), with `0x452550` under it, about 5,700 times a
-second. The game starts threads in two places, `0x439EB0` (which also sets
-the thread's priority) and `0x4C0F50`.
+All but 0.2% of the entries are on the game's first thread. The other is
+the game's sound thread: `0x439EB0` starts it at `0x46F750`, which mixes and
+writes the sound buffers (`0x488FC0`) and sleeps 50 ms, until `[0x512634]`
+is set. From the flyover on it runs the group entered about 58 times a
+second (below), with `0x452550` under it, about 5,700 times a second.
 
 - **The movies and the menus run almost none of the game's code**, about
   5,000 entries a second: Smacker playback is the runtime's
@@ -125,11 +125,12 @@ Leads for the survey, not findings yet:
   the [renderer survey](renderer.md#the-frame) found the frame at
   `0x4811E0`, which is not on this list because its rate moves with the
   frame rate, about 113 a second here.
-- **About 58 a second, on the second thread**: `0x451E30`, `0x452580`,
-  `0x4532E0`, `0x453D40` and `0x4AD4A0`. A rate that holds while the frame
-  rate is low suggests a timer: a fixed simulation tick, or input.
+- **About 58 a second, on the sound thread**: `0x451E30`, `0x452580`,
+  `0x4532E0`, `0x453D40` and `0x4AD4A0`, the sound mixer, under
+  `0x488FC0`. (This page first guessed a simulation tick; reading
+  `0x46F750` settled it.)
 - **`0x488FC0`, about 18.5 a second**, calls `waveOutWrite`: the sound
-  buffers.
+  buffers, once each time the sound thread wakes from its 50 ms sleep.
 - **`0x438620`, about 104 a second over 19–30 s**: it calls `BitBlt`,
   `StretchBlt` and `RealizePalette`, so it puts the picture on the window,
   once a frame. `0x46F160`, which reads `timeGetTime`, runs exactly as

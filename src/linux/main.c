@@ -34,6 +34,7 @@
 #include "win32hle.h"
 #include "pe_loader.h"
 #include "host.h"
+#include "replay.h"
 #ifdef RECOMP_TRACE
 #include "recomp_trace.h"   /* the build with -DHELLBENDER_TRACE=ON */
 #include "profile.h"
@@ -386,14 +387,17 @@ static void blitlog(const char *f, uint32_t d, int w, int h, int sw, int sh) {
 static void hb_BitBlt(void) {
     blitlog("BitBlt", A32(0), (int)A32(3), (int)A32(4), (int)A32(3), (int)A32(4));
     g_hle_bitblt();
+    replay_frame();
 }
 static void hb_StretchBlt(void) {
     blitlog("StretchBlt", A32(0), (int)A32(3), (int)A32(4), (int)A32(8), (int)A32(9));
     g_hle_stretchblt();
+    replay_frame();
 }
 static void hb_StretchDIBits(void) {
     blitlog("StretchDIBits", A32(0), (int)A32(3), (int)A32(4), (int)A32(7), (int)A32(8));
     g_hle_stretchdib();
+    replay_frame();
 }
 
 /* MFC's dialogs: Quick Configuration (265) defaults to --start dialog (real
@@ -552,9 +556,10 @@ static void on_audio_stream_tap(int id, int rate, int channels, const int16_t *p
 }
 
 static void hb_waveOutOpen(void) {                        /* (&hwo, dev, &WAVEFORMATEX, cb, inst, flags) */
-    uint32_t ph = A32(0), f = A32(2), fl = A32(5);
+    uint32_t ph = A32(0), f = A32(2), cb = A32(3), fl = A32(5);
     g_hle_waveopen();
     uint32_t r = g_eax;
+    if (!r && ph) replay_wave_open(MEM32(ph), cb, fl);
     if (f) fprintf(stderr, "[snd] waveOutOpen %u Hz, %u-bit, %u channel(s), flags %X -> %u\n",
                    MEM32(f + 4), MEM16(f + 14), MEM16(f + 2), fl, r);
     if (!r && f && ph && !(fl & 1u)) {
@@ -593,6 +598,7 @@ static void hb_waveOutWrite(void) {                       /* (hwo, &WAVEHDR, siz
         }
         pthread_mutex_unlock(&g_wav_mx);
     }
+    if (replay_wave_done(hwo, wh)) RET(0, 3);              /* --replay: done at once, nothing plays */
     g_in_waveout_write = raw;
     g_hle_wavewrite();
     g_in_waveout_write = 0;
@@ -763,6 +769,7 @@ static void on_screen_poll(void) {
 
 static void on_host_exit(int code) {
     (void)code;
+    replay_close();
 #ifdef RECOMP_TRACE
     recomp_trace_flush();
     profile_stop();
@@ -933,7 +940,9 @@ static void usage(void) {
            "                  [--cue FILE.cue] [--mp-host HOST] [--mp-port PORT] [--mp-bind ADDR]\n"
            "                  [--no-pad] [--fake-pad S MS BUTTONS LX LY RX RY LT RT]\n"
            "                  [--wav out.wav] [--watchdog S] [--shot S out.ppm]\n"
-           "                  [--key VK@S[:MS]] [--type TEXT@S] [--windows] [--trace]\n");
+           "                  [--key VK@S[:MS]] [--type TEXT@S] [--windows] [--trace]\n"
+           "                  [--replay [--replay-step MS] [--frame-log FILE]]\n");
+    replay_help();
 #ifdef RECOMP_TRACE
     fflush(stdout);
     fprintf(stderr, "function tracing (this build):\n");
@@ -945,6 +954,7 @@ static void usage(void) {
 int main(int argc, char **argv) {
     const char *game = "game", *exe = NULL;
     int run = 0;
+    replay_pin_addresses(argc, argv);
     setvbuf(stderr, NULL, _IONBF, 0);
 
     /* Load saved settings before chdir(game_dir); CLI flags override active session only. */
@@ -974,6 +984,7 @@ int main(int argc, char **argv) {
         if (!n) n = profile_arg(argc, argv, i);
         if (n) { i += n - 1; continue; }
 #endif
+        if (replay_arg(argc, argv, &i)) continue;
         if (pad_linux_arg(argc, argv, &i)) continue;
         if (!strcmp(argv[i], "--run")) run = 1;
         else if (!strcmp(argv[i], "--headless")) g_headless = 1;
@@ -1107,6 +1118,7 @@ int main(int argc, char **argv) {
     g_hle_smack_close     = hle_fn(win32hle_smack,  "smackw32.dll#14");
 
     /* Register Hellbender overrides and opt-in title subsystems before core win32hle. */
+    replay_register();                                   /* --replay's answers come first */
     win32hle_register(g_shims);
     hle_comctl32_ps_register();
     hle_smack_register();
@@ -1179,8 +1191,24 @@ int main(int argc, char **argv) {
     profile_start(g_t0);   /* the same clock as the scripted events */
 #endif
 
-    if (g_watchdog_s) start_thread(watchdog, NULL);
-    for (int i = 0; i < g_nev; i++) start_thread(script_event, &g_ev[i]);
+    if (replay_on()) {
+        /* The script runs on the game's thread at virtual times, and the
+         * run ends at the watchdog's virtual second; the real watchdog stays
+         * as a guard, with room for a slow machine. */
+        replay_hooks(key, shot);
+        for (int i = 0; i < g_nev; i++) {
+            if (g_ev[i].file[0]) replay_add_shot(g_ev[i].t, g_ev[i].file);
+            else if (g_ev[i].text[0]) replay_add_text(g_ev[i].text, g_ev[i].t);
+            else replay_add_key(g_ev[i].vk, g_ev[i].t, g_ev[i].ms);
+        }
+        replay_end_at(g_watchdog_s);
+        if (g_watchdog_s) g_watchdog_s = g_watchdog_s * 20u + 60u;
+        replay_start(g_screen, g_w, g_h);
+        if (g_watchdog_s) start_thread(watchdog, NULL);
+    } else {
+        if (g_watchdog_s) start_thread(watchdog, NULL);
+        for (int i = 0; i < g_nev; i++) start_thread(script_event, &g_ev[i]);
+    }
 
     printf("  entering 0x%08X\n\n", img.entry);
     fflush(stdout);

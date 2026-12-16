@@ -106,3 +106,43 @@ K=""; for t in 6 8 10 12 14 16 18; do K="$K --key 0x1B@$t"; done
 build-linux-trace/hellbender --run --headless --mute --start new \
     --key 0x0D@3 $K --watchdog 26 --firsthit 0x401000 0x4E0000
 ```
+
+## Replays
+
+`--replay` runs the game on a virtual clock, so that two runs of one script
+are the same run, frame for frame (Linux host, any build):
+
+```sh
+K=""; for t in 6 8 10 12 14 16 18; do K="$K --key 0x1B@$t"; done
+build-linux/hellbender --run --headless --mute --start new --key 0x0D@3 $K \
+    --watchdog 25 --replay --frame-log run.frames
+```
+
+- **What moves the clock**: a picture reaching the window (`--replay-step
+  MS`, default 16.667), the game's thread finding its message queue empty
+  (1 ms), reading the time (20 µs: `0x41F510` waits for the clock to move,
+  reading it in a loop), or sleeping. `timeGetTime`, `GetTickCount`, the
+  date (1 November 1996 at noon, plus the virtual time) and the runtime's
+  own clock read it.
+- **Threads**: the game's other thread, the sound thread, runs only when the
+  clock passes the end of its 50 ms sleep, while the game's thread waits.
+- **Sound**: each waveOut buffer is done as soon as it is written; nothing
+  plays.
+- **The script**: `--key`, `--type`, `--shot` and `--watchdog` take virtual
+  seconds, and happen on the game's thread; the run ends at the watchdog's
+  second, exit code 4. The real watchdog stays, 20 times longer plus a
+  minute, as a guard.
+- **Addresses**: the host restarts itself without address randomisation, so
+  the heap, and the game's pointers into it, land in the same places each
+  run.
+- **`--frame-log FILE`**: a line a frame, `frame virtual-ms hash`, the hash an
+  FNV-1a 64 of the window's picture; the last line hashes the game's data
+  (the exe's `.data` and `.bss`). Two runs of one script give the same file
+  (`cmp`), or the first line that differs says where they parted. Pictures
+  repeat across builds (a traced build gives the same frames); the data hash
+  compares runs of one build, since the heap's addresses depend on the build.
+- `OHB_REPLAY_LOG=1` logs every message the game's thread takes, with its
+  virtual time.
+
+The script above gives 512 frames in 25 virtual seconds, about 40 seconds on
+a two-core cloud machine, flying in mission 1 from the 16th second.

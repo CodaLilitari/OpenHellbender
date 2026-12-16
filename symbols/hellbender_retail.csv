@@ -73,3 +73,6 @@ address,name,kind,confidence,comment
 0051EE50,d3d_texture_surfaces,data,confirmed,"IDirectDrawSurface per texture: SetColorKey, QueryInterface, Release"
 0050226C,filter_flag,data,confirmed,"[Graphics] filterFlag, read by 0x42CC10 (key at 0x502C88)"
 00500228,dither_flag,data,confirmed,"[Graphics] ditherFlag, read by 0x42CC10 (key at 0x502C94); kept only if the device can dither"
+0046F750,sound_thread,func,confirmed,"the sound thread's start (CreateThread in 0x439EB0): sound_submit 0x488FC0, then Sleep(50), until [0x512634] is set"
+00512634,sound_thread_stop,data,likely,"ends the sound thread's loop when set"
+0041F510,clock_tick_wait,func,confirmed,"waits for the clock's next tick: reads clock_read (0x46F160) until its value >> 16 changes; 29 callers"
