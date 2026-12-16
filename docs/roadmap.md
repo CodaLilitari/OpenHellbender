@@ -16,19 +16,19 @@ The recomp's catalog finds every function (9,362 entries in the dispatch table, 
 
 Next: the renderer's functions (Phase 3 needs them first), the input and the mission loop, then the rest by subsystem.
 
-## Phase 2: replace (not started)
+## Phase 2: replace (started)
 
 Readable C takes the place of lifted functions, one batch at a time. No hook DLL is needed, because the recomp already builds every function from C: a replacement takes the lifted function's place in the build. How it takes that place (the lifter leaving the function out, or the link preferring ours) is the first job of this phase, with the trace recorder.
 
-- **Traces:** scripted, headless runs of the unmodified recomp (`--key`, `--fake-pad`, `--fake-mouse`, `--shot`) recorded tick by tick, so a run with replacements can be compared with them, as OpenOutwars does with traces of its original game.
-- **The ledger:** every replacement, with its address and how it was checked, in [replacements.md](replacements.md).
+- **Traces:** scripted, headless runs of the unmodified recomp (`--key`, `--fake-pad`, `--fake-mouse`, `--shot`) recorded tick by tick, so a run with replacements can be compared with them, as OpenOutwars does with traces of its original game. Done on Linux: `--replay` and its frame logs ([traces.md](traces.md)).
+- **The ledger:** every replacement, with its address and how it was checked, in [replacements.md](replacements.md). The mechanism is in place, and the first replacement (display list command 1) gives the lifted body's trace.
 
 ## Phase 3: modernise (planned)
 
 Each subsystem moves behind a portable platform layer, as in OpenOutwars' Phase 3:
 
 - **Platform:** SDL3 for the window, the keyboard and raw mouse, controllers and rebinding, and audio; it takes the place of the Win32 the game runs on today (`native32` on Windows, `win32hle` on SDL2 on Linux).
-- **Renderer:** the game draws its 3D in software into 8-bit pictures no larger than 640×480. Moving that drawing onto the graphics card (OpenGL 3.3 / ES 3.0 and the SDL3 GPU API) gives higher resolutions, and textures keyed by their content let HD texture packs replace them. A classic mode keeps the software look; an enhanced mode is the new one.
+- **Renderer:** the game draws its 3D in software into 8-bit pictures no larger than 640×480, or, with a 3D card, through its own Direct3D renderer. That one now runs on the runtime (`--direct3d`, [direct3d.md](direct3d.md)), and it is the road taken onto the graphics card (OpenGL 3.3 / ES 3.0 and the SDL3 GPU API). Its batches can be drawn at higher resolutions, with the 2D the CPU draws between them laid over them. Textures keyed by their file names let HD texture packs replace them. Widescreen widens the game's own projection and view rectangle, so the view grows instead of stretching. A classic mode keeps the software look; an enhanced mode is the new one.
 - **Interface:** in-game menus in place of the Windows 95 dialogs (Quick Configuration, New Game, the Options property sheet, the file dialogs).
 - **Network:** internet play through a lobby, beside a DirectPlay-compatible transport, keeping the game's own way of staying in sync. Deeper changes, such as hiding lag, wait for Phase 4.
 - **Sound:** the 11 kHz mix and the CD music, with room for HD sound packs, as OpenOutwars plans them.

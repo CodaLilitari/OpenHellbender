@@ -176,7 +176,7 @@ Every option, the in-game controls and the scripted test options are in
 | | |
 | --- | --- |
 | Executable | `HELLBEND.EXE`, linked 4 September 1996 (PE timestamp `0x322DFC6A`) by MS Link 3.10, with MFC 4 (its window classes, such as `AfxFrameOrView40s`); image base `0x400000`, entry `0x4ADD30` |
-| Graphics | 3D drawn in software, from display lists of polygons through 22 span routines, into an 8-bit picture of `gamePIXX` × `gamePIXY` (320×400 by default; 320×200 and 640×480 seen), stretched onto the window through GDI, or DirectDraw in the game's own full screen. A second renderer, Direct3D with DirectX 2 and 3's execute buffers, is there for 3D cards ([docs/renderer.md](docs/renderer.md)) |
+| Graphics | 3D drawn in software, from display lists of polygons through 22 span routines, into an 8-bit picture of `gamePIXX` × `gamePIXY` (320×400 by default; 320×200 and 640×480 seen), stretched onto the window through GDI, or DirectDraw in the game's own full screen. A second renderer, Direct3D with DirectX 2 and 3's execute buffers, is there for 3D cards ([docs/renderer.md](docs/renderer.md)); it runs on Linux with `--direct3d`, at 640 × 480 in the game's own full screen ([docs/direct3d.md](docs/direct3d.md)) |
 | Input | the keyboard through window messages; a joystick through WINMM: `joyGetPos`, imported, and `joyGetPosEx`, which `0x45BDE0` looks up on `winmm.dll` and `0x45BF90` reads in flight |
 | Audio | one waveOut mix at 11,025 Hz; music from the CD's audio tracks (MCI) or `.MOD` |
 | Movies | Smacker (`SMACKW32.DLL`), 32 `.SMK` files in `system\Story` |

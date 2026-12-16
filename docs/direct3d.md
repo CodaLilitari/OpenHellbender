@@ -148,14 +148,15 @@ shading as `STATERENDER`, then its triangles. `0x403780` runs the buffer when
 it is full and when a layer is done, each time in its own `BeginScene` ..
 `EndScene`. Over 1,440 frames of flight:
 
-- 3 or 4 batches a frame; 337 triangles (159 to 1,275) and 839 vertices a
-  frame on average. A batch holds at most 2,048 vertices: the frame's buffer
+- 3 or 4 batches a frame in 1,361 of them (2 to 5 in all); 337 triangles
+  (159 to 1,275) and 839 vertices a frame on average. A batch holds at most 2,048 vertices: the frame's buffer
   is 147,456 bytes.
 - The first batch is the world: `0x4A00DA` fills the view with the
   background colour (in this mode `0x404440`, a quad; the sky's `0x458CC0`
   does not run), then the terrain and the objects.
-- The others are a quad or two each: the radar's dark disc, the weapon's
-  picture in the top left panel (blended), the radar's heading arrow.
+- The others, in the frame skipped batch by batch (at 44 seconds), are a
+  quad or two each: the radar's dark disc, the weapon's picture in the top
+  left panel (blended), the radar's heading arrow.
 
 **The vertices** (`D3DTLVERTEX`, copied as written):
 
@@ -165,9 +166,11 @@ it is full and when a layer is done, each time in its own `BeginScene` ..
 - Fog is the specular colour's alpha (0 to 255; `FOGTABLEMODE` 0, fog by
   vertex).
 - Texture coordinates stay within 0 .. 1, clamped.
-- For its 2D quads the game writes `rhw` as `0xFFC00000`, the x87's
-  "indefinite" NaN. pcrecomp's rasteriser and its GPU back ends take an
-  `rhw` that is not a positive number as 1.
+- For the quads that fill the screen with one colour on the screens before
+  the flight, the game writes `rhw` as `0xFFC00000`, the x87's "indefinite"
+  NaN (a dump of their vertices); in the flight, 8 batches have nothing but
+  that NaN for `rhw`. pcrecomp's rasteriser and its GPU back ends take an `rhw` that is
+  not a positive number as 1.
 
 **The render states.** Set once (`0x403470`): `TEXTUREADDRESS` 3 (clamp),
 `TEXTUREPERSPECTIVE` 1, `ZENABLE` 0, `FILLMODE` 3, `SHADEMODE` 2 (Gouraud),

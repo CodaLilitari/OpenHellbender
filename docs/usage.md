@@ -76,7 +76,7 @@ screen scaled; F11 still toggles the window's own full screen.
   run. With `--replay`, two runs give the same log.
 
 On the cloud machine (two cores, no graphics card) mission 1 flies at about
-15 to 25 frames a second this way, each frame three or four batches, drawn
+15 to 25 frames a second this way, a frame mostly three or four batches, drawn
 by the runtime's software rasteriser (its Vulkan back end is not turned on by
 this host yet).
 
@@ -142,7 +142,8 @@ build-linux/hellbender --run --headless --mute --start new --key 0x0D@3 $K \
 ```
 
 - **What moves the clock**: a picture reaching the window (`--replay-step
-  MS`, default 16.667), the game's thread finding its message queue empty
+  MS`, default 16.667; a GDI blit, or a Flip in the game's own full screen
+  under `--direct3d`), the game's thread finding its message queue empty
   (1 ms), reading the time (20 µs: `0x41F510` waits for the clock to move,
   reading it in a loop), or sleeping. `timeGetTime`, `GetTickCount`, the
   date (1 November 1996 at noon, plus the virtual time) and the runtime's
@@ -166,7 +167,7 @@ build-linux/hellbender --run --headless --mute --start new --key 0x0D@3 $K \
   the rest of memory (thread stacks, the runtime's own mappings) lands in the
   same places each run too.
 - **`--frame-log FILE`**: a line a frame with its virtual time, a hash of the
-  window's picture, a hash of the game's data and the dwords `--trace-dword`
+  picture (the window's, or the game's full screen when it has one), a hash of the game's data and the dwords `--trace-dword`
   watches; `--state-dump F FILE` writes the game's data at frame `F`.
   `tools/trace_compare.py` compares two logs or two dumps; the format and the
   checks are in [traces.md](traces.md). Two runs of one script give the same

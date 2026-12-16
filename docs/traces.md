@@ -24,7 +24,9 @@ build-linux/hellbender --run --headless --mute --start new --key 0x0D@3 $K \
 ```
 
 - **virtual ms**: the replay clock when the picture reached the window.
-- **picture hash**: the window's picture, as the player sees it.
+- **picture hash**: the window's picture, as the player sees it; in the
+  game's own full screen (under `--direct3d`), that full screen's picture,
+  where a Flip is a frame.
 - **data hash**: the game's data, its `.data` and `.bss` (`0x500000` to
   `0x878360`), pointers included: under `--replay` the game's heap is one of
   its own at a fixed address ([usage](usage.md#replays)), so a pointer has
