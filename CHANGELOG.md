@@ -7,6 +7,12 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Traces** (`docs/traces.md`): the replay frame log also hashes the game's
+  data each frame (heap pointers counted whatever their value, so builds
+  compare) and watches chosen dwords (`--trace-dword`); `--state-dump`
+  writes the game's data at a frame; `tools/trace_compare.py` names the
+  first frame two runs part at, and the dwords two dumps differ in. The
+  plain and traced builds give the same trace for mission 1.
 - **Replays** (`src/linux/replay.c`, Linux): `--replay` runs the game on a
   virtual clock that moves with the frames, the empty message queues and the
   game's own clock reads; the sound thread runs in turn at its sleep's end;

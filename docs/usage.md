@@ -135,12 +135,12 @@ build-linux/hellbender --run --headless --mute --start new --key 0x0D@3 $K \
 - **Addresses**: the host restarts itself without address randomisation, so
   the heap, and the game's pointers into it, land in the same places each
   run.
-- **`--frame-log FILE`**: a line a frame, `frame virtual-ms hash`, the hash an
-  FNV-1a 64 of the window's picture; the last line hashes the game's data
-  (the exe's `.data` and `.bss`). Two runs of one script give the same file
-  (`cmp`), or the first line that differs says where they parted. Pictures
-  repeat across builds (a traced build gives the same frames); the data hash
-  compares runs of one build, since the heap's addresses depend on the build.
+- **`--frame-log FILE`**: a line a frame with its virtual time, a hash of the
+  window's picture, a hash of the game's data and the dwords `--trace-dword`
+  watches; `--state-dump F FILE` writes the game's data at frame `F`.
+  `tools/trace_compare.py` compares two logs or two dumps; the format and the
+  checks are in [traces.md](traces.md). Two runs of one script give the same
+  log, on any build (a traced build's too).
 - `OHB_REPLAY_LOG=1` logs every message the game's thread takes, with its
   virtual time.
 
