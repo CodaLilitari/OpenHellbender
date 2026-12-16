@@ -254,16 +254,19 @@ are never committed.
 
 `--direct3d --hires WxH` draws each batch a second time, at W × H,
 through the runtime's enhanced rendering (`hle_d3d_render_size` on the
-fork's `win32hle-d3d-dx3`, `e75a478`): a scaled target and z-buffer of
+fork's `win32hle-d3d-dx3`, `e75a478`, made faster in `1fc5d0d`): a scaled target and z-buffer of
 the layer's own, the screen-space vertices scaled by the same factor,
 the same software rasteriser. The CPU's 2D is laid over it the way the
 recorder's base pictures taught us: the layer keeps the target as it
 last left it, so what differs from that is the CPU's drawing, and each
 such pixel is painted into the scaled target over the rectangle it
-scales to — before each batch (a blended batch reads it as its
-destination, as at 640 × 480) and again at the Flip, where the
-composite is made and the presenter shows it in the frame's place
-(`hle_screen_picture_hook`). The game's own surfaces are drawn exactly
+scales to — before the next batch (a blended batch reads it as its
+destination, as at 640 × 480) or at the Flip, where the composite is
+made and the presenter shows it in the frame's place
+(`hle_screen_picture_hook`). The CPU reaches the target only through
+DirectDraw (`Lock`, `Blt`, `BltFast`, `GetDC`), so the layer takes its
+baseline there and compares only when one of those has touched the
+target: a few times a frame, not once a polygon. The game's own surfaces are drawn exactly
 as without it; a run's frame log, `--d3d-log` and `--shot` pictures are
 unchanged with `--hires` on, and two runs give the same enhanced
 picture. Ask for the window's own size and the 3D is drawn at the
@@ -279,6 +282,14 @@ picture points past. The cockpit band (the CPU's own drawing, laid
 over) is 99.998% exact. The fork's selftest draws the same checks on
 a synthetic batch: the triangle at the asked size, a CPU pixel over
 it scaled, the game's surface untouched.
+
+Its cost, on the cloud machine (two cores, software): the 25-second
+Direct3D replay of [usage](usage.md#replays)' script with the throttle
+held at second 20 takes 52 s real without `--hires`, and 160 s at 1280 ×
+960 (292 s before `1fc5d0d`, which compared and copied the whole screen
+around every polygon; its pictures are byte-identical to the faster
+one's). The rest is drawing four times the pixels in software; the
+graphics card is where that goes next.
 
 ## What it means for Phase 3
 
