@@ -5,9 +5,10 @@
  *
  * A --calltrace answers the same question at 17 million lines for 26
  * seconds into a mission, with no clock in it. Here each entry is one
- * increment (pcrecomp's tracer calls recomp_trace_extra on every entry), and
- * a thread of our own writes what changed once an interval, so the time
- * comes from the same clock as the scripted keys (--key VK@S).
+ * increment (pcrecomp's tracer calls recomp_trace_extra on every entry).
+ * Real-time runs use a ticker thread. During replay, the virtual clock
+ * writes each interval on the game thread. Starting a separate ticker
+ * shifts the initial guest state and samples at wall-clock intervals.
  *
  * The file: a comment line, then one block an interval:
  *
@@ -94,10 +95,20 @@ int profile_arg(int argc, char **argv, int i) {
     return 2;
 }
 
-void profile_start(uint32_t t0_ms) {
+static uint64_t g_next_ms;
+
+void profile_replay_tick(uint64_t elapsed_ms) {
+    if (!g_next_ms || elapsed_ms < g_next_ms) return;
+    /* A single virtual sleep can span several intervals without game calls. */
+    write_block(g_t0 + (uint32_t)g_next_ms);
+    g_next_ms = (elapsed_ms / g_every_ms + 1) * g_every_ms;
+}
+
+void profile_start(uint32_t t0_ms, int replay) {
     if (!g_out || g_started) return;
     g_started = 1;
     g_t0 = t0_ms;
+    if (replay) { g_next_ms = g_every_ms; return; }
     pthread_t t;
     if (pthread_create(&t, NULL, ticker, NULL) == 0) pthread_detach(t);
 }

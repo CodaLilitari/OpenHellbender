@@ -19,8 +19,9 @@ void sub_00404380(void) {
     }
     ENTER(0x00404380u);
     int32_t hw = ohb_wide_half_w();
-    uint32_t x_l = (uint32_t)((320 - hw) << 16);
-    uint32_t x_r = (uint32_t)((320 + hw) << 16);
+    /* The left edge is negative. Shift the unsigned guest bit pattern. */
+    uint32_t x_l = (uint32_t)(320 - hw) << 16;
+    uint32_t x_r = (uint32_t)(320 + hw) << 16;
     uint32_t y_t = 0u;
     uint32_t y_b = 0x01E00000u; /* 480 << 16: covers row 479 cleanly under top-left fill */
 

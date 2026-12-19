@@ -7,6 +7,10 @@
 #ifndef OPENHELLBENDER_WIDESCREEN_H
 #define OPENHELLBENDER_WIDESCREEN_H
 
+/* Check before enabling Hor+. All ten widescreen hooks must be available
+ * together, even when OHB_LIFTED selects other functions for comparison. */
+int ohb_wide_compatible(void);
+
 /* Configure Hor+ widescreen projection for the 640x480 Direct3D path.
  *   active: 0 = classic 4:3 (all replacements behave identically to lifted C),
  *           1 = Hor+ widescreen enabled.

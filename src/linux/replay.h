@@ -7,8 +7,9 @@
 #include <stdint.h>
 
 void replay_pin_addresses(int argc, char **argv); /* first in main: restart without address randomisation */
-int  replay_arg(int argc, char **argv, int *i);   /* 1 when argv[*i] (and its values) were taken */
+int  replay_arg(int argc, char **argv, int *i);   /* 1 consumed, 0 unrelated, -1 invalid */
 int  replay_on(void);
+int  replay_open_outputs(void);                    /* before chdir, 0 on error */
 void replay_register(void);                       /* its answers, registered before the runtime's */
 void replay_hooks(void (*key)(uint32_t vk, int down), void (*shot)(const char *file));
 void replay_add_key(uint32_t vk, double at_s, uint32_t hold_ms);

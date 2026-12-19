@@ -34,11 +34,14 @@
  * with address randomisation, and the game's pointers with them: with
  * --replay the host restarts itself without it (replay_pin_addresses). The
  * heap still starts after the host's own image, so it moves between builds:
- * the data hash compares runs of one build, and tools/trace_compare.py sets
- * moved heap pointers aside when it compares two builds' state dumps.
+ * compare data hashes within a build. The comparator reports all dump
+ * differences, including pointers that might have moved between builds.
  */
 #define _GNU_SOURCE
 #include <errno.h>
+#include <limits.h>
+#include <ctype.h>
+#include <math.h>
 #include <pthread.h>
 #include <sys/personality.h>
 #include <unistd.h>
@@ -49,6 +52,9 @@
 
 #include "win32hle.h"
 #include "replay.h"
+#ifdef RECOMP_TRACE
+#include "profile.h"
+#endif
 
 #define BASE_MS        0x01000000u    /* the clock at the start: fixed, not the host's uptime */
 #define WHDR_DONE      0x00000001u
@@ -68,12 +74,13 @@ static uint64_t g_end_us = UINT64_MAX;
 static uint32_t g_main_tid;
 static uint64_t g_frames;
 static FILE *g_flog;
+static const char *g_log_path;
 static const uint32_t *g_screen;
 static int g_w, g_h;
 static void (*g_key)(uint32_t vk, int down);
 static void (*g_shot)(const char *file);
 static unsigned long g_empty_peeks, g_getmessages, g_handovers, g_settle_timeouts;
-static struct { uint64_t frame; char *file; } g_dump[8];
+static struct { uint64_t frame; char file[PATH_MAX]; } g_dump[8];
 static int g_ndump;
 /* Watched dwords; the defaults move in flight with the arrows (0x50CC58,
  * 0x50CC5C) and the throttle (0x5112E8): docs/traces.md. */
@@ -235,14 +242,35 @@ static void park(uint32_t ms) {
 
 static void advance(uint64_t us) {
     __atomic_store_n(&g_now_us, g_now_us + us, __ATOMIC_RELEASE);
+#ifdef RECOMP_TRACE
+    profile_replay_tick(g_now_us / 1000u);
+#endif
     run_actions();
     run_others();
     if (g_now_us >= g_end_us) {
         uint64_t state = data_hash();
         fprintf(stderr, "\n[replay] the end, at %.3f s: %llu frames, the game's data %016llx\n",
                 g_now_us / 1e6, (unsigned long long)g_frames, (unsigned long long)state);
-        if (g_flog) fprintf(g_flog, "# the end at %.3f ms: the game's data %016llx\n", g_now_us / 1000.0,
-                            (unsigned long long)state);
+        for (int k = 0; k < g_ndump; k++) {
+            if (g_dump[k].frame > g_frames) {
+                fprintf(stderr, "[replay] frame %llu never reached, did not write %s\n",
+                        (unsigned long long)g_dump[k].frame, g_dump[k].file);
+                hle_exit(1);
+                return;
+            }
+        }
+        if (g_flog) {
+            fprintf(g_flog, "# the end at %.3f ms: the game's data %016llx\n", g_now_us / 1000.0,
+                    (unsigned long long)state);
+            int failed = ferror(g_flog);
+            if (fclose(g_flog)) failed = 1;
+            g_flog = NULL;
+            if (failed) {
+                fprintf(stderr, "[replay] cannot finish writing %s\n", g_log_path);
+                hle_exit(1);
+                return;
+            }
+        }
         hle_exit(4);
     }
 }
@@ -250,9 +278,12 @@ static void advance(uint64_t us) {
 
 static void dump_data(const char *file) {
     FILE *f = fopen(file, "wb");
-    if (!f) { fprintf(stderr, "[replay] cannot write %s\n", file); return; }
-    fwrite(hle_ptr(DATA_LO), 1, DATA_HI - DATA_LO, f);
-    fclose(f);
+    size_t written = f ? fwrite(hle_ptr(DATA_LO), 1, DATA_HI - DATA_LO, f) : 0;
+    if (!f || fclose(f) || written != DATA_HI - DATA_LO) {
+        fprintf(stderr, "[replay] cannot write complete state dump %s\n", file);
+        hle_exit(1);
+        return;
+    }
     fprintf(stderr, "[replay] the game's data at frame %llu -> %s\n", (unsigned long long)g_frames, file);
 }
 
@@ -378,33 +409,80 @@ int replay_arg(int argc, char **argv, int *i) {
     const char *a = argv[*i];
     if (!strcmp(a, "--replay")) { g_on = 1; return 1; }
     if (!strcmp(a, "--replay-step") && *i + 1 < argc) {
-        g_step_ms = atof(argv[++*i]);
+        char *end;
+        const char *value = argv[++*i];
+        g_step_ms = strtod(value, &end);
+        if (end == value || *end || !isfinite(g_step_ms) || g_step_ms <= 0 || g_step_ms > UINT32_MAX) {
+            fprintf(stderr, "[replay] invalid frame step: %s\n", value);
+            return -1;
+        }
         if (g_step_ms < 0.1) g_step_ms = 0.1;
         return 1;
     }
     if (!strcmp(a, "--trace-dword") && *i + 1 < argc) {
-        if (!g_watch_set) g_nwatch = 0, g_watch_set = 1;      /* given: only these */
-        if (g_nwatch < MAX_WATCH) g_watch[g_nwatch++] = (uint32_t)strtoul(argv[*i + 1], NULL, 16);
-        ++*i;
+        char *end;
+        const char *value = argv[++*i];
+        errno = 0;
+        unsigned long va = strtoul(value, &end, 16);
+        if (!g_watch_set) g_nwatch = 0, g_watch_set = 1;
+        if (errno || end == value || *end || va < DATA_LO || va > DATA_HI - 4 || g_nwatch >= MAX_WATCH) {
+            fprintf(stderr, "[replay] expected up to %d dwords in %08X..%08X\n", MAX_WATCH, DATA_LO, DATA_HI - 4);
+            return -1;
+        }
+        g_watch[g_nwatch++] = (uint32_t)va;
         return 1;
     }
     if (!strcmp(a, "--state-dump") && *i + 2 < argc) {
-        if (g_ndump < (int)(sizeof g_dump / sizeof *g_dump)) {
-            g_dump[g_ndump].frame = strtoull(argv[*i + 1], NULL, 0);
-            g_dump[g_ndump].file = argv[*i + 2];
-            g_ndump++;
+        const char *value = argv[*i + 1], *path = argv[*i + 2];
+        char *end, cwd[PATH_MAX];
+        errno = 0;
+        uint64_t frame = strtoull(value, &end, 0);
+        if (errno || !isdigit((unsigned char)*value) || *end || !frame || !*path ||
+            g_ndump >= (int)(sizeof g_dump / sizeof *g_dump)) {
+            fprintf(stderr, "[replay] expected up to eight --state-dump FRAME FILE pairs, starting at frame 1\n");
+            return -1;
         }
+        /* The host changes to game/ before the first frame. */
+        char *file = g_dump[g_ndump].file;
+        int n = *path == '/' ? snprintf(file, PATH_MAX, "%s", path)
+              : getcwd(cwd, sizeof cwd) ? snprintf(file, PATH_MAX, "%s/%s", cwd, path) : -1;
+        if (n < 0 || n >= PATH_MAX) {
+            fprintf(stderr, "[replay] cannot resolve %s\n", path);
+            return -1;
+        }
+        g_dump[g_ndump++].frame = frame;
         *i += 2;
         return 1;
     }
     if (!strcmp(a, "--frame-log") && *i + 1 < argc) {
-        g_flog = fopen(argv[++*i], "w");
-        if (!g_flog) fprintf(stderr, "[replay] cannot write %s\n", argv[*i]);
-        else setvbuf(g_flog, NULL, _IOLBF, 0);   /* a run cut short keeps its lines */
+        if (g_log_path) {
+            fprintf(stderr, "[replay] expected only one --frame-log FILE\n");
+            return -1;
+        }
+        g_log_path = argv[++*i];
         return 1;
     }
     return 0;
 }
+
+/* Only truncate the log after argument validation and the dry-run exit,
+ * while paths still resolve from the launch directory. */
+int replay_open_outputs(void) {
+    if (!g_on && (g_log_path || g_ndump || g_watch_set)) {
+        fprintf(stderr, "[replay] --frame-log, --state-dump and --trace-dword require --replay\n");
+        return 0;
+    }
+    if (g_log_path) {
+        g_flog = fopen(g_log_path, "w");
+        if (!g_flog) {
+            fprintf(stderr, "[replay] cannot write %s\n", g_log_path);
+            return 0;
+        }
+        setvbuf(g_flog, NULL, _IOLBF, 0);
+    }
+    return 1;
+}
+
 int replay_on(void) { return g_on; }
 
 /* First thing in main: with --replay, restart without address randomisation,
@@ -450,6 +528,6 @@ void replay_help(void) {
            "                        --key, --type and --shot times are then virtual seconds)\n"
            "  --replay-step MS      the clock's step a frame (default 16.667)\n"
            "  --frame-log FILE      a line a frame: virtual time, picture and data hashes, watched dwords\n"
-           "  --trace-dword ADDR    a dword to watch in the frame log (hex, up to 16; default 50CC58 50CC5C 5112E8)\n"
+           "  --trace-dword ADDR    a dword to watch in the frame log (hex 500000..87835C, up to 16; default 50CC58 50CC5C 5112E8)\n"
            "  --state-dump F FILE   the game's data (.data and .bss) at frame F (up to 8)\n");
 }

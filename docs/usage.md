@@ -9,7 +9,7 @@ Linux (`build-linux/hellbender`):
 --res WxH                          render resolution, e.g. 1280x960 (320x200..3840x2160, multiples of 4)
 --scale MODE                       sharp | smooth | crt | nearest | integer
 --bars MODE                        blur | black
---fullscreen | --windowed          override fullscreen state (persisted in hellbender-recomp.ini)
+--fullscreen | --windowed          override fullscreen state for this run
 --classic                          (Windows) use the original 1996 Win32 windows
 --start MODE                       (Linux) dialog (default: drawn Quick Config 265) | menu | new |
                                    multiplayer | restore | demo | close
@@ -96,13 +96,19 @@ screen scaled; F11 still toggles the window's own full screen.
   cockpit centred with plain dark-steel side panels in full cockpit view,
   unobstructed full-screen 3D in HUD-only (`I`), HUD-off (`I`), and chase/external
   (`O`) views, and centred 4:3 with black pillars on 2D menus, briefings, and
-  movies ([direct3d.md](direct3d.md#wider-view-hor-widescreen)). Pair with any
+  movies ([direct3d.md](direct3d.md#wider-view-hor-widescreen)). Pair with a
   wider `--hires WxH` (e.g. `1280x720`, `1920x1080`, `1280x800`, `1680x720`);
   without `--hires` it defaults to `1280x720` (or a wider `--res` /
   `hellbender-recomp.ini` size). A 4:3 or narrower `--hires WxH` keeps the 4:3
   view cleanly without distortion, and omitting `--wide` leaves all 4:3 paths
   unchanged. Non-headless windows open sized to `W × H` (clamped to the desktop
   if larger) with matching aspect scaling.
+- The Linux host accepts `--hires` dimensions from 1 to 8192 per side.
+  Actual allocations depend on the available 32-bit address space. The
+  widescreen projection caps the half-width at 1280 for a height of 480,
+  so `--wide` rejects ratios above 16:3. Widening also needs all ten
+  [widescreen hooks](replacements.md). Omit `--wide` when comparing
+  against `OHB_LIFTED=1`. A 4:3 target still allows that comparison.
 
 On the cloud machine (two cores, no graphics card) mission 1 flies at about
 15 to 25 frames a second this way, a frame mostly three or four batches, drawn
@@ -143,7 +149,9 @@ The options are the same on both hosts (`--help` lists them):
   the game's first thread and the others. `tools/profile.py` reads it:
   phases, the busiest functions, the ones a phase starts entering, and
   steady rates (`--steady`), which show the frame and tick rates. Linux
-  only for now. [docs/profile-mission1.md](profile-mission1.md) is one.
+  only for now. During replay, the virtual clock writes each interval
+  on the main thread. Real-time profiling uses a separate thread.
+  [Mission 1 profile](profile-mission1.md) gives an example.
 
 `tools/callgraph.py` needs no special build: it reads the call graph from
 the lifted C (`src/recomp/gen`), naming imports from the exe's import table,
@@ -204,10 +212,9 @@ build-linux/hellbender --run --headless --mute --start new --key 0x0D@3 $K \
   picture (the window's, or the game's full screen when it has one), a hash of the game's data and the dwords `--trace-dword`
   watches; `--state-dump F FILE` writes the game's data at frame `F`.
   `tools/trace_compare.py` compares two logs or two dumps; the format and the
-  checks are in [traces.md](traces.md). Two runs of one script give the same
-  log, in any environment, on a traced build or one with a replaced
-  function; a change to the host's shims moves one pointer in the game's
-  data ([traces.md](traces.md)), so data hashes compare within one build.
+  checks are in [traces.md](traces.md). Use the same settings, game files
+  and movies for both runs. Moving host pointers can affect data hashes
+  across builds.
 - **Settings**: the game reads and writes `system\HELLBEND.INI`, the only
   HELLBEND.INI it opens. The runtime writes it in place, as Windows does
   (it used to append every write, and the file grew each run), and the
@@ -219,5 +226,5 @@ build-linux/hellbender --run --headless --mute --start new --key 0x0D@3 $K \
 - `OHB_REPLAY_LOG=1` logs every message the game's thread takes, with its
   virtual time.
 
-The script above gives 512 frames in 25 virtual seconds, about 40 seconds on
+With all 32 Story movies, the script above gives 512 frames in 25 virtual seconds, about 40 seconds on
 a two-core cloud machine, flying in mission 1 from the 16th second.

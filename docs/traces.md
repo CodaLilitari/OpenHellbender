@@ -36,13 +36,20 @@ build-linux/hellbender --run --headless --mute --start new --key 0x0D@3 $K \
   where a Flip is a frame.
 - **data hash**: the game's data, its `.data` and `.bss` (`0x500000` to
   `0x878360`), pointers included: under `--replay` the game's heap is one of
-  its own at a fixed address ([usage](usage.md#replays)), so a pointer has
-  the same value in every run, on every build.
-- **watched**: dwords given with `--trace-dword ADDR` (hex, up to 16). The
+  its own at a fixed address ([usage](usage.md#replays)). Compare data hashes
+  within a build. Host pointers can still change between builds.
+- **watched**: dwords given with `--trace-dword ADDR` (up to 16 addresses,
+  hex `500000` through `87835C` inclusive). The
   default three move in flight with the controls (below); give the option to
   watch others instead.
 
-`--state-dump F FILE` (up to 8) writes the game's data as it is at frame `F`.
+Use `--replay` for frame logs, watches and dumps. Each `--state-dump F FILE`
+(up to eight) writes the game's data at frame `F`, starting at frame 1.
+Relative dump and log paths are resolved from the launch directory.
+A dry run leaves the frame log untouched. Check the exit code before using
+a capture. The virtual watchdog normally returns 4. A failed write or a
+requested frame beyond the virtual deadline returns 1 and an older dump
+may still exist at the requested path.
 
 ## Comparing two
 
@@ -51,11 +58,23 @@ python3 tools/trace_compare.py ref.frames new.frames      # exit status 0: the s
 python3 tools/trace_compare.py --dumps ref_262.bin new_262.bin
 ```
 
-For frame logs, the tool names the first frame at which the runs part and,
-for each column, the first frame it differs at. For state dumps, it lists the
-dwords that differ, gathered into ranges and named from the symbol map; if
-most of them differ by one amount (pointers into a heap that moved, which a
-replay no longer lets happen), it says so and sets them aside.
+The tool exits with 0 for matching captures, 1 for a difference and 2 for
+invalid or unreadable input. A frame comparison needs two complete version 2
+logs from the Linux replay host. Use a virtual `--watchdog` long enough to
+capture at least one frame. The tool checks the watched addresses in order,
+the sequence of frames starting at 1, each recorded value and the final
+replay record. It names the first disagreement in each column. A crash or
+a real watchdog timeout can leave a partial log useful for diagnosis. Such
+a log cannot establish a match.
+
+The host writes exactly 3,638,112 bytes per state dump, from `0x500000`
+through `0x87835F` inclusive. The tool checks this size and reports all
+changed dwords, grouped into ranges named from the symbol map. A repeated
+difference can come from changed game values as well as moved pointers, so
+the comparison keeps both. Use `--top` to limit the displayed ranges.
+
+Run the comparator tests with `python3 -B tools/test_trace_compare.py`.
+They use synthetic captures and need no game files.
 
 What has been checked:
 

@@ -15,8 +15,8 @@
 static uint32_t wrap26(uint32_t v) { return (uint32_t)((int32_t)(v << 6) >> 6); }
 
 void sub_004564B0(void) {
-    ENTER(0x004564B0u);
     OR_LIFTED(0x004564B0u, sub_004564B0_lifted);
+    ENTER(0x004564B0u);
     uint32_t p = ARG(0);
     uint32_t x = MEM32(p + 4u), y = MEM32(p + 8u), z = MEM32(p + 12u);
     MEM32(0x00650500u) = x;

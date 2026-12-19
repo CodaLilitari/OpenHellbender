@@ -17,6 +17,8 @@
 #endif
 #define _GNU_SOURCE
 #include <ctype.h>
+#include <errno.h>
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -717,14 +719,15 @@ static hle_menu_item_t g_f10_res[4];
 static hle_menu_item_t g_f10_root[7];
 
 static void on_settings_changed(const char *scale, int bars, int fullscreen) {
-    if (scale && hb_config_valid_scale(scale)) {
+    if (scale && hb_config_valid_scale(scale) && strcmp(scale, g_cfg.scale)) {
         snprintf(g_cfg.scale, sizeof g_cfg.scale, "%s", scale);
         snprintf(g_cfg_saved.scale, sizeof g_cfg_saved.scale, "%s", scale);
     }
-    g_cfg.bars_blur = bars != 0;
-    g_cfg_saved.bars_blur = bars != 0;
-    g_cfg.fullscreen = fullscreen != 0;
-    g_cfg_saved.fullscreen = fullscreen != 0;
+    /* F11/F12 report all fields, including unrelated CLI overrides. */
+    if (g_cfg.bars_blur != (bars != 0))
+        g_cfg_saved.bars_blur = g_cfg.bars_blur = bars != 0;
+    if (g_cfg.fullscreen != (fullscreen != 0))
+        g_cfg_saved.fullscreen = g_cfg.fullscreen = fullscreen != 0;
     update_menu_bar_visibility();
     if (!g_headless) hb_config_save(&g_cfg_saved);
 }
@@ -1036,6 +1039,49 @@ static void absolute(const char *p, char *out) {
     if (n < 0 || n >= PATH_MAX) out[0] = 0;
 }
 
+/* Script times become 32-bit milliseconds in script_event. Reject a partial
+ * event rather than leaving text in the next key's slot. */
+static int parse_event(ev_t *ev, const char *s, int key) {
+    char *end;
+    errno = 0;
+    if (key) {
+        unsigned long vk = strtoul(s, &end, 0);
+        if (errno || end == s || *end != '@' || vk == 0 || vk > 255) return 0;
+        ev->vk = (uint32_t)vk;
+        ev->ms = 150;
+        s = end + 1;
+    } else {
+        size_t n = strspn(s, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789");
+        if (!n || n >= sizeof ev->text || s[n] != '@') return 0;
+        memcpy(ev->text, s, n);
+        ev->text[n] = '\0';
+        s += n + 1;
+    }
+    ev->t = strtod(s, &end);
+    if (errno || end == s || !isfinite(ev->t) || ev->t < 0 || ev->t > UINT32_MAX / 1000.0) return 0;
+    if (key && *end == ':') {
+        s = end + 1;
+        unsigned long ms = strtoul(s, &end, 10);
+        if (errno || !isdigit((unsigned char)*s) || ms > UINT32_MAX / 1000u) return 0;
+        ev->ms = (uint32_t)ms;
+    }
+    return *end == '\0';
+}
+
+/* Native 32-bit enhanced surfaces. Match the rasterizer's maximum line
+ * span, without requiring --res alignment for e.g. 1366x768. */
+static int parse_hires(const char *s) {
+    char *end;
+    unsigned long w = strtoul(s, &end, 10);
+    if (!isdigit((unsigned char)*s) || !w || w > 8192 || (*end != 'x' && *end != 'X')) return 0;
+    s = end + 1;
+    unsigned long h = strtoul(s, &end, 10);
+    if (!isdigit((unsigned char)*s) || !h || h > 8192 || *end) return 0;
+    g_hires_w = (int)w;
+    g_hires_h = (int)h;
+    return 1;
+}
+
 static int set_start(const char *name) {
     static const struct { const char *name; uint32_t id; } starts[] = {
         { "dialog", 0 }, { "menu", 1240 }, { "new", 6006 }, { "multiplayer", 6007 },
@@ -1102,7 +1148,9 @@ int main(int argc, char **argv) {
         if (!n) n = profile_arg(argc, argv, i);
         if (n) { i += n - 1; continue; }
 #endif
-        if (replay_arg(argc, argv, &i)) continue;
+        int parsed = replay_arg(argc, argv, &i);
+        if (parsed < 0) return 1;
+        if (parsed) continue;
         if (d3d_log_arg(argc, argv, &i)) continue;
         if (d3d_record_arg(argc, argv, &i)) continue;
         if (pad_linux_arg(argc, argv, &i)) continue;
@@ -1110,8 +1158,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--headless")) g_headless = 1;
         else if (!strcmp(argv[i], "--direct3d")) g_direct3d = 1, hle_d3d_dx3 = 1;
         else if (!strcmp(argv[i], "--hires") && i + 1 < argc) {
-            if (sscanf(argv[++i], "%dx%d", &g_hires_w, &g_hires_h) != 2 || g_hires_w <= 0 || g_hires_h <= 0) {
-                fprintf(stderr, "--hires wants a size like 1280x960\n");
+            if (!parse_hires(argv[++i])) {
+                fprintf(stderr, "--hires wants a size like 1280x960 (1..8192 per side)\n");
                 return 1;
             }
         }
@@ -1166,11 +1214,14 @@ int main(int argc, char **argv) {
             g_ev[g_nev].t = atof(argv[++i]);
             absolute(argv[++i], g_ev[g_nev++].file);
             strcpy(g_hires_shot_files[g_nhires_shots++], g_ev[g_nev - 1].file);
-        } else if (!strcmp(argv[i], "--key") && i + 1 < argc && g_nev < MAX_EVENTS) {
-            g_ev[g_nev].ms = 150;
-            if (sscanf(argv[++i], "%i@%lf:%u", (int *)&g_ev[g_nev].vk, &g_ev[g_nev].t, &g_ev[g_nev].ms) >= 2) g_nev++;
-        } else if (!strcmp(argv[i], "--type") && i + 1 < argc && g_nev < MAX_EVENTS) {
-            if (sscanf(argv[++i], "%31[A-Za-z0-9]@%lf", g_ev[g_nev].text, &g_ev[g_nev].t) == 2) g_nev++;
+        } else if ((!strcmp(argv[i], "--key") || !strcmp(argv[i], "--type")) &&
+                   i + 1 < argc && g_nev < MAX_EVENTS) {
+            if (!parse_event(&g_ev[g_nev], argv[i + 1], !strcmp(argv[i], "--key"))) {
+                fprintf(stderr, "invalid %s event: %s\n", argv[i], argv[i + 1]);
+                return 1;
+            }
+            i++;
+            g_nev++;
         } else {
 #ifndef RECOMP_TRACE
             static const char *const traced[] = {
@@ -1184,6 +1235,42 @@ int main(int argc, char **argv) {
 #endif
             usage();
             return !strcmp(argv[i], "--help") || !strcmp(argv[i], "-h") ? 0 : 1;
+        }
+    }
+
+    if (g_wide) {
+        if (!g_direct3d) {
+            fprintf(stderr, "[wide] --wide draws the Direct3D batches wider: add --direct3d (ignoring --wide)\n");
+        } else {
+            if (!g_hires_w) {
+                if ((long long)g_cfg.width * 3 > (long long)g_cfg.height * 4) {
+                    g_hires_w = g_cfg.width;
+                    g_hires_h = g_cfg.height;
+                } else {
+                    g_hires_w = 1280;
+                    g_hires_h = 720;
+                }
+            }
+            if ((long long)g_hires_w * 3 > (long long)g_hires_h * 4) {
+                /* The game's widened half-width is capped at 1280 at height 480. */
+                if (3 * g_hires_w > 16 * g_hires_h) {
+                    fprintf(stderr, "[wide] aspect exceeds the 16:3 projection limit\n");
+                    return 1;
+                }
+                if (!ohb_wide_compatible()) {
+                    fprintf(stderr, "[wide] OHB_LIFTED disables required widescreen functions; remove --wide or the override\n");
+                    return 1;
+                }
+                double wide_w = 480.0 * (double)g_hires_w / (double)g_hires_h;
+                double x_min = (640.0 - wide_w) * 0.5;
+                double x_max = 640.0 - x_min;
+                ohb_wide_set(1, wide_w, x_min, x_max);
+                g_wide_active = 1;
+                fprintf(stderr, "[wide] Hor+ widescreen at %dx%d (virtual %.2fx480, x %.2f..%.2f)\n",
+                        g_hires_w, g_hires_h, wide_w, x_min, x_max);
+            } else {
+                fprintf(stderr, "[wide] %dx%d is not wider than 4:3; keeping 4:3 view\n", g_hires_w, g_hires_h);
+            }
         }
     }
 
@@ -1290,6 +1377,7 @@ int main(int argc, char **argv) {
         printf("\n(dry run: image mapped and bound; --run enters 0x%08X)\n", img.entry);
         return 0;
     }
+    if (!replay_open_outputs()) return 1;
     if (chdir(game_full) != 0) { fprintf(stderr, "cannot enter %s\n", game_full); return 1; }
 
     /* Redbook CDDA: explicit --cue or auto-detect *.cue in game folder; else .MOD fallback. */
@@ -1318,32 +1406,6 @@ int main(int argc, char **argv) {
     hle_proc_filter          = on_proc_filter;
 
     if (hle_screen_open("Hellbender", g_cfg.fullscreen, g_headless) != 0) return 1;
-    if (g_wide) {
-        if (!g_direct3d) {
-            fprintf(stderr, "[wide] --wide draws the Direct3D batches wider: add --direct3d (ignoring --wide)\n");
-        } else {
-            if (!g_hires_w) {
-                if ((long long)g_cfg.width * 3 > (long long)g_cfg.height * 4) {
-                    g_hires_w = g_cfg.width;
-                    g_hires_h = g_cfg.height;
-                } else {
-                    g_hires_w = 1280;
-                    g_hires_h = 720;
-                }
-            }
-            if ((long long)g_hires_w * 3 > (long long)g_hires_h * 4) {
-                double wide_w = 480.0 * (double)g_hires_w / (double)g_hires_h;
-                double x_min = (640.0 - wide_w) * 0.5;
-                double x_max = 640.0 - x_min;
-                ohb_wide_set(1, wide_w, x_min, x_max);
-                g_wide_active = 1;
-                fprintf(stderr, "[wide] Hor+ widescreen at %dx%d (virtual %.2fx480, x %.2f..%.2f)\n",
-                        g_hires_w, g_hires_h, wide_w, x_min, x_max);
-            } else {
-                fprintf(stderr, "[wide] %dx%d is not wider than 4:3; keeping 4:3 view\n", g_hires_w, g_hires_h);
-            }
-        }
-    }
     if (g_hires_w) {
         if (!g_direct3d) fprintf(stderr, "[hires] --hires draws the Direct3D batches: add --direct3d\n");
         hle_d3d_render_size(g_hires_w, g_hires_h);
@@ -1379,7 +1441,7 @@ int main(int argc, char **argv) {
     g_t0 = hle_ticks_ms();
     pad_linux_init(g_t0, g_headless);
 #ifdef RECOMP_TRACE
-    profile_start(g_t0);   /* the same clock as the scripted events */
+    profile_start(g_t0, replay_on());   /* the same clock as the scripted events */
 #endif
 
     if (replay_on()) {

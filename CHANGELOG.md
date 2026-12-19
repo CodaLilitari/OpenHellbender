@@ -7,6 +7,15 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- Replay comparison rejects missing frames, mismatched watches and
+  incomplete dumps. A repeated difference in game data remains visible.
+  Relative dump paths now agree with frame logs.
+- Widescreen checks the projection limit and required replacement hooks.
+  Tracing the lifted model origin now counts each entry once.
+  The replay clock also drives profiling to keep the first frame repeatable.
+- Setup retries failed lifts and reconfigures incremental builds. Windows
+  stops if the private desktop cannot be verified. Linux settings updates
+  preserve other sections and unrelated command-line overrides.
 - **Settings** (Linux): the game's `system\HELLBEND.INI` is written in place now
   (pcrecomp's `win32hle-d3d-dx3`, `007d9dd`), so an option changed in the game
   comes back the next run and the file no longer grows (it had reached 12,000

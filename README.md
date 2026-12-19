@@ -61,7 +61,16 @@ Both setup scripts clone `CodaLilitari/pcrecomp` (`win32hle-d3d-dx3` by
 default: `hellbender-linux-needs` and the DirectX 2 and 3 layer; override with
 `PCRECOMP_URL` / `PCRECOMP_BRANCH`), verify required
 runtime symbols, link the game folder, catalog, lift, build, and create a
-launcher shortcut. Reruns skip completed steps cleanly.
+launcher shortcut. Setup reuses the function catalog and lift after a successful
+run with matching inputs. It always runs incremental CMake configuration and
+build. Use `--force` on Linux or `-Force` on Windows to regenerate both steps.
+If the two Hellbender projects are neighbours, set `PCRECOMP` separately for
+each one so they use the intended toolkit branches.
+
+Run `python -B tools/test_setup.py` to test recovery after a failed lift
+with synthetic inputs. This check requires only Python. On Linux,
+`tools/test_config.c` checks that writing the host settings preserves
+Windows options and custom sections. Its header gives the build command.
 
 **Windows:**
 
@@ -129,7 +138,10 @@ Every option, the in-game controls and the scripted test options are in
   size with sharp, smooth, CRT, nearest, or integer scaling (`--scale`),
   blur or black sidebars (`--bars`), borderless fullscreen via F11,
   Alt+Enter, or the game's own F4, an F10 in-game settings overlay, and
-  persistent `hellbender-recomp.ini` beside the binary.
+  persistent `hellbender-recomp.ini` beside the Windows binary or in the
+  launch directory on Linux. On Linux, toggling fullscreen or cycling
+  filters saves the changed setting and keeps unrelated command-line
+  overrides temporary.
 - **High resolution:** `--res 1280x960` (any multiple-of-4 size up to
   `3840x2160`, or `[display] resolution` in `hellbender-recomp.ini`) for the
   picture the window shows. In software the game still draws its 3D at its
@@ -140,7 +152,7 @@ Every option, the in-game controls and the scripted test options are in
   ([usage](docs/usage.md#direct3d), [direct3d.md](docs/direct3d.md)).
   `--hires 1280x960` (or the window's own size) draws its 3D again at that
   size with the cockpit and instruments laid over it; `--wide` (defaulting to
-  `1280x720`, or any wider `--hires WxH` such as `1920x1080`, `1280x800`, or
+  `1280x720`, or a wider `--hires WxH` such as `1920x1080`, `1280x800`, or
   `1680x720`) widens the 3D view horizontally with identical vertical FOV,
   keeping the 640-wide cockpit centred with plain metallic side panels and
   full-width 3D in HUD-only/chase views. Drawn in software for now; GPU back

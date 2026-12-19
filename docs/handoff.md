@@ -2,6 +2,32 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
+## Local review, 19 December 2026
+
+Tested against `646f67e` and pcrecomp `f4a8386` with the retail executable
+above the [setup instructions](../README.md#getting-started). Under WSL,
+include all 32 Story movies to reproduce the 512-frame software reference.
+The same script without the movies produced 621 frames. With movies,
+the [software script](usage.md#replays) ended at `a877c11b02f024d1` both
+with the replacements and with `OHB_LIFTED=1`. State dumps at frame 100
+matched across those runs. The traced build counted 447,873 calls to
+`0x4564B0` for each implementation. The fallback now traces its own entry once.
+A separate profiler thread changed the first dump at `0x50DFE0`. Driving
+the profiler with the replay clock eliminated the difference. To check,
+add `--profile run.profile --state-dump 1 first.bin` to the same replay
+in a trace-enabled build and compare against an unprofiled run.
+
+The 25-second Direct3D script with `--key 0x58@20:3000` gave 740 frames.
+The 4:3 run ended at `763acfa0a81253f3` and the 1280 × 720 Hor+ run at
+`1714e1877f5b8cdd`. The 24-second enhanced picture matched the pre-review
+image (SHA-256 `43abbec7c536e33d187e93777f6503e7a48a7f127d3f2344c778b7633b3df210`).
+The host rejects mixed widescreen hooks and lifted overrides that break
+the projection. See [usage](usage.md#direct3d) and [trace checks](traces.md).
+
+The Windows host built and entered the game on a private desktop with
+a ten-second watchdog and scripted keys. The review covered startup on
+Windows and mission 1 replay on Linux. The GPU roadmap remains open.
+
 ## Handoff note: 16 December 2026, Hor+ widescreen done
 
 Both of Andrei's Phase 3 goals (higher resolutions and Hor+ widescreen) are now
@@ -59,7 +85,7 @@ build-linux/hellbender --run --headless --mute --direct3d --wide --start new \
 - `sz` is 0 and there is no z-buffer. The quads that fill the screen with one colour carry a NaN `rhw`, which every back end takes as 1.
 - With `--wide`, what the CPU draws over the 3D into the game's 640 × 480 surface (rain streaks, stars) shows only in the middle 4:3; the wings show the 3D alone. Target brackets on things in the wings are likely the same, not yet checked.
 - `--direct3d`, `--hires`, and `--wide` are the Linux host's only. The Windows host runs on the real DirectX (`native32`), untested in this mode, and the PC is not to be used unattended.
-- Under WSL on the PC, the game files come off the ISO read-only: make them writable first. The heap pointers Muse saw shuffled between WSL runs are what the replay heap's two arenas (PR #13) fixed on the cloud machine; WSL has not been rechecked since.
+- Under WSL on the PC, the game files come off the ISO read-only: make them writable first. The heap pointers Muse saw shuffled between WSL runs are what the replay heap's two arenas (PR #13) fixed on the cloud machine; the 19 December WSL checks above now reproduce the reference traces.
 
 **Next:** GPU back ends (Vulkan / SDL3 GPU) behind the enhanced/widescreen Direct3D seam, HD texture packs keyed by texture contents/name, and the SDL3 platform layer.
 

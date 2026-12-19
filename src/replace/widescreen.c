@@ -12,10 +12,22 @@ static int g_wide_active;
 static int g_wide_half_w = 319;
 static int g_wide_cockpit_drawn;
 
+int ohb_wide_compatible(void) {
+    /* Projection, the sx bias and its removal, and the CPU drawing guards
+     * share one coordinate system. Never switch just part of it to retail. */
+    static const uint32_t hooks[] = {
+        0x00404380u, 0x00404440u, 0x00420A60u, 0x0042A690u, 0x0042A8C0u,
+        0x00437F90u, 0x00451210u, 0x00484F00u, 0x00485760u, 0x00485910u
+    };
+    for (unsigned i = 0; i < sizeof hooks / sizeof hooks[0]; ++i)
+        if (ohb_use_lifted(hooks[i])) return 0;
+    return 1;
+}
+
 void ohb_wide_set(int active, double wide_w, double x_min, double x_max) {
     (void)x_min;
     (void)x_max;
-    if (!active || wide_w <= 640.5) {
+    if (!active || wide_w <= 640.0) {
         g_wide_active = 0;
         g_wide_half_w = 319;
         g_wide_cockpit_drawn = 0;

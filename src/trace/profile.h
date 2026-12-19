@@ -9,7 +9,8 @@
 #include <stdint.h>
 
 int  profile_arg(int argc, char **argv, int i);  /* the options it took at argv[i], or 0 */
-void profile_start(uint32_t t0_ms);              /* time 0: the game starts */
+void profile_start(uint32_t t0_ms, int replay);
+void profile_replay_tick(uint64_t elapsed_ms);   /* called by the virtual clock */
 void profile_stop(void);                         /* the last interval, then the file closes */
 void profile_help(void);
 
