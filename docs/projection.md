@@ -78,7 +78,8 @@ transform's entry ESP. The later call can reuse that location as
 copies it into the queue at `0x458367`. Restoring just this write brought
 both Direct3D traces back into agreement. Removing it in a temporary test
 copy failed the first synthetic transform case. Keep this compatibility
-detail in the adapter until the queue and its readers are understood.
+detail in the adapter for game-data parity. The [queue experiment](polygons.md#the-queues-third-word)
+separates that dependency from the ordinary draw path.
 
 ## Mission 1 verification, 19 December 2026
 

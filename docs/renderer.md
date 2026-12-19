@@ -127,11 +127,10 @@ flight runs these (profile):
   vertex is off the same edge, copies the vertices to `0x770360` (count at
   `[0x76F148]`) when none is off screen, else clips them through `0x76F150`
   (count at `[0x76F144]`) (read).
-- **`0x48A310`** rescales two fields of each gathered vertex (`+0xC`,
-  `+0x10`) by 1/16 and adds `[0x5B37E8]` and `[0x5B3A0C]` to them, in one of
-  several cases picked by `[0x5D29E0]` through a table at `0x48A45C` (read).
-  Whether the fields are the screen position or texture coordinates is not
-  settled.
+- **`0x48A310`** divides the texture coordinates at `+0xC` and `+0x10`
+  by 16, 8, 4 or 2 for sizes 16, 32, 64 or 128, then adds `[0x5B37E8]`
+  and `[0x5B3A0C]`. The [polygon notes](polygons.md) trace these fields
+  to `0x40426B` and `0x40426E` and describe the four clipping passes.
 
 ## Scan conversion and spans
 

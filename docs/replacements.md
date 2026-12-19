@@ -32,6 +32,20 @@ The rules a replacement keeps: it is called with `g_esp` at the dummy return add
 | `0x42A690` | Transform a model vertex, classify it and project if visible | [vertex_transform](../src/replace/0042A690_vertex_transform.c) | [Projection tests and replays](projection.md) |
 | `0x42A510` | Transform a point without projecting it | [point_transform](../src/replace/0042A510_point_transform.c) | [Projection tests and replays](projection.md) |
 | `0x429F00` | Construct the camera matrix with aspect and zoom | [camera_matrix_build](../src/replace/00429F00_camera_matrix_build.c) | [Projection tests and replays](projection.md) |
+| `0x40EE30` | Intersect the right plane | [intersect_right](../src/replace/0040EE30_intersect_right.c) | [Polygon checks](polygons.md) |
+| `0x40EF80` | Intersect the left plane | [intersect_left](../src/replace/0040EF80_intersect_left.c) | [Polygon checks](polygons.md) |
+| `0x40F0D0` | Intersect the top plane | [intersect_top](../src/replace/0040F0D0_intersect_top.c) | [Polygon checks](polygons.md) |
+| `0x40F220` | Intersect the bottom plane | [intersect_bottom](../src/replace/0040F220_intersect_bottom.c) | [Polygon checks](polygons.md) |
+| `0x40F370` | Clip the polygon against the right plane | [clip_poly_right](../src/replace/0040F370_clip_poly_right.c) | [Polygon checks](polygons.md) |
+| `0x40F460` | Clip the polygon against the left plane | [clip_poly_left](../src/replace/0040F460_clip_poly_left.c) | [Polygon checks](polygons.md) |
+| `0x40F560` | Clip the polygon against the top plane | [clip_poly_top](../src/replace/0040F560_clip_poly_top.c) | [Polygon checks](polygons.md) |
+| `0x40F650` | Clip the polygon against the bottom plane | [clip_poly_bottom](../src/replace/0040F650_clip_poly_bottom.c) | [Polygon checks](polygons.md) |
+| `0x40F750` | Correct zero depth or an outlying coordinate | [clip_poly_clamp](../src/replace/0040F750_clip_poly_clamp.c) | [Polygon checks](polygons.md) |
+| `0x40F7B0` | Gather and classify indexed vertices | [polygon_gather](../src/replace/0040F7B0_polygon_gather.c) | [Polygon checks](polygons.md) |
+| `0x40F8E0` | Submit polygons with at least three vertices | [polygon_draw](../src/replace/0040F8E0_polygon_draw.c) | [Polygon checks](polygons.md) |
+| `0x4580F0` | Compare signed polygon depths | [polygon_depth_compare](../src/replace/004580F0_polygon_depth_compare.c) | [Polygon checks](polygons.md) |
+| `0x4597D0` | Handle textured display command 37 | [dl_polygon_textured](../src/replace/004597D0_dl_polygon_textured.c) | [Polygon checks](polygons.md) |
+| `0x48A310` | Scale and offset texture coordinates | [polygon_vertex_fixup](../src/replace/0048A310_polygon_vertex_fixup.c) | [Polygon checks](polygons.md) |
 
 ## Widescreen hooks
 

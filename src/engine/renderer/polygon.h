@@ -1,0 +1,54 @@
+#ifndef OHB_POLYGON_H
+#define OHB_POLYGON_H
+
+#include "../math/projection.h"
+
+/* A camera-space vertex. The four interpolated attributes keep their
+ * integer representation until the selected span or D3D path reads them. */
+typedef struct {
+    OhbVec3 position;
+    int32_t attribute[3];
+    uint32_t screen_x, screen_y;
+    int32_t extra;
+} OhbVertex;
+
+typedef enum {
+    OHB_RIGHT, OHB_LEFT, OHB_TOP, OHB_BOTTOM
+} OhbPlane;
+
+/* Inside is always the first endpoint. Equal indices mean a direct copy.
+ * Keeping indices here allows the host to call an individual reference
+ * intersection routine while the rest of the pass stays native. */
+typedef struct { unsigned inside, outside; } OhbClipStep;
+
+typedef enum { OHB_REJECT, OHB_COPY, OHB_CLIP } OhbGatherAction;
+typedef struct { OhbGatherAction action; uint32_t common; } OhbGather;
+
+/* On input, screen_x contains either an outcode with bit 31 set or a
+ * nonnegative (possibly biased) coordinate. Only the low byte rejects. */
+OhbGather ohb_gather(const OhbVertex *vertices, unsigned count);
+
+/* The original uses a signed 64-bit dot product with wraparound.
+ * Expose the bit pattern to callers that must preserve its high word. */
+typedef struct { OhbVec3 normal; int32_t constant; } OhbFacePlane;
+typedef struct { uint64_t dot; int visible; } OhbFacing;
+OhbFacing ohb_facing(OhbFacePlane plane, OhbVec3 camera);
+
+/* Zero means that the polygon's texture coordinates are already final. */
+unsigned ohb_texture_divisor(uint32_t dimension);
+int32_t ohb_texture_coord(int32_t value, unsigned divisor, int32_t offset);
+
+/* Build the ordered edge list. Return -1 for insufficient output capacity.
+ * Points exactly on a side plane are outside during polygon clipping. */
+int ohb_clip_steps(OhbPlane plane, const OhbVec3 *points, unsigned count,
+                   OhbClipStep *steps, unsigned capacity);
+
+/* Interpolate an edge crossing. The caller supplies the destination's
+ * previous screen_y, which survives until projection. */
+OhbVertex ohb_intersect(OhbPlane plane, const OhbVertex *inside,
+                        const OhbVertex *outside, uint32_t screen_y);
+
+/* Correct a zero depth or the first off-plane component, X before Y. */
+OhbVec3 ohb_clamp_point(OhbVec3 p);
+
+#endif

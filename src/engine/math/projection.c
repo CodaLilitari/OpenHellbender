@@ -1,30 +1,25 @@
 #include "projection.h"
-
-/* Interpret wrapped 32-bit arithmetic without out-of-range signed casts. */
-static int32_t signed32(uint32_t bits) {
-    if (bits <= INT32_MAX) return (int32_t)bits;
-    return -1 - (int32_t)(UINT32_MAX - bits);
-}
+#include "fixed.h"
 
 /* Bits 16..47 of a signed product. Shift unsigned so negative products
  * round down on every host, without relying on signed right shift. */
 static int32_t mul16(int32_t a, int32_t b) {
-    return signed32((uint32_t)((uint64_t)((int64_t)a * b) >> 16));
+    return ohb_signed32((uint32_t)((uint64_t)((int64_t)a * b) >> 16));
 }
 
 static int32_t dot(OhbVec3 row, OhbVec3 delta, unsigned shift) {
     uint32_t sum = (uint32_t)mul16(row.x, delta.x)
                  + (uint32_t)mul16(row.y, delta.y)
                  + (uint32_t)mul16(row.z, delta.z);
-    return signed32(sum << (shift & 31u));
+    return ohb_signed32(sum << (shift & 31u));
 }
 
 OhbVec3 ohb_transform(const OhbMatrix *matrix, OhbVec3 origin, OhbVec3 point,
                       unsigned shift) {
     OhbVec3 delta = {
-        signed32((uint32_t)point.x - (uint32_t)origin.x),
-        signed32((uint32_t)point.y - (uint32_t)origin.y),
-        signed32((uint32_t)point.z - (uint32_t)origin.z)
+        ohb_signed32((uint32_t)point.x - (uint32_t)origin.x),
+        ohb_signed32((uint32_t)point.y - (uint32_t)origin.y),
+        ohb_signed32((uint32_t)point.z - (uint32_t)origin.z)
     };
     OhbVec3 result = {
         dot(matrix->x, delta, shift),
@@ -42,7 +37,7 @@ unsigned ohb_clip_code(OhbVec3 p) {
 
 static int32_t project_axis(int32_t axis, int32_t scale, int32_t depth, int32_t center) {
     int64_t offset = depth ? (int64_t)axis * scale / depth : 0;
-    return signed32((uint32_t)center + (uint32_t)offset);
+    return ohb_signed32((uint32_t)center + (uint32_t)offset);
 }
 
 OhbScreen ohb_project(OhbViewport view, OhbVec3 p) {
@@ -53,8 +48,8 @@ OhbScreen ohb_project(OhbViewport view, OhbVec3 p) {
 }
 
 static int32_t interpolate(int32_t a, int32_t b, uint8_t fraction) {
-    int32_t delta = signed32(((uint32_t)b - (uint32_t)a) * fraction);
-    return signed32((uint32_t)a + (uint32_t)(delta / 256));
+    int32_t delta = ohb_signed32(((uint32_t)b - (uint32_t)a) * fraction);
+    return ohb_signed32((uint32_t)a + (uint32_t)(delta / 256));
 }
 
 OhbSinCos ohb_interpolate(OhbSinCos a, OhbSinCos b, uint8_t fraction) {
@@ -70,23 +65,23 @@ static int32_t camera_aspect(OhbViewport view, unsigned width, unsigned height) 
         /* This path preserves fractional pixels and applies 4:3 correction
          * after the first division. The 400-line mode halves the result. */
         int32_t ratio = project_axis(65536, view.neg_half_height, view.half_width, 0);
-        int32_t aspect = signed32((uint32_t)ratio << 2) / -3;
+        int32_t aspect = ohb_signed32((uint32_t)ratio << 2) / -3;
         return height == 400 ? aspect / 2 : aspect;
     }
     /* Other modes truncate both extents to whole pixels first. */
     int32_t half = mul16(view.half_width, 1);
     uint32_t neg_height = (uint32_t)view.neg_half_height & 0xffff0000u;
     if (width == 640 && height == 240) neg_height <<= 1;
-    int32_t ratio = project_axis(1, signed32(neg_height), half, 0);
-    return signed32(0u - (uint32_t)ratio);
+    int32_t ratio = project_axis(1, ohb_signed32(neg_height), half, 0);
+    return ohb_signed32(0u - (uint32_t)ratio);
 }
 
 static int32_t add32(int32_t a, int32_t b) {
-    return signed32((uint32_t)a + (uint32_t)b);
+    return ohb_signed32((uint32_t)a + (uint32_t)b);
 }
 
 static int32_t negate32(int32_t a) {
-    return signed32(0u - (uint32_t)a);
+    return ohb_signed32(0u - (uint32_t)a);
 }
 
 OhbMatrix ohb_camera_basis(OhbSinCos pitch, OhbSinCos bank, OhbSinCos heading,
