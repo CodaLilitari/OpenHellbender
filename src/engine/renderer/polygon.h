@@ -56,4 +56,29 @@ OhbVertex ohb_intersect(OhbPlane plane, const OhbVertex *inside,
 /* Correct a zero depth or the first off-plane component, X before Y. */
 OhbVec3 ohb_clamp_point(OhbVec3 p);
 
+/* Caller-owned workspace for preparing a textured polygon without a
+ * runtime or address map. Zero it before first use. Slots retain screen_y
+ * until projection, just as they do in the four separate clipping passes. */
+enum { OHB_GATHER_SLOTS = 64, OHB_CLIP_SLOTS = 32 };
+typedef struct { OhbVertex side[4][OHB_CLIP_SLOTS]; } OhbClipWorkspace;
+typedef struct {
+    OhbFacePlane plane;
+    const uint32_t *indices;
+    unsigned count;
+} OhbIndexedFace;
+typedef struct {
+    uint32_t dimension;
+    int32_t offset_u, offset_v;
+} OhbTextureMapping;
+
+enum { OHB_INVALID_FACE = -1, OHB_CLIP_OVERFLOW = -2 };
+
+/* Return a drawable vertex count, zero if discarded, or a negative error.
+ * The output is in work->side[OHB_BOTTOM]. A screen_x of UINT32_MAX
+ * marks an intersection that still needs projecting. The input pool and
+ * indices must be separate from work. No input is modified. */
+int ohb_prepare_textured(OhbClipWorkspace *work, const OhbVertex *pool,
+                         unsigned pool_count, const OhbIndexedFace *face,
+                         OhbVec3 camera, OhbTextureMapping texture);
+
 #endif

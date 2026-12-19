@@ -29,14 +29,31 @@ HD texture packs, in-game menus, and new netcode. The
 - **Phase 2, replacing the lifted code, has begun.** Replays on a virtual
   clock repeat exactly, traces record each frame's picture and the game's
   data, and a replaced function must give the same trace as the lifted one
-  ([ledger](docs/replacements.md)). Six game functions now have handwritten
-  implementations, including five that share the [portable camera and
-  projection module](docs/projection.md). Two of the six also participate
-  in the ten coordinated widescreen hooks. The ordered worklist is in
-  [docs/handoff.md](docs/handoff.md).
+  ([ledger](docs/replacements.md)). Twenty-five game functions now have
+  handwritten implementations, including the [camera](docs/projection.md)
+  and [polygon path](docs/polygons.md). Two of these also participate
+  in the ten coordinated widescreen hooks. The game still uses its
+  32-bit host. See [the handoff](docs/handoff.md) for the next steps.
 - **Upstream:** fixes the faithful recomp needs also go to
   [sp00nznet/hellbender](https://github.com/sp00nznet/hellbender) and
   [sp00nznet/pcrecomp](https://github.com/sp00nznet/pcrecomp) as pull requests.
+
+## Build just the geometry library
+
+The camera, projection and polygon code builds on its own with CMake 3.20+
+and a C11 compiler. This also works on a 64-bit machine without game files,
+SDL or pcrecomp. Use a fresh directory for this build.
+
+```sh
+cmake -S . -B ../ohb-geometry -DHELLBENDER_GEOMETRY_ONLY=ON
+cmake --build ../ohb-geometry --config Release
+ctest --test-dir ../ohb-geometry -C Release --output-on-failure
+```
+
+The [standalone API](src/engine/renderer/polygon.h) takes an indexed face,
+camera and texture mapping and returns vertices ready for scan conversion.
+The [comparison test](docs/polygons.md#standalone-geometry) checks those
+vertices against the running recompilation.
 
 ## Bring your own copy
 
@@ -218,7 +235,7 @@ original executable. Details in [docs/roadmap.md](docs/roadmap.md).
 | --- | --- | --- |
 | 0. Survey | fingerprint the executable, document the formats, compare the demo with retail | started: the retail executable is fingerprinted |
 | 1. Map | name the recomp's functions and the game's data in the [symbol map](symbols/hellbender_retail.csv) | started: the joystick code, the renderer ([survey](docs/renderer.md)) |
-| 2. Replace | readable C checked against the lifted implementation ([ledger](docs/replacements.md)) | six replacements including camera and projection, with more subsystems to go |
+| 2. Replace | readable C checked against the lifted implementation ([ledger](docs/replacements.md)) | 25 replacements including the camera, polygon clipping and queue |
 | 3. Modernise | SDL3 platform layer; a renderer on the GPU with a classic and an enhanced mode, higher resolutions and HD texture packs; in-game menus in place of the Win95 dialogs; internet play through a lobby beside DirectPlay | planned |
 | 4. Standalone | a 64-bit program without the original executable, on more platforms | planned |
 

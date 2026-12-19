@@ -2,6 +2,13 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
+## Standalone geometry, 19 December 2026
+
+Build `ohb_geometry` with [these commands](../README.md#build-just-the-geometry-library).
+The [live comparison](polygons.md#standalone-geometry) passes command 37
+inputs and scan-boundary results through a local pipe from the 32-bit
+game to a 64-bit process. The library needs no guest memory or runtime.
+
 ## Polygon path, 19 December 2026
 
 Nineteen more [entries](replacements.md) bring the total to 25 full

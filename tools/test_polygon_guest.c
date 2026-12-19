@@ -312,6 +312,36 @@ static void read_state(State *s) {
     memcpy(s->scratch, (const void *)ADDR(SCRATCH), sizeof s->scratch);
 }
 
+/* Feed the same command to the host-independent API. The generated
+ * reference stops at the scan boundary, before screen projection. */
+static int compare_prepared(const State *expected, unsigned i) {
+    prepare(0x4597D0u, i);
+    unsigned count = MEM32(INPUT + 4u);
+    if (ohb_signed32(count) < 0) return 0; /* invalid signed guest count */
+    OhbVertex pool[20];
+    uint32_t indices[OHB_GATHER_SLOTS];
+    OhbClipWorkspace work;
+    memcpy(pool, (const void *)ADDR(OHB_POOL_BASE), sizeof pool);
+    memcpy(indices, (const void *)ADDR(INPUT+24u), count * sizeof *indices);
+    for (unsigned p = 0; p < 4; ++p)
+        memcpy(work.side[p], (const void *)ADDR(polygon_buffers[p+1].data), sizeof work.side[p]);
+    OhbIndexedFace face = {
+        {guest_vec(INPUT+8u), ohb_signed32(MEM32(INPUT+20u))}, indices, count
+    };
+    OhbTextureMapping mapping = {
+        MEM32(0x5D29E0), ohb_signed32(MEM32(0x5B37E8)), ohb_signed32(MEM32(0x5B3A0C))
+    };
+    int n = ohb_prepare_textured(&work, pool, 20, &face, guest_vec(0x5B37D8), mapping);
+    unsigned submitted = expected->args[0] ? expected->args[2] : 0;
+    const uint32_t *output = expected->scratch + (OHB_POLY_DATA - SCRATCH) / 4;
+    if (n < 0 || (unsigned)n != submitted ||
+        memcmp(work.side[OHB_BOTTOM], output, submitted * sizeof *pool)) {
+        fprintf(stderr, "portable case %u: expected %u vertices, got %d\n", i, submitted, n);
+        return 1;
+    }
+    return 0;
+}
+
 int main(void) {
     g_mem_base = (ptrdiff_t)(uintptr_t)memory;
     /* Synthetic switch for the lifted fixup. The four targets are at
@@ -329,6 +359,7 @@ int main(void) {
             reference = 1;
             entry->lifted();
             read_state(&expected);
+            if (entry->va == 0x4597D0 && compare_prepared(&expected, i)) return 1;
             prepare(entry->va, i);
             reference = 0;
             entry->native();

@@ -14,7 +14,6 @@ typedef char OhbCheckVertexSize[sizeof(OhbVertex) == OHB_VERTEX_SIZE ? 1 : -1];
 
 /* Gather, right, left, top, bottom. The first buffer holds 64 vertices.
  * The other four are 32 slots each, bounded by the adjacent globals. */
-enum { OHB_GATHER_SLOTS = 64, OHB_CLIP_SLOTS = 32 };
 typedef struct { uint32_t count, data; } GuestBuffer;
 static const GuestBuffer polygon_buffers[] = {
     {0x76F144u, 0x76F150u}, {0x7707E0u, 0x76FA50u},

@@ -196,3 +196,70 @@ changed 4,929 data hashes while all picture hashes, the call profile and
 the batch log still matched. At frame 1337, the 89 changed dwords were
 again confined to +8. No game files, diagnostic builds or captures belong
 in this repository.
+
+## Standalone geometry
+
+`ohb_prepare_textured` in [polygon.h](../src/engine/renderer/polygon.h)
+takes an ordinary vertex pool, index array, plane, camera and texture
+mapping. It returns the drawable count, zero for a discarded polygon or
+a negative error for bad indices or insufficient space. Zero-initialize
+the caller's workspace before its first use. The output is the bottom
+pass array, even on the direct-copy path. Intersections still need
+projection. The library has no dependency on guest addresses, register
+macros, SDL, generated C or game data.
+
+The [standalone build](../README.md#build-just-the-geometry-library)
+passed CTest in isolated source trees containing just CMakeLists.txt,
+`src/engine` and the three test sources. Tested GCC and Clang on Linux
+x86-64 and MSVC x64 on Windows. The synthetic command 37 comparison also
+feeds all 11,000 nonnegative-count cases per width to this API with the
+actual index arrays. The input tests cover invalid indices and overflow.
+
+### Compare to an actual scan call
+
+The optional [Linux probe](../tools/test_polygon_live.c) observes the
+inputs to `0x4597D0` and copies the output at entry to `0x437F90` before
+it changes. It packs the referenced vertices in index order, along with
+each output slot's earlier Y word. No guest pointers cross the pipe. The
+other process independently determines visibility, clip order, crossings
+and texture adjustments. It compares all 36 bytes of every submitted
+vertex and checks that discarded faces produce no scan call.
+
+Build the 64-bit checker as in the README. After game setup, use Bash from
+the project root with a separate 32-bit probe build. Here `PCRECOMP` points
+to the same toolkit as the game. The probe stays disabled until the pipe
+is requested. Keep it local and leave the ordinary build option off.
+
+```bash
+BUILD_DIR=../ohb-probe CMAKE_ARGS="-DHELLBENDER_TEST_POLYGONS=ON -DHELLBENDER_TRACE=ON" \
+  sh build-linux.sh
+K=()
+for t in 6 8 10 12 14 16 18; do K+=(--key "0x1B@$t"); done
+refs=0040EE30,0040EF80,0040F0D0,0040F220,0040F370,0040F460,0040F560,0040F650,0040F750,0040F7B0,0040F8E0,004580F0,0048A310,004597D0,00457AE0,00458140,00458280,00458500,0048A6A0
+OHB_LIFTED="$refs" OHB_TEST_POLYGON_PIPE=1 ../ohb-probe/hellbender \
+  --run --headless --mute --replay --watchdog 25 --start new \
+  --key 0x0D@3 "${K[@]}" --profile ../ohb-probe/calls.log 3>&1 1>&2 |
+  ../ohb-geometry/test_polygon_live
+status=("${PIPESTATUS[@]}")
+test "${status[0]}" = 4 && test "${status[1]}" = 0
+awk '$1=="004597D0" { n += $2+$3 } END { print n }' ../ohb-probe/calls.log
+```
+
+The two exit codes are the requested watchdog and a successful check.
+Compare the printed command count with the profile total. The following
+runs matched the full profile count and had zero differing vertices.
+
+| Input | Command 37 calls | Draws | Vertices | Pending projection |
+| --- | ---: | ---: | ---: | ---: |
+| Mission 1 software | 117,271 | 96,886 | 325,277 | 49,698 |
+| Mission 1 Direct3D 4:3 | 127,179 | 102,475 | 346,948 | 60,621 |
+| Mission 1 Hor+ 1280 × 720 | 138,421 | 113,685 | 381,810 | 59,101 |
+| Demo Hor+ 1280 × 800 | 1,135,591 | 823,361 | 3,178,334 | 481,490 |
+
+All four comparisons used generated polygon bodies, including the
+three-minute demo. The checker does not emulate a 64-bit game host.
+The 32-bit host still supplies the transformed pool, texture state and
+viewport data, and draws the frame. The three short runs and the demo
+also matched the baseline frame logs, profiles and state dumps. Both
+widescreen reference pictures matched (24 seconds in the mission,
+21 seconds in the demo).

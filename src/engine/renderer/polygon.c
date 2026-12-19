@@ -163,3 +163,63 @@ OhbVec3 ohb_clamp_point(OhbVec3 p) {
     else if (p.y < lower) p.y = lower;
     return p;
 }
+
+/* A host that has no guest call boundaries can operate directly on typed
+ * vertices. Both paths use the same ordered crossings and arithmetic. */
+static int clip_side(OhbPlane plane, const OhbVertex *src, unsigned count, OhbVertex *dst) {
+    OhbVec3 points[OHB_GATHER_SLOTS];
+    OhbClipStep steps[OHB_CLIP_SLOTS];
+    for (unsigned i = 0; i < count; ++i) points[i] = src[i].position;
+    int n = ohb_clip_steps(plane, points, count, steps, OHB_CLIP_SLOTS);
+    if (n < 0) return OHB_CLIP_OVERFLOW;
+    for (int i = 0; i < n; ++i) {
+        const OhbVertex *a = src + steps[i].inside;
+        const OhbVertex *b = src + steps[i].outside;
+        dst[i] = a == b ? *a : ohb_intersect(plane, a, b, dst[i].screen_y);
+    }
+    return n;
+}
+
+int ohb_prepare_textured(OhbClipWorkspace *work, const OhbVertex *pool,
+                         unsigned pool_count, const OhbIndexedFace *face,
+                         OhbVec3 camera, OhbTextureMapping texture) {
+    if (!work || !face || (face->count && (!pool || !face->indices)))
+        return OHB_INVALID_FACE;
+    if (face->count > OHB_GATHER_SLOTS) return OHB_CLIP_OVERFLOW;
+    if (!ohb_facing(face->plane, camera).visible) return 0;
+
+    OhbVertex gathered[OHB_GATHER_SLOTS];
+    unsigned n = face->count;
+    for (unsigned i = 0; i < n; ++i) {
+        uint32_t index = face->indices[i];
+        if (index >= pool_count) return OHB_INVALID_FACE;
+        gathered[i] = pool[index];
+    }
+    OhbGather plan = ohb_gather(gathered, n);
+    OhbVertex *output = work->side[OHB_BOTTOM];
+    if (plan.action == OHB_REJECT) return 0;
+    if (plan.action == OHB_COPY) {
+        if (n > OHB_CLIP_SLOTS) return OHB_CLIP_OVERFLOW;
+        for (unsigned i = 0; i < n; ++i) output[i] = gathered[i];
+        if (n < 3) return 0;
+    } else {
+        const OhbVertex *src = gathered;
+        for (unsigned plane = OHB_RIGHT; plane <= OHB_BOTTOM; ++plane) {
+            int next = clip_side((OhbPlane)plane, src, n, work->side[plane]);
+            if (next < 0) return next;
+            if (next < 3) return 0;
+            n = (unsigned)next;
+            src = work->side[plane];
+        }
+        for (unsigned i = 0; i < n; ++i)
+            output[i].position = ohb_clamp_point(output[i].position);
+    }
+
+    unsigned divisor = ohb_texture_divisor(texture.dimension);
+    for (unsigned i = 0; i < n; ++i) {
+        int32_t *uv = output[i].attribute;
+        uv[0] = ohb_texture_coord(uv[0], divisor, texture.offset_u);
+        uv[1] = ohb_texture_coord(uv[1], divisor, texture.offset_v);
+    }
+    return (int)n;
+}

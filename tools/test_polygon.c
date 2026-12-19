@@ -108,8 +108,48 @@ static int submission(void) {
     return 0;
 }
 
+static int indexed_face(void) {
+    OhbClipWorkspace work = {0};
+    OhbVertex pool[] = {
+        {{20,0,10}, {128,64,96}, 0x80000001u, 1,0},
+        {{0,6,10},  {0,64,32}, 11,12,0},
+        {{0,0,10},  {0,0,0}, 13,14,0}
+    };
+    uint32_t indices[65] = {2,0,1};
+    OhbIndexedFace face = {{{0,0,0},0}, indices, 3};
+    OhbTextureMapping mapping = {16, 7, -3};
+    OhbVec3 camera = {0,0,0};
+    work.side[OHB_RIGHT][1].screen_y = 44;
+    work.side[OHB_RIGHT][2].screen_y = 45;
+    CHECK(ohb_prepare_textured(&work, pool, 3, &face, camera, mapping) == 4);
+    const OhbVertex *v = work.side[OHB_BOTTOM];
+    CHECK(v[0].screen_x == 13 && v[3].screen_y == 12);
+    CHECK(v[1].screen_x == UINT32_MAX && v[1].screen_y == 44);
+    CHECK(v[2].screen_x == UINT32_MAX && v[2].screen_y == 45);
+    CHECK(v[1].position.x == 10 && v[2].position.y == 3);
+    CHECK(v[1].attribute[0] == 11 && v[1].attribute[1] == -1);
+    CHECK(v[2].attribute[1] == 1 && v[2].attribute[2] == 64);
+    CHECK(pool[0].attribute[0] == 128 && pool[2].attribute[1] == 0);
+    face.plane.constant = 1;
+    CHECK(ohb_prepare_textured(&work, pool, 3, &face, camera, mapping) == 0);
+    face.plane.constant = 0;
+    CHECK(ohb_prepare_textured(&work, pool, 2, &face, camera, mapping) == OHB_INVALID_FACE);
+    CHECK(ohb_prepare_textured(&work, NULL, 3, &face, camera, mapping) == OHB_INVALID_FACE);
+    indices[1] = 1;
+    CHECK(ohb_prepare_textured(&work, pool, 3, &face, camera, mapping) == 3);
+    CHECK(v[1].screen_x == 11 && v[2].screen_x == 11);
+    for (unsigned i = 0; i < 32; ++i) indices[i] = i & 1u;
+    face.count = 32;
+    CHECK(ohb_prepare_textured(&work, pool, 3, &face, camera, mapping) == OHB_CLIP_OVERFLOW);
+    face.count = 65;
+    CHECK(ohb_prepare_textured(&work, pool, 3, &face, camera, mapping) == OHB_CLIP_OVERFLOW);
+    face.count = 0;
+    CHECK(ohb_prepare_textured(&work, NULL, 0, &face, camera, mapping) == 0);
+    return 0;
+}
+
 int main(void) {
-    if (steps() || intersections() || gather() || submission()) return 1;
+    if (steps() || intersections() || gather() || submission() || indexed_face()) return 1;
     printf("Polygon tests passed (%u-bit).\n", (unsigned)(sizeof(void *) * 8));
     return 0;
 }
