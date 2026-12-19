@@ -30,6 +30,13 @@ All notable changes to this project are documented here. The format follows
   once per pass of the CPU's, not per polygon (`1fc5d0d`).
 
 ### Added
+- The [software drawer for command 37](docs/spans.md) now draws textured
+  spans in portable C. The standalone geometry library can render an
+  indexed face into caller-supplied rows. Use `HELLBENDER_TEST_SPANS`
+  to compare each call with the generated routine on Linux.
+- The [local MCP server](docs/agent.md) supports fixed software replays
+  and drawer counters for pixel comparisons. `material_index` names the
+  value previously reported as `speed_word`, retained as an alias.
 - [Portable geometry](docs/polygons.md) for gathering, clipping, texture
   coordinates and software edges. Twenty-three game entries now handle
   polygons, queue playback and submission in handwritten C. Build the
