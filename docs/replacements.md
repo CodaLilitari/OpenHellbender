@@ -51,12 +51,16 @@ The rules a replacement keeps: it is called with `g_esp` at the dummy return add
 | `0x458280` | Collect, sort and submit queued faces | [queue_display_polygons](../src/replace/00458280_queue_display_polygons.c) | [Queue checks](polygons.md#command-24-and-queue-playback) |
 | `0x458500` | Handle command 24 and shadow polygons | [dl_polygon_corners](../src/replace/00458500_dl_polygon_corners.c) | [Queue checks](polygons.md#command-24-and-queue-playback) |
 | `0x48A6A0` | Compute fixed-point face lighting | [polygon_light](../src/replace/0048A6A0_polygon_light.c) | [Queue checks](polygons.md#command-24-and-queue-playback) |
+| `0x4261F0` | Submit to the Direct3D device when present | [d3d_polygon_submit](../src/replace/004261F0_d3d_polygon_submit.c) | [Scan checks](polygons.md#scan-conversion) |
+| `0x437B20` | Interpolate six fields of a software edge | [polygon_edge](../src/replace/00437B20_polygon_edge.c) | [Scan checks](polygons.md#scan-conversion) |
+| `0x437E10` | Normalize UV and depth for perspective spans | [polygon_perspective](../src/replace/00437E10_polygon_perspective.c) | [Scan checks](polygons.md#scan-conversion) |
+| `0x437F90` | Project new vertices and submit Direct3D polygons or software spans | [polygon_scan](../src/replace/00437F90_polygon_scan.c) | [Scan checks](polygons.md#scan-conversion) |
 
 ## Widescreen hooks
 
 The ten hooks below work together. For example, `0x42A690` adds a bias to projected X coordinates and `0x437F90` removes it. Before enabling Hor+, the Linux host checks `ohb_wide_compatible()` in [widescreen.c](../src/replace/widescreen.c). Keep that list in sync with the table. Run comparisons with `--wide` off when using `OHB_LIFTED=1` or selecting any of these hooks. Other replacements, including `OHB_LIFTED=004564B0`, can be compared in widescreen.
 
-Two hooks, `0x42A690` and `0x42A8C0`, are also full replacements in ordinary views. The other eight still use the lifted code in 4:3. In the wide view `0x437F90` uses the same portable projection for newly clipped vertices and removes the horizontal bias from already projected ones. The rest of polygon scanning still depends on the game. Compare Hor+ to the previous complete wide implementation and [check its centre against 4:3](direct3d.md#wider-view-hor-widescreen).
+Three hooks, `0x42A690`, `0x42A8C0` and `0x437F90`, are also full replacements in ordinary views. The other seven still use the lifted code in 4:3. In the wide view `0x437F90` uses the same portable projection for newly clipped vertices and removes the horizontal bias from already projected ones. Compare Hor+ to the previous complete wide implementation and [check its centre against 4:3](direct3d.md#wider-view-hor-widescreen).
 
 | Address | Name | Hook | Checked by |
 | --- | --- | --- | --- |

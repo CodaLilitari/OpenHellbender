@@ -136,10 +136,11 @@ flight runs these (profile):
 
 - **`0x40F8E0`** calls **`0x437F90`** with the gathered polygon when it has
   at least three vertices (read).
-- **`0x437F90`** turns the polygon into spans and calls `0x4A9581(row,
-  left edge, right edge)` for each (read): 23,000 polygons and 530,000 spans
-  a second in flight (profile). The row is a number: the span routines look
-  its address up in the picture's table of rows at `0x5F1D70` (read).
+- **`0x437F90`** projects new vertices. Direct3D passes them to `0x4261F0`.
+  In software the [scan converter](polygons.md#scan-conversion) calls
+  `0x4A9581(row, edge A, edge B)` in polygon order. A flight profile saw
+  23,000 polygons and 530,000 spans a second. The span routines look up
+  the row in the picture's table at `0x5F1D70` (read).
 - **`0x4A9581`** saves `eax` to `edx` in globals, loads its three arguments
   into `ebx`, `esi` and `edi`, and calls the routine at `[0x59D10C]` (read).
 - **Span routines**: 22 of them, `0x4A01E9` to `0x4A94AF`, assembly-style

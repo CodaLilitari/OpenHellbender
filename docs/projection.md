@@ -62,7 +62,8 @@ must retain unbiased coordinates.
   A depth of zero or less gives `0x80000010`. The four side tests accept
   equality. `0x42A9A0` projects already clipped line endpoints directly.
   The widescreen path of `0x437F90` also uses the shared projection for
-  newly clipped vertices. Polygon clipping and scanning remain separate.
+  newly clipped vertices. See [polygon clipping and scanning](polygons.md)
+  for the subsequent software and Direct3D work.
 
 ### Why the vertex adapter writes one stack word
 

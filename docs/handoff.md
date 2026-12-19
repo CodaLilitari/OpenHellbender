@@ -6,19 +6,30 @@ Where the work stands and what to pick up next. The [roadmap](roadmap.md) says w
 
 Build `ohb_geometry` with [these commands](../README.md#build-just-the-geometry-library).
 The [live comparison](polygons.md#standalone-geometry) passes command 37
-inputs and scan-boundary results through a local pipe from the 32-bit
-game to a 64-bit process. The library needs no guest memory or runtime.
+inputs and scan results through a local pipe from the 32-bit game to a
+64-bit process. It checks each vertex, then the signed screen coordinates
+or both edges of each software span. The library needs no guest memory
+or runtime.
 
 ## Polygon path, 19 December 2026
 
-Nineteen more [entries](replacements.md) bring the total to 25 full
-replacements. Commands 24 and 37 reach the existing scan code through
-native gathering, clipping, texture adjustment and draw dispatch. The
-queue keeps the third word for game data parity even though neither draw
-loop reads it. See the [polygon checks](polygons.md) for the comparison
-commands, including the generated sort, material and shadow boundaries.
-The regular scan routine at `0x437F90` and material binding at `0x48A150`
-remain substantial dependencies.
+The 23 [polygon entries](replacements.md) bring the total to 29 full
+replacements. Commands 24 and 37 now use handwritten gathering, clipping,
+texture adjustment and scan conversion. The queue keeps the third word
+for game data parity even though neither draw loop reads it. See the
+[polygon checks](polygons.md) for the generated sort and the material
+and shadow boundaries. Preserve the lighting operands, queue order pointer
+and short Hor+ submission frame while camera matrices copy uninitialized
+padding. The [replay test](polygons.md#replaying-mission-changes) checks
+that state across a mission change in all three rendering modes.
+
+For the next software milestone, follow command 37 across the span
+dispatcher at `0x4A9581` to `0x4A7C18`. The [software sweep](polygons.md#scan-conversion)
+counted 130,068,359 calls into that drawer, 71.12% of the span
+dispatches. Reuse the verified edge pairs and compare the affected
+pixels before replacing that drawer. Material binding
+at `0x48A150` and Direct3D batch construction at `0x403EF0` also still
+use generated code.
 
 ## Portable camera and projection, 19 December 2026
 

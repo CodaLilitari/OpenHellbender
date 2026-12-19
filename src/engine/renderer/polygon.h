@@ -81,4 +81,8 @@ int ohb_prepare_textured(OhbClipWorkspace *work, const OhbVertex *pool,
                          unsigned pool_count, const OhbIndexedFace *face,
                          OhbVec3 camera, OhbTextureMapping texture);
 
+/* Finalize screen coordinates exactly once before scan or submission.
+ * Only vertices projected earlier carry a positive widescreen bias. */
+OhbScreen ohb_polygon_screen(OhbViewport view, const OhbVertex *v, uint32_t bias);
+
 #endif

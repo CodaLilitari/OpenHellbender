@@ -107,6 +107,12 @@ int ohb_clip_steps(OhbPlane plane, const OhbVec3 *points, unsigned count,
     return (int)n;
 }
 
+OhbScreen ohb_polygon_screen(OhbViewport view, const OhbVertex *v, uint32_t bias) {
+    if (v->screen_x & 0x80000000u) return ohb_project(view, v->position);
+    OhbScreen s = { ohb_signed32(v->screen_x - bias), ohb_signed32(v->screen_y) };
+    return s;
+}
+
 /* Signed distances wrap before division. The original saturates at both
  * ends of the 1.31 interval, including a crossing exactly at the far end. */
 static uint32_t distance_bits(OhbPlane plane, OhbVec3 p) {

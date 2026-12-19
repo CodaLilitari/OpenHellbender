@@ -29,9 +29,9 @@ HD texture packs, in-game menus, and new netcode. The
 - **Phase 2, replacing the lifted code, has begun.** Replays on a virtual
   clock repeat exactly, traces record each frame's picture and the game's
   data, and a replaced function must give the same trace as the lifted one
-  ([ledger](docs/replacements.md)). Twenty-five game functions now have
+  ([ledger](docs/replacements.md)). Twenty-nine game functions now have
   handwritten implementations, including the [camera](docs/projection.md)
-  and [polygon path](docs/polygons.md). Two of these also participate
+  and [polygon path](docs/polygons.md). Three of these also participate
   in the ten coordinated widescreen hooks. The game still uses its
   32-bit host. See [the handoff](docs/handoff.md) for the next steps.
 - **Upstream:** fixes the faithful recomp needs also go to
@@ -52,8 +52,10 @@ ctest --test-dir ../ohb-geometry -C Release --output-on-failure
 
 The [standalone API](src/engine/renderer/polygon.h) takes an indexed face,
 camera and texture mapping and returns vertices ready for scan conversion.
-The [comparison test](docs/polygons.md#standalone-geometry) checks those
-vertices against the running recompilation.
+The [software scan API](src/engine/renderer/scan.h) turns those vertices
+into pairs of edges for each row. The [comparison test](docs/polygons.md#standalone-geometry)
+checks vertices, signed screen coordinates and software spans against
+the running recompilation. Pixel drawing still uses the game host.
 
 ## Bring your own copy
 

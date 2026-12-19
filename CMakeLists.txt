@@ -12,7 +12,8 @@ cmake_minimum_required(VERSION 3.20)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 project(hellbender C)
 
-set(OHB_GEOMETRY_SOURCES src/engine/math/projection.c src/engine/renderer/polygon.c)
+set(OHB_GEOMETRY_SOURCES src/engine/math/projection.c
+    src/engine/renderer/polygon.c src/engine/renderer/scan.c)
 option(HELLBENDER_GEOMETRY_ONLY "Build portable geometry and tests without a game install" OFF)
 if(HELLBENDER_GEOMETRY_ONLY)
   add_library(ohb_geometry STATIC ${OHB_GEOMETRY_SOURCES})
@@ -94,7 +95,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   if(HELLBENDER_TEST_POLYGONS)
     target_sources(hellbender PRIVATE tools/test_polygon_live.c)
     set_source_files_properties(tools/test_polygon_live.c PROPERTIES COMPILE_DEFINITIONS OHB_POLYGON_PROBE)
-    target_link_options(hellbender PRIVATE -Wl,--wrap=sub_004597D0 -Wl,--wrap=sub_00437F90)
+    target_link_options(hellbender PRIVATE -Wl,--wrap=sub_004597D0 -Wl,--wrap=sub_00437F90
+      -Wl,--wrap=sub_004261F0 -Wl,--wrap=sub_004A9581)
   endif()
   # 64-bit file offsets: a 32-bit stat fails with EOVERFLOW on a disk with
   # 64-bit inode numbers (XFS, Btrfs, WSL's /mnt), and the game's files with it.

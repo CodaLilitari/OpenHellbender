@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "../src/engine/renderer/polygon.h"
+#include "../src/engine/renderer/scan.h"
 
 #define CHECK(e) do { if (!(e)) { \
     fprintf(stderr, "test_polygon:%d: %s\n", __LINE__, #e); return 1; \
@@ -129,6 +130,13 @@ static int indexed_face(void) {
     CHECK(v[1].position.x == 10 && v[2].position.y == 3);
     CHECK(v[1].attribute[0] == 11 && v[1].attribute[1] == -1);
     CHECK(v[2].attribute[1] == 1 && v[2].attribute[2] == 64);
+    OhbViewport view = {40,-20,32,16};
+    OhbScreen projected = ohb_polygon_screen(view, &v[2], 64);
+    CHECK(projected.x == 72 && projected.y == 10);
+    projected = ohb_polygon_screen(view, &v[0], 64);
+    CHECK(projected.x == -51 && projected.y == 14);
+    projected = ohb_polygon_screen(view, &v[0], 0);
+    CHECK(projected.x == 13 && projected.y == 14);
     CHECK(pool[0].attribute[0] == 128 && pool[2].attribute[1] == 0);
     face.plane.constant = 1;
     CHECK(ohb_prepare_textured(&work, pool, 3, &face, camera, mapping) == 0);
@@ -148,8 +156,67 @@ static int indexed_face(void) {
     return 0;
 }
 
+static int scan(void) {
+    OhbVertex v[] = {
+        {{0,0,2}, {4,-8,-1}, 0, 0, 1},
+        {{0,0,4}, {11,-11,65536}, 2u << 16, 2u << 16, 2},
+        {{0,0,3}, {6,9,32768}, 7u << 16, 4u << 16, 3}
+    };
+    uint32_t remainder = 0;
+    ohb_perspective(v, 3, &remainder);
+    CHECK(v[0].position.z == 0x1000000 && v[1].position.z == 0x800000);
+    CHECK(v[1].attribute[0] == 5 && v[1].attribute[1] == -5);
+    CHECK(v[2].position.z == 0x2000000 / 3 && remainder == 2);
+    ohb_scan_attribute(v, OHB_SCAN_SHADE, 0);
+    ohb_scan_attribute(v + 1, OHB_SCAN_SHADED_PERSPECTIVE, 0);
+    CHECK(v[0].attribute[2] == 0x10fff0 && v[1].attribute[2] == 65536);
+    OhbVertex small = {{0,0,0}, {0,-1,0}, 6,65535,0};
+    ohb_scan_attribute(&small, OHB_SCAN_DEPTH, 3);
+    CHECK(small.position.z == 0x800002);
+    small.position.z = 256;
+    ohb_scan_attribute(&small, OHB_SCAN_RECIPROCAL, 0);
+    CHECK(small.position.z == INT32_MAX && small.attribute[1] == -32768);
+    CHECK(ohb_scan_row(UINT32_MAX) == -1 && ohb_scan_row(0x80000000u) == -32768);
+
+    OhbScanEdge edges[3], reversed;
+    CHECK(!ohb_build_edge(edges, &small, v));
+    small.screen_y = 65536;
+    OhbVertex tiny = small;
+    tiny.screen_x = 0;
+    tiny.screen_y = 65535;
+    CHECK(ohb_build_edge(edges, &tiny, &small));
+    CHECK(!edges[0].field[OHB_EDGE_X].step);
+    CHECK(ohb_build_edge(edges, v, v + 1));
+    CHECK(ohb_build_edge(&reversed, v + 1, v));
+    CHECK(!memcmp(edges, &reversed, sizeof reversed));
+    CHECK(edges[0].field[OHB_EDGE_X].step == 65534);
+    CHECK(edges[0].field[OHB_EDGE_X].value == 65533);
+    CHECK(ohb_build_edge(edges + 1, v + 1, v + 2));
+    CHECK(ohb_build_edge(edges + 2, v + 2, v));
+    unsigned pair[] = {3,3};
+    for (int32_t row = 0; row < 4; ++row) {
+        CHECK(ohb_scan_pair(edges, 3, row, pair));
+        CHECK(pair[0] == (unsigned)(row / 2) && pair[1] == 2);
+        ohb_step_edge(&edges[pair[0]]);
+        ohb_step_edge(&edges[pair[1]]);
+    }
+    CHECK(!ohb_scan_pair(edges, 3, 4, pair));
+    CHECK(edges[0].first == -1 && edges[1].first == -1 && edges[2].first == 0);
+    OhbViewport view = {65536, -65536, 0, 0};
+    int32_t first = 20;
+    CHECK(ohb_prepare_scan(edges, 2, &first, v, 3, view, 0, 0) == OHB_CLIP_OVERFLOW);
+    CHECK(first == 20);
+    CHECK(ohb_prepare_scan(edges, 3, &first, v, 3, view, 0, 0) == 3);
+    CHECK(first == 0 && !memcmp(edges, &reversed, sizeof reversed));
+    v[2].screen_x = UINT32_MAX;
+    CHECK(ohb_prepare_scan(edges, 3, &first, v, 3, view, OHB_SCAN_PERSPECTIVE, 0) == 2);
+    CHECK(v[2].screen_x == UINT32_MAX && v[2].screen_y == (4u << 16));
+    return 0;
+}
+
 int main(void) {
     if (steps() || intersections() || gather() || submission() || indexed_face()) return 1;
+    if (scan()) return 1;
     printf("Polygon tests passed (%u-bit).\n", (unsigned)(sizeof(void *) * 8));
     return 0;
 }

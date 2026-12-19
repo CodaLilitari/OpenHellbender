@@ -50,8 +50,56 @@ adding the offsets at `0x5B37E8` and `0x5B3A0C`. Other sizes leave them alone.
 In the Direct3D path, `0x4041D5..0x40426E` reads these fields at +12/+16
 and writes the texture coordinates of the transformed vertex. Screen X/Y
 come from +24/+28. Finally `0x40F8E0` passes the final buffer and count to
-`0x437F90` for three or more vertices. Scan conversion, software spans and
-Direct3D execution remain separate work.
+`0x437F90` for three or more vertices.
+
+## Scan conversion
+
+The [scan adapter](../src/replace/00437F90_polygon_scan.c) projects only
+vertices with bit 31 set in X. In the main Hor+ view, remove the bias
+from already projected X values. When `[0x502268]` is nonzero, pass the
+vertices, count and `[0x667100]` to `0x4261F0`. It returns zero if there
+is no device at `0x500224`. Otherwise `0x403EF0` builds the Direct3D batch.
+
+Software first prepares attributes. The table at `0x438398` selects the
+five cases below by `[0x6670FC]`. Other values leave the attributes alone.
+Right shifts here round down and signed division truncates toward zero.
+
+| Mode | Operation |
+| --- | --- |
+| 1 | Add the depth bias at `0x504280` to `0x7fffff / (z >> 8)`. Use `0x7fffff` for a zero divisor. |
+| 2 | `0x437E10` finds the smallest signed Z and multiplies U, V and `0x1000000` by that minimum before dividing by the original Z. Leave a zero-Z vertex alone. |
+| 3 | For Z above 256 use `INT32_MAX / (z >> 8)`, else `INT32_MAX`. Multiply U and V shifted down eight bits by that 16.16 scale and replace Z with the scale. |
+| 4 | Clamp the third attribute to 0..65535, invert its low 16 bits, multiply by 16 and add 65536. |
+| 5 | Apply mode 2 followed by mode 4. |
+
+`0x437B20` skips edges whose Y values floor to the same row. For the rest,
+start at the smaller signed Y. The 56-byte records at `0x53B5C8` hold
+first and exclusive last row, then pairs of values and steps for X, the
+third attribute, U, V, Z and the word at vertex +32. The reciprocal is
+`UINT32_MAX / dy` for a height of at least one pixel, zero otherwise.
+The initial fractional advance uses `0xffff - (y & 0xffff)`. Keep both
+rounding steps. The following globals at `0x53B948..0x53B950` bound this
+table to 16 edges. The guest adapter defers larger software polygons to
+the generated path before touching the polygon.
+
+The [standalone software API](../src/engine/renderer/scan.h) takes the
+vertices returned by `ohb_prepare_textured`. Initialize the first row to
+the viewport height and call `ohb_prepare_scan`. Set both indices to the
+returned count. For each successful `ohb_scan_pair`, send the two edges
+in polygon order to the drawer, call `ohb_step_edge` on each and advance
+one row. The first active edge to run out of successors ends the walk.
+In the 32-bit host `0x4A9581` still saves four registers at `0x513740` and
+selects the actual pixel routine via `[0x59D10C]`.
+
+Command 37 sets that pointer to `0x4A7C18` at `0x45984A`. At `0x4A95A6`
+the dispatcher calls it with the row in EBX and the two edges in ESI
+and EDI. It orders the edge X words as unsigned values, shifts each
+right by 16, looks up the row base at `0x5F1D70 + 4 * row` and skips
+equal pixel columns. The entry count therefore includes empty spans.
+The software mission sweep counted 130,068,359 calls at `0x4A7C18`,
+the same count as the command 37 probe. That is 71.12% of the
+182,886,469 span dispatches. Pixel coverage and time spent in the
+drawer remain unmeasured.
 
 ## The queue's third word
 
@@ -99,6 +147,32 @@ pool before gathering. Repeated indices see the last UV pair.
   `[0x51138C]` toward 65535 and clamps again. Dividing by 65536 in this
   step means maximum diffuse at zero ambient gives 65534.
 
+### Stack writes that survive a call
+
+The software mission transition first diverged at frame 1,879 in the
+movie-free test below. Only `0x62D5E4` differed in the dump. The generated
+`0x48A6F3` leaves the light's Z component at entry ESP minus 20. The next
+camera multiply at `0x4632F0` can reuse that slot. Its nine doubles start
+at offset 8, leaving offset 4 unwritten. `0x463483` copies all 80 bytes
+of the result, then `0x4645C5` copies them to `0x62D5E0`. The compatibility
+write stays in the lighting adapter. The direct comparison checks that
+word and the mission transition checks its effect on the data hash.
+
+The same padding exposed a different write in Hor+. At frame 1,566 the
+only changed dword was again `0x62D5E4`. The wide implementation at
+`1492067` pushed three arguments and a dummy return address directly,
+leaving zero at entry ESP minus 16 in `0x437F90`. Allocating the regular
+56-byte frame there instead left `0x40F851B0` in that slot. Keep
+the original Hor+ call depth. Ordinary views retain the generated frame
+and its six projection operands. The comparison checks the wide stack
+position separately because the original game has no Hor+ branch.
+
+The next level exposed the same issue at a third call site. The generated
+queue advances the order pointer at `0x45847E` before calling `0x457AE0`.
+That routine saves EBX at `0x457AF4`. In a 4:3 Direct3D run without movies
+the camera copy picked up `0x650128` there at frame 1,885. Reproduce the
+registers at the call boundary, including the incremented pointer.
+
 The synthetic queue test substitutes command sizes for the four fixture
 opcodes, observes material binds at `0x48A150` and captures scan calls
 at `0x437F90`. It uses the actual generated sort and compares records,
@@ -109,6 +183,53 @@ default list addresses, both command 10 paths and a nearly full queue.
 Only the synthetic test forced the shadow queue loop. Ordinary shadow
 rendering elsewhere can call `0x458500` without going through that loop.
 
+## Replaying mission changes
+
+Use two trace-enabled Linux builds and the same starting INI. The
+[comparison driver](../tools/test_polygon_replay.py) makes private copies
+of the six runtime files in temporary storage outside a checkout. It adds
+the Story movies for the short Hor+ run. It clears lifted overrides,
+sets the same controls, compares all logged frames and the end record,
+then compares the complete profiles, state dumps and applicable Direct3D
+logs and enhanced picture. Files in the temporary directory are removed
+at the end. The following paths assume a reference build in a sibling
+directory and the current build in `build-linux`.
+
+```sh
+python3 -B tools/test_polygon_replay.py ../camera/build-linux/hellbender \
+  build-linux/hellbender --game game
+python3 -B tools/test_polygon_replay.py ../camera/build-linux/hellbender \
+  build-linux/hellbender --game game --mode software --campaign
+```
+
+The short tests use `IMSTUCK` at 20 seconds without movies (39 seconds
+in software and 4:3 Direct3D) or at 31 seconds after skipping the intro
+(50 seconds at 1280 × 720). The extra watched word at `0x62D5E4` helps
+identify the [stack dependencies](#stack-writes-that-survive-a-call).
+With the earlier lighting adapter the driver reported the first bad
+data hash and watched value at frame 1,879 while pictures still matched.
+
+`--campaign` skips every 28 seconds beginning at 20 seconds, without
+movies, ending at 666 seconds. The driver requires at least 23 level
+loads at `0x44BF80` and checks for command 37, a scan and a software span
+or Direct3D submission at each mission index 0..22. Short tests check both
+indices 0 and 1. Only complete profile intervals within a single mission
+count toward these per-level checks. The index at
+`0x611C18` selects a 40-byte entry at `0x6106C0` in the loader at
+`0x481C34`. These runs exercise transitions and the start of each level.
+They do not test finishing mission objectives.
+
+The short runs matched the camera reference in every frame, including
+the watched padding word. The profile showed both missions drawing in
+each run. Removing the second mission's command 37 counts in a copy of
+each profile caused the coverage check to reject all three copies.
+
+| Mode | Frames | Scans | End data hash |
+| --- | ---: | ---: | --- |
+| Software | 2,015 | 610,402 | `876218cc51c898f5` |
+| Direct3D 4:3 | 2,019 | 648,809 | `4360f3bfaac09e79` |
+| Hor+ 1280 × 720 | 2,038 | 629,154 | `1ea2283127eb3344` |
+
 ## Checks on 19 December 2026
 
 The first command needs just a C11 compiler. The comparison scripts also
@@ -118,7 +239,7 @@ need Linux, GCC, GNU ld, pcrecomp and the generated C from setup. Set
 ```sh
 cc -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -fsanitize=undefined \
   -fno-sanitize-recover=all tools/test_polygon.c src/engine/renderer/polygon.c \
-  -o /tmp/ohb-polygon
+  src/engine/renderer/scan.c src/engine/math/projection.c -o /tmp/ohb-polygon
 /tmp/ohb-polygon
 sh tools/test_polygon_guest.sh
 BITS=-m32 sh tools/test_polygon_guest.sh
@@ -127,8 +248,11 @@ BITS=-m32 sh tools/test_polygon_guest.sh
 The [synthetic comparison](../tools/test_polygon_guest.c) ran 12,000
 deterministic cases per entry on each width. It observes registers, flags,
 scratch buffers and selected globals. A substitute for `0x437F90` records
-the scan arguments and span state. Private stack temporaries and actual
-rasterization are outside this test. Gameplay runs exercise the real scan path.
+scan arguments during command tests. The separate scan tests execute
+both branches, stopping at `0x403EF0` or `0x4A9581`. For each software
+row they also compare the two edge records, their addresses and the four
+registers saved by the dispatcher. Private stack temporaries generally
+stay outside this test. Gameplay runs use the actual pixel routines.
 
 The baseline was `1492067` with pcrecomp `f4a8386`, using the same
 [mission 1 setup and inputs](projection.md#mission-1-verification-19-december-2026)
@@ -161,6 +285,36 @@ unset. The enhanced picture's SHA-256 was
 The standalone C also passed MSVC x64 with /W4 /WX. The Windows x86
 host built and bound 455 native and 52 shimmed imports with zero unresolved
 in a dry run. Only Linux gameplay is covered here.
+
+### Scan extension
+
+The complete guest suite covers 23 addresses in 24 groups, with separate
+software and Direct3D groups for `0x437F90`. Each width runs 288,000
+comparisons plus the separate Hor+ call-frame test. This includes
+negative scan rows and the registers seen at the span dispatcher.
+
+For the full set of 23, the 25-second mission tests used a diagnostic
+relink with counters on the generated bodies. The control used
+`OHB_LIFTED=1` for software and 4:3. In Hor+ it used the 22-address
+list below the [probe instructions](#compare-to-an-actual-scan-call),
+leaving the coordinated `0x437F90` hook active. Each of the 23 counters
+fired in at least one control. With no overrides, **all 23 counters
+stayed at zero** in all three runs. Oversize polygons can still fall
+back outside these inputs.
+
+| Mode | Distinct generated bodies in control | Calls in control | Calls by default |
+| --- | ---: | ---: | ---: |
+| Software | 18 | 1,788,936 | 0 |
+| Direct3D 4:3 | 21 | 1,937,140 | 0 |
+| Hor+ 1280 × 720 | 20 | 1,838,541 | 0 |
+
+Both selections matched the 512/740/740-frame camera runs above,
+including profiles, state dumps, batch logs and the enhanced Hor+ picture.
+
+The command 37 checks below compare **6,841,487 vertices** across
+2,452,627 calls. The five runs include 3,907,092 signed Direct3D screen
+positions and 20,606,649 software spans. These are observations at call
+boundaries. The game still draws pixels and manages textures.
 
 ### Queue extension
 
@@ -223,7 +377,10 @@ it changes. It packs the referenced vertices in index order, along with
 each output slot's earlier Y word. No guest pointers cross the pipe. The
 other process independently determines visibility, clip order, crossings
 and texture adjustments. It compares all 36 bytes of every submitted
-vertex and checks that discarded faces produce no scan call.
+vertex and checks that discarded faces produce no scan call. Direct3D
+also compares the signed X and Y values at `0x4261F0`. For software, each
+call to `0x4A9581` supplies the row and two complete edges for comparison.
+The probe rejects a command with more than 1,024 rows.
 
 Build the 64-bit checker as in the README. After game setup, use Bash from
 the project root with a separate 32-bit probe build. Here `PCRECOMP` points
@@ -236,6 +393,9 @@ BUILD_DIR=../ohb-probe CMAKE_ARGS="-DHELLBENDER_TEST_POLYGONS=ON -DHELLBENDER_TR
 K=()
 for t in 6 8 10 12 14 16 18; do K+=(--key "0x1B@$t"); done
 refs=0040EE30,0040EF80,0040F0D0,0040F220,0040F370,0040F460,0040F560,0040F650,0040F750,0040F7B0,0040F8E0,004580F0,0048A310,004597D0,00457AE0,00458140,00458280,00458500,0048A6A0
+refs=$refs,004261F0,00437B20,00437E10
+# For software or 4:3 only. Hor+ requires its coordinated scan hook.
+refs=$refs,00437F90
 OHB_LIFTED="$refs" OHB_TEST_POLYGON_PIPE=1 ../ohb-probe/hellbender \
   --run --headless --mute --replay --watchdog 25 --start new \
   --key 0x0D@3 "${K[@]}" --profile ../ohb-probe/calls.log 3>&1 1>&2 |
@@ -249,17 +409,19 @@ The two exit codes are the requested watchdog and a successful check.
 Compare the printed command count with the profile total. The following
 runs matched the full profile count and had zero differing vertices.
 
-| Input | Command 37 calls | Draws | Vertices | Pending projection |
-| --- | ---: | ---: | ---: | ---: |
-| Mission 1 software | 117,271 | 96,886 | 325,277 | 49,698 |
-| Mission 1 Direct3D 4:3 | 127,179 | 102,475 | 346,948 | 60,621 |
-| Mission 1 Hor+ 1280 × 720 | 138,421 | 113,685 | 381,810 | 59,101 |
-| Demo Hor+ 1280 × 800 | 1,135,591 | 823,361 | 3,178,334 | 481,490 |
+| Input | Command 37 calls | Draws | Vertices | Pending projection | Software spans |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Mission 1 software | 117,271 | 96,886 | 325,277 | 49,698 | 2,525,952 |
+| Demo software | 934,165 | 679,678 | 2,609,118 | 392,521 | 18,080,697 |
+| Mission 1 Direct3D 4:3 | 127,179 | 102,475 | 346,948 | 60,621 | |
+| Mission 1 Hor+ 1280 × 720 | 138,421 | 113,685 | 381,810 | 59,101 | |
+| Demo Hor+ 1280 × 800 | 1,135,591 | 823,361 | 3,178,334 | 481,490 | |
 
-All four comparisons used generated polygon bodies, including the
-three-minute demo. The checker does not emulate a 64-bit game host.
+The software comparisons forced the generated polygon bodies. Direct3D
+used the earlier camera build at `1492067` with the probe linked in,
+including its existing Hor+ hook. The checker does not emulate a 64-bit game host.
 The 32-bit host still supplies the transformed pool, texture state and
-viewport data, and draws the frame. The three short runs and the demo
+viewport data, and draws the frame. The three short runs and both demos
 also matched the baseline frame logs, profiles and state dumps. Both
 widescreen reference pictures matched (24 seconds in the mission,
 21 seconds in the demo).

@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "polygon_queue.h"
+#include "scan_guest.h"
 
 uint32_t g_eax, g_ecx, g_edx, g_esp, g_ebx, g_esi, g_edi, g_ebp, g_cur_func;
 uint32_t g_icall_trace[ICALL_TRACE_SIZE], g_icall_from[ICALL_TRACE_SIZE];
@@ -23,7 +24,8 @@ enum { STACK = 0x480000, INPUT = 0x520000, OUTPUT = 0x520100,
 static uint32_t memory[0x780000 / 4];
 static uint32_t seed;
 static uint32_t scan[7];
-static uint32_t events[96], used;
+enum { EVENT_WORDS = 32 * 40 };
+static uint32_t events[EVENT_WORDS], used;
 
 static void record_event(uint32_t value) {
     if (used >= sizeof events / sizeof events[0]) abort();
@@ -52,7 +54,7 @@ void __wrap_sub_0048A150(void) {
 
 /* Stop exactly at the software / D3D boundary. Observe the arguments,
  * selected span state, stack position and call count in both runs. */
-void sub_00437F90(void) {
+void __wrap_sub_00437F90(void) {
     record_event(MEM32(0x59D10C));
     record_event(MEM32(OHB_BASE_INDEX));
     record_event(MEM32(OHB_LIGHT));
@@ -63,6 +65,42 @@ void sub_00437F90(void) {
     g_eax = 0xfedcba98u;
     g_ecx = 0xcafef00du;
     RETURN_VOID();
+}
+
+/* The scan and device tests call the actual Direct3D branch separately.
+ * Leave widescreen off for the generated comparison. The full host
+ * compares Hor+ against the previous coordinated wide implementation. */
+void __real_sub_00437F90(void);
+static int wide;
+int ohb_wide_main_3d(void) { return wide; }
+
+/* The real dispatcher spills EAX through EDX before calling the selected
+ * drawer. Capture both complete edges and the call frame for every row. */
+void __wrap_sub_004A9581(void) {
+    record_event(g_eax);
+    record_event(g_ebx);
+    record_event(g_ecx);
+    record_event(g_edx);
+    record_event(g_esp);
+    record_event(ARG(0));
+    for (unsigned i = 1; i <= 2; ++i) {
+        uint32_t addr = ARG(i);
+        if (addr < OHB_EDGES || addr >= OHB_LAST_ROW) abort();
+        record_event(addr);
+        for (unsigned offset = 0; offset < OHB_EDGE_SIZE; offset += 4u)
+            record_event(MEM32(addr + offset));
+    }
+    RETURN_VOID();
+}
+
+void __wrap_sub_00403EF0(void) {
+    record_event(ARG(0));
+    record_event(ARG(1));
+    record_event(ARG(2));
+    record_event(g_esp);
+    g_ecx = 0x1c0ffeeu;
+    g_edx = 0x20ffeeu;
+    RETURN(0x12345678u);
 }
 
 static uint32_t rnd(void) {
@@ -80,14 +118,18 @@ typedef struct {
     const char *name;
     uint32_t va;
     void (*native)(void), (*lifted)(void);
+    int software;
 } Entry;
-#define ENTRY(addr) { #addr, 0x##addr##u, sub_##addr, sub_##addr##_lifted }
+#define ENTRY(addr) { #addr, 0x##addr##u, sub_##addr, sub_##addr##_lifted, 0 }
 static const Entry entries[] = {
     ENTRY(0040EE30), ENTRY(0040EF80), ENTRY(0040F0D0), ENTRY(0040F220),
     ENTRY(0040F370), ENTRY(0040F460), ENTRY(0040F560), ENTRY(0040F650),
     ENTRY(0040F750), ENTRY(004580F0), ENTRY(0040F7B0), ENTRY(0040F8E0),
     ENTRY(0048A310), ENTRY(004597D0), ENTRY(0048A6A0),
-    ENTRY(00457AE0), ENTRY(00458500), ENTRY(00458140), ENTRY(00458280)
+    ENTRY(00457AE0), ENTRY(00458500), ENTRY(00458140), ENTRY(00458280),
+    ENTRY(004261F0), ENTRY(00437B20), ENTRY(00437E10),
+    {"00437F90 (D3D)", 0x437F90, __real_sub_00437F90, sub_00437F90_lifted, 0},
+    {"00437F90 (software)", 0x437F90, __real_sub_00437F90, sub_00437F90_lifted, 1}
 };
 
 static void texture_setup(unsigned i) {
@@ -211,12 +253,37 @@ static void setup_queue(uint32_t va, unsigned i) {
     MEM32(pos) = 0;
 }
 
-static void prepare(uint32_t va, unsigned i) {
+static void setup_scan(unsigned i) {
+    MEM32(0x502268) = 0;
+    MEM32(0x6670FC) = (i / 18) % 7;
+    MEM32(0x504280) = rnd();
+    MEM32(0x512644) = i % 11 ? 480 : 0;
+    MEM32(0x5B3654) = 0u - (8u << 16);
+    MEM32(0x5B365C) = 8u << 16;
+    ARG(1) = i % 18 - 1u;
+    for (unsigned j = 0; j < OHB_EDGE_SLOTS; ++j) {
+        uint32_t addr = OHB_POLY_DATA + j * OHB_VERTEX_SIZE;
+        MEM32(addr + 24) &= INT32_MAX;
+        MEM32(addr + 28) = i % 13 ? rnd() % (20u << 16) : rnd() & 65535u;
+        if (i % 7 == 0) MEM32(addr + 28) -= 8u << 16;
+        if (j % 4 == 1 && i % 3 == 0) {
+            MEM32(addr + 24) = UINT32_MAX;
+            MEM32(addr + 8) = (rnd() % 65536u) + 1u;
+            MEM32(addr + 4) = rnd() % MEM32(addr + 8);
+        }
+        if (j % 5 == 2) MEM32(addr + 8) = rnd() % 513u;
+    }
+}
+
+static void prepare(uint32_t va, unsigned i, int software) {
     seed = (i + 1) ^ va;
     g_eax = rnd(); g_ebx = rnd(); g_ecx = rnd(); g_edx = rnd();
     g_esi = rnd(); g_edi = rnd(); g_ebp = rnd(); g_esp = STACK;
     g_flag_k = FK_NONE;
     g_flag_a = g_flag_b = g_flag_cf = g_cur_func = g_alias_entry = 0;
+    /* Clear the saved queue registers as well as the math operands.
+     * An omitted native write must not inherit the reference result. */
+    memset((void *)ADDR(STACK - 56u), 0x7a, 56);
     memset((void *)ADDR(SCRATCH), 0x6b, END - SCRATCH);
     memset(scan, 0, sizeof scan);
     used = 0;
@@ -226,11 +293,30 @@ static void prepare(uint32_t va, unsigned i) {
     ARG(0) = INPUT;
     ARG(1) = INPUT + 36;
     ARG(2) = OUTPUT;
-    if (va == 0x458140 || va == 0x458280) {
+    if (va == 0x437B20 || va == 0x437F90)
+        fill(OHB_EDGES, (OHB_EDGE_COUNT + 4 - OHB_EDGES) / 4);
+    if (va == 0x437B20) {
+        MEM32(OHB_EDGE_COUNT) = rnd() % OHB_EDGE_SLOTS;
+        if (i % 4 == 0) MEM32(INPUT + 64) = MEM32(INPUT + 28) ^ (rnd() & 65535u);
+        if (i % 4 == 1) MEM32(INPUT + 64) = MEM32(INPUT + 28) + (rnd() & 65535u);
+    } else if (va == 0x4261F0 || va == 0x437F90 || va == 0x437E10) {
+        MEM32(0x502268) = 1;
+        MEM32(0x500224) = (i / 34) % 2;
+        MEM32(0x6670F4) = rnd();
+        MEM32(0x667100) = rnd();
+        fill(0x5B3650, 4);
+        fill(OHB_POLY_DATA, 32 * 9);
+        if (i % 4 == 0) MEM32(OHB_POLY_DATA + 8u) = 0;
+        ARG(0) = OHB_POLY_DATA;
+        ARG(1) = (i % 34) - 1u;
+        ARG(2) = rnd();
+        if (software) setup_scan(i);
+    } else if (va == 0x458140 || va == 0x458280) {
         setup_queue(va, i);
     } else if (va == 0x48A6A0) {
         fill(STACK + 4, 3);
         fill(OHB_LIGHT, 3);
+        MEM32(STACK - 20u) = ~MEM32(OHB_LIGHT + 8u);
         MEM32(0x51138C) = (i % 2) ? rnd() & 65535u : rnd();
     } else if (va == 0x457AE0 || va == 0x458500) {
         setup_command(va, i);
@@ -285,13 +371,14 @@ static void prepare(uint32_t va, unsigned i) {
 
 typedef struct {
     uint32_t regs[13], dest[11];
-    uint32_t globals[6], args[7];
+    uint32_t globals[7], args[7], operands[8];
     uint32_t indices[32], pool[32 * 9];
-    uint32_t queue[(OHB_INDICES-OHB_QUEUE_COUNT)/4], light[3], base, events[96];
+    uint32_t queue[(OHB_INDICES-OHB_QUEUE_COUNT)/4], light[3], base;
+    uint32_t edges[(OHB_EDGE_COUNT + 4 - OHB_EDGES)/4], event_count, events[EVENT_WORDS];
     uint32_t scratch[(END - SCRATCH)/4];
 } State;
 
-static void read_state(State *s) {
+static void read_state(State *s, uint32_t va) {
     uint32_t regs[] = {g_eax,g_ebx,g_ecx,g_edx,g_esi,g_edi,g_ebp,g_esp,
                        g_flag_k,g_flag_a,g_flag_b,g_flag_cf,g_cur_func};
     memcpy(s->regs, regs, sizeof regs);
@@ -302,11 +389,21 @@ static void read_state(State *s) {
     s->globals[3] = MEM32(0x6670FC);
     s->globals[4] = MEM32(0x59D100);
     s->globals[5] = MEM32(0x5B3A18);
+    s->globals[6] = MEM32(0x6670F4);
+    if (va == 0x48A6A0)
+        memcpy(s->operands, (const void *)ADDR(STACK - 32u), 32);
+    if (va == 0x437F90)
+        memcpy(s->operands, (const void *)ADDR(STACK - 24u), 24);
+    /* Last sorted draw's saved EBP, EDI, ESI and EBX. */
+    if (va == 0x458280 && MEM32(0x50C43C) && !MEM32(OHB_SHADOW) && MEM32(OHB_QUEUE_COUNT))
+        memcpy(s->operands, (const void *)ADDR(STACK - 56u), 16);
     memcpy(s->indices, (const void *)ADDR(OHB_INDICES), sizeof s->indices);
     memcpy(s->pool, (const void *)ADDR(OHB_POOL_BASE), sizeof s->pool);
     memcpy(s->queue, (const void *)ADDR(OHB_QUEUE_COUNT), sizeof s->queue);
     memcpy(s->light, (const void *)ADDR(OHB_LIGHT), sizeof s->light);
     s->base = MEM32(OHB_BASE_INDEX);
+    memcpy(s->edges, (const void *)ADDR(OHB_EDGES), sizeof s->edges);
+    s->event_count = used;
     memcpy(s->events, events, sizeof events);
     memcpy(s->args, scan, sizeof scan);
     memcpy(s->scratch, (const void *)ADDR(SCRATCH), sizeof s->scratch);
@@ -315,7 +412,7 @@ static void read_state(State *s) {
 /* Feed the same command to the host-independent API. The generated
  * reference stops at the scan boundary, before screen projection. */
 static int compare_prepared(const State *expected, unsigned i) {
-    prepare(0x4597D0u, i);
+    prepare(0x4597D0u, i, 0);
     unsigned count = MEM32(INPUT + 4u);
     if (ohb_signed32(count) < 0) return 0; /* invalid signed guest count */
     OhbVertex pool[20];
@@ -342,12 +439,29 @@ static int compare_prepared(const State *expected, unsigned i) {
     return 0;
 }
 
+/* The coordinated Hor+ hook at 1492067 deliberately has a shorter
+ * stack frame than the ordinary generated routine. Test it separately. */
+static int wide_submit(void) {
+    prepare(0x437F90u, 4, 0);
+    MEM32(0x500224) = 1;
+    for (unsigned i = 0; i < 3; ++i)
+        MEM32(OHB_POLY_DATA + i * OHB_VERTEX_SIZE + 24u) = OHB_WIDE_SX_BIAS + i - 1u;
+    wide = 1;
+    __real_sub_00437F90();
+    wide = 0;
+    return g_esp != STACK + 4u || used != 4 || events[0] != OHB_POLY_DATA ||
+           events[1] != 3 || events[2] != MEM32(0x667100u) || events[3] != STACK - 32u ||
+           MEM32(STACK - 16u) != RECOMP_RETADDR || MEM32(OHB_POLY_DATA + 24u) != UINT32_MAX;
+}
+
 int main(void) {
     g_mem_base = (ptrdiff_t)(uintptr_t)memory;
     /* Synthetic switch for the lifted fixup. The four targets are at
      * 0x48A448 and the 113 selectors start at 0x48A45C. */
     static const uint32_t labels[] = {0x48A342,0x48A387,0x48A3CC,0x48A40D,0x48A442};
     memcpy((void *)ADDR(0x48A448), labels, sizeof labels);
+    static const uint32_t modes[] = {0x43805C,0x43809B,0x4380AE,0x43812A,0x438173};
+    memcpy((void *)ADDR(0x438398), modes, sizeof modes);
     memset((void *)ADDR(0x48A45C), 4, 113);
     for (unsigned i = 0; i < 4; ++i)
         MEM8(0x48A45C + (16u << i) - 16u) = (uint8_t)i;
@@ -355,15 +469,15 @@ int main(void) {
         const Entry *entry = &entries[j];
         for (unsigned i = 0; i < TESTS; ++i) {
             State expected = {0}, got = {0};
-            prepare(entry->va, i);
+            prepare(entry->va, i, entry->software);
             reference = 1;
             entry->lifted();
-            read_state(&expected);
+            read_state(&expected, entry->va);
             if (entry->va == 0x4597D0 && compare_prepared(&expected, i)) return 1;
-            prepare(entry->va, i);
+            prepare(entry->va, i, entry->software);
             reference = 0;
             entry->native();
-            read_state(&got);
+            read_state(&got, entry->va);
             if (memcmp(&expected, &got, sizeof got)) {
                 fprintf(stderr, "%s case %u differs\n", entry->name, i);
                 unsigned shown = 0;
@@ -380,6 +494,10 @@ int main(void) {
             }
         }
         printf("%s: %u matching cases\n", entry->name, TESTS);
+    }
+    if (wide_submit()) {
+        fprintf(stderr, "Hor+ submission frame differs\n");
+        return 1;
     }
     return 0;
 }

@@ -42,6 +42,9 @@ static void draw_queued_polygons(void) {
         uint32_t slot = OHB_QUEUE_ORDER + 4u * i;
         uint32_t next = MEM32(MEM32(slot) + 4u);
         if (next && next != material) {
+            g_ebx = slot;
+            g_esi = i;
+            g_edi = material;
             polygon_push(next);
             polygon_call(sub_0048A150, 4u);
             material = MEM32(MEM32(slot) + 4u);
@@ -51,6 +54,11 @@ static void draw_queued_polygons(void) {
         guest_write_vec(OHB_LIGHT, guest_vec(addr + 20u));
         g_eax = MEM32(addr + 28u);
         g_ecx = MEM32(addr);
+        /* 0x45847E advances EBX before the call. 0x457AF4 saves that
+         * pointer in a slot later copied into 0x62D5E4 on a 4:3 transition. */
+        g_ebx = slot + 4u;
+        g_esi = i + 1u;
+        g_edi = material;
         polygon_push(g_ecx);
         polygon_call(sub_00457AE0, 4u);
         ++i;
@@ -96,6 +104,9 @@ void sub_00458280(void) {
         if (MEM32(OHB_SHADOW)) draw_queued_shadows();
         else draw_queued_polygons();
     }
+    g_edi = MEM32(g_esp);
+    g_esi = MEM32(g_esp + 4u);
+    g_ebx = MEM32(g_esp + 8u);
     g_esp += 32u;
     g_ebp = saved_ebp;
     RETURN_VOID();

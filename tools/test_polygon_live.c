@@ -5,27 +5,42 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../src/engine/renderer/polygon.h"
+#include "../src/engine/renderer/scan.h"
+
+enum { MAX_ROWS = 1024 }; /* diagnostic limit per software polygon */
+typedef struct {
+    int32_t row;
+    uint32_t index[2];
+    OhbScanEdge edge[2];
+} SpanSample;
 
 typedef struct {
     uint32_t count, submitted;
     OhbFacePlane plane;
     OhbVec3 camera;
     OhbTextureMapping texture;
+    OhbViewport view;
+    uint32_t bias, d3d_count;
+    uint32_t software, mode, depth_bias, spans;
+    int32_t first_row;
     uint32_t previous_y[4][OHB_CLIP_SLOTS];
     OhbVertex pool[OHB_GATHER_SLOTS];
     OhbVertex expected[OHB_CLIP_SLOTS];
+    OhbScreen screen[OHB_CLIP_SLOTS];
 } Sample;
 
 #ifdef OHB_POLYGON_PROBE
 #include <errno.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#include "polygon_guest.h"
+#include "scan_guest.h"
 
 void __real_sub_004597D0(void);
 void __real_sub_00437F90(void);
+void __real_sub_004261F0(void);
+void __real_sub_004A9581(void);
 static Sample *active;
+static SpanSample rows[MAX_ROWS];
 
 static void fail(const char *message) {
     fprintf(stderr, "Polygon probe: %s\n", message);
@@ -44,6 +59,17 @@ static int enabled(void) {
         }
     }
     return on;
+}
+
+static void send_bytes(const void *data, size_t left) {
+    const char *bytes = data;
+    while (left) {
+        ssize_t written = write(3, bytes, left);
+        if (written < 0 && errno == EINTR) continue;
+        if (written <= 0) fail("could not write sample");
+        bytes += written;
+        left -= (size_t)written;
+    }
 }
 
 void __wrap_sub_004597D0(void) {
@@ -74,15 +100,8 @@ void __wrap_sub_004597D0(void) {
     active = &sample;
     __real_sub_004597D0();
     active = NULL;
-    const char *bytes = (const char *)&sample;
-    size_t left = sizeof sample;
-    while (left) {
-        ssize_t written = write(3, bytes, left);
-        if (written < 0 && errno == EINTR) continue;
-        if (written <= 0) fail("could not write sample");
-        bytes += written;
-        left -= (size_t)written;
-    }
+    send_bytes(&sample, sizeof sample);
+    send_bytes(rows, sample.spans * sizeof *rows);
 }
 
 void __wrap_sub_00437F90(void) {
@@ -90,16 +109,77 @@ void __wrap_sub_00437F90(void) {
         if (active->submitted || ARG(1) < 3 || ARG(1) > OHB_CLIP_SLOTS)
             fail("unexpected scan count");
         active->submitted = ARG(1);
+        active->view = guest_view();
+        active->bias = ohb_wide_main_3d() ? OHB_WIDE_SX_BIAS : 0;
+        active->software = !MEM32(0x502268u);
+        active->mode = MEM32(0x6670FCu);
+        active->depth_bias = MEM32(0x504280u);
+        active->first_row = ohb_signed32(MEM32(0x512644u));
         memcpy(active->expected, (const void *)ADDR(ARG(0)), ARG(1) * sizeof(OhbVertex));
     }
     __real_sub_00437F90();
 }
 
+void __wrap_sub_004261F0(void) {
+    if (active) {
+        if (active->d3d_count || ARG(1) != active->submitted)
+            fail("unexpected Direct3D count");
+        active->d3d_count = ARG(1);
+        for (unsigned i = 0; i < active->d3d_count; ++i) {
+            uint32_t addr = ARG(0) + OHB_VERTEX_SIZE * i;
+            active->screen[i].x = ohb_signed32(MEM32(addr + 24u));
+            active->screen[i].y = ohb_signed32(MEM32(addr + 28u));
+        }
+    }
+    __real_sub_004261F0();
+}
+
+void __wrap_sub_004A9581(void) {
+    if (active) {
+        if (!active->software || active->spans >= MAX_ROWS) fail("unexpected span count");
+        SpanSample *span = &rows[active->spans++];
+        span->row = ohb_signed32(ARG(0));
+        for (unsigned i = 0; i < 2; ++i) {
+            uint32_t addr = ARG(i + 1);
+            uint32_t offset = addr - OHB_EDGES;
+            if (offset % OHB_EDGE_SIZE || offset / OHB_EDGE_SIZE >= OHB_EDGE_SLOTS)
+                fail("unexpected edge address");
+            span->index[i] = offset / OHB_EDGE_SIZE;
+            memcpy(&span->edge[i], (const void *)ADDR(addr), sizeof(OhbScanEdge));
+        }
+    }
+    __real_sub_004A9581();
+}
+
 #else
+
+static int check_spans(const Sample *sample, const OhbVertex *vertices) {
+    OhbScanEdge edges[OHB_CLIP_SLOTS];
+    int32_t row = sample->first_row;
+    int n = ohb_prepare_scan(edges, OHB_CLIP_SLOTS, &row, vertices, sample->submitted,
+                             sample->view, sample->mode, sample->depth_bias);
+    if (n < 0) return 0;
+    unsigned pair[] = {(unsigned)n, (unsigned)n};
+    unsigned seen = 0;
+    while (ohb_scan_pair(edges, (unsigned)n, row, pair)) {
+        SpanSample span;
+        if (seen >= sample->spans || fread(&span, sizeof span, 1, stdin) != 1 ||
+            span.row != row) return 0;
+        for (unsigned i = 0; i < 2; ++i) {
+            OhbScanEdge *edge = &edges[pair[i]];
+            if (span.index[i] != pair[i] || memcmp(&span.edge[i], edge, sizeof *edge)) return 0;
+            ohb_step_edge(edge);
+        }
+        ++row;
+        ++seen;
+    }
+    return seen == sample->spans;
+}
 
 int main(void) {
     Sample sample;
-    unsigned calls = 0, draws = 0, crossings = 0, vertices = 0;
+    unsigned calls = 0, draws = 0, crossings = 0, vertices = 0, screens = 0;
+    uint64_t spans = 0;
     uint32_t indices[OHB_GATHER_SLOTS];
     for (unsigned i = 0; i < OHB_GATHER_SLOTS; ++i) indices[i] = i;
 
@@ -107,7 +187,9 @@ int main(void) {
         size_t received = fread(&sample, 1, sizeof sample, stdin);
         if (!received && feof(stdin)) break;
         if (received != sizeof sample || sample.count > OHB_GATHER_SLOTS ||
-            sample.submitted > OHB_CLIP_SLOTS) {
+            sample.submitted > OHB_CLIP_SLOTS ||
+            sample.spans > MAX_ROWS || (!sample.software && sample.spans) ||
+            sample.d3d_count != (sample.software ? 0u : sample.submitted)) {
             fprintf(stderr, "Incomplete or invalid polygon sample after %u commands\n", calls);
             return 1;
         }
@@ -132,10 +214,25 @@ int main(void) {
             }
             ++vertices;
             if (v->screen_x == UINT32_MAX) ++crossings;
+            if (sample.d3d_count) {
+                OhbScreen point = ohb_polygon_screen(sample.view, v, sample.bias);
+                if (point.x != sample.screen[i].x || point.y != sample.screen[i].y) {
+                    fprintf(stderr, "Command %u, projected vertex %d differs\n", calls, i);
+                    return 1;
+                }
+                ++screens;
+            }
         }
+        if (sample.software && !check_spans(&sample, work.side[OHB_BOTTOM])) {
+            fprintf(stderr, "Command %u: software spans differ or are incomplete\n", calls);
+            return 1;
+        }
+        spans += sample.spans;
     }
-    printf("%u-bit: %u commands, %u draws, %u vertices, %u pending projection\n",
-           (unsigned)(sizeof(void *) * 8), calls, draws, vertices, crossings);
+    printf("%u-bit: %u commands, %u draws, %u vertices, %u pending projection, "
+           "%u D3D checks, %llu software spans\n",
+           (unsigned)(sizeof(void *) * 8), calls, draws, vertices, crossings, screens,
+           (unsigned long long)spans);
     return !draws;
 }
 #endif
