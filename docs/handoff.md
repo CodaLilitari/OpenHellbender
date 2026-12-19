@@ -30,6 +30,9 @@ and shadow boundaries. Preserve the lighting operands, queue order pointer
 and short Hor+ submission frame while camera matrices copy uninitialized
 padding. The [replay test](polygons.md#replaying-mission-changes) checks
 that state across a mission change in all three rendering modes.
+The [mission sweeps](polygons.md#sweeping-the-23-mission-starts) matched
+100,905 frames. A separate [run with movies](polygons.md#with-story-movies)
+matched all 42,312 frame rows and the final console hash.
 
 For the next software milestone, follow command 37 across the span
 dispatcher at `0x4A9581` to `0x4A7C18`. The [software sweep](polygons.md#scan-conversion)

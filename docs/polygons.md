@@ -230,6 +230,46 @@ each profile caused the coverage check to reject all three copies.
 | Direct3D 4:3 | 2,019 | 648,809 | `4360f3bfaac09e79` |
 | Hor+ 1280 × 720 | 2,038 | 629,154 | `1ea2283127eb3344` |
 
+### Sweeping the 23 mission starts
+
+The polygon build at `5b15574` matched **100,905 frames** across the
+three 666-second runs below. Each run had 23 loads and both command 37
+and scan activity in all 23 missions. Every run matched its own reference
+on frame time, picture hash, data hash, watched words, end record,
+profile and dumps at frames 500, 5,000, 15,000 and 25,000. Both Direct3D
+batch logs matched. Only the software driver included the extra padding
+watch. The Direct3D sweeps used the other four watches.
+
+| Mode | Frames | Command 37 | Scans | End data hash |
+| --- | ---: | ---: | ---: | --- |
+| Software | 33,617 | 6,070,185 | 9,264,134 | `2a1c19acf5e05fae` |
+| Direct3D 4:3 | 33,644 | 6,935,100 | 9,859,212 | `6693cc2fefb1d652` |
+| Hor+ 960 × 540 | 33,644 | 7,379,144 | 10,454,378 | `82807673c9bbef2e` |
+
+The wide sweep used the camera reference with the local polygon probe,
+the same `IMSTUCK` timings as `--campaign`, and `--wide --hires 960x540`.
+The driver's default wide size is 1280 × 720. For the sweep,
+15 enhanced pictures matched byte for byte at 11, 71, 127, 183, 239,
+295, 351, 407, 463, 491, 519, 547, 575, 603 and 631 seconds.
+
+### With Story movies
+
+A separate Hor+ run at 1280 × 720 kept the Story files installed. It
+used Enter at 3 seconds, Escape every two seconds from 6 through 18,
+then `IMSTUCK` every 45 seconds from 31 through 1,156. Some requests
+fell during movies. The 1,200-second run drew at indices 0..15 and
+recorded 7,761,128 command 37 calls and 9,696,092 scans.
+
+All 42,312 frame rows and the profile and batch logs matched. The four
+common state dumps at frames 500, 5,000, 15,000 and 25,000 and all nine
+enhanced pictures (25, 70, 205, 385, 565, 745, 925, 1,015 and 1,105
+seconds) matched byte for byte. The reference requested an additional
+dump at frame 45,000, which the game never reached. That request caused
+an exit of 1 after logging the end to the console, before writing the
+frame log footer. Compare the frame rows and the two console end records
+separately for this run. Both reported 1,200.001 seconds and the final
+data hash `d4e33b3864f5c678`. The candidate exited at the watchdog (4).
+
 ## Checks on 19 December 2026
 
 The first command needs just a C11 compiler. The comparison scripts also
@@ -311,7 +351,7 @@ back outside these inputs.
 Both selections matched the 512/740/740-frame camera runs above,
 including profiles, state dumps, batch logs and the enhanced Hor+ picture.
 
-The command 37 checks below compare **6,841,487 vertices** across
+The five short mission and demo checks below compare **6,841,487 vertices** across
 2,452,627 calls. The five runs include 3,907,092 signed Direct3D screen
 positions and 20,606,649 software spans. These are observations at call
 boundaries. The game still draws pixels and manages textures.
@@ -425,3 +465,25 @@ viewport data, and draws the frame. The three short runs and both demos
 also matched the baseline frame logs, profiles and state dumps. Both
 widescreen reference pictures matched (24 seconds in the mission,
 21 seconds in the demo).
+
+### Live checks across the missions
+
+The 64-bit checker also matched **52,869,750 vertices** from the three
+mission sweeps. All command counts matched the corresponding game
+profiles. Software compared both edges of every command 37 span.
+Direct3D compared the final signed screen positions of all submitted
+vertices. A vertex awaiting projection is included in the vertex total.
+
+| Mode | Command 37 calls | Draws | Vertices | Pending projection | Software spans |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Software | 6,070,185 | 4,656,599 | 15,400,928 | 2,145,179 | 130,068,359 |
+| Direct3D 4:3 | 6,935,100 | 5,353,581 | 18,047,572 | 2,558,644 | |
+| Hor+ 960 × 540 | 7,379,144 | 5,780,112 | 19,421,250 | 2,475,635 | |
+
+Software and 4:3 forced the generated polygon entries. Hor+ used the
+camera reference with its original coordinated scan hook. The separate
+software probe ran to 800 seconds, past the last presented picture
+at 649.062 seconds. It produced the same 33,617 frames. Its later end
+hash was `379cf660f4b2d81e`. The software and 4:3 short checks were also
+repeated with GCC AddressSanitizer and UndefinedBehaviorSanitizer on the
+standalone 64-bit checker. Both passed.
