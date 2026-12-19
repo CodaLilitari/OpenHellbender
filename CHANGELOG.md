@@ -30,6 +30,13 @@ All notable changes to this project are documented here. The format follows
   once per pass of the CPU's, not per polygon (`1fc5d0d`).
 
 ### Added
+- [Portable geometry](docs/polygons.md) for gathering, clipping, texture
+  coordinates and software edges. Twenty-three game entries now handle
+  polygons, queue playback and submission in handwritten C. Build the
+  standalone library with `-DHELLBENDER_GEOMETRY_ONLY=ON`.
+- [Headless agent controls](docs/agent.md) for Linux and WSL, including
+  a Python API and an optional local MCP server. The game pauses between
+  steps. Enable the hook with `-DHELLBENDER_AGENT=ON`.
 - Portable fixed-point camera, transform, projection and vertex classification
   routines. Five game entries use these routines on both hosts. The standalone
   [math tests](docs/projection.md) also run on 64-bit systems without game files.

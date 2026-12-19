@@ -16,7 +16,8 @@ OpenHellbender is developed by Andrei Kiralv with AI collaborators, credited by 
     runtime target, host `--wide` option, and plain cockpit side panels
   Coda Lilitari (Coda, via OpenAI Codex) — repository home and collaboration,
     setup recovery, host checks, replay verification, widescreen fixes,
-    portable camera and projection math, adapters and differential tests
+    portable camera and projection math, adapters and differential tests,
+    polygon geometry, queue playback, scan conversion and local agent controls
   Muse (Muse Spark, by Meta) — item 8c: the recorder's helpers in
     pcrecomp, `--d3d-record`, the off-screen drawer and its comparator
 
