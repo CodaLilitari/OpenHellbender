@@ -27,12 +27,17 @@ The rules a replacement keeps: it is called with `g_esp` at the dummy return add
 | Address | Name | Replacement | Checked by |
 | --- | --- | --- | --- |
 | `0x4564B0` | `dl_origin`: display list command 1, a model's origin and the camera seen from it | [`004564B0_dl_origin.c`](../src/replace/004564B0_dl_origin.c) | the mission-1 script, 512 frames into flight, where it runs about 120,000 times a second: the same trace, data included, as the lifted body run in its place (`OHB_LIFTED`), on the plain build and on the traced one |
+| `0x42A9A0` | Project an already clipped 3D line endpoint | [vertex_project_only](../src/replace/0042A9A0_vertex_project_only.c) | [Projection tests and replays](projection.md) |
+| `0x42A8C0` | Classify and project a camera-space terrain vertex | [vertex_project_clip](../src/replace/0042A8C0_vertex_project_clip.c) | [Projection tests and replays](projection.md) |
+| `0x42A690` | Transform a model vertex, classify it and project if visible | [vertex_transform](../src/replace/0042A690_vertex_transform.c) | [Projection tests and replays](projection.md) |
+| `0x42A510` | Transform a point without projecting it | [point_transform](../src/replace/0042A510_point_transform.c) | [Projection tests and replays](projection.md) |
+| `0x429F00` | Construct the camera matrix with aspect and zoom | [camera_matrix_build](../src/replace/00429F00_camera_matrix_build.c) | [Projection tests and replays](projection.md) |
 
 ## Widescreen hooks
 
 The ten hooks below work together. For example, `0x42A690` adds a bias to projected X coordinates and `0x437F90` removes it. Before enabling Hor+, the Linux host checks `ohb_wide_compatible()` in [widescreen.c](../src/replace/widescreen.c). Keep that list in sync with the table. Run comparisons with `--wide` off when using `OHB_LIFTED=1` or selecting any of these hooks. Other replacements, including `OHB_LIFTED=004564B0`, can be compared in widescreen.
 
-These ten go in the same way, but they are not replacements in Phase 2's sense yet. With `--wide` off each runs the lifted body untouched. With `--wide` on, most still run it and change what goes in or comes out; `0x437F90` and `0x404380` do the lifted work themselves for the wider view (the same arithmetic as the lifted instructions, checked at review), and `0x451210` skips a border that only fits 4:3. Because they step straight aside with `--wide` off, so a trace with them and one with `OHB_LIFTED` agree by construction: that shows they leave the 4:3 game alone, not that their own code is right. What checks their code is the wide view ([direct3d.md](direct3d.md#wider-view-hor-widescreen)): the middle of a 16:9 picture against a 4:3 one, and two wide replays giving the same frames.
+Two hooks, `0x42A690` and `0x42A8C0`, are also full replacements in ordinary views. The other eight still use the lifted code in 4:3. In the wide view `0x437F90` uses the same portable projection for newly clipped vertices and removes the horizontal bias from already projected ones. The rest of polygon scanning still depends on the game. Compare Hor+ to the previous complete wide implementation and [check its centre against 4:3](direct3d.md#wider-view-hor-widescreen).
 
 | Address | Name | Hook | Checked by |
 | --- | --- | --- | --- |

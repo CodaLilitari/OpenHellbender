@@ -117,9 +117,12 @@ flight runs these (profile):
 
 - **The vertex pool**: 36-byte vertices from `0x59D360`; `+0x18` holds clip
   flags, bit 31 set when the vertex is off screen (read).
-- **`0x42A690` transforms a vertex**: the vertex minus the camera, times the
-  rotation at `[0x5B3678]`.., in 16.16 fixed point (`imul`, `shrd 16`); 46
-  callers (read). The camera is at `[0x5B37CC]`..`[0x5B37D4]` (read).
+- **`0x42A690` transforms a vertex** using the model-relative camera at
+  `[0x5B37D8]` and the matrix at `[0x5B3678]`. The model origin handler
+  derives that camera from `[0x5B37CC]`. Each product shifts by 16 before
+  addition. The [portable implementation](projection.md) also reproduces
+  the final variable shift, projection, clip flags and a stack value that
+  later appears in the polygon queue.
 - **`0x40F7B0(count, numbers)` gathers a polygon**: it drops it when every
   vertex is off the same edge, copies the vertices to `0x770360` (count at
   `[0x76F148]`) when none is off screen, else clips them through `0x76F150`

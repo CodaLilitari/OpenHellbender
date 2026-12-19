@@ -2,6 +2,20 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
+## Portable camera and projection, 19 December 2026
+
+Five more entries use [portable math](projection.md). Together with
+`dl_origin` there are six replacements. Two of them retain their Hor+
+responsibilities. The game host is still 32-bit. Keep the stack write
+in `0042A690_vertex_transform.c` while `0x458280` depends on it.
+The [test record](projection.md#mission-1-verification-19-december-2026)
+includes the 512/740/740-frame comparisons and the synthetic test commands.
+
+For the next decompilation step, trace which polygon records are actually
+consumed before replacing the gather and clip paths. In particular, check
+the third word at `0x650518 + 32 * index`. The earlier GPU and platform
+plans below are independent of this work.
+
 ## Local review, 19 December 2026
 
 Tested against `646f67e` and pcrecomp `f4a8386` with the retail executable

@@ -10,8 +10,7 @@
  * subtract OHB_WIDE_SX_BIAS from already-projected vertices before calling
  * 0x4261F0 -> 0x403EF0 (which reads +0x18 as signed 32-bit via fild).
  */
-#include "replace.h"
-#include "widescreen.h"
+#include "projection_guest.h"
 
 void sub_00437F90(void) {
     if (g_alias_entry || ohb_use_lifted(0x00437F90u) || !ohb_wide_main_3d()) {
@@ -23,27 +22,14 @@ void sub_00437F90(void) {
     int32_t count = (int32_t)ARG(1);
     MEM32(0x006670F4u) += 1u;
 
-    int32_t half_w = (int32_t)MEM32(0x005B3650u);
-    int32_t neg_half_h = (int32_t)MEM32(0x005B3654u);
-    int32_t cx = (int32_t)MEM32(0x005B3658u);
-    int32_t cy = (int32_t)MEM32(0x005B365Cu);
-
+    OhbViewport view = guest_view();
     uint32_t v = verts;
-    for (int32_t i = 0; i < count; i++, v += 36u) {
+    for (int32_t i = 0; i < count; i++, v += OHB_VERTEX_SIZE) {
         uint32_t sx_raw = MEM32(v + 0x18u);
         if ((sx_raw & 0x80000000u) != 0u) {
-            int32_t x = (int32_t)MEM32(v + 0u);
-            int32_t y = (int32_t)MEM32(v + 4u);
-            int32_t z = (int32_t)MEM32(v + 8u);
-            if (z != 0) {
-                int32_t sx = (int32_t)(((int64_t)x * (int64_t)half_w) / (int64_t)z) + cx;
-                int32_t sy = (int32_t)(((int64_t)y * (int64_t)neg_half_h) / (int64_t)z) + cy;
-                MEM32(v + 0x18u) = (uint32_t)sx;
-                MEM32(v + 0x1Cu) = (uint32_t)sy;
-            } else {
-                MEM32(v + 0x18u) = (uint32_t)cx;
-                MEM32(v + 0x1Cu) = (uint32_t)cy;
-            }
+            OhbScreen projected = ohb_project(view, guest_vec(v));
+            MEM32(v + 0x18u) = (uint32_t)projected.x;
+            MEM32(v + 0x1Cu) = (uint32_t)projected.y;
         } else {
             MEM32(v + 0x18u) = sx_raw - OHB_WIDE_SX_BIAS;
         }

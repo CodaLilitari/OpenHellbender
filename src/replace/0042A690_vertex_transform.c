@@ -1,30 +1,33 @@
-/*
- * 0x42A690, vertex_transform: transforms a world vertex into vertex_pool[idx]
- * (0x59D360 + idx * 36), sets outcodes (bit 31 = off-screen) or projects to
- * 16.16 screen coordinates (+0x18 sx, +0x1C sy).
- * cdecl (uint32_t idx, const int32_t *pos), void.
- *
- * In Hor+ widescreen (--wide), valid projected sx values left of x = 0 are
- * negative and would collide with bit 31 (0x80000000 = clipped outcode) tested
- * by 0x40F7B0 (polygon_gather) and terrain/sky visibility checks. We add
- * +OHB_WIDE_SX_BIAS to in-frustum sx here (main 3D viewport only) and strip it
- * in 0x437F90 (polygon_scan) right before 0x403EF0 (d3d_frame_build).
- */
-#include "replace.h"
-#include "widescreen.h"
+/* Transform a model vertex into the pool, then clip or project it.
+ * Only the main Hor+ view biases sx. polygon_scan removes the bias before
+ * Direct3D submission, keeping negative screen x distinct from clip flags. */
+#include "projection_guest.h"
 
 void sub_0042A690(void) {
-    if (g_alias_entry || ohb_use_lifted(0x0042A690u) || !ohb_wide_main_3d()) {
-        sub_0042A690_lifted();
-        return;
+    OR_LIFTED(0x0042A690u, sub_0042A690_lifted);
+    ENTER(0x0042A690u);
+    uint32_t vertex = OHB_POOL_BASE + ARG(0) * OHB_VERTEX_SIZE;
+    OhbVec3 point = guest_vec(ARG(1));
+    OhbVec3 camera = guest_vec(0x5B37D8u);
+    unsigned shift = MEM8(0x5125E8u);
+    /* This one spill outlives the call. 0x456520 calls us (two args),
+     * then 0x458280 (one arg), whose [ebp-12] can be read before command
+     * 10 sets it. 0x458367 copies that word into the queued polygon.
+     * Match 0x42A6E5 at entry ESP - 0x80 + 0x74, outside the math API. */
+    MEM32(g_esp - 12u) = (uint32_t)point.y - (uint32_t)camera.y;
+    OhbVec3 p = guest_transform(point, camera, shift);
+    unsigned code = guest_clip_project(vertex, p);
+    guest_write_vec(vertex, p);
+    MEM32(vertex + 20u) = 0xffffu;
+    MEM32(vertex + 32u) = 0;
+
+    g_eax = (uint32_t)p.x;
+    if (code == OHB_CLIP_BEHIND) {
+        uint32_t dx = (uint32_t)point.x - (uint32_t)camera.x;
+        g_ecx = (dx & 0xffffff00u) | shift;
+    } else {
+        g_ecx = code ? 0x80000000u | code : (uint32_t)p.x;
     }
-    uint32_t idx = ARG(0);
-    sub_0042A690_lifted();
-    uint32_t v = 0x0059D360u + idx * 36u;
-    int32_t x = (int32_t)MEM32(v + 0u);
-    int32_t y = (int32_t)MEM32(v + 4u);
-    int32_t z = (int32_t)MEM32(v + 8u);
-    if (z > 0 && x >= -z && x <= z && y >= -z && y <= z) {
-        MEM32(v + 0x18u) += OHB_WIDE_SX_BIAS;
-    }
+    if (code) g_edx = (uint32_t)p.x;
+    guest_return(0x70u);
 }

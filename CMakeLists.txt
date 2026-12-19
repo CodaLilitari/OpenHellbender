@@ -29,6 +29,7 @@ include(${PCRECOMP}/cmake/pcrecomp_gen.cmake)
 # docs/replacements.md): the lifted ones they take the place of are renamed
 # sub_XXXXXXXX_lifted, here at configure time as after each lift.
 file(GLOB REPLACE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/replace/*.c")
+list(APPEND REPLACE_SOURCES src/engine/math/projection.c)
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
   execute_process(COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/replacements.py

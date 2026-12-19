@@ -18,10 +18,10 @@ Next: the renderer's functions (Phase 3 needs them first), the input and the mis
 
 ## Phase 2: replace (started)
 
-Readable C takes the place of lifted functions, one batch at a time. No hook DLL is needed, because the recomp already builds every function from C: a replacement takes the lifted function's place in the build. How it takes that place (the lifter leaving the function out, or the link preferring ours) is the first job of this phase, with the trace recorder.
+Readable C takes the place of lifted functions one batch at a time. The build keeps each lifted body available under a different name for comparisons. Native engine code in [src/engine/math](../src/engine/math) uses ordinary C types. Adapters in [src/replace](../src/replace) translate between those types and the registers and memory of the 32-bit host.
 
 - **Traces:** scripted, headless runs of the unmodified recomp (`--key`, `--fake-pad`, `--fake-mouse`, `--shot`) recorded tick by tick, so a run with replacements can be compared with them, as OpenOutwars does with traces of its original game. Done on Linux: `--replay` and its frame logs ([traces.md](traces.md)).
-- **The ledger:** every replacement, with its address and how it was checked, in [replacements.md](replacements.md). The mechanism is in place, and the first replacement (display list command 1) gives the lifted body's trace.
+- [The ledger](replacements.md) records display list command 1 and five [camera and projection](projection.md) replacements. The math builds independently on 32-bit and 64-bit systems. The game still needs the executable, the generated code and the 32-bit host.
 
 ## Phase 3: modernise (planned)
 

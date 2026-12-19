@@ -30,6 +30,9 @@ All notable changes to this project are documented here. The format follows
   once per pass of the CPU's, not per polygon (`1fc5d0d`).
 
 ### Added
+- Portable fixed-point camera, transform, projection and vertex classification
+  routines. Five game entries use these routines on both hosts. The standalone
+  [math tests](docs/projection.md) also run on 64-bit systems without game files.
 - **Hor+ widescreen** (`--wide` with `--direct3d`, Linux): true Hor+ widescreen
   at any aspect wider than 4:3 (`--hires 1280x720`, `1920x1080`, `1280x800`,
   `1680x720`, defaulting to `1280x720` when `--hires` is omitted; 4:3 or
