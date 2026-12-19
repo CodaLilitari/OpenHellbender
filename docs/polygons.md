@@ -76,6 +76,39 @@ At frame 300 exactly 262 dwords differed, all at `0x650518 + 32 * i`.
 All 740 picture hashes and the Direct3D batch log still matched. This
 experiment only covers the paths exercised by the script.
 
+## Command 24 and queue playback
+
+In addition to command 37, the [corner handlers](../src/replace/polygon_command.h)
+use the same gather, texture adjustment and draw stages. Command 24 has
+triples at +24. Each gives a local index, U and V. Add `[0x50C438]` to
+the index, write the global index at `0x654390 + 4 * i` and update the
+pool before gathering. Repeated indices see the last UV pair.
+
+- `0x458140` enqueues a single face. `0x458280` collects from a list and
+  can flush previously queued faces even when the new list is empty.
+  A full queue skips new faces before incrementing `[0x50C440]`.
+  Both preserve the 500-record bound. Keep the game's sort at `0x4AD4A0`
+  so equal keys retain the same order as the reference.
+- `0x457AE0` submits an already culled face in the sorted pass with span
+  routine `0x4A01E9`. `0x458500` tests facing itself. It selects `0x4A7892`
+  for shadows or `0x4A6360` / `0x4A770B` according to `[0x5126E4]`.
+  The latter uses the existing colour mix at `0x5B3A18` despite calling
+  the lighting function at `0x4585F9..0x45862F`.
+- `0x48A6A0` shifts the three signed products by 16 **before** summing,
+  negates the sum and clamps to 0..65535. It then blends from ambient
+  `[0x51138C]` toward 65535 and clamps again. Dividing by 65536 in this
+  step means maximum diffuse at zero ambient gives 65534.
+
+The synthetic queue test substitutes command sizes for the four fixture
+opcodes, observes material binds at `0x48A150` and captures scan calls
+at `0x437F90`. It uses the actual generated sort and compares records,
+the order table, pool, scratch, lighting, registers and draw events.
+The 12,000 list cases divide evenly across collect-only, sorted and
+shadow modes, including empty lists, repeated material, equal depths,
+default list addresses, both command 10 paths and a nearly full queue.
+Only the synthetic test forced the shadow queue loop. Ordinary shadow
+rendering elsewhere can call `0x458500` without going through that loop.
+
 ## Checks on 19 December 2026
 
 The first command needs just a C11 compiler. The comparison scripts also
@@ -128,3 +161,38 @@ unset. The enhanced picture's SHA-256 was
 The standalone C also passed MSVC x64 with /W4 /WX. The Windows x86
 host built and bound 455 native and 52 shimmed imports with zero unresolved
 in a dry run. Only Linux gameplay is covered here.
+
+### Queue extension
+
+With the five queue, lighting and corner entries included, the synthetic
+test covered 19 × 12,000 cases on each of Linux x86 and x86-64. The short
+mission comparisons above stayed identical. Appending
+`,00457AE0,00458140,00458280,00458500,0048A6A0` to the reference
+selection gave 1,670,834 generated body entries at 16:9 versus zero by
+default. The independently selected references kept Hor+ enabled.
+
+The longer test uses the same host and INI with the built-in demo.
+Run once in software and again with
+`--direct3d --wide --hires 1280x800 --d3d-log demo.d3d`, choosing
+distinct output names for each run. The replay watchdog exits with 4.
+
+```sh
+build-linux/hellbender --run --headless --mute --start demo --replay \
+  --watchdog 180 --frame-log demo.frames --profile demo.profile \
+  --state-dump 1337 demo.bin
+```
+
+| Check | Software | 1280 × 800 |
+| --- | ---: | ---: |
+| Frames | 4,942 | 4,950 |
+| Command 37 | 934,165 | 1,135,591 |
+| End data hash | `b3137208d2dfd305` | `dbd22b425c224dfd` |
+
+The frame logs, profiles, frame-1337 dumps and Direct3D batch log matched
+the camera baseline. The Direct3D reference included temporary queue
+counters. They saw 7,660 records after command 10 and 806,742 without it.
+All 814,402 went to the ordinary loop. The same +8 perturbation as above
+changed 4,929 data hashes while all picture hashes, the call profile and
+the batch log still matched. At frame 1337, the 89 changed dwords were
+again confined to +8. No game files, diagnostic builds or captures belong
+in this repository.

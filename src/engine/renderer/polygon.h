@@ -38,6 +38,11 @@ OhbFacing ohb_facing(OhbFacePlane plane, OhbVec3 camera);
 unsigned ohb_texture_divisor(uint32_t dimension);
 int32_t ohb_texture_coord(int32_t value, unsigned divisor, int32_t offset);
 
+/* Shading for command 24. Diffuse and final intensity are in [0, 65535]. */
+typedef struct { uint32_t diffuse, intensity; } OhbLighting;
+OhbLighting ohb_polygon_light(OhbVec3 normal, OhbVec3 light, int32_t ambient);
+uint32_t ohb_polygon_color(int32_t selector, int32_t low, int32_t high, int32_t mix);
+
 /* Build the ordered edge list. Return -1 for insufficient output capacity.
  * Points exactly on a side plane are outside during polygon clipping. */
 int ohb_clip_steps(OhbPlane plane, const OhbVec3 *points, unsigned count,

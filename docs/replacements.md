@@ -46,6 +46,11 @@ The rules a replacement keeps: it is called with `g_esp` at the dummy return add
 | `0x4580F0` | Compare signed polygon depths | [polygon_depth_compare](../src/replace/004580F0_polygon_depth_compare.c) | [Polygon checks](polygons.md) |
 | `0x4597D0` | Handle textured display command 37 | [dl_polygon_textured](../src/replace/004597D0_dl_polygon_textured.c) | [Polygon checks](polygons.md) |
 | `0x48A310` | Scale and offset texture coordinates | [polygon_vertex_fixup](../src/replace/0048A310_polygon_vertex_fixup.c) | [Polygon checks](polygons.md) |
+| `0x457AE0` | Apply queued corner attributes and shading | [polygon_draw_queued](../src/replace/00457AE0_polygon_draw_queued.c) | [Queue checks](polygons.md#command-24-and-queue-playback) |
+| `0x458140` | Queue one visible command 24 | [polygon_queue_one](../src/replace/00458140_polygon_queue_one.c) | [Queue checks](polygons.md#command-24-and-queue-playback) |
+| `0x458280` | Collect, sort and submit queued faces | [queue_display_polygons](../src/replace/00458280_queue_display_polygons.c) | [Queue checks](polygons.md#command-24-and-queue-playback) |
+| `0x458500` | Handle command 24 and shadow polygons | [dl_polygon_corners](../src/replace/00458500_dl_polygon_corners.c) | [Queue checks](polygons.md#command-24-and-queue-playback) |
+| `0x48A6A0` | Compute fixed-point face lighting | [polygon_light](../src/replace/0048A6A0_polygon_light.c) | [Queue checks](polygons.md#command-24-and-queue-playback) |
 
 ## Widescreen hooks
 

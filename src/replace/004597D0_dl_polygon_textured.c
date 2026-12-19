@@ -1,6 +1,6 @@
 /* Display-list command 37. The zero plane is unconditional. Even if the
  * gather rejects the polygon, fixup and draw see its resulting count. */
-#include "polygon_guest.h"
+#include "polygon_command.h"
 
 void sub_004597D0(void) {
     OR_LIFTED(0x004597D0u, sub_004597D0_lifted);
@@ -18,22 +18,11 @@ void sub_004597D0(void) {
     g_edi = cmd;
     MEM32(g_esp - 4u) = g_esi;
 
-    OhbFacePlane plane = {guest_vec(cmd + 8u), ohb_signed32(MEM32(cmd + 20u))};
-    OhbFacing face = ohb_facing(plane, guest_vec(0x5B37D8u));
-    g_ecx = (uint32_t)(face.dot >> 32);
-    g_edx = (uint32_t)(((uint64_t)plane.constant - face.dot) >> 32);
-    polygon_test((uint32_t)face.visible);
-    if (face.visible) {
-        MEM32(0x59D10Cu) = 0x4A7C18u;
-        MEM32(0x667100u) = 13;
-        MEM32(0x6670FCu) = 5;
+    if (polygon_facing(cmd)) {
+        polygon_span(0x4A7C18u, 13, 5);
         g_eax = indices;
         g_ecx = MEM32(cmd + 4u);
-        polygon_push(indices);
-        polygon_push(g_ecx);
-        polygon_call(sub_0040F7B0, 8u);
-        polygon_call(sub_0048A310, 0);
-        polygon_call(sub_0040F8E0, 0);
+        polygon_submit(indices, g_ecx);
     }
     g_esp += 24u;
     g_ebp = saved_ebp;

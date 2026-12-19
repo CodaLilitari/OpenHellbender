@@ -43,6 +43,32 @@ int32_t ohb_texture_coord(int32_t value, unsigned divisor, int32_t offset) {
     return ohb_signed32((uint32_t)coordinate);
 }
 
+static uint32_t clamp_light(int32_t value) {
+    if (value < 0) return 0;
+    if (value > 65535) return 65535;
+    return (uint32_t)value;
+}
+
+OhbLighting ohb_polygon_light(OhbVec3 normal, OhbVec3 light, int32_t ambient) {
+    /* Each product loses 16 bits separately. The facing test above uses
+     * a full-precision dot product, which can round differently. */
+    uint32_t dot = (uint32_t)mul16(normal.x, light.x)
+                 + (uint32_t)mul16(normal.y, light.y)
+                 + (uint32_t)mul16(normal.z, light.z);
+    uint32_t diffuse = clamp_light(ohb_signed32(0u - dot));
+    int32_t range = ohb_signed32(65535u - (uint32_t)ambient);
+    uint32_t value = (uint32_t)ambient + (uint32_t)mul16(range, (int32_t)diffuse);
+    OhbLighting result = {diffuse, clamp_light(ohb_signed32(value))};
+    return result;
+}
+
+uint32_t ohb_polygon_color(int32_t selector, int32_t low, int32_t high, int32_t mix) {
+    int32_t delta = ohb_signed32((uint32_t)high - (uint32_t)low);
+    uint32_t shade = selector < 0 ? 0u - (uint32_t)selector :
+                     (uint32_t)low + (uint32_t)mul16(delta, mix);
+    return shade * 0x01010101u;
+}
+
 static int32_t axis(OhbPlane plane, OhbVec3 p) {
     return plane == OHB_RIGHT || plane == OHB_LEFT ? p.x : p.y;
 }

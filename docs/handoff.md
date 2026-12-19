@@ -4,12 +4,14 @@ Where the work stands and what to pick up next. The [roadmap](roadmap.md) says w
 
 ## Polygon path, 19 December 2026
 
-Fourteen more [entries](replacements.md) bring the total to 20 full
-replacements. Command 37 reaches the existing scan code through native
-gathering, clipping, texture adjustment and draw dispatch. See the
-[polygon checks](polygons.md) for the replay and comparison commands.
-The queue's third word is visible in game data even though neither draw
-loop reads it. Preserve it while converting the queue and command 24.
+Nineteen more [entries](replacements.md) bring the total to 25 full
+replacements. Commands 24 and 37 reach the existing scan code through
+native gathering, clipping, texture adjustment and draw dispatch. The
+queue keeps the third word for game data parity even though neither draw
+loop reads it. See the [polygon checks](polygons.md) for the comparison
+commands, including the generated sort, material and shadow boundaries.
+The regular scan routine at `0x437F90` and material binding at `0x48A150`
+remain substantial dependencies.
 
 ## Portable camera and projection, 19 December 2026
 

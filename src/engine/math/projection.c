@@ -1,12 +1,6 @@
 #include "projection.h"
 #include "fixed.h"
 
-/* Bits 16..47 of a signed product. Shift unsigned so negative products
- * round down on every host, without relying on signed right shift. */
-static int32_t mul16(int32_t a, int32_t b) {
-    return ohb_signed32((uint32_t)((uint64_t)((int64_t)a * b) >> 16));
-}
-
 static int32_t dot(OhbVec3 row, OhbVec3 delta, unsigned shift) {
     uint32_t sum = (uint32_t)mul16(row.x, delta.x)
                  + (uint32_t)mul16(row.y, delta.y)

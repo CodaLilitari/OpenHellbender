@@ -97,6 +97,14 @@ static int submission(void) {
     CHECK(ohb_texture_coord(-31, 16, 5) == 4);
     CHECK(ohb_texture_coord(INT32_MIN, 0, -7) == INT32_MIN);
     CHECK(ohb_texture_coord(2, 2, INT32_MAX) == INT32_MIN);
+    OhbVec3 normal = {65536,0,0}, light = {-65536,0,0};
+    OhbLighting lit = ohb_polygon_light(normal, light, 0);
+    CHECK(lit.diffuse == 65535 && lit.intensity == 65534);
+    light.x = 65536;
+    lit = ohb_polygon_light(normal, light, 13000);
+    CHECK(!lit.diffuse && lit.intensity == 13000);
+    CHECK(ohb_polygon_color(-43, 100, 200, 32768) == 0x2b2b2b2bu);
+    CHECK(ohb_polygon_color(0, 100, 200, 32768) == 0x96969696u);
     return 0;
 }
 
