@@ -2,6 +2,14 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
+## Agent control, 19 December 2026
+
+Use the [Python API or stdio MCP server](agent.md) to pause one Linux
+replay, steer it and inspect the picture and flight words. The option
+is off by default. Run `tools/test_agent_replay.py` to verify that
+pausing and reading the picture preserve the trace. The MCP test uses
+a real client and a private game. Both tests require an agent build.
+
 ## Standalone geometry, 19 December 2026
 
 Build `ohb_geometry` with [these commands](../README.md#build-just-the-geometry-library).

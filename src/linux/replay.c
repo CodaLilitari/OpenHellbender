@@ -52,6 +52,9 @@
 
 #include "win32hle.h"
 #include "replay.h"
+#ifdef OHB_AGENT
+#include "agent.h"
+#endif
 #ifdef RECOMP_TRACE
 #include "profile.h"
 #endif
@@ -240,6 +243,9 @@ static void park(uint32_t ms) {
 
 /* ---- the clock moves -------------------------------------------------------- */
 
+#ifdef OHB_AGENT
+static uint64_t picture_hash(void);
+#endif
 static void advance(uint64_t us) {
     __atomic_store_n(&g_now_us, g_now_us + us, __ATOMIC_RELEASE);
 #ifdef RECOMP_TRACE
@@ -273,6 +279,12 @@ static void advance(uint64_t us) {
         }
         hle_exit(4);
     }
+#ifdef OHB_AGENT
+    /* Quiescent point, after the scripted actions and other threads. Empty
+     * message queues also get here, so a menu need not present a frame. */
+    if (agent_active())
+        agent_tick(g_now_us, g_frames, picture_hash, data_hash, g_key);
+#endif
 }
 
 

@@ -9,33 +9,19 @@ import collections
 import filecmp
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tempfile
 
 if __package__:
     from . import trace_compare
+    from .private_game import stage
 else:
     import trace_compare
+    from private_game import stage
 
 MODES = ("software", "d3d", "wide")
 WATCH = ("611c18", "5112e8", "64fd20", "512664", "62d5e4")
-
-
-def stage(source, ini, game, movies):
-    (game / "system").mkdir(parents=True)
-    (game / "data").mkdir()
-    for name in ("HELLBEND.EXE", "SMACKW32.DLL", "system/GAME.POD",
-                 "system/STARTUP.POD", "system/HELLBEND.INF"):
-        shutil.copyfile(source / name, game / name)
-    shutil.copyfile(ini, game / "system/HELLBEND.INI")
-    if movies:
-        story = game / "system/Story"
-        story.mkdir()
-        for path in (source / "system/Story").iterdir():
-            if path.is_file() and path.suffix.lower() == ".smk":
-                shutil.copyfile(path, story / path.name)
 
 
 def run(exe, root, source, ini, mode, campaign):
@@ -128,8 +114,6 @@ def coverage(root, mode, campaign):
 def compare(options, mode):
     with tempfile.TemporaryDirectory(prefix="ohb-replay-") as temp:
         root = Path(temp).resolve()
-        if any((p / ".git").exists() for p in root.parents):
-            raise ValueError("Set TMPDIR to scratch space outside a checkout")
         ref, new = root / "baseline", root / "candidate"
         ini = options.ini or options.game / "system/HELLBEND.INI"
         for exe, dest in ((options.baseline, ref), (options.candidate, new)):

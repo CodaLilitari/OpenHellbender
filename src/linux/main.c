@@ -37,6 +37,9 @@
 #include "pe_loader.h"
 #include "host.h"
 #include "replay.h"
+#ifdef OHB_AGENT
+#include "agent.h"
+#endif
 #include "d3d_log.h"
 #include "d3d_record.h"
 #include "widescreen.h"
@@ -909,6 +912,43 @@ static uint32_t frame_rgb(const uint8_t *row, int x, int bpp, const uint32_t *pa
     return v & 0xFFFFFFu;
 }
 
+#ifdef OHB_AGENT
+/* Observe the replay's own buffers without repainting the UI or writing
+ * a file. The enhanced target may be absent before the first 3D frame. */
+int agent_image(int enhanced) {
+    int w = g_w, h = g_h, pitch = g_w * 4, bits = 32;
+    const uint32_t *large = NULL, *pal = NULL;
+    const uint8_t *pixels = (const uint8_t *)g_screen;
+    uint32_t source = 0;
+    if (enhanced && hle_d3d_enhanced_frame(&large, &w, &h, NULL)) {
+        source = 2;
+        pixels = (const uint8_t *)large;
+        pitch = w * 4;
+    } else if (hle_dd_frame(&pixels, &w, &h, &pitch, &bits, &pal, NULL)) {
+        source = 1;
+    } else {
+        pixels = (const uint8_t *)g_screen;
+        w = g_w; h = g_h; pitch = w * 4; bits = 32;
+    }
+    if (!pixels || w < 1 || w > 4096 || h < 1 || h > 2160 ||
+        (bits != 8 && bits != 16 && bits != 32) || pitch < w * (bits / 8)) return 0;
+    uint32_t header[] = {(uint32_t)w, (uint32_t)h, source};
+    if (!agent_write(header, sizeof header)) return 0;
+    uint8_t rgb[4096 * 3];
+    for (int y = 0; y < h; ++y) {
+        const uint8_t *row = pixels + (size_t)y * pitch;
+        for (int x = 0; x < w; ++x) {
+            uint32_t c = frame_rgb(row, x, bits, pal);
+            rgb[3*x] = (uint8_t)(c >> 16);
+            rgb[3*x+1] = (uint8_t)(c >> 8);
+            rgb[3*x+2] = (uint8_t)c;
+        }
+        if (!agent_write(rgb, (unsigned)w * 3u)) return 0;
+    }
+    return 1;
+}
+#endif
+
 /* --hires-shot: the enhanced picture (the batches at --hires size), taken
  * where a --shot of the same file name would take the game's. */
 #define MAX_HIRES_SHOTS 16
@@ -1107,6 +1147,9 @@ static void usage(void) {
            "                  [--replay [--replay-step MS] [--frame-log FILE] [--trace-dword ADDR]\n"
            "                            [--state-dump F FILE]]\n");
     replay_help();
+#ifdef OHB_AGENT
+    printf("  --agent-fd N          inherited local control socket (needs --run --headless --replay --watchdog S)\n");
+#endif
 #ifdef RECOMP_TRACE
     fflush(stdout);
     fprintf(stderr, "function tracing (this build):\n");
@@ -1156,6 +1199,14 @@ int main(int argc, char **argv) {
         if (pad_linux_arg(argc, argv, &i)) continue;
         if (!strcmp(argv[i], "--run")) run = 1;
         else if (!strcmp(argv[i], "--headless")) g_headless = 1;
+#ifdef OHB_AGENT
+        else if (!strcmp(argv[i], "--agent-fd")) {
+            if (++i == argc || !agent_open(argv[i])) {
+                fprintf(stderr, "[agent] expected one inherited Unix stream socket\n");
+                return 1;
+            }
+        }
+#endif
         else if (!strcmp(argv[i], "--direct3d")) g_direct3d = 1, hle_d3d_dx3 = 1;
         else if (!strcmp(argv[i], "--hires") && i + 1 < argc) {
             if (!parse_hires(argv[++i])) {
@@ -1238,6 +1289,12 @@ int main(int argc, char **argv) {
         }
     }
 
+#ifdef OHB_AGENT
+    if (agent_active() && (!run || !g_headless || !replay_on() || !g_watchdog_s || g_watchdog_s > 3600)) {
+        fprintf(stderr, "[agent] requires --run --headless --replay --watchdog 1..3600\n");
+        return 1;
+    }
+#endif
     if (g_wide) {
         if (!g_direct3d) {
             fprintf(stderr, "[wide] --wide draws the Direct3D batches wider: add --direct3d (ignoring --wide)\n");

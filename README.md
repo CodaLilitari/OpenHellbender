@@ -178,6 +178,10 @@ Every option, the in-game controls and the scripted test options are in
   keeping the 640-wide cockpit centred with plain metallic side panels and
   full-width 3D in HUD-only/chase views. Drawn in software for now; GPU back
   ends and HD texture packs come next.
+- **[Agent controls and MCP](docs/agent.md)** on Linux and WSL let a
+  Python script or MCP client step a private headless game, hold flight
+  controls, inspect state and request a PNG. Build with
+  `-DHELLBENDER_AGENT=ON` to enable the local replay hook.
 - **Settings that stick (Linux):** options changed in the game are written
   back into `system\HELLBEND.INI` in place, as on Windows.
 - **Native Win95 UI on Linux:** opt-in `win32hle` Win95 compositor drawing
