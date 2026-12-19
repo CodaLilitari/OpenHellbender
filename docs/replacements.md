@@ -55,6 +55,7 @@ The rules a replacement keeps: it is called with `g_esp` at the dummy return add
 | `0x437B20` | Interpolate six fields of a software edge | [polygon_edge](../src/replace/00437B20_polygon_edge.c) | [Scan checks](polygons.md#scan-conversion) |
 | `0x437E10` | Normalize UV and depth for perspective spans | [polygon_perspective](../src/replace/00437E10_polygon_perspective.c) | [Scan checks](polygons.md#scan-conversion) |
 | `0x437F90` | Project new vertices and submit Direct3D polygons or software spans | [polygon_scan](../src/replace/00437F90_polygon_scan.c) | [Scan checks](polygons.md#scan-conversion) |
+| `0x4A7C18` | Draw a textured software span for command 37 | [textured_span](../src/replace/004A7C18_textured_span.c) | [Row, state and MCP comparisons](spans.md) |
 
 ## Widescreen hooks
 

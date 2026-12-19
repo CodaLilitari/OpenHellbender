@@ -97,9 +97,15 @@ and the dwords that stay still without the key and move with it:
 |---|---|---|---|---|
 | `0x50CC58` | 0 | 0, -1312, -7582, -9864, -17412 | 0 | moves only while turning |
 | `0x50CC5C` | 0 | 2256, then 18723 | 0 | rises while turning, then holds |
-| `0x5112E8` | 68 | 68 | 68, 115, 127, 327 | rises with the throttle; other values before flight: likely the speed |
+| `0x5112E8` | 68 | 68 | 68, 115, 127, 327 | material index, set at `0x48A2A7` |
 
-They are in the symbol map as guesses. The player's position has not been
+The two turn words remain guesses. The earlier speed interpretation of
+`0x5112E8` was wrong. Command 13 loads its +4 word at `0x48A23E`,
+decrements it and stores that index at `0x48A2A7`. At `0x48A5E7`
+the code reads it back to index records with a stride of 19 dwords.
+Moving the view can change which material was bound last.
+
+The player's position has not been
 found this way yet: the ship sits still at the start of mission 1, and the
 dwords that move with the throttle are mostly the renderer's (`0x5132xx`,
 the span routines' work; `0x526xxx`, per-row tables), which any change of

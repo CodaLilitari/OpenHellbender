@@ -2,6 +2,30 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
+## Software pixels, 19 December 2026
+
+The [command 37 drawer](spans.md) at `0x4A7C18` is the 30th full
+replacement. Use `OHB_LIFTED=004A7C18` for the generated body.
+The portable library now takes an edge pair through indexed pixels.
+It needs a texture page, color buffers and a destination row. Preserve
+the signed light ramp, including occasional reads before row zero.
+The [MCP comparison](spans.md#mcp-pixel-comparison) exposes this case
+with 200 frames per input. The [nine live checks](spans.md#changing-the-software-drawing-size)
+matched all 919,778,728 calls with zero fallbacks. Use the INI's
+`preferredDisplay` to select the drawing size. Compare the same
+observation point when checking hashes. The game can advance between
+the presentation and the pause that follows it.
+The [stdio MCP runs](spans.md#fixed-mcp-replays) matched all 243,276
+window comparisons across the three software sizes. Each fixed replay
+checked all 23 mission starts using the game's skip code.
+
+For the next software drawer, profile `0x4A6360`. It had 36,586,559
+entries in the 666-second software campaign, ahead of `0x4A76AC` at 10,235,498.
+Reuse the row and state checks, after identifying that drawer's own
+scratch and exit paths. The dispatcher at `0x4A9581`, material binding
+at `0x48A150` and Direct3D batch construction at `0x403EF0` still use
+generated code.
+
 ## Agent control, 19 December 2026
 
 Use the [Python API or stdio MCP server](agent.md) to pause one Linux
@@ -21,7 +45,7 @@ or runtime.
 
 ## Polygon path, 19 December 2026
 
-The 23 [polygon entries](replacements.md) bring the total to 29 full
+The 23 [polygon entries](replacements.md) brought the total to 29 full
 replacements. Commands 24 and 37 now use handwritten gathering, clipping,
 texture adjustment and scan conversion. The queue keeps the third word
 for game data parity even though neither draw loop reads it. See the
@@ -33,14 +57,6 @@ that state across a mission change in all three rendering modes.
 The [mission sweeps](polygons.md#sweeping-the-23-mission-starts) matched
 100,905 frames. A separate [run with movies](polygons.md#with-story-movies)
 matched all 42,312 frame rows and the final console hash.
-
-For the next software milestone, follow command 37 across the span
-dispatcher at `0x4A9581` to `0x4A7C18`. The [software sweep](polygons.md#scan-conversion)
-counted 130,068,359 calls into that drawer, 71.12% of the span
-dispatches. Reuse the verified edge pairs and compare the affected
-pixels before replacing that drawer. Material binding
-at `0x48A150` and Direct3D batch construction at `0x403EF0` also still
-use generated code.
 
 ## Portable camera and projection, 19 December 2026
 

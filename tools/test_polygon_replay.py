@@ -2,7 +2,8 @@
 """Compare two traced Linux hosts on identical private copies of a game install.
 
 The short test covers a mission change. --campaign skips through all levels
-without Story movies. See docs/polygons.md for the inputs and limitations.
+without Story movies. --flight adds sustained steering and firing in software.
+See docs/polygons.md and docs/spans.md for the inputs and limitations.
 """
 import argparse
 import collections
@@ -15,20 +16,21 @@ import tempfile
 
 if __package__:
     from . import trace_compare
-    from .private_game import stage
+    from .private_game import SPAN_REPLAYS, span_inputs, stage
 else:
     import trace_compare
-    from private_game import stage
+    from private_game import SPAN_REPLAYS, span_inputs, stage
 
 MODES = ("software", "d3d", "wide")
 WATCH = ("611c18", "5112e8", "64fd20", "512664", "62d5e4")
 
 
-def run(exe, root, source, ini, mode, campaign):
+def run(exe, root, source, ini, mode, campaign, flight=False):
     software = mode == "software"
     movies = mode == "wide" and not campaign
     stage(source, ini, root / "game", movies)
-    seconds = 666 if campaign else 50 if movies else 39
+    replay = "flight" if flight else "campaign"
+    seconds = SPAN_REPLAYS[replay] if campaign else 50 if movies else 39
     args = [exe, "--run", "--headless", "--mute", "--replay", "--start", "new",
             "--key", "0x0D@3", "--watchdog", str(seconds), "--frame-log", "run.frames",
             "--profile", "run.profile"]
@@ -36,11 +38,15 @@ def run(exe, root, source, ini, mode, campaign):
     if movies:
         for t in range(6, 19, 2):
             args += ["--key", f"0x1B@{t}"]
-    for t in range(31 if movies else 20, seconds - 4, 28):
-        args += ["--type", f"IMSTUCK@{t}"]
+    if campaign:
+        args.extend(span_inputs(replay))
+    else:
+        args += ["--type", "IMSTUCK@31" if movies else "IMSTUCK@20"]
     for addr in WATCH:
         args += ["--trace-dword", addr]
-    if campaign:
+    if flight:
+        dumps = (578, 10000, 25000, 40000, 55000)
+    elif campaign:
         dumps = (500, 5000, 15000, 25000)
     elif movies:
         dumps = (500, 1566, 1904)
@@ -58,6 +64,7 @@ def run(exe, root, source, ini, mode, campaign):
     env = os.environ.copy()
     env.pop("OHB_LIFTED", None)
     env.pop("OHB_TEST_POLYGON_PIPE", None)
+    env.pop("OHB_TEST_SPAN_PIPE", None)
     env.setdefault("HLE_D3DTHREADS", "4")
     print(f"{mode} {root.name} ({seconds} virtual seconds)", flush=True)
     with (root / "host.log").open("wb") as log:
@@ -82,6 +89,8 @@ def coverage(root, mode, campaign):
     changes.append((float(rows[-1][0]) / 1000, None))
     target = "004A9581" if mode == "software" else "004261F0"
     required = {"004597D0", "00437F90", target}
+    if mode == "software":
+        required.add("004A7C18")
     observed = collections.defaultdict(set)
     # Attribute only complete profile intervals inside a single level.
     start = end = 0.0
@@ -108,7 +117,7 @@ def coverage(root, mode, campaign):
     if totals["0044BF80"] < levels:
         raise RuntimeError(f"Expected at least {levels} level loads")
     print(f"{totals['0044BF80']} loads, {totals['00437F90']} scans, "
-          f"{totals[target]} calls to {target}")
+          f"{totals[target]} calls to {target}, {totals['004A7C18']} textured spans")
 
 
 def compare(options, mode):
@@ -117,7 +126,8 @@ def compare(options, mode):
         ref, new = root / "baseline", root / "candidate"
         ini = options.ini or options.game / "system/HELLBEND.INI"
         for exe, dest in ((options.baseline, ref), (options.candidate, new)):
-            files = run(exe.resolve(strict=True), dest, options.game, ini, mode, options.campaign)
+            files = run(exe.resolve(strict=True), dest, options.game, ini, mode,
+                        options.campaign, options.flight)
         if trace_compare.compare_frames(ref / "run.frames", new / "run.frames", sys.stdout):
             raise RuntimeError("Frame logs differ")
         for name in files:
@@ -134,7 +144,13 @@ def main():
     parser.add_argument("--ini", type=Path, help="override the initial HELLBEND.INI")
     parser.add_argument("--mode", choices=MODES, help="default covers all three")
     parser.add_argument("--campaign", action="store_true", help="long movie-free mission skip test")
+    parser.add_argument("--flight", action="store_true",
+                        help="software campaign with alternating turns, throttle and fire")
     options = parser.parse_args()
+    if options.flight:
+        if options.mode and options.mode != "software":
+            parser.error("--flight exercises the software drawer")
+        options.mode, options.campaign = "software", True
     if options.baseline.samefile(options.candidate):
         parser.error("Supply two different executable files")
     for mode in (options.mode,) if options.mode else MODES:

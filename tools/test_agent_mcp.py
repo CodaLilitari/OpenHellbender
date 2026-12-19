@@ -61,7 +61,8 @@ async def exercise(options):
         held = ["right", "accelerate"]
         turn = await call("ohb_step", milliseconds=1000, buttons=held)
         assert turn["held"] == held and coast["picture_hash"] != turn["picture_hash"]
-        assert coast["turn_a"] != turn["turn_a"] and coast["speed_word"] != turn["speed_word"]
+        assert coast["turn_a"] != turn["turn_a"]
+        assert turn["speed_word"] == turn["material_index"]
         single = await call("ohb_step", milliseconds=1000, frames=1, buttons=held)
         assert single["advanced_frames"] == 1
         released = await call("ohb_step")
@@ -71,7 +72,7 @@ async def exercise(options):
         assert not (await call("ohb_stop"))["stopped"]
         await call("ohb_state", error=True)
         print(options.mode, "MCP passed", initial["frame"], coast["picture_hash"],
-              turn["picture_hash"], coast["speed_word"], turn["speed_word"], flush=True)
+              turn["picture_hash"], coast["material_index"], turn["material_index"], flush=True)
 
 
 if __name__ == "__main__":

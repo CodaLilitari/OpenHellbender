@@ -110,8 +110,17 @@ actions and other game threads have had their turn. A frame boundary
 or a timer increment can end a step. This keeps the game responsive in
 a menu that is presenting no frames. Steps can run past the time target
 by one clock increment. Inspect `elapsed_us` and `advanced_frames`.
-The 300-second virtual watchdog bounds one session. A real-time watchdog
-still applies. The Python client puts a separate deadline on replies.
+The ordinary session has a 300-second virtual watchdog. A real-time
+watchdog still applies. The Python client puts a separate deadline on
+replies.
+
+The operator can also start a [fixed software replay](spans.md#mcp-pixel-comparison)
+with `--span-replay campaign` (666 virtual seconds) or `--span-replay flight`
+(1,272 virtual seconds). Both require `mode="software"` and `start="new"`.
+The [same scripts as the command-line checks](../tools/private_game.py)
+supply the inputs. In this mode `ohb_step` accepts only an empty button set.
+`held` reports agent buttons, so it stays empty during scripted input.
+The MCP tools cannot select a different script, host, drawer or time limit.
 
 - `frame` counts presented pictures. `virtual_us` measures virtual time.
   `held` is the agent's current button set.
@@ -120,9 +129,18 @@ still applies. The Python client puts a separate deadline on replies.
   samples can differ between presentations. The picture hash covers
   the base game buffer even when the PNG uses the enhanced target.
 - `level_index` reads `0x611C18`. During a mission it runs from 0 to 22.
-  It can hold another value outside flight. `turn_a`, `turn_b` and
-  `speed_word` report the three [experimental flight watches](traces.md#finding-the-games-state-with-dumps).
-  They are raw signed values. Their units and full meanings remain open.
+  It can hold another value outside flight. `turn_a` and `turn_b` are
+  [experimental flight watches](traces.md#finding-the-games-state-with-dumps)
+  with unknown units.
+- `material_index` is the signed word at `0x5112E8` set by command 13.
+  The deprecated alias `speed_word` returns the same value for compatibility.
+  It cannot establish ship speed.
+- Start the server with `--span-drawer native` or `--span-drawer lifted`
+  for a [drawer comparison](spans.md#mcp-pixel-comparison). Only the
+  operator selects the path. Both options add cumulative `native_spans`
+  and `lifted_spans` to state. Every fallback counts toward the latter.
+  The optional socket request `(0, 0, 2)` returns two little-endian
+  64-bit counts at the pause point. The default wire messages are unchanged.
 - `queued_polygons` and `scan_word` read `0x64FD20` and `0x6670F4`.
   The latter is incremented at `0x437F90`. Both can be reset by the game.
 
@@ -156,7 +174,7 @@ image decoding, repeatable restart, coast versus turn and throttle,
 one-frame stepping, key release and stop. The test used MCP Python SDK
 1.30.0 and Pillow 13.0.0.
 
-| Mode | First pause | Coast picture after 1 s | Turn and accelerate after 1 s | Speed word, coast / turn |
+| Mode | First pause | Coast picture after 1 s | Turn and accelerate after 1 s | Material index, coast / turn |
 | --- | ---: | --- | --- | --- |
 | Software | 311 | `0bbd656e97882fdd` | `73b6989c40886731` | 68 / 327 |
 | Direct3D 4:3 | 314 | `ee901ec0468288ea` | `47953837fb676a64` | 68 / 326 |

@@ -21,7 +21,7 @@ Next: the renderer's functions (Phase 3 needs them first), the input and the mis
 Readable C takes the place of lifted functions one batch at a time. The build keeps each lifted body available under a different name for comparisons. Native engine code in [src/engine/math](../src/engine/math) uses ordinary C types. Adapters in [src/replace](../src/replace) translate between those types and the registers and memory of the 32-bit host.
 
 - **Traces:** scripted, headless runs of the unmodified recomp (`--key`, `--fake-pad`, `--fake-mouse`, `--shot`) recorded tick by tick, so a run with replacements can be compared with them, as OpenOutwars does with traces of its original game. Done on Linux: `--replay` and its frame logs ([traces.md](traces.md)).
-- [The ledger](replacements.md) records display list command 1, five [camera and projection](projection.md) entries and 23 [polygon, queue and scan](polygons.md) entries. The geometry library builds independently on 32-bit and 64-bit systems. The game still needs the executable, the generated code and the 32-bit host.
+- [The ledger](replacements.md) records display list command 1, five [camera and projection](projection.md) entries, 23 [polygon, queue and scan](polygons.md) entries and the [software textured span drawer](spans.md). The geometry library builds independently on 32-bit and 64-bit systems. The game still needs the executable, the generated code and the 32-bit host.
 
 ## Phase 3: modernise (planned)
 

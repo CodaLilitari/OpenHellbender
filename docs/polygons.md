@@ -98,8 +98,8 @@ right by 16, looks up the row base at `0x5F1D70 + 4 * row` and skips
 equal pixel columns. The entry count therefore includes empty spans.
 The software mission sweep counted 130,068,359 calls at `0x4A7C18`,
 the same count as the command 37 probe. That is 71.12% of the
-182,886,469 span dispatches. Pixel coverage and time spent in the
-drawer remain unmeasured.
+182,886,469 span dispatches. The [drawer comparison](spans.md) measures
+indexed writes, including overdraw. Entry counts do not measure CPU time.
 
 ## The queue's third word
 
@@ -354,7 +354,8 @@ including profiles, state dumps, batch logs and the enhanced Hor+ picture.
 The five short mission and demo checks below compare **6,841,487 vertices** across
 2,452,627 calls. The five runs include 3,907,092 signed Direct3D screen
 positions and 20,606,649 software spans. These are observations at call
-boundaries. The game still draws pixels and manages textures.
+boundaries. [Separate span tests](spans.md) check the indexed pixels
+for command 37. The game still manages textures and other drawers.
 
 ### Queue extension
 

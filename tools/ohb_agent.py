@@ -8,9 +8,9 @@ import tempfile
 import time
 
 if __package__:
-    from .private_game import stage
+    from .private_game import SPAN_REPLAYS, span_inputs, stage
 else:
-    from private_game import stage
+    from private_game import SPAN_REPLAYS, span_inputs, stage
 
 
 BUTTONS = ("left", "right", "up", "down", "accelerate", "decelerate",
@@ -19,6 +19,7 @@ MODES = {"software": (), "d3d": ("--direct3d",),
          "wide": ("--direct3d", "--wide", "--hires", "960x540")}
 COMMAND = struct.Struct("<3I")
 STATE = struct.Struct("<12Q")
+SPAN_COUNTS = struct.Struct("<2Q")
 LIMIT_SECONDS = 300
 
 
@@ -29,26 +30,39 @@ def signed(value):
 class Game:
     """Single-owner, synchronous session. Use as a context manager."""
 
-    def __init__(self, host, game, mode="software", start="new", ini=None):
+    def __init__(self, host, game, mode="software", start="new", ini=None, *,
+                 span_drawer=None, span_replay=None):
         if mode not in MODES or start not in ("new", "demo"):
             raise ValueError("Expected software, d3d or wide and new or demo")
-        self.mode, self.start = mode, start
+        if span_drawer not in (None, "native", "lifted"):
+            raise ValueError("Expected native or lifted span drawer")
+        if span_replay is not None and (span_replay not in SPAN_REPLAYS or
+                                        (mode, start) != ("software", "new")):
+            raise ValueError("A span replay requires a known script and a new software game")
+        self.mode, self.start, self.span_drawer = mode, start, span_drawer
+        self.span_replay = span_replay
+        self.limit_seconds = SPAN_REPLAYS.get(span_replay, LIMIT_SECONDS)
         self.child = self.sock = None
         self.temp = tempfile.TemporaryDirectory(prefix="ohb-agent-")
         root = Path(self.temp.name)
         try:
             stage(Path(game), ini or Path(game) / "system/HELLBEND.INI", root / "game")
             env = os.environ.copy()
-            for name in ("OHB_LIFTED", "OHB_TEST_POLYGON_PIPE", "HB_MP_HOST", "HB_MP_PORT", "HB_MP_BIND"):
+            for name in ("OHB_LIFTED", "OHB_TEST_POLYGON_PIPE", "OHB_TEST_SPAN_PIPE",
+                         "HB_MP_HOST", "HB_MP_PORT", "HB_MP_BIND"):
                 env.pop(name, None)
             env.setdefault("HLE_D3DTHREADS", "4")
+            if span_drawer == "lifted":
+                env["OHB_LIFTED"] = "004A7C18"
             self.sock, peer = socket.socketpair()
             with peer, (root / "host.log").open("wb") as log:
                 args = [Path(host).resolve(strict=True), "--run", "--headless", "--mute",
-                        "--no-pad", "--replay", "--start", start, "--watchdog", str(LIMIT_SECONDS),
+                        "--no-pad", "--replay", "--start", start, "--watchdog", str(self.limit_seconds),
                         "--agent-fd", str(peer.fileno()), *MODES[mode]]
                 if start == "new":
                     args.extend(("--key", "0x0D@3"))
+                if span_replay:
+                    args.extend(span_inputs(span_replay))
                 self.child = subprocess.Popen(args, cwd=root, env=env, stdin=subprocess.DEVNULL,
                                               stdout=log, stderr=log, pass_fds=(peer.fileno(),))
             self._observe(time.monotonic() + 45)
@@ -70,7 +84,7 @@ class Game:
         return bytes(data)
 
     def _observe(self, deadline):
-        version, us, frame, picture, data, held, level, a, b, speed, queued, scans = STATE.unpack(
+        version, us, frame, picture, data, held, level, a, b, material, queued, scans = STATE.unpack(
             self._read(STATE.size, deadline))
         if version != 1:
             raise RuntimeError("Unsupported OpenHellbender agent protocol")
@@ -78,7 +92,12 @@ class Game:
                            picture_hash=f"{picture:016x}", data_hash=f"{data:016x}",
                            held=[k for i, k in enumerate(BUTTONS) if held & (1 << i)],
                            level_index=signed(level), turn_a=signed(a), turn_b=signed(b),
-                           speed_word=signed(speed), queued_polygons=queued, scan_word=scans)
+                           material_index=signed(material), speed_word=signed(material),
+                           queued_polygons=queued, scan_word=scans)
+        if self.span_drawer:
+            self.sock.sendall(COMMAND.pack(0, 0, 2))
+            native, lifted = SPAN_COUNTS.unpack(self._read(SPAN_COUNTS.size, deadline))
+            self._state.update(native_spans=native, lifted_spans=lifted)
         return self.state()
 
     def state(self):
@@ -101,7 +120,9 @@ class Game:
                 raise ValueError("Choose distinct buttons from " + ", ".join(BUTTONS))
             mask |= 1 << BUTTONS.index(k)
         before = self.state()
-        if before["virtual_us"] + milliseconds * 1000 >= LIMIT_SECONDS * 1000000:
+        if self.span_replay and buttons:
+            raise ValueError("A fixed span replay supplies its own buttons")
+        if before["virtual_us"] + milliseconds * 1000 >= self.limit_seconds * 1000000:
             raise ValueError("This step would reach the replay watchdog. Start a fresh session")
         try:
             self.sock.sendall(COMMAND.pack(milliseconds, frames, mask))

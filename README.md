@@ -29,10 +29,11 @@ HD texture packs, in-game menus, and new netcode. The
 - **Phase 2, replacing the lifted code, has begun.** Replays on a virtual
   clock repeat exactly, traces record each frame's picture and the game's
   data, and a replaced function must give the same trace as the lifted one
-  ([ledger](docs/replacements.md)). Twenty-nine game functions now have
-  handwritten implementations, including the [camera](docs/projection.md)
-  and [polygon path](docs/polygons.md). Three of these also participate
-  in the ten coordinated widescreen hooks. The game still uses its
+  ([ledger](docs/replacements.md)). Thirty game functions now have
+  handwritten implementations, including the [camera](docs/projection.md),
+  [polygon path](docs/polygons.md) and [textured span drawer](docs/spans.md).
+  Three of these also participate in the ten coordinated widescreen
+  hooks. The game still uses its
   32-bit host. See [the handoff](docs/handoff.md) for the next steps.
 - **Upstream:** fixes the faithful recomp needs also go to
   [sp00nznet/hellbender](https://github.com/sp00nznet/hellbender) and
@@ -40,7 +41,7 @@ HD texture packs, in-game menus, and new netcode. The
 
 ## Build just the geometry library
 
-The camera, projection and polygon code builds on its own with CMake 3.20+
+The camera, projection, polygon and span code builds on its own with CMake 3.20+
 and a C11 compiler. This also works on a 64-bit machine without game files,
 SDL or pcrecomp. Use a fresh directory for this build.
 
@@ -55,7 +56,9 @@ camera and texture mapping and returns vertices ready for scan conversion.
 The [software scan API](src/engine/renderer/scan.h) turns those vertices
 into pairs of edges for each row. The [comparison test](docs/polygons.md#standalone-geometry)
 checks vertices, signed screen coordinates and software spans against
-the running recompilation. Pixel drawing still uses the game host.
+the running recompilation. The [span API](src/engine/renderer/span.h)
+draws command 37 into an indexed row using a supplied texture page and
+color tables. The game host still binds materials and selects drawers.
 
 ## Bring your own copy
 

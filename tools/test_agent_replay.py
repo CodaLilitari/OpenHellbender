@@ -1,5 +1,6 @@
 """A controller which only pauses and reads pictures must preserve the trace."""
 import argparse
+import os
 from pathlib import Path
 import socket
 import subprocess
@@ -7,11 +8,11 @@ import sys
 import tempfile
 
 if __package__:
-    from .ohb_agent import COMMAND, MODES, STATE
+    from .ohb_agent import COMMAND, MODES, SPAN_COUNTS, STATE
     from .private_game import stage
     from .trace_compare import compare_frames
 else:
-    from ohb_agent import COMMAND, MODES, STATE
+    from ohb_agent import COMMAND, MODES, SPAN_COUNTS, STATE
     from private_game import stage
     from trace_compare import compare_frames
 
@@ -33,15 +34,18 @@ def run(options, folder, action):
            "--frame-log", "trace.frames", *MODES[options.mode]]
     if options.mode != "software":
         cmd.extend(("--d3d-log", "batches.log"))
+    env = os.environ.copy()
+    for name in ("OHB_LIFTED", "OHB_TEST_POLYGON_PIPE", "OHB_TEST_SPAN_PIPE"):
+        env.pop(name, None)
     if action == "passive":
-        result = subprocess.run(cmd, cwd=folder, timeout=180,
+        result = subprocess.run(cmd, cwd=folder, timeout=180, env=env,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         assert result.returncode == 4
         return
     controller, peer = socket.socketpair()
     with controller, peer:
         controller.settimeout(180)
-        proc = subprocess.Popen([*cmd, "--agent-fd", str(peer.fileno())], cwd=folder,
+        proc = subprocess.Popen([*cmd, "--agent-fd", str(peer.fileno())], cwd=folder, env=env,
                                 pass_fds=(peer.fileno(),), stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL)
         peer.close()
@@ -53,6 +57,13 @@ def run(options, folder, action):
                 state = STATE.unpack(read(controller, STATE.size))
                 assert state[1] >= first[1] + 6000000 and state[2] > 0
                 for attempt in range(2):
+                    controller.sendall(COMMAND.pack(0, 0, 2))
+                    counts = SPAN_COUNTS.unpack(read(controller, SPAN_COUNTS.size))
+                    if options.mode == "software":
+                        assert counts[0] > 0 and counts[1] == 0
+                    if attempt:
+                        assert previous_counts == counts
+                    previous_counts = counts
                     controller.sendall(COMMAND.pack(0, 0, 1))
                     w, h, source = COMMAND.unpack(read(controller, COMMAND.size))
                     assert 1 <= w <= 4096 and 1 <= h <= 2160 and source <= 2

@@ -20,11 +20,12 @@ Milliseconds = Annotated[int, Field(strict=True, ge=1, le=10000)]
 Frames = Annotated[int, Field(strict=True, ge=0, le=1000)]
 
 
-def serve(host, game, ini):
+def serve(host, game, ini, span_drawer=None, span_replay=None):
+    controls = ("Use a new software game and leave buttons empty for the fixed replay. "
+                if span_replay else "Supply the whole held button set each step. ")
     server = FastMCP("OpenHellbender", instructions=(
         "Use ohb_start once, then ohb_view, ohb_state and ohb_step. "
-        "Time stops between steps. Supply the whole held button set each step. "
-        "Use ohb_stop to discard this private game."))
+        "Time stops between steps. " + controls + "Use ohb_stop to discard this private game."))
     lock = Lock()
     session = None
 
@@ -41,7 +42,8 @@ def serve(host, game, ini):
         with lock:
             if session is not None:
                 raise ValueError("Use ohb_stop before starting another game")
-            candidate = Game(host, game, mode, start, ini)
+            candidate = Game(host, game, mode, start, ini, span_drawer=span_drawer,
+                             span_replay=span_replay)
             try:
                 result = candidate.step(6000)
             except BaseException:
@@ -52,7 +54,7 @@ def serve(host, game, ini):
 
     @server.tool()
     def ohb_state() -> dict:
-        """Read the pause point. Level index is zero-based. Turn and speed are raw words."""
+        """Read the pause point. speed_word is a deprecated alias for material_index."""
         with lock:
             return current().state()
 
@@ -101,5 +103,10 @@ if __name__ == "__main__":
     parser.add_argument("--host", type=Path, required=True, help="Linux host built with HELLBENDER_AGENT=ON")
     parser.add_argument("--game", type=Path, required=True, help="Installed game directory")
     parser.add_argument("--ini", type=Path, help="Optional clean HELLBEND.INI")
+    parser.add_argument("--span-drawer", choices=("native", "lifted"),
+                        help="Compare 0x4A7C18 and include actual path counts in state")
+    parser.add_argument("--span-replay", choices=("campaign", "flight"),
+                        help="Run a fixed software comparison script with interactive input disabled")
     options = parser.parse_args()
-    serve(options.host.resolve(strict=True), options.game.resolve(strict=True), options.ini)
+    serve(options.host.resolve(strict=True), options.game.resolve(strict=True), options.ini,
+          options.span_drawer, options.span_replay)

@@ -12,6 +12,7 @@
 static int channel = -1;
 static uint64_t until_us, until_frame;
 static uint32_t held;
+static uint64_t spans[2]; /* native, lifted, including fallbacks */
 /* left, right, up, down, accelerate, decelerate, fire, enter, escape */
 static const uint8_t keys[] = {0x25, 0x27, 0x26, 0x28, 'X', 'Z', 0x20, 0x0d, 0x1b};
 
@@ -30,6 +31,10 @@ int agent_open(const char *value) {
 }
 
 int agent_active(void) { return channel >= 0; }
+
+void agent_record_span(int lifted) {
+    if (channel >= 0) ++spans[lifted != 0];
+}
 
 int agent_write(const void *data, unsigned size) {
     const uint8_t *p = data;
@@ -72,6 +77,10 @@ void agent_tick(uint64_t us, uint64_t frames, uint64_t (*picture_hash)(void),
         uint32_t ms = request[0], count = request[1], mask = request[2];
         if (!ms && !count && mask <= 1) {
             if (!agent_image((int)mask)) { hle_exit(1); return; }
+            continue;
+        }
+        if (!ms && !count && mask == 2) {
+            if (!agent_write(spans, sizeof spans)) { hle_exit(1); return; }
             continue;
         }
         if (ms == 0 || ms > 10000 || count > 1000 || mask >= (1u << sizeof keys)) {

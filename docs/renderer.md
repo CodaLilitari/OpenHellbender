@@ -148,20 +148,23 @@ flight runs these (profile):
   the spans went through `0x4A7C18` (polygon command 37), then `0x4A76AC`
   (command 5), `0x4A6360`, `0x4A3F44` (the sky) and `0x4A5E14` (command 33)
   (trace, the routine entered after each `0x4A9581`).
-- **`0x4A7C18`** takes the two edges' `x` at `+8` (16.16) and three attributes
-  at `+0x18`, `+0x20` and `+0x28`. It multiplies their differences by a
-  table of reciprocals (`0x603070`, by the span's width) into steps for 16
-  pixels, and divides the first two by the third at the span's start
-  (read): perspective-correct texturing in the manner of its time, likely
-  corrected every 16 pixels.
+- **[`0x4A7C18`](spans.md)** orders the edges by unsigned 16.16 X.
+  It interpolates light, U, V, depth and a second color attribute.
+  The reciprocal at `0x603070 + 4 * (width + 1)` gives the block steps.
+  It divides U and V by depth at each 16-pixel boundary. A tail uses
+  the actual right edge and the reciprocal of the remaining pixel count.
+  The portable C implementation also handles the solid fill at `0x4A8604`.
 
 ## The picture, the palette and the blit
 
 - **The picture** is an 8-bit DIB section (`CreateDIBSection` in `0x43F2D0`
-  and `0x46FAF0`, read). Its size comes from `[Graphics] gamePIXX` and
-  `gamePIXY`, which `0x42CC10` reads into `[0x512604]` and `[0x512608]`
-  (read). Its height is kept in `[0x512644]`: 200 in the menus, 400 in flight
-  (trace, `--poison 0x512644`).
+  and `0x46FAF0`). Settings reader `0x42CC10` initializes `[0x512604]`
+  and `[0x512608]` from `[Graphics] gamePIXX` and `gamePIXY`. It also
+  stores `preferredDisplay` at `0x50D774` (`0x42CF53..0x42CF67`). The
+  call at `0x46FE4C` passes that setting to `0x43A7D0`, which overwrites
+  the dimensions for presets 0, 1 and 2. The [software flight tests](spans.md#changing-the-software-drawing-size)
+  traced the active width and height at `0x512640` and `0x512644` to
+  confirm 320 × 200, 320 × 400 and 640 × 480 respectively.
 - **The palette**: `SetDIBColorTable` in `0x43ED90` and `0x46F400`,
   `CreatePalette` in `0x43E680` (read).
 - **The blit**: `0x438620` puts the picture on the window with `StretchBlt`
