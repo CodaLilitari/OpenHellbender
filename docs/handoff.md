@@ -38,8 +38,12 @@ Found and fixed here: `OHB_LIFTED` skipped typos, and everything past the 32nd
 address, in silence. It now refuses a list that names anything but replaced
 functions ([replacements.md](replacements.md#how-a-replacement-goes-in)).
 
-Still open: the Windows host has only been dry-run with the 29 functions added
-since `68daeea`. Fly it on Andrei's PC before trusting it there.
+**Windows:** the 29 functions added since `68daeea` had only had a dry run
+there. The same evening they flew on Andrei's PC next to the lifted bodies,
+with the same keys: the same flight, and at the start of the mission the same
+picture as Linux draws ([the flight](replacements.md#on-windows)). The PC has a
+Windows clone for this now, apart from the one linked for WSL, with batch files
+beside it that update it and fly it.
 
 ## Software pixels, 19 December 2026
 

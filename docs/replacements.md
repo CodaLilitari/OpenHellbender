@@ -22,6 +22,40 @@ python3 tools/trace_compare.py lifted.frames replaced.frames
 
 The rules a replacement keeps: it is called with `g_esp` at the dummy return address and its arguments above; it keeps `ebx`, `esi`, `edi` and `ebp`; it pops the return address (`RETURN`); and, until its own callers are replaced, it leaves the scratch registers as the original did, when that costs nothing.
 
+## On Windows
+
+The Windows host has no replay and runs in real time, so two flights cannot be compared frame by frame. Fly the same keys twice, hidden and muted, the second time with the lifted bodies, and look at the pictures side by side. `--game` names a copy of the game folder (here `C:\flight\game`, copied there first), so the player's settings and saves stay as they are. In a batch file, from the repository's folder:
+
+```bat
+set "OUT=C:\flight"
+rem Quick Configuration, New Game, then Enter past the movies and the briefing.
+set "K=--key 0x55@3 --key 0x71@6 --key 0x0D@9 --key 0x0D@11 --key 0x0D@12.5 --key 0x0D@14 --key 0x0D@15.5 --key 0x0D@17 --key 0x0D@18.5 --key 0x0D@20 --key 0x0D@21.5"
+rem Throttle, right, fire, climb, roll, left, dive, fire, chase view, right.
+set "F=--key 0x58@25:9000 --key 0x27@27:3000 --key 0x20@29:3000 --key 0x28@31:1500 --key 0x24@33:1500 --key 0x25@35:3000 --key 0x26@38.5:900 --key 0x20@39:4000 --key 0x4F@42 --key 0x27@43:3000"
+set "OHB_LIFTED="
+call :fly new
+set "OHB_LIFTED=1"
+call :fly lifted
+exit /b
+
+:fly
+set "S="
+for %%t in (24 27 29 31 33 37 41 43 45) do call set "S=%%S%% --shot %%t %OUT%\%1-%%t.bmp"
+build\hellbender.exe --run --headless --mute --game "%OUT%\game" --watchdog 54 %K% %F% %S% > "%OUT%\%1.log" 2>&1
+echo %1: exit %ERRORLEVEL%
+exit /b
+```
+
+At 24 seconds the ship stands on its pad, and the throttle opens at 25. Exit code 4 is the watchdog's, the normal end.
+
+**21 December 2026**, on Andrei's PC: a fresh clone of `3099ddc` built by `Setup.cmd` (Visual Studio 18, MSVC for x86; pcrecomp `f4a8386`), mission 1 in the software renderer at 320 × 400. One run each, with a few more keys and pictures than above:
+
+- **The same flight.** The 14 pairs of pictures from 24 to 51 seconds show the same canyon, pads, guns, sky, stars and chase view, drifting apart a little by the end, as real time does.
+- **The same picture as Linux.** At 24 seconds nothing but the weather moves. With the window's stretch undone, 98.50% of the 320 × 400 pixels are those of frame 222 of a `tools/ohb_agent.py` software game with the same settings file. The rest is rain, moving clouds, the crosshair's blink and the message text; the ground, the buildings and the cockpit are the same pixels. The lifted run's picture is 98.67% frame 225.
+- **Which code ran.** The watchdog's stack names `sub_0040F220` and `ohb_intersect` in the first run, `sub_00437F90_lifted`, `sub_0048A310_lifted`, `sub_0040F8E0_lifted` and `sub_00458500_lifted` in the second.
+- **Speed.** After 50 seconds the first had used 42.6 seconds of processor time, the second 48.5. They presented 2,548 and 2,659 frames in 54 seconds, menus and movies included.
+- **A wrong list.** `OHB_LIFTED=4A7C18,4A7C19` stops the game with the message, exit code 1.
+
 ## Replacements
 
 | Address | Name | Replacement | Checked by |

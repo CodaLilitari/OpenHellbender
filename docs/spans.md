@@ -255,7 +255,8 @@ each, including exactly four deliberate fallbacks. The asset-free
 tests passed on GCC and Clang at both widths, with ASan and UBSan on
 GCC, and on MSVC x64. The Windows x86 executable mapped 9,362 dispatch
 entries with zero unresolved imports in a dry run. All in-game tests
-used the Linux i386 host. Direct3D and Hor+ regression runs matched
+used the Linux i386 host. The [Windows flight](replacements.md#on-windows)
+came on 21 December. Direct3D and Hor+ regression runs matched
 2,019 and 2,038 frames respectively.
 
 ### Changing the software drawing size

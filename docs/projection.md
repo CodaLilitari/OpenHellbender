@@ -112,4 +112,5 @@ SHA-256 was `43abbec7c536e33d187e93777f6503e7a48a7f127d3f2344c778b7633b3df210`.
 
 These are comparisons to the recompilation for one script. The pure math
 also passed under 64-bit MSVC. The Windows x86 host built and bound all
-imports in a headless dry run. Gameplay comparisons were on Linux.
+imports in a headless dry run. Gameplay comparisons were on Linux. The
+[Windows flight](replacements.md#on-windows) came on 21 December.
