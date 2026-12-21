@@ -74,7 +74,9 @@ def main():
     if BEGIN in text:
         text = text[:text.index(BEGIN)] + text[text.index(END) + len(END):]
     if want:
-        text += BEGIN + ''.join('void sub_%08X_lifted(void);\n' % v for v in sorted(want)) + END
+        text += BEGIN + ''.join('void sub_%08X_lifted(void);\n' % v for v in sorted(want))
+        # Every address OHB_LIFTED may name (src/replace/replace.c).
+        text += '#define OHB_REPLACED %s\n' % ', '.join('0x%08Xu' % v for v in sorted(want)) + END
     if open(hdr, newline='').read() != text:
         changed.append(hdr)
         if not a.check:

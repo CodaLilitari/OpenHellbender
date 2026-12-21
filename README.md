@@ -244,7 +244,7 @@ original executable. Details in [docs/roadmap.md](docs/roadmap.md).
 | --- | --- | --- |
 | 0. Survey | fingerprint the executable, document the formats, compare the demo with retail | started: the retail executable is fingerprinted |
 | 1. Map | name the recomp's functions and the game's data in the [symbol map](symbols/hellbender_retail.csv) | started: the joystick code, the renderer ([survey](docs/renderer.md)) |
-| 2. Replace | readable C checked against the lifted implementation ([ledger](docs/replacements.md)) | 25 replacements including the camera, polygon clipping and queue |
+| 2. Replace | readable C checked against the lifted implementation ([ledger](docs/replacements.md)) | started: 30 functions, the camera, the polygon path and the textured span drawer |
 | 3. Modernise | SDL3 platform layer; a renderer on the GPU with a classic and an enhanced mode, higher resolutions and HD texture packs; in-game menus in place of the Win95 dialogs; internet play through a lobby beside DirectPlay | planned |
 | 4. Standalone | a 64-bit program without the original executable, on more platforms | planned |
 

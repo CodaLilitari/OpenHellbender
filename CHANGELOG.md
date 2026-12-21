@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- `OHB_LIFTED` refuses a list that names anything but replaced functions. It
+  had skipped typos, and everything past the 32nd address, without a word:
+  naming all 37 files of `src/replace` left the last five running the new code.
 - Replay comparison rejects missing frames, mismatched watches and
   incomplete dumps. A repeated difference in game data remains visible.
   Relative dump paths now agree with frame logs.

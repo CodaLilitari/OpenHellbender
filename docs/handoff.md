@@ -2,6 +2,45 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
+## Review, 21 December 2026
+
+Claude rechecked Coda's work of 19 December (`68daeea` to `cc9698e`) on the
+cloud machine, from a fresh clone. It holds up, and every published number
+tried came out the same there:
+
+- **Setup** from nothing: the lift is byte-identical to the earlier one, and
+  a rerun skips the catalog, the lift and the build.
+- **Tests:** the synthetic comparisons at both widths; the standalone library
+  with GCC and Clang, and in 32 bits under ASan and UBSan; the setup, trace,
+  settings, agent and MCP tests.
+- **References** unchanged: software 512 frames `a877c11b02f024d1`, Direct3D
+  740 `763acfa0a81253f3`, Hor+ 740 `1714e1877f5b8cdd`, the wide pictures at 22
+  and 24 seconds the same bytes as at the review of PR #16.
+- **A script of its own:** three missions in 100 virtual seconds without
+  movies, with rolls, weapon changes, the HUD off, the chase view and
+  `STEROID`. 5,142 software frames at each of the three drawing sizes and
+  5,148 Direct3D frames with their batch log match `OHB_LIFTED=1`. The live
+  checks compared 36,282,082 spans and, in the 64-bit library, 1,721,165
+  vertices, with no fallback.
+- **The software sweep** of the 23 missions: 33,617 frames, `2a1c19acf5e05fae`,
+  130,068,359 spans and 1,642,994,790 indexed writes, all matching. The first
+  165 seconds of the flight script added 3,993 spans with negative light.
+- **Speed:** software replays take 12 to 17% less CPU than the lifted bodies
+  in the same build. Direct3D takes the same.
+
+Take `68daeea` or later as a traced baseline. Before it, `--profile` ran a
+thread of its own, which moves the host's memory by one thread stack
+(`0x801000`), and a stale host address reaches the game's data at `0x62D5E4`:
+against `646f67e` every picture of the sweep matched, but the data hashes
+differed from frame 1.
+
+Found and fixed here: `OHB_LIFTED` skipped typos, and everything past the 32nd
+address, in silence. It now refuses a list that names anything but replaced
+functions ([replacements.md](replacements.md#how-a-replacement-goes-in)).
+
+Still open: the Windows host has only been dry-run with the 29 functions added
+since `68daeea`. Fly it on Andrei's PC before trusting it there.
+
 ## Software pixels, 19 December 2026
 
 The [command 37 drawer](spans.md) at `0x4A7C18` is the 30th full
@@ -104,7 +143,7 @@ December), and leaves all `--wide` off paths (software, Direct3D, and 4:3
 
 **Where things are**
 
-- This repository: `main` at the merge of PR #16. No pull request is open.
+- This repository: `main` at the merge of PR #16 (later work is in the notes above).
 - The toolkit: [CodaLilitari/pcrecomp](https://github.com/CodaLilitari/pcrecomp), branch `win32hle-d3d-dx3`, at `f4a8386`. It is `hellbender-linux-needs` (`576c899`) plus:
   - the DirectX 2 and 3 layer (`a8b0c75`);
   - `hle_d3d_execute_hook` (`89289d1`);
