@@ -324,7 +324,8 @@ unset. The enhanced picture's SHA-256 was
 `43abbec7c536e33d187e93777f6503e7a48a7f127d3f2344c778b7633b3df210`.
 The standalone C also passed MSVC x64 with /W4 /WX. The Windows x86
 host built and bound 455 native and 52 shimmed imports with zero unresolved
-in a dry run. Only Linux gameplay is covered here.
+in a dry run. Only Linux gameplay is covered here. The
+[Windows flight](replacements.md#on-windows) came on 21 December.
 
 ### Scan extension
 
