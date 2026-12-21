@@ -9,7 +9,7 @@ The recomp builds every function of `HELLBEND.EXE` from lifted C, so a replaceme
 1. **Write it** in `src/replace/XXXXXXXX_name.c`, the address in hex, defining `void sub_XXXXXXXX(void)`. Call `OR_LIFTED(va, sub_XXXXXXXX_lifted)` **before** `ENTER(va)` so a comparison run or an entry into the middle of the function goes straight to the lifted body. That body traces its own entry. Calling `ENTER` first counts the same call twice in a traced build. The other helpers in `src/replace/replace.h` include `ARG(n)` to read an argument and `RETURN(v)` to return as `ret` would.
 2. **The lifted function steps aside.** `tools/replacements.py` renames it `sub_XXXXXXXX_lifted` in `src/recomp/gen` and declares it. CMake runs the tool at configure time and `run_lift.py` after each lift, and taking a file out of `src/replace` gives the lifted function its name back. Every call to the address, direct or through the dispatch table, now reaches the replacement.
 3. **Check it** with a trace ([traces.md](traces.md)): the script below, recorded with the replacement and without it, must give the same trace, frame for frame, in the picture and in the game's data. Two ways to get the "without":
-   - the same build with `OHB_LIFTED=XXXXXXXX` (hex, comma-separated for more, or `OHB_LIFTED=1` for all replacements), which runs the lifted body in the replacement's place;
+   - the same build with `OHB_LIFTED=XXXXXXXX` (hex, comma-separated for more, or `OHB_LIFTED=1` for all replacements), which runs the lifted body in the replacement's place. A list naming anything that is not replaced, a typo included, ends the run: skipping it would compare the new code with itself;
    - a build with the file taken out of `src/replace`.
 
 ```sh

@@ -43,6 +43,7 @@
 #include "d3d_log.h"
 #include "d3d_record.h"
 #include "widescreen.h"
+int ohb_use_lifted(uint32_t va);   /* src/replace/replace.c */
 #include "wide_panel.h"
 #ifdef RECOMP_TRACE
 #include "recomp_trace.h"   /* the build with -DHELLBENDER_TRACE=ON */
@@ -1289,6 +1290,7 @@ int main(int argc, char **argv) {
         }
     }
 
+    (void)ohb_use_lifted(0);   /* a mistyped OHB_LIFTED stops here, not in flight */
 #ifdef OHB_AGENT
     if (agent_active() && (!run || !g_headless || !replay_on() || !g_watchdog_s || g_watchdog_s > 3600)) {
         fprintf(stderr, "[agent] requires --run --headless --replay --watchdog 1..3600\n");
