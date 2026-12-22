@@ -13,7 +13,9 @@ typedef struct {
     int  bars_blur;     /* 1 = blur, 0 = black */
     int  fullscreen;    /* 0 or 1 */
     char view[16];      /* classic (in software) | direct3d | wide: the 3D of the next run */
-    int  lines;         /* the height Direct3D draws at; 480 is the game's own */
+    int  lines;         /* the height Direct3D draws at; 480 is the game's own, 0 the window's */
+    int  gpu;           /* it is drawn on the graphics card, when there is one for it */
+    int  antialias;     /* samples a pixel there: 1, 2, 4 or 8 */
     int  pad_enabled;   /* [pad] pad: 1 or 0 */
     int  mouse;         /* [hellbender] mouse: it flies the ship (pad.c) */
     int  mouse_look, mouse_invert, mouse_speed;

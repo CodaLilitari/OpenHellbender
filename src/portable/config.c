@@ -64,7 +64,9 @@ void hb_config_defaults(hb_config_t *cfg) {
     cfg->bars_blur = 1;
     cfg->fullscreen = 0;
     snprintf(cfg->view, sizeof cfg->view, "%s", "classic");
-    cfg->lines = 720;
+    cfg->lines = 0;
+    cfg->gpu = 1;
+    cfg->antialias = 4;
     cfg->pad_enabled = 1;
     cfg->mouse = 1;
     cfg->mouse_speed = 100;
@@ -144,7 +146,13 @@ int hb_config_load(hb_config_t *cfg) {
                 if (hb_config_valid_view(val)) set_word(cfg->view, sizeof cfg->view, val);
             } else if (!strcasecmp(key, "lines")) {
                 int v = atoi(val);
-                if (v >= 480 && v <= 4320) cfg->lines = v;
+                if (!strcasecmp(val, "window")) cfg->lines = 0;
+                else if (v >= 480 && v <= 4320) cfg->lines = v;
+            } else if (!strcasecmp(key, "gpu")) {
+                cfg->gpu = parse_bool(val, cfg->gpu);
+            } else if (!strcasecmp(key, "antialias")) {
+                int v = atoi(val);
+                if (v == 0 || v == 1 || v == 2 || v == 4 || v == 8) cfg->antialias = v ? v : 1;
             }
         } else if (!strcasecmp(sec, "hellbender") && !strcasecmp(key, "mouse")) {
             cfg->mouse = parse_bool(val, cfg->mouse);
@@ -195,7 +203,7 @@ static int section_of(const char *name) {
 static int is_ours(int section, const char *key) {
     static const struct { int section; const char *key; } ours[] = {
         { SEC_DISPLAY, "resolution" }, { SEC_DISPLAY, "scale" }, { SEC_DISPLAY, "bars" }, { SEC_DISPLAY, "fullscreen" },
-        { SEC_DISPLAY, "view" }, { SEC_DISPLAY, "lines" },
+        { SEC_DISPLAY, "view" }, { SEC_DISPLAY, "lines" }, { SEC_DISPLAY, "gpu" }, { SEC_DISPLAY, "antialias" },
         { SEC_PAD, "pad" }, { SEC_PAD, "enabled" },
         { SEC_HELLBENDER, "mouse" }, { SEC_HELLBENDER, "mouse_look" }, { SEC_HELLBENDER, "mouse_invert" },
         { SEC_HELLBENDER, "mouse_speed" },
@@ -206,12 +214,14 @@ static int is_ours(int section, const char *key) {
 }
 /* Each set once, even if an older INI has a section twice. */
 static void write_section(FILE *f, int section, const hb_config_t *cfg) {
-    if (section == SEC_DISPLAY)
-        fprintf(f, "[display]\nresolution=%dx%d\nscale=%s\nbars=%s\nfullscreen=%d\nview=%s\nlines=%d\n",
+    if (section == SEC_DISPLAY) {
+        char lines[16] = "window";
+        if (cfg->lines) snprintf(lines, sizeof lines, "%d", cfg->lines);
+        fprintf(f, "[display]\nresolution=%dx%d\nscale=%s\nbars=%s\nfullscreen=%d\nview=%s\nlines=%s\ngpu=%d\nantialias=%d\n",
                 cfg->width, cfg->height, cfg->scale[0] ? cfg->scale : "sharp",
                 cfg->bars_blur ? "blur" : "black", cfg->fullscreen != 0,
-                cfg->view[0] ? cfg->view : "classic", cfg->lines);
-    else if (section == SEC_PAD)
+                cfg->view[0] ? cfg->view : "classic", lines, cfg->gpu != 0, cfg->antialias);
+    } else if (section == SEC_PAD)
         fprintf(f, "[pad]\npad=%d\n", cfg->pad_enabled != 0);
     else
         fprintf(f, "[hellbender]\nmouse=%d\nmouse_look=%d\nmouse_invert=%d\nmouse_speed=%d\n",

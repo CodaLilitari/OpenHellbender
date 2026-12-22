@@ -81,6 +81,14 @@ static int g_direct3d;
 /* --hires WxH: the Direct3D batches drawn at that size (the window's size,
  * for a window made to match), the CPU's 2D laid over them. */
 static int g_hires_w, g_hires_h;
+/* Where it is drawn: --gpu, --no-gpu, else [display] gpu (never headless, so
+ * that replays are the software's). g_card: there is a graphics card for it,
+ * and the window's renderer is on it; g_card_on: it draws. */
+static int g_gpu = -1, g_card, g_card_on;
+static int g_antialias;               /* --antialias N, else [display] antialias */
+/* --hires window, and the settings': the picture is as large as the window's,
+ * or [display] lines high, and in the wide view as wide as the window is. */
+static int g_follow;
 /* --wide: Hor+ widescreen with --direct3d (wider view, identical vertical FOV,
  * centred 640-wide cockpit with plain metallic side panels). */
 static int g_wide, g_wide_active;
@@ -418,6 +426,37 @@ static void blitlog(const char *f, uint32_t d, int w, int h, int sw, int sh) {
     if (n < 32) seen[n].f = f, seen[n].w = w, seen[n].h = h, seen[n].sw = sw, seen[n].sh = sh, n++;
     fprintf(stderr, "[blit] %s to %08X %dx%d from %dx%d\n", f, d, w, h, sw, sh);
 }
+/* ---- the size Direct3D is drawn at ----
+ * lines: how many, or 0 for the window's. */
+static void picture_size(int lines, int *w, int *h) {
+    int ww = 1280, wh = 720, aw = 4, ah = 3;
+    SDL_Window *win = hle_screen_sdl_window();
+    if (win) SDL_GetWindowSizeInPixels(win, &ww, &wh);
+    if (ww < 64 || wh < 48) ww = 64, wh = 48;            /* minimised */
+    if (g_wide_active && ww * 3 > wh * 4) aw = ww, ah = wh;
+    if (aw * 3 > ah * 16) aw = 16, ah = 3;               /* as far as the game's projection goes */
+    if (!lines) lines = ww * ah < wh * aw ? ww * ah / aw : wh;
+    *w = (int)((double)lines * aw / ah + 0.5), *h = lines;
+}
+static void wide_shape(int w, int h) {                   /* the game's view, for a picture of that shape */
+    double wide_w = 480.0 * (double)w / (double)h;
+    if (wide_w <= 640.0) wide_w = 640.001;               /* no wings, but still this way of drawing */
+    ohb_wide_set(1, wide_w, (640.0 - wide_w) * 0.5, 640.0 - (640.0 - wide_w) * 0.5);
+}
+/* Between two frames: the picture grows and shrinks with the window. */
+static void follow_window(void) {
+    if (!g_follow) return;
+    int w, h, lines = g_cfg.lines ? g_cfg.lines : g_card_on ? 0 : 720;   /* the processor draws no more than that by itself */
+    picture_size(lines, &w, &h);
+    if (!g_wide_active && lines == 480) w = h = 0;       /* the game's own picture */
+    if (w == g_hires_w && h == g_hires_h) return;
+    g_hires_w = w, g_hires_h = h;
+    hle_d3d_render_size(w, h);
+    if (g_wide_active) wide_shape(w, h);
+    if (w) fprintf(stderr, "[hires] the Direct3D batches at %dx%d\n", w, h);
+    else fprintf(stderr, "[hires] the game's own picture\n");
+}
+
 /* The game's own full screen (DirectDraw, as Direct3D draws): its frames
  * reach the screen by IDirectDrawSurface::Flip, not GDI's blits. The
  * presenter's hook (screen.c) runs first. */
@@ -433,6 +472,7 @@ static void on_primary(void) {
         d3d_log_frame();
         d3d_record_frame();
         if (g_wide_active) ohb_wide_on_flip();
+        follow_window();
     }
 }
 
@@ -708,6 +748,8 @@ enum {
     F10_VIEW_CLASSIC = 701,
     F10_VIEW_DIRECT3D,
     F10_VIEW_WIDE,
+    F10_GPU = 751,
+    F10_ANTIALIAS = 760,              /* and so many samples */
     F10_LINES = 10000                 /* and so many lines */
 };
 
@@ -730,11 +772,15 @@ static hle_menu_item_t g_f10_bars[2];
 static hle_menu_item_t g_f10_res[4];
 static const char *const k_f10_views[] = { "classic", "direct3d", "wide" };
 static const struct { int lines; const char *label; } k_f10_lines[] = {
-    { 480, "480 lines (the game's own)" }, { 720, "720 lines" }, { 960, "960 lines" },
+    { 0, "As many lines as the window" }, { 480, "480 lines (the game's own)" }, { 720, "720 lines" },
     { 1080, "1080 lines" }, { 1440, "1440 lines" }, { 2160, "2160 lines" }
 };
+static const struct { int samples; const char *label; } k_f10_antialias[] = {
+    { 1, "Off" }, { 2, "2 samples" }, { 4, "4 samples" }, { 8, "8 samples" }
+};
 static hle_menu_item_t g_f10_mouse[9];
-static hle_menu_item_t g_f10_view[10];
+static hle_menu_item_t g_f10_view[13];
+static hle_menu_item_t g_f10_antialias[4];
 static hle_menu_item_t g_f10_root[9];
 
 static void on_settings_changed(const char *scale, int bars, int fullscreen) {
@@ -793,11 +839,18 @@ static void on_f10_chosen(int id) {
         hb_config_save(&g_cfg_saved);
         return;
     }
-    if ((id >= F10_VIEW_CLASSIC && id <= F10_VIEW_WIDE) || id > F10_LINES) {
-        if (id > F10_LINES) g_cfg_saved.lines = id - F10_LINES;
-        else snprintf(g_cfg_saved.view, sizeof g_cfg_saved.view, "%s", k_f10_views[id - F10_VIEW_CLASSIC]);
+    if (id >= F10_VIEW_CLASSIC && id <= F10_VIEW_WIDE) {
+        snprintf(g_cfg_saved.view, sizeof g_cfg_saved.view, "%s", k_f10_views[id - F10_VIEW_CLASSIC]);
         hb_config_save(&g_cfg_saved);
-        fprintf(stderr, "[config] 3D view: %s, %d lines (takes effect on restart)\n", g_cfg_saved.view, g_cfg_saved.lines);
+        fprintf(stderr, "[config] 3D view: %s (takes effect on restart)\n", g_cfg_saved.view);
+        return;
+    }
+    if (id >= F10_LINES || id == F10_GPU || (id > F10_ANTIALIAS && id <= F10_ANTIALIAS + 8)) {   /* at the next frame */
+        if (id >= F10_LINES) g_cfg_saved.lines = g_cfg.lines = id - F10_LINES, g_follow = g_direct3d;
+        else if (id == F10_GPU) g_cfg_saved.gpu = !g_card_on, g_card_on = !g_card_on;
+        else g_cfg_saved.antialias = g_antialias = id - F10_ANTIALIAS;
+        if (id < F10_LINES && g_card) hle_d3d_enhanced_gpu(g_card_on ? g_antialias : 0);
+        hb_config_save(&g_cfg_saved);
         return;
     }
     if (id >= F10_MOUSE_FLY && id <= F10_MOUSE_FAST) {
@@ -831,13 +884,22 @@ static void open_f10_menu(void) {
             (g_cfg_saved.width == k_f10_res[k].w && g_cfg_saved.height == k_f10_res[k].h), NULL, 0
         };
     }
-    static const char *const views[3] = { "Classic, in software", "Direct3D, 4:3", "Direct3D, widescreen" };
+    static const char *const views[2][3] = {
+        { "Classic, in software", "Direct3D, 4:3", "Direct3D, widescreen" },
+        { "Classic, in software (next run)", "Direct3D, 4:3 (next run)", "Direct3D, widescreen (next run)" }
+    };
+    int running = !g_direct3d ? 0 : g_wide_active ? 2 : 1;
     for (int k = 0; k < 3; k++)
-        g_f10_view[k] = (hle_menu_item_t){ views[k], NULL, F10_VIEW_CLASSIC + k, !strcmp(g_cfg_saved.view, k_f10_views[k]), NULL, 0 };
-    g_f10_view[3] = (hle_menu_item_t){ NULL, NULL, 0, 0, NULL, 0 };
+        g_f10_view[k] = (hle_menu_item_t){ views[k != running][k], NULL, F10_VIEW_CLASSIC + k, !strcmp(g_cfg_saved.view, k_f10_views[k]), NULL, 0 };
+    g_f10_view[3] = g_f10_view[10] = (hle_menu_item_t){ NULL, NULL, 0, 0, NULL, 0 };
     for (int k = 0; k < 6; k++)
-        g_f10_view[4 + k] = (hle_menu_item_t){ k_f10_lines[k].label, NULL, strcmp(g_cfg_saved.view, "classic") ? F10_LINES + k_f10_lines[k].lines : 0,
+        g_f10_view[4 + k] = (hle_menu_item_t){ k_f10_lines[k].label, NULL, g_direct3d ? F10_LINES + k_f10_lines[k].lines : 0,
                                                g_cfg_saved.lines == k_f10_lines[k].lines, NULL, 0 };
+    for (int k = 0; k < 4; k++)
+        g_f10_antialias[k] = (hle_menu_item_t){ k_f10_antialias[k].label, NULL, g_card_on ? F10_ANTIALIAS + k_f10_antialias[k].samples : 0,
+                                                g_cfg_saved.antialias == k_f10_antialias[k].samples, NULL, 0 };
+    g_f10_view[11] = (hle_menu_item_t){ "Drawn by the graphics card", NULL, g_card ? F10_GPU : 0, g_card_on, NULL, 0 };
+    g_f10_view[12] = (hle_menu_item_t){ "Antialiasing", NULL, 0, 0, g_f10_antialias, 4 };
     /* The game asks for its controls once, as it starts: a mouse turned on after that flies the next run. */
     g_f10_mouse[0] = (hle_menu_item_t){ pad_active() ? "Fly with the mouse" : "Fly with the mouse (next run)",
                                         NULL, F10_MOUSE_FLY, g_mouse_on, NULL, 0 };
@@ -853,7 +915,7 @@ static void open_f10_menu(void) {
     g_f10_root[1] = (hle_menu_item_t){ "Sidebars",           NULL,       0,              0, g_f10_bars,  2 };
     g_f10_root[2] = (hle_menu_item_t){ "Fullscreen",         "F11 / F4", F10_FULLSCREEN, fs != 0, NULL, 0 };
     g_f10_root[3] = (hle_menu_item_t){ "Resolution (next run)", NULL,    0,              0, g_f10_res,   4 };
-    g_f10_root[4] = (hle_menu_item_t){ "3D view (next run)", NULL,       0,              0, g_f10_view, 10 };
+    g_f10_root[4] = (hle_menu_item_t){ "3D view",            NULL,       0,              0, g_f10_view, 13 };
     g_f10_root[5] = (hle_menu_item_t){ "Gamepad as joystick", NULL,      F10_PAD_TOGGLE, pad_enabled(), NULL, 0 };
     g_f10_root[6] = (hle_menu_item_t){ "Mouse",              NULL,       0,              0, g_f10_mouse, 9 };
     g_f10_root[7] = (hle_menu_item_t){ NULL,                 NULL,       0,              0, NULL, 0 };
@@ -1205,6 +1267,7 @@ static int parse_event(ev_t *ev, const char *s, int key) {
  * span, without requiring --res alignment for e.g. 1366x768. */
 static int parse_hires(const char *s) {
     char *end;
+    if (!strcmp(s, "window")) return g_follow = g_view_given = 1;
     unsigned long w = strtoul(s, &end, 10);
     if (!isdigit((unsigned char)*s) || !w || w > 8192 || (*end != 'x' && *end != 'X')) return 0;
     s = end + 1;
@@ -1237,7 +1300,8 @@ static void usage(void) {
            "                  [--wav out.wav] [--watchdog S] [--shot S out.ppm]\n"
            "                  [--key VK@S[:MS]] [--type TEXT@S] [--windows] [--trace] [--d3d-log FILE]\n"
            "                  [--d3d-record F FILE (frame F's Direct3D batches, frame-log numbering)]\n"
-           "                  [--hires WxH (with --direct3d: the batches at that size)] [--hires-shot S out.ppm]\n"
+           "                  [--hires WxH|window (with --direct3d: the batches at that size)] [--hires-shot S out.ppm]\n"
+           "                  [--gpu|--no-gpu (--hires and --wide on the graphics card)] [--antialias 1|2|4|8]\n"
            "                  [--wide (with --direct3d: Hor+ widescreen; defaults to 1280x720 without --hires)]\n"
            "                  [--replay [--replay-step MS] [--frame-log FILE] [--trace-dword ADDR]\n"
            "                            [--state-dump F FILE]]\n");
@@ -1253,20 +1317,23 @@ static void usage(void) {
 #endif
 }
 
-/* The view F10's menu saved ([display] view, lines): Direct3D at so many
- * lines, as wide as 4:3 or as the screen is. */
+/* The view F10's menu saved ([display] view, lines): Direct3D, 4:3 or as wide
+ * as the window. */
 static void saved_view(void) {
-    int w = 4, h = 3;
     if (!strcmp(g_cfg.view, "classic")) return;
     g_direct3d = hle_d3d_dx3 = 1;
-    if (!strcmp(g_cfg.view, "wide")) {
-        const SDL_DisplayMode *m = SDL_InitSubSystem(SDL_INIT_VIDEO) ? SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay()) : NULL;
-        w = 16, h = 9;
-        if (m && m->w * 3 > m->h * 4) w = m->w, h = m->h;
-        if (w * 3 > h * 16) w = 16, h = 3;               /* as far as the game's projection goes */
-        g_wide = 1;
-    }
-    if (g_wide || g_cfg.lines > 480) g_hires_h = g_cfg.lines, g_hires_w = g_cfg.lines * w / h & ~1;
+    g_wide = !strcmp(g_cfg.view, "wide");
+    g_follow = 1;
+}
+/* A window for a picture that follows it: two thirds of the desktop's height,
+ * and in the wide view of the desktop's shape. */
+static void open_window_wide(SDL_Window *win) {
+    int dw = 0, dh = 0;
+    if (!hle_screen_desktop(&dw, &dh) || dw < 640 || dh < 480) return;
+    int h = dh * 2 / 3, w = g_wide_active && dw * 3 > dh * 4 ? h * dw / dh : h * 4 / 3;
+    if (w > dw - 64) w = dw - 64;
+    SDL_SetWindowSize(win, w, h);
+    SDL_SetWindowPosition(win, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
 }
 
 int main(int argc, char **argv) {
@@ -1329,6 +1396,15 @@ int main(int argc, char **argv) {
             }
         }
         else if (!strcmp(argv[i], "--wide")) g_wide = g_view_given = 1;
+        else if (!strcmp(argv[i], "--gpu")) g_gpu = 1;
+        else if (!strcmp(argv[i], "--no-gpu")) g_gpu = 0;
+        else if (!strcmp(argv[i], "--antialias") && i + 1 < argc) {
+            g_antialias = atoi(argv[++i]);
+            if (g_antialias != 1 && g_antialias != 2 && g_antialias != 4 && g_antialias != 8) {
+                fprintf(stderr, "--antialias wants 1, 2, 4 or 8 samples a pixel\n");
+                return 1;
+            }
+        }
         else if (!strcmp(argv[i], "--mute")) hle_dsound_set_master(0.0f);
         else if (!strcmp(argv[i], "--game") && i + 1 < argc) game = argv[++i];
         else if (!strcmp(argv[i], "--exe") && i + 1 < argc) exe = argv[++i];
@@ -1434,13 +1510,11 @@ int main(int argc, char **argv) {
                     fprintf(stderr, "[wide] OHB_LIFTED disables required widescreen functions; remove --wide or the override\n");
                     return 1;
                 }
-                double wide_w = 480.0 * (double)g_hires_w / (double)g_hires_h;
-                double x_min = (640.0 - wide_w) * 0.5;
-                double x_max = 640.0 - x_min;
-                ohb_wide_set(1, wide_w, x_min, x_max);
+                wide_shape(g_hires_w, g_hires_h);
                 g_wide_active = 1;
+                double wide_w = 480.0 * (double)g_hires_w / (double)g_hires_h;
                 fprintf(stderr, "[wide] Hor+ widescreen at %dx%d (virtual %.2fx480, x %.2f..%.2f)\n",
-                        g_hires_w, g_hires_h, wide_w, x_min, x_max);
+                        g_hires_w, g_hires_h, wide_w, (640.0 - wide_w) * 0.5, 640.0 - (640.0 - wide_w) * 0.5);
             } else {
                 fprintf(stderr, "[wide] %dx%d is not wider than 4:3; keeping 4:3 view\n", g_hires_w, g_hires_h);
             }
@@ -1566,18 +1640,32 @@ int main(int argc, char **argv) {
     hle_screen_poll_hook     = on_screen_poll;
     hle_proc_filter          = on_proc_filter;
 
+    /* The enhanced picture's graphics card: before the window, whose renderer
+     * is made on it. */
+    if (!g_antialias) g_antialias = g_cfg.antialias;
+    if (g_direct3d && (g_hires_w || g_follow) && (g_gpu >= 0 ? g_gpu : !g_headless)) {
+#ifndef _WIN32
+        if (g_headless) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen");   /* the dummy driver has no Vulkan */
+#endif
+        g_card = hle_d3d_enhanced_gpu(g_antialias) == 0;
+        g_card_on = g_card && (g_gpu > 0 || g_cfg.gpu);
+        if (g_card && !g_card_on) hle_d3d_enhanced_gpu(0);                  /* there, for F10's menu */
+    }
     if (hle_screen_open("Hellbender", g_cfg.fullscreen, g_headless) != 0)
         return stopped("No window could be opened (%s).", SDL_GetError());
-    if (g_hires_w) {
-        if (!g_direct3d) fprintf(stderr, "[hires] --hires draws the Direct3D batches: add --direct3d\n");
+    if ((g_hires_w || g_follow) && !g_direct3d) fprintf(stderr, "[hires] --hires draws the Direct3D batches: add --direct3d\n");
+    if (g_wide_active) {
+        hle_d3d_render_wide(1);
+        hle_d3d_composite_hook(wide_panel_composite);
+        hle_d3d_layer_hook(wide_panel_layer);
+    }
+    if (g_hires_w && !g_follow) {
         hle_d3d_render_size(g_hires_w, g_hires_h);
-        if (g_wide_active) {
-            hle_d3d_render_wide(1);
-            hle_d3d_composite_hook(wide_panel_composite);
-        }
         fprintf(stderr, "[hires] the Direct3D batches at %dx%d\n", g_hires_w, g_hires_h);
     }
-    if (!g_headless && !g_cfg.fullscreen && g_wide_active) {
+    if (g_follow && !g_headless && !g_cfg.fullscreen && hle_screen_sdl_window()) open_window_wide(hle_screen_sdl_window());
+    if (g_follow) g_hires_w = g_hires_h = 0, follow_window();
+    if (!g_headless && !g_cfg.fullscreen && g_wide_active && !g_follow) {
         SDL_Window *win = hle_screen_sdl_window();
         if (win) {
             int ww = g_hires_w, wh = g_hires_h, dw = 0, dh = 0;

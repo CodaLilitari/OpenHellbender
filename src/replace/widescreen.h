@@ -7,7 +7,7 @@
 #ifndef OPENHELLBENDER_WIDESCREEN_H
 #define OPENHELLBENDER_WIDESCREEN_H
 
-/* Check before enabling Hor+. All ten widescreen hooks must be available
+/* Check before enabling Hor+. All eleven widescreen hooks must be available
  * together, even when OHB_LIFTED selects other functions for comparison. */
 int ohb_wide_compatible(void);
 
@@ -16,6 +16,8 @@ int ohb_wide_compatible(void);
  *           1 = Hor+ widescreen enabled.
  *   wide_w: virtual width at height 480 (480.0 * W / H, e.g. 853.333 for 16:9).
  *   x_min, x_max: symmetric virtual X bounds around 320.0 (e.g. -106.67..746.67).
+ * Between two frames it may be called again with another width (the window's
+ * shape has changed): the next scene has it.
  */
 void ohb_wide_set(int active, double wide_w, double x_min, double x_max);
 
@@ -45,6 +47,12 @@ void ohb_wide_view_y(int *top, int *bottom);
 
 int  ohb_wide_half_w(void);
 int  ohb_wide_main_3d(void);
+/* A scene starts (0x429F00): give the full-width main view the half width of
+ * whoever draws it, the wide one for Direct3D and the game's own 319 for its
+ * software renderer, which has 640 pixels a row and no more. The game can
+ * switch between them in flight (F1's help and F4), and it sets its view
+ * before the switch, not after. */
+void ohb_wide_scene(void);
 void ohb_wide_mark_cockpit_frame(void);
 
 #endif

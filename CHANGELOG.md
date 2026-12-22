@@ -7,6 +7,10 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Changed
+- **Direct3D's bigger picture follows the window** (64-bit): as many lines as
+  the window has, and in widescreen as wide as it is, whatever its size becomes.
+  `[display] lines` is `window` unless set to a number; it was 720. The window
+  opens at two thirds of the screen's height.
 - **The mouse and the pad turn the ship by how far they are pushed**, in every
   program. The hosts had told the game it had its Gamepad controls, which take
   a stick as four keys: nothing up to half way, the whole turn past it. They
@@ -27,6 +31,14 @@ All notable changes to this project are documented here. The format follows
   older logs; their picture hashes still hold.
 
 ### Fixed
+- **`F1` in flight no longer garbles widescreen.** The game goes to its window
+  for its help and draws there in software, 640 pixels a row, but was still
+  given the wide view, and wrote past the ends of its rows. The view belongs to
+  whoever draws now, and `F4` brings the wide one back.
+- **The panels beside the cockpit** in widescreen no longer flicker where a
+  frame's cockpit has the colour of the scene behind it, and no bright line shows
+  between the cockpit and the right one.
+- After a menu in flight the mouse's cross is back. It had stayed an arrow.
 - **The game's own windows** (64-bit), walked through one by one on Linux and
   under Wine. pcrecomp's `win32hle-d3d-dx3` has what they needed:
   - The game's questions and messages are shown and answered: "Are you sure you
@@ -86,16 +98,26 @@ All notable changes to this project are documented here. The format follows
   once per pass of the CPU's, not per polygon (`1fc5d0d`).
 
 ### Added
+- **Higher resolutions and widescreen on the graphics card** (64-bit, Linux and
+  Windows): where there is one with Vulkan it draws what `--hires` and `--wide`
+  add, through SDL3's GPU interface, with smoothed edges and 8 bits a colour.
+  The game's own picture is still the processor's, so replays and the game's
+  data are the same with a card and without. `--gpu`, `--no-gpu` and
+  `--antialias 1|2|4|8`, or `F10 > 3D view`, which switches the card, the
+  antialiasing and the lines while the game runs. It needs pcrecomp `12b54f2`
+  and, on Linux, SDL 3.4; else the processor draws, as before. Tried on a
+  software Vulkan so far, not yet on a real card
+  ([docs/direct3d.md](docs/direct3d.md#on-the-graphics-card)).
 - **The 64-bit program on Windows** (`Setup-64bit.cmd`), from the same files as
   the Linux one: the game's Direct3D renderer, higher resolutions, widescreen
   and replays, with no Visual Studio (`tools/build_windows.py` builds it with
-  zig). Its replays are the Linux program's, byte for byte. It has run under
-  Wine so far, not yet on a PC; the 32-bit program stays beside it.
+  zig). Its replays are the Linux program's, byte for byte, under Wine and on a
+  PC. It is still to be played on one; the 32-bit program stays beside it.
 - **Mouse flying** in the 64-bit program, as in the 32-bit one, and an
   `F10 > Mouse` menu for its settings.
-- **`F10 > 3D view`** (64-bit): software, Direct3D or widescreen, and how many
-  lines Direct3D draws, saved for the next run (`[display] view`, `lines`).
-  `--software` overrides it for a run.
+- **`F10 > 3D view`** (64-bit): software, Direct3D or widescreen, from the next
+  run, and how many lines Direct3D draws, at once (`[display] view`, `lines`).
+  `--software` overrides the view for a run.
 - The [software drawer for command 37](docs/spans.md) now draws textured
   spans in portable C. The standalone geometry library can render an
   indexed face into caller-supplied rows. Use `HELLBENDER_TEST_SPANS`

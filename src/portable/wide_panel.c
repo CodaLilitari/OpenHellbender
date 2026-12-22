@@ -20,13 +20,23 @@
  *    0x420A60 draws the full cockpit on the current 3D frame) AND cpu2d_mask
  *    is non-NULL (never on pure-2D title, menu, briefing, or movie Flips) AND
  *    the 3D view rect [vT, vB] is actually inset from 0..479.
- *  - Deterministic pure function of the current frame (no RNG or clock reads),
- *    so --replay captures repeat bit-for-bit.
- *  - Closes the 1px black edge artifact at x=639 of the retail cockpit bitmap
- *    on solid cockpit rows so the right panel joint has no dark vertical hair.
+ *  - No RNG or clock reads: the panels follow from the frames alone, so
+ *    --replay captures repeat bit-for-bit.
+ *  - Closes the edge of the retail cockpit bitmap at x=639, which is black, or
+ *    not drawn at all and so open to the 3D view behind it, with the metal
+ *    beside it, so the right panel joint has no vertical hair.
+ *
+ * The panels are a layer over the picture, painted again only when something
+ * they are made from has changed: the size, the cockpit's steel, its edge, the
+ * rows it ends at. All of it comes from the cockpit's own pixels, never from
+ * the scene's. The graphics card lays the layer over what it draws
+ * (wide_panel_layer); a picture drawn in software gets a copy of it, each
+ * frame (wide_panel_composite).
  */
 #include <stdint.h>
 #include <stddef.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include "widescreen.h"
 #include "wide_panel.h"
@@ -40,6 +50,20 @@ static inline uint32_t pack_rgb(int r, int g, int b) {
          | ((uint32_t)clampi(r, 0, 255) << 16)
          | ((uint32_t)clampi(g, 0, 255) << 8)
          | (uint32_t)clampi(b, 0, 255);
+}
+
+/* The cockpit's pixels, by the game's own coordinates: from its picture, or
+ * from the finished one, which has the cockpit scaled up (d3d.c, enh_sync). */
+typedef struct {
+    uint32_t (*game)(int x, int y);                  /* its picture, or NULL */
+    const uint32_t *px;                              /* else the finished one */
+    int w, h, x_off, mid_w;                          /* the finished one's size, and where the cockpit is in it */
+    const uint8_t *mask;                             /* 1: drawn by the CPU, not by Direct3D */
+    int mw, mh;                                      /* the game's picture's size */
+} art_t;
+static uint32_t art(const art_t *a, int x, int y) {
+    if (a->game) return a->game(x, y) & 0xFFFFFFu;
+    return a->px[(size_t)(y * a->h / a->mh) * (size_t)a->w + (size_t)(a->x_off + x * a->mid_w / a->mw)] & 0xFFFFFFu;
 }
 
 /* Deterministic subtle brushed-steel grain (-2..+2) so plain metallic panels
@@ -114,37 +138,23 @@ static void find_cockpit_bands(const uint8_t *mask, int mw, int mh, int vt, int 
 /* Sample a quiet, clamped dark-steel base RGB from the solid cockpit chassis
  * edges so the side panels harmonize with the mission's palette without ever
  * flashing on HUD alerts or bright text. */
-static void sample_steel_base(const uint32_t *px, int w, int h, int x_off, int mid_w,
-                              int vt, int vb, int mh, int *br, int *bg, int *bb) {
+static void sample_steel_base(const art_t *a, int vt, int vb, int *br, int *bg, int *bb) {
     int64_t sr = 0, sg = 0, sb = 0, cnt = 0;
-    int lx = x_off + 2;
-    int rx = x_off + mid_w - 4;
-    if (lx >= w) lx = w - 1;
-    if (rx < 0) rx = 0;
-
-    int y_top_lo = (4 * h) / mh;
-    int y_top_hi = ((vt > 8 ? vt - 4 : vt) * h) / mh;
-    int y_bot_lo = ((vb + 8 < mh ? vb + 8 : vb) * h) / mh;
-    int y_bot_hi = ((mh > 16 ? mh - 12 : mh) * h) / mh;
-
-    for (int band = 0; band < 2; band++) {
-        int y0 = band == 0 ? y_top_lo : y_bot_lo;
-        int y1 = band == 0 ? y_top_hi : y_bot_hi;
-        for (int y = y0; y < y1; y += 2) {
-            for (int side = 0; side < 2; side++) {
-                uint32_t c = px[(size_t)y * (size_t)w + (size_t)(side == 0 ? lx : rx)];
-                int r = (int)((c >> 16) & 0xFFu);
-                int g = (int)((c >> 8) & 0xFFu);
-                int b = (int)(c & 0xFFu);
-                int hi = r > g ? (r > b ? r : b) : (g > b ? g : b);
-                int lo = r < g ? (r < b ? r : b) : (g < b ? g : b);
-                /* Keep only neutral matte chassis tones (ignore black seams / bright accents). */
-                if (lo >= 44 && hi <= 112 && (hi - lo) <= 18) {
-                    sr += r;
-                    sg += g;
-                    sb += b;
-                    cnt++;
-                }
+    for (int y = 4; y < a->mh - 12; y++) {
+        if (y >= vt - 4 && y < vb + 8) continue;     /* the 3D view, and the bezel around it */
+        for (int side = 0; side < 2; side++) {
+            uint32_t c = art(a, side == 0 ? 1 : a->mw - 3, y);
+            int r = (int)((c >> 16) & 0xFFu);
+            int g = (int)((c >> 8) & 0xFFu);
+            int b = (int)(c & 0xFFu);
+            int hi = r > g ? (r > b ? r : b) : (g > b ? g : b);
+            int lo = r < g ? (r < b ? r : b) : (g < b ? g : b);
+            /* Keep only neutral matte chassis tones (ignore black seams / bright accents). */
+            if (lo >= 44 && hi <= 112 && (hi - lo) <= 18) {
+                sr += r;
+                sg += g;
+                sb += b;
+                cnt++;
             }
         }
     }
@@ -240,79 +250,135 @@ static void paint_steel_panel(uint32_t *px, int w, int h, int x0, int x1, int y0
     }
 }
 
-/* Cover the retail 640-wide cockpit's 1px black right-edge column (x=639) on
- * solid cockpit rows so there is no black vertical hair at x_off + mid_w. */
-static void heal_right_cockpit_edge(uint32_t *px, int w, int h, int x_off, int mid_w,
-                                    int y0, int y1, int mask_w) {
-    if (mask_w <= 2) return;
-    int heal_x0 = x_off + ((mask_w - 1) * mid_w) / mask_w;
-    int heal_x1 = x_off + mid_w;
-    int src_x = heal_x0 - 1;
-    if (src_x < x_off || heal_x1 > w) return;
-    if (y0 < 0) y0 = 0;
-    if (y1 > h) y1 = h;
+/* ---- what the panels are made from ---- */
+enum { ROWS = 480, HOLD = 8 };
+typedef struct {
+    int w, h, x_off, mid_w;
+    int end[4];                                      /* the visor's last row and the console's first: left, then right */
+    int br, bg, bb;                                  /* the steel */
+    uint32_t edge[ROWS];                             /* the metal column x=639 is closed with, or 0 */
+} plan_t;
 
-    for (int y = y0; y < y1; y++) {
-        uint32_t *row = px + (size_t)y * (size_t)w;
-        uint32_t ref = row[src_x];
-        int rr = (int)((ref >> 16) & 0xFFu);
-        int rg = (int)((ref >> 8) & 0xFFu);
-        int rb = (int)(ref & 0xFFu);
-        /* Only heal when x=638 is actual cockpit metal and x=639 is black or dark 3D bleed-through. */
-        if (rr < 36 || rg < 36 || rb < 36) continue;
-        for (int x = heal_x0; x < heal_x1; x++) {
-            uint32_t c = row[x];
-            int cr = (int)((c >> 16) & 0xFFu);
-            int cg = (int)((c >> 8) & 0xFFu);
-            int cb = (int)(c & 0xFFu);
-            if (cr < 36 && cg < 36 && cb < 36) row[x] = ref;
-        }
+/* The cockpit does not move, but a frame's mask can be wrong about where it
+ * ends: a row of it has the colour of the scene behind, or a raindrop runs
+ * down the edge. So an end stays until another has been there for HOLD
+ * frames, and a row's metal is remembered while the cockpit is up. */
+static struct {
+    int up;
+    int next[4], frames[4];
+    uint32_t metal[ROWS];
+    plan_t plan;
+} g_seen;
+
+static int dark(uint32_t c) { return (c >> 16 & 0xFFu) < 36 && (c >> 8 & 0xFFu) < 36 && (c & 0xFFu) < 36; }
+static int metal(uint32_t c) { return (c >> 16 & 0xFFu) >= 36 && (c >> 8 & 0xFFu) >= 36 && (c & 0xFFu) >= 36; }
+
+/* This frame's plan, or NULL: no panels. *changed: it is as the last one's
+ * (0), but for the edge (1), or something else is new (2). */
+static const plan_t *make_plan(const art_t *a, int *changed) {
+    int up = g_seen.up, vt = 0, vb = a->mh - 1;
+    g_seen.up = 0;
+    if (a->w <= 0 || a->h <= 0 || a->x_off <= 0 || a->mid_w <= 0 || a->x_off + a->mid_w > a->w) return NULL;
+    if (!a->mask || a->mw < 4 || a->mh <= 0 || a->mh > ROWS) return NULL;
+    if (!ohb_wide_cockpit_visible()) return NULL;
+    ohb_wide_view_y(&vt, &vb);
+    /* Only when the 3D view rect is genuinely inset by the cockpit frame
+     * (73..359 in 640x480; full-screen views are 1..479). */
+    if (vt <= 8 && vb >= a->mh - 8) return NULL;
+    vt = clampi(vt, 0, a->mh - 1);
+    vb = clampi(vb, vt, a->mh - 1);
+    g_seen.up = 1;
+    if (!up) memset(&g_seen.metal, 0, sizeof g_seen.metal);
+
+    static plan_t n;                                 /* no padding: plans are compared whole */
+    n.w = a->w, n.h = a->h, n.x_off = a->x_off, n.mid_w = a->mid_w;
+    sample_steel_base(a, vt, vb, &n.br, &n.bg, &n.bb);
+    for (int side = 0; side < 2; side++)
+        find_cockpit_bands(a->mask, a->mw, a->mh, vt, vb, side, &n.end[2 * side], &n.end[2 * side + 1]);
+    for (int k = 0; k < 4; k++) {
+        int now = n.end[k];
+        if (!up || now == g_seen.plan.end[k]) { g_seen.frames[k] = 0; continue; }
+        g_seen.frames[k] = g_seen.frames[k] && now == g_seen.next[k] ? g_seen.frames[k] + 1 : 1;
+        g_seen.next[k] = now;
+        if (g_seen.frames[k] < HOLD) n.end[k] = g_seen.plan.end[k];
+        else g_seen.frames[k] = 0;
     }
+    /* Outside the 3D view every pixel is the cockpit's; within it, the mask's. */
+    for (int y = 0; y < ROWS; y++) {
+        n.edge[y] = 0;
+        if (y >= a->mh || (y > n.end[2] && y < n.end[3])) continue;
+        const uint8_t *m = a->mask + (size_t)y * (size_t)a->mw + a->mw - 2;
+        int in_view = y >= vt && y <= vb;
+        if (!in_view || m[0]) g_seen.metal[y] = art(a, a->mw - 2, y);
+        if (metal(g_seen.metal[y]) && ((in_view && !m[1]) || dark(art(a, a->mw - 1, y)))) n.edge[y] = 0xFF000000u | g_seen.metal[y];
+    }
+    *changed = !up || memcmp(&g_seen.plan, &n, offsetof(plan_t, edge)) ? 2 : memcmp(g_seen.plan.edge, n.edge, sizeof n.edge) != 0;
+    if (*changed) g_seen.plan = n;
+    return &g_seen.plan;
+}
+
+/* Column x=639, in the picture: closed where the plan says so. */
+static int edge_x(const plan_t *n, int mw) { return n->x_off + (mw - 1) * n->mid_w / mw; }
+static void paint_edge(uint32_t *px, const plan_t *n, int mw, int mh) {
+    for (int gy = 0; gy < mh; gy++)
+        for (int y = gy * n->h / mh; y < (gy + 1) * n->h / mh; y++)
+            for (int x = edge_x(n, mw); x < n->x_off + n->mid_w; x++) px[(size_t)y * (size_t)n->w + (size_t)x] = n->edge[gy];
+}
+
+/* The panels and the edge, over a picture of 0s. */
+static void paint(uint32_t *px, const plan_t *n, int mw, int mh) {
+    int w = n->w, h = n->h, x0 = n->x_off, x1 = n->x_off + n->mid_w;
+    memset(px, 0, (size_t)w * (size_t)h * sizeof *px);
+    for (int side = 0; side < 2; side++) {
+        int l = side ? x1 : 0, r = side ? w : x0;
+        if (n->end[2 * side] >= 0)
+            paint_steel_panel(px, w, h, l, r, 0, (n->end[2 * side] + 1) * h / mh, side, 1, n->br, n->bg, n->bb);
+        if (n->end[2 * side + 1] < mh)
+            paint_steel_panel(px, w, h, l, r, n->end[2 * side + 1] * h / mh, h, side, 0, n->br, n->bg, n->bb);
+    }
+    paint_edge(px, n, mw, mh);
+}
+
+int wide_panel_layer(uint32_t *px, int w, int h, int x_off, int mid_w, uint32_t (*game)(int x, int y),
+                     const uint8_t *cpu2d_mask, int mask_w, int mask_h, int painted[4]) {
+    static const uint32_t *of;                       /* the picture that has the last plan's panels */
+    art_t a = { game, NULL, w, h, x_off, mid_w, cpu2d_mask, mask_w, mask_h };
+    int changed;
+    const plan_t *n = make_plan(&a, &changed);
+    if (!n) { of = NULL; return 0; }
+    if (!changed && of == px) return 1;
+    if (changed == 1 && of == px) {
+        paint_edge(px, n, mask_w, mask_h);
+        painted[0] = edge_x(n, mask_w), painted[2] = x_off + mid_w;
+        return 2;
+    }
+    paint(px, n, mask_w, mask_h);
+    of = px;
+    return 2;
 }
 
 void wide_panel_composite(uint32_t *px, int w, int h, int x_off, int mid_w,
                           const uint8_t *cpu2d_mask, int mask_w, int mask_h) {
-    if (!px || w <= 0 || h <= 0 || x_off <= 0 || mid_w <= 0 || x_off + mid_w > w) return;
-    if (!cpu2d_mask || mask_w <= 0 || mask_h <= 0) return;
-    if (!ohb_wide_cockpit_visible()) return;
-
-    int vt = 0, vb = mask_h - 1;
-    ohb_wide_view_y(&vt, &vb);
-    /* Only paint when the 3D view rect is genuinely inset by the cockpit frame
-     * (73..359 in 640x480; full-screen views are 1..479). */
-    if (vt <= 8 && vb >= mask_h - 8) return;
-    vt = clampi(vt, 0, mask_h - 1);
-    vb = clampi(vb, vt, mask_h - 1);
-
-    int br, bg, bb;
-    sample_steel_base(px, w, h, x_off, mid_w, vt, vb, mask_h, &br, &bg, &bb);
-
-    int top_end_l, bot_start_l;
-    int top_end_r, bot_start_r;
-    find_cockpit_bands(cpu2d_mask, mask_w, mask_h, vt, vb, 0, &top_end_l, &bot_start_l);
-    find_cockpit_bands(cpu2d_mask, mask_w, mask_h, vt, vb, 1, &top_end_r, &bot_start_r);
-
-    int rx0 = x_off + mid_w;
-
-    /* Left wing: top visor and bottom console extensions. */
-    if (top_end_l >= 0) {
-        int ey1 = ((top_end_l + 1) * h) / mask_h;
-        paint_steel_panel(px, w, h, 0, x_off, 0, ey1, 0, 1, br, bg, bb);
+    static uint32_t *layer;
+    static size_t room;
+    static int ready;                                /* it has the last plan's panels */
+    art_t a = { NULL, px, w, h, x_off, mid_w, cpu2d_mask, mask_w, mask_h };
+    int changed;
+    const plan_t *n = make_plan(&a, &changed);
+    if (!n) { ready = 0; return; }
+    if (room < (size_t)w * (size_t)h) {
+        free(layer);
+        room = (size_t)w * (size_t)h, ready = 0;
+        if (!(layer = (uint32_t *)malloc(room * sizeof *layer))) { room = 0; return; }
     }
-    if (bot_start_l < mask_h) {
-        int ey0 = (bot_start_l * h) / mask_h;
-        paint_steel_panel(px, w, h, 0, x_off, ey0, h, 0, 0, br, bg, bb);
-    }
-
-    /* Right wing: top visor and bottom console extensions + x=639 black seam heal. */
-    if (top_end_r >= 0) {
-        int ey1 = ((top_end_r + 1) * h) / mask_h;
-        heal_right_cockpit_edge(px, w, h, x_off, mid_w, 0, ey1, mask_w);
-        paint_steel_panel(px, w, h, rx0, w, 0, ey1, 1, 1, br, bg, bb);
-    }
-    if (bot_start_r < mask_h) {
-        int ey0 = (bot_start_r * h) / mask_h;
-        heal_right_cockpit_edge(px, w, h, x_off, mid_w, ey0, h, mask_w);
-        paint_steel_panel(px, w, h, rx0, w, ey0, h, 1, 0, br, bg, bb);
+    if (changed == 2 || !ready) paint(layer, n, mask_w, mask_h), ready = 1;
+    else if (changed) paint_edge(layer, n, mask_w, mask_h);
+    int right = x_off + mid_w, edge = edge_x(n, mask_w);
+    for (int y = 0; y < h; y++) {
+        const uint32_t *from = layer + (size_t)y * (size_t)w;
+        uint32_t *to = px + (size_t)y * (size_t)w;
+        if (from[0]) memcpy(to, from, (size_t)x_off * sizeof *to);      /* a wing's row is all panel, or none of it */
+        if (right < w && from[right]) memcpy(to + right, from + right, (size_t)(w - right) * sizeof *to);
+        if (from[edge]) memcpy(to + edge, from + edge, (size_t)(right - edge) * sizeof *to);
     }
 }

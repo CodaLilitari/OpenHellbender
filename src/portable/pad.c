@@ -270,6 +270,16 @@ static int mouse_flies(void) { return g_mouse_on && !g_headless && !replay_on();
 
 int pad_mouse_taken(void) { return g_taken; }
 
+/* The pointer as a cross, for as long as it is the stick's. Asked at every
+ * look: the screen sets the game's own again after a menu (screen.c). */
+static void cross(int on) {
+    SDL_Cursor *now = SDL_GetCursor();
+    if (on && !g_cross) g_cross = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_CROSSHAIR);
+    if (!g_cross || on == (now == g_cross)) return;
+    if (on) g_cursor_before = now;
+    SDL_SetCursor(on ? g_cross : g_cursor_before ? g_cursor_before : SDL_GetDefaultCursor());
+}
+
 /* Let the pointer go: a dialog, a menu, the pause, another window. */
 void pad_mouse_free(void) {
     g_mx = g_my = 0;
@@ -277,8 +287,7 @@ void pad_mouse_free(void) {
     g_taken = 0;
     if (hle_input_relative_hook) hle_input_relative_hook(0);
     hle_screen_confine(0);
-    if (g_cursor_before) SDL_SetCursor(g_cursor_before);
-    g_cursor_before = NULL;
+    cross(0);
 }
 
 static void to_crosshair(int w, int h) {
@@ -303,11 +312,7 @@ static void mouse_take(uint32_t now, int w, int h) {
     hle_screen_confine(1);
     if (hle_input_relative_hook) hle_input_relative_hook(g_mouse_look);
     to_crosshair(w, h);
-    if (!g_mouse_look && !g_cursor_before) {
-        if (!g_cross) g_cross = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_CROSSHAIR);
-        g_cursor_before = SDL_GetCursor();
-        if (g_cross) SDL_SetCursor(g_cross);
-    }
+    cross(!g_mouse_look);
     hle_input_raw(&g_raw[0], &g_raw[1]);
     g_wheel = hle_input_wheel_total();
     g_wheel_until = now;
@@ -358,6 +363,7 @@ static void mouse_now(uint32_t now, uint32_t last_read, float *x, float *y, uint
         host_picture_size(&w, &h);
         height = (float)h;
         if (!g_taken || now - last_read > 250) { mouse_take(now, w, h); return; }   /* now, on the crosshair */
+        cross(!g_mouse_look);
         for (int b = 0; b < 3; b++) if (button(b, now)) held |= 1 << b;
         if (g_mouse_look) {
             int raw[2];

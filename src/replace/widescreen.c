@@ -16,7 +16,7 @@ int ohb_wide_compatible(void) {
     /* Projection, the sx bias and its removal, and the CPU drawing guards
      * share one coordinate system. Never switch just part of it to retail. */
     static const uint32_t hooks[] = {
-        0x00404380u, 0x00404440u, 0x00420A60u, 0x0042A690u, 0x0042A8C0u,
+        0x00404380u, 0x00404440u, 0x00420A60u, 0x00429F00u, 0x0042A690u, 0x0042A8C0u,
         0x00437F90u, 0x00451210u, 0x00484F00u, 0x00485760u, 0x00485910u
     };
     for (unsigned i = 0; i < sizeof hooks / sizeof hooks[0]; ++i)
@@ -45,6 +45,12 @@ void ohb_wide_set(int active, double wide_w, double x_min, double x_max) {
 
 int ohb_wide_active(void) {
     return g_wide_active;
+}
+
+void ohb_wide_scene(void) {
+    if (!g_wide_active || MEM32(0x00512640u) != 640u || MEM32(0x00512644u) != 480u || MEM32(0x005B3874u) != 640u
+        || MEM32(0x005029D4u) != 0u || MEM32(0x00512664u) != 0u) return;
+    MEM32(0x005B3650u) = (uint32_t)(MEM32(0x00502268u) ? g_wide_half_w : 319) << 16;
 }
 
 int ohb_wide_half_w(void) {

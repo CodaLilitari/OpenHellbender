@@ -88,9 +88,8 @@ option(HELLBENDER_TRACE "build with pcrecomp's function tracing" OFF)
 if(NOT MSVC)
   include(cmake/sdl3.cmake)
   set(HLE ${PCRECOMP}/runtime/win32hle)
-  # The toolkit's last change this host needs, found by a line it added. An
-  # older one builds too, but the game's own windows do not work with it.
-  file(STRINGS "${HLE}/user32.c" OHB_TOOLKIT REGEX "p_MessageBox" LIMIT_COUNT 1)
+  # The toolkit's last change this host needs, found by a line it added.
+  file(STRINGS "${HLE}/win32hle.h" OHB_TOOLKIT REGEX "hle_d3d_layer_hook" LIMIT_COUNT 1)
   if(NOT OHB_TOOLKIT)
     message(FATAL_ERROR "the pcrecomp at ${PCRECOMP} is too old. Update it: git -C ${PCRECOMP} pull, on branch win32hle-d3d-dx3")
   endif()
