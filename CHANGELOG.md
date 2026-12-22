@@ -12,11 +12,13 @@ All notable changes to this project are documented here. The format follows
   `F10 > 3D view > Textures` while the game runs, or with `[display] textures`
   or `--textures`. A folder in the pack can be for one world or one level.
   `tools/textures.py export` takes the game's 3,751 textures out to paint over or
-  scale up, 250 of them in the artists' own colours, which the game never had
+  scale up, 192 of them in the artists' own colours, which the game never had
   room for, and `check` looks through a finished pack.
 - **An HD pack of your own**: `Make-HD-textures.cmd`, or `tools/upscale.py`, scales
   the game's textures up eight times with Real-ESRGAN on the graphics card, and
-  holds the result to the original's colours and grain.
+  holds the result to the original's colours and grain. It goes on by itself when
+  Windows loses the card in the middle, and after a new export it makes only what
+  has changed.
 - **Smooth textures**: mipmaps and the card's own filter for the game's
   textures, so distant ground, gratings and smoke no longer sparkle. A window
   has them unless `textures=game` asks for the way of 1996.
@@ -63,6 +65,12 @@ All notable changes to this project are documented here. The format follows
   older logs; their picture hashes still hold.
 
 ### Fixed
+- **[Two hidden photographs](docs/textures.md#two-hidden-photographs) can be seen.**
+  In the caves under mission 6 lie pictures of the game's makers at Terminal
+  Reality and at Microsoft. The original converted their colours twice, which left
+  a mess of green and orange, and put specks on the power cans, a small explosion
+  and a part of the cockpit. All 58 textures show as they were saved now, in every
+  view.
 - **The instruments leave no trail** in the bigger picture, on the card and in
   software. The compass's needle had drawn blue specks behind it, and bits of old
   messages stayed on their screen.

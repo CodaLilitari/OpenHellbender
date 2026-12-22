@@ -133,7 +133,8 @@ class Game:
     """One private game. Use it in a with block, or close() it."""
 
     def __init__(self, host, game, mode="software", start="new", ini=None, *, size=None, gpu=False,
-                 antialias=None, textures=None, stick=True, movies=False, span_drawer=None, span_replay=None, extra=()):
+                 antialias=None, textures=None, stick=True, movies=False, span_drawer=None, span_replay=None, lifted=None,
+                 extra=()):
         if mode not in MODES or start not in STARTS:
             raise ValueError(f"The mode is one of {MODES}, the start one of {STARTS}")
         if span_drawer not in (None, "native", "lifted"):
@@ -182,7 +183,9 @@ class Game:
                                 "HB_MP_HOST", "HB_MP_PORT", "HB_MP_BIND")}
             env.setdefault("HLE_D3DTHREADS", "4")
             if span_drawer == "lifted":
-                env["OHB_LIFTED"] = "004A7C18"
+                lifted = ",".join(filter(None, ("004A7C18", lifted)))
+            if lifted:                          # the original's functions, for comparing (docs/replacements.md)
+                env["OHB_LIFTED"] = lifted
             with self.log_path.open("wb") as log:
                 self.channel = Channel([*args, *extra], root, env, log)
             self._held = []

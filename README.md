@@ -33,7 +33,10 @@ HD texture packs, in-game menus, and new netcode. The
   handwritten implementations, including the [camera](docs/projection.md),
   [polygon path](docs/polygons.md) and [textured span drawer](docs/spans.md).
   Four of these also participate in the eleven coordinated widescreen
-  hooks. See [the handoff](docs/handoff.md) for the next steps.
+  hooks. A first [repair](docs/replacements.md#repairs) shows
+  [two hidden photographs](docs/textures.md#two-hidden-photographs) of the game's
+  makers, which the original garbles. See [the handoff](docs/handoff.md) for the
+  next steps.
 - **Phase 3, modernising, has begun:** higher resolutions, widescreen and
   texture packs, on the graphics card, in a 64-bit program on SDL3 for Linux and
   Windows, whose

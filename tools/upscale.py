@@ -8,7 +8,8 @@ The first run fetches the model (work/models, 34 MB out of a package of 45).
 What the model draws is brought back to the original's colours, and to its fine
 grain where the model has painted over it, as on rough ground: so a pack looks
 like the game from afar and sharper from close by. Pictures that are there
-already are left alone: run it again to go on after a stop.
+already are left alone, unless the original is newer: run it again to go on
+after a stop, or after a new export.
 """
 import argparse
 import hashlib
@@ -163,19 +164,17 @@ def scaled(model, picture, size):
     return (large + 0.5).astype(np.uint8)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("source", type=Path, help="PNG files, as tools/textures.py export writes them")
-    parser.add_argument("pack", type=Path, help="where the large ones go, under the same names")
-    parser.add_argument("--size", type=int, choices=(256, 512, 1024), default=512, help="of a side (default: 512)")
-    parser.add_argument("--gpu", type=int, default=0, help="which graphics card (default: 0; -1: the processor, slowly)")
-    args = parser.parse_args()
-    if not args.source.is_dir():
-        raise SystemExit(f"There is no folder {args.source}")
-    files = sorted(p for p in args.source.rglob("*") if p.suffix.lower() == ".png")
-    todo = [p for p in files if not (args.pack / p.relative_to(args.source)).exists()]
-    print(f"{len(files)} pictures, {len(todo)} to do", flush=True)
-    model = Model(Path(__file__).resolve().parents[1] / "work" / "models", args.gpu) if todo else None
+def unfinished(source, pack):
+    """The pictures without a large one, or with one older than they are."""
+    if not source.is_dir():
+        raise SystemExit(f"There is no folder {source}")
+    files = {p: pack / p.relative_to(source) for p in sorted(source.rglob("*")) if p.suffix.lower() == ".png"}
+    return files, [p for p, large in files.items() if not large.exists() or large.stat().st_mtime < p.stat().st_mtime]
+
+
+def work(args):
+    files, todo = unfinished(args.source, args.pack)
+    model = Model(Path(__file__).resolve().parents[1] / "work" / "models", args.gpu)
     start = said = time.monotonic()
     for i, path in enumerate(todo, 1):
         picture = np.asarray(Image.open(path).convert("RGBA"))
@@ -184,7 +183,7 @@ def main():
         if alpha.min() < 255:
             edge = scaled(model, np.repeat(alpha, 3, axis=2), args.size)[..., :1].astype(float)
             out = np.concatenate([out, np.clip((edge - 128) * 1.6 + 128, 0, 255).astype(np.uint8)], axis=2)
-        target = args.pack / path.relative_to(args.source)
+        target = files[path]
         target.parent.mkdir(parents=True, exist_ok=True)
         Image.fromarray(out).save(target.with_suffix(".part"), "PNG", compress_level=4)
         target.with_suffix(".part").replace(target)
@@ -194,5 +193,29 @@ def main():
             print(f"{i} of {len(todo)}, {each:.2f} s each, {each * (len(todo) - i) / 60:.0f} minutes to go", flush=True)
 
 
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("source", type=Path, help="PNG files, as tools/textures.py export writes them")
+    parser.add_argument("pack", type=Path, help="where the large ones go, under the same names")
+    parser.add_argument("--size", type=int, choices=(256, 512, 1024), default=512, help="of a side (default: 512)")
+    parser.add_argument("--gpu", type=int, default=0, help="which graphics card (default: 0; -1: the processor, slowly)")
+    parser.add_argument("--work", action="store_true", help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    if args.work:
+        return work(args)
+    files, todo = unfinished(args.source, args.pack)
+    print(f"{len(files)} pictures, {len(todo)} to do", flush=True)
+    # In a process of its own: over so many pictures Windows can lose the graphics card, and
+    # what had it open then cannot use it again. A new process can, and goes on with the rest.
+    while todo:
+        failed = subprocess.run([sys.executable, "-B", __file__, *sys.argv[1:], "--work"]).returncode
+        before, todo = len(todo), unfinished(args.source, args.pack)[1]
+        if todo and (not failed or len(todo) == before):
+            return failed or 1
+        if todo:
+            print(f"That was not all: starting again, for the other {len(todo)}", flush=True)
+            time.sleep(5)
+
+
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -483,7 +483,8 @@ painted 3 times, and the strip along column 639 about 45 times.
   `system\HELLBEND.INI` is unchanged. Since the host's move to SDL3 and 64
   bits the data ends at `7f4286a5a25658de` with `--wide` and
   `3d20ba2f5acc2e7e` without, on Linux and Windows (log version 3, 22
-  December); the 32-bit host of 16 December gave `1714e1877f5b8cdd` and
+  December; since that evening's [repair](replacements.md#repairs)
+  `2ad63ed7b2d4f6e1` and `4c757ef11a0b7ead`); the 32-bit host of 16 December gave `1714e1877f5b8cdd` and
   `763acfa0a81253f3`
   ([why](handoff.md#sdl3-and-64-bits-on-linux-21-december-2026)).
 

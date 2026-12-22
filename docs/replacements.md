@@ -91,6 +91,14 @@ At 24 seconds the ship stands on its pad, and the throttle opens at 25. Exit cod
 | `0x437F90` | Project new vertices and submit Direct3D polygons or software spans | [polygon_scan](../src/replace/00437F90_polygon_scan.c) | [Scan checks](polygons.md#scan-conversion) |
 | `0x4A7C18` | Draw a textured software span for command 37 | [textured_span](../src/replace/004A7C18_textured_span.c) | [Row, state and MCP comparisons](spans.md) |
 
+## Repairs
+
+A repair is written like a replacement, but it changes what the original does, where that is plainly a mistake and the game's play stays the same. It has to say what it changes; `OHB_LIFTED` brings the original's way back.
+
+| Address | Name | Repair | Checked by |
+| --- | --- | --- | --- |
+| `0x489C10` | `texture_size_load`: one size of a texture into the renderer's memory | [`00489C10_texture_size_load.c`](../src/replace/00489C10_texture_size_load.c) gives 58 textures the level's palette for one that is not theirs: [two hidden photographs](textures.md#two-hidden-photographs), the power cans, two more | `tools/test_own_colours.py`. In the game's data only those textures' average colours differ, in their records (`+0x48` from `0x5D29F0`) and in the level's own list of them (from `0x75ACE0`): 1 byte in mission 1, 97 in mission 6. The reference flights' pictures are the same, and their data hashes changed ([handoff](handoff.md)); with `OHB_LIFTED=489C10` they are the old ones |
+
 ## Widescreen hooks
 
 The eleven hooks below work together. For example, `0x42A690` adds a bias to projected X coordinates and `0x437F90` removes it. Before enabling Hor+, the 64-bit host checks `ohb_wide_compatible()` in [widescreen.c](../src/replace/widescreen.c). Keep that list in sync with the table. Run comparisons with `--wide` off when using `OHB_LIFTED=1` or selecting any of these hooks. Other replacements, including `OHB_LIFTED=004564B0`, can be compared in widescreen.

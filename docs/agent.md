@@ -133,7 +133,9 @@ with Game("build-linux/hellbender", "game", mode="wide", size="1280x720", gpu=Tr
 
 `game.read((address, size), ...)` gives the game's own bytes. `Game(...,
 textures="my pack")` flies with a [texture pack](textures.md): the same steps
-with and without one give two pictures to lay side by side.
+with and without one give two pictures to lay side by side. `lifted="489C10"`
+does the same for one of [our functions](replacements.md): the game runs with the
+original's in its place.
 
 ## How it works
 
@@ -173,8 +175,8 @@ Linux and, with the Windows program, under Wine, with the same hashes on both:
 
 - **Nothing changes by watching** (`test_agent_replay.py`). A flight paused for
   reads and pictures gives the frame log of one without an agent, and the same
-  Direct3D batches: 412 frames `c9eb0b6a9fb0bd24` in software, 416
-  `f03ee6da151e705e` in Direct3D, 416 `452921289962ac24` in widescreen. A hundred
+  Direct3D batches: 412 frames `981961561bd6f167` in software, 416
+  `e8fd3640955ca09d` in Direct3D, 416 `cd137c4741bc91e7` in widescreen. A hundred
   frames of flight end alike in one step and in a hundred. Nonsense is refused.
 - **Every control does what its name says** (`test_agent_flight.py`): the stick
   both ways, roll, throttle, afterburner, cloak, weapons, energy, objectives, the
