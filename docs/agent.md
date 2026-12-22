@@ -1,193 +1,182 @@
 # Agent control and MCP
 
-The Linux host can pause on the replay clock, accept a new set of
-controls and return the next observation. A Python script or an MCP
-client can keep the **same game process** alive across steps. Between
-calls the game stays paused. This is headless single-player control.
-It also works under WSL.
+Another program can play the 64-bit OpenHellbender, on Windows and on Linux: a
+Python script, or Claude, Codex or any other MCP client. It starts a private
+game, hidden and muted, gives it the controls a step at a time, reads the ship,
+the mission and what is around, and looks at the picture. Between two steps the
+game stands still, for as long as the agent thinks, and the same steps give the
+same flight to the bit.
 
-## Build and try it
+The hook is in every 64-bit build and asleep in all of them until a program
+starts the game with `--agent`. There is nothing to install but Python 3.10 or
+newer. Your own game, its settings and its saves are never touched: each session
+flies a private copy that is thrown away afterwards.
 
-Complete the [Linux setup](../README.md) first using your own game.
-Build a separate host with the agent option. The ordinary build leaves
-the hook out. The following commands run from the project root, with
-the build and dependencies in a sibling directory outside the checkout.
+## Add it to Claude
 
-```sh
-OUT="$(cd .. && pwd)/ohb-agent"
-mkdir -p "$OUT"
-BUILD_DIR="$OUT/build" CMAKE_ARGS="-DHELLBENDER_AGENT=ON" sh build-linux.sh
-HOST="$OUT/build/hellbender"
-python3 -B tools/test_agent_replay.py --host "$HOST" --game game
-```
-
-The [Python API](../tools/ohb_agent.py) uses only the standard library.
-For example, launch from the same shell and hold the right arrow and X
-for one virtual second. The last step releases both keys.
+Set up the [64-bit program](../README.md) first. `Setup-64bit.cmd` then leaves
+`OpenHellbender for Claude.mcpb` in the folder. Double-click it and press
+Install in the Claude app. By hand, on either system:
 
 ```sh
-PYTHONPATH=tools python3 -B - "$HOST" <<'PY'
-import sys
-from ohb_agent import Game
-
-with Game(sys.argv[1], "game", mode="software") as game:
-    print(game.step(6000))
-    print(game.step(1000, ["right", "accelerate"]))
-    print(game.step(1000, frames=1))
-    width, height, source, rgb = game.image()
-    print(width, height, source, len(rgb))
-PY
+python3 -B tools/make_mcpb.py        # py -3 -B tools\make_mcpb.py on Windows
 ```
 
-The API copies the executable, SMACKW32.DLL, GAME.POD, STARTUP.POD,
-HELLBEND.INF and the selected INI to a private temporary game directory.
-It skips movies and saves. It rejects a temporary directory inside a Git
-checkout. Use `TMPDIR` for another scratch location. The source install
-stays untouched. The game is muted and controller input is disabled.
-Closing the context discards the copy. Choose a host and install you trust.
+The bundle holds neither the program nor the game. It starts
+[`tools/ohb_mcp.py`](../tools/ohb_mcp.py) in this folder, so updating the folder
+updates the server (start the app again for new tools to show). Then ask Claude
+to fly.
 
-## MCP server
+## Other clients
 
-Use Python 3.10 or newer and the [official Python SDK](https://github.com/modelcontextprotocol/python-sdk).
-The server uses [stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)
-and needs no listening port. Install the optional dependencies into
-an isolated environment and try the actual client test.
-
-```sh
-python3 -m venv "$OUT/env"
-"$OUT/env/bin/python" -m pip install -r tools/requirements-agent.txt
-"$OUT/env/bin/python" -B tools/test_agent_mcp.py --host "$HOST" --game game
-```
-
-Example [Codex MCP configuration](https://developers.openai.com/codex/mcp/)
-for a client running on Linux. Replace the absolute paths. The client
-starts the server and supplies the paths once. They are never tool inputs.
+The server speaks [MCP over stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)
+and opens no port. It finds this checkout's build (`build-windows` or
+`build-linux`) and its `game` folder by itself. Codex:
 
 ```toml
 [mcp_servers.openhellbender]
-command = "/work/ohb-agent/env/bin/python"
-args = [
-  "-B", "/work/OpenHellbender/tools/ohb_mcp.py",
-  "--host", "/work/ohb-agent/build/hellbender",
-  "--game", "/work/game"
-]
-startup_timeout_sec = 30
-tool_timeout_sec = 240
+command = "py"                       # python3 on Linux
+args = ["-3", "-B", 'C:\Games\OpenHellbender\tools\ohb_mcp.py']
+tool_timeout_sec = 300
 ```
 
-From a Windows client use `command = "wsl.exe"`. Begin `args` with
-`"-d", "Ubuntu", "--exec", "/work/ohb-agent/env/bin/python"` followed
-by the arguments above. Choose the distribution with the Linux build.
-Both tests accept `--mode software`, `--mode d3d` and `--mode wide`.
-Use `--ini /path/to/HELLBEND.INI` with either test or the server
-for a fixed initial configuration.
+Clients that take JSON (Antigravity, Claude's own settings file):
 
-### Tools
+```json
+{"mcpServers": {"openhellbender": {
+  "command": "py", "args": ["-3", "-B", "C:\\Games\\OpenHellbender\\tools\\ohb_mcp.py"]}}}
+```
 
-| Call | Effect |
+| Option | |
 | --- | --- |
-| `ohb_start` | Starts a private session. Select `mode` from `software` (default), `d3d`, `wide` (960 × 540) and `start` from `new` (default) or `demo`. A new mission gets Enter at 3 seconds. Both pause after 6 virtual seconds. |
-| `ohb_state` | Reads the latest pause point without advancing the clock. |
-| `ohb_step` | Applies the entire `buttons` list for up to `milliseconds` (1..10,000, default 100). Set `frames` (1..1,000) to stop sooner. Zero disables the frame limit. |
-| `ohb_view` | Returns a PNG and the buffer name, frame, time and dimensions. The enhanced image is preferred when available. Pass `enhanced=false` for the base game picture. |
-| `ohb_stop` | Closes the owned game and discards its temporary files. Stop before changing modes or restarting. |
+| `--host FILE` | the 64-bit program, if it is somewhere else |
+| `--game DIR` | the installed game, with `HELLBEND.EXE` in it |
+| `--ini FILE` | a `HELLBEND.INI` for every session; without it, a copy of the game's own |
+| `--no-gpu` | draw the bigger pictures with the processor |
+| `--span-drawer`, `--span-replay` | the [span comparison](spans.md#mcp-pixel-comparison) |
 
-For a turn, call `ohb_step` with
-`{"milliseconds":1000,"buttons":["right","accelerate"]}`.
-To hold the same controls through the next frame send
-`{"frames":1,"milliseconds":1000,"buttons":["right","accelerate"]}`.
-Omitting buttons releases them on the next step. Other choices are
-`left`, `up`, `down`, `decelerate`, `fire`, `enter` and `escape`.
-These are transitions in the game's input queue. They never type into
-the desktop. The tools expose no shell, remote attach, arbitrary memory
-access, file selection, save management or network play.
+Only the operator chooses files, on that command line. No tool can name one, run
+a program or reach the network, and what an agent types and clicks goes to its
+own game, never to the desktop.
 
-## Reading an observation
+## The tools
 
-The [hook](../src/portable/agent.c) runs on the main game thread at the
-end of [advance](../src/portable/replay.c), after the clock, scripted
-actions and other game threads have had their turn. A frame boundary
-or a timer increment can end a step. This keeps the game responsive in
-a menu that is presenting no frames. Steps can run past the time target
-by one clock increment. Inspect `elapsed_us` and `advanced_frames`.
-The ordinary session has a 300-second virtual watchdog. A real-time
-watchdog still applies. The Python client puts a separate deadline on
-replies.
+| Tool | |
+| --- | --- |
+| `ohb_start` | A new private game, paused after 6 seconds of its time, in flight. `mode` is `wide` (16:9, the default), `d3d` (4:3) or `software` (the original 640 × 480); `width` and `antialias` are for the first two, which the graphics card draws if there is one. `start` is `new`, `demo`, `menu` or `dialog`, and `mission` (1 to 23) where a new game begins. |
+| `ohb_step` | Go on for `milliseconds` (or fewer `frames`) with these controls, then pause and return the state. `turn` and `pitch` are the stick, `buttons` are held, `tap` presses for a tenth of a second, `text` is typed, `click` is a place in a menu or dialog. `view` adds the picture. |
+| `ohb_state` | The state at this pause. |
+| `ohb_view` | The picture, or a `crop` of it, or made smaller with `width`. `enhanced=false` is the game's own 640 × 480. |
+| `ohb_things` | What is alive in the level, the nearest first: what it is, its health, whether it flies, where it is from the ship. `flying` and `within` narrow it. |
+| `ohb_mission` | Every objective of the mission in its order, with its place, its targets and whether it is done. |
+| `ohb_read` | Dwords of the game's own data, to find out what they mean ([the map](../symbols/hellbender_retail.csv)). |
+| `ohb_log` | The end of the program's log. |
+| `ohb_stop` | End the game and discard its files. |
 
-The operator can also start a [fixed software replay](spans.md#mcp-pixel-comparison)
-with `--span-replay campaign` (666 virtual seconds) or `--span-replay flight`
-(1,272 virtual seconds). Both require `mode="software"` and `start="new"`.
-The [same scripts as the command-line checks](../tools/private_game.py)
-supply the inputs. In this mode `ohb_step` accepts only an empty button set.
-`held` reports agent buttons, so it stays empty during scripted input.
-The MCP tools cannot select a different script, host, drawer or time limit.
+The controls of a step are let go at the next one unless it has them too; a key
+held on is not pressed again. `buttons` and `tap` go by names, on whatever keys
+`HELLBEND.INI` has them: `accelerate`, `decelerate`, `left`, `right`, `up`,
+`down`, `roll_left`, `roll_right`, `fire`, `afterburner`, `missile_lock`,
+`cloak` (while it is held), the weapons (`valkyrie`, `servo_kinetic`,
+`dispersion`, `rapid_fire`, `dead_on_missile`, `viper_missile`,
+`cruise_missile`, `cluster_missile`, `mirv_missile`, `guided_mirv`, `mine`),
+`power_to_weapons`, `power_to_shields`, `next_objective`, `map`, `change_view`
+and more, which `ohb_start` lists, besides `enter`, `escape`, `tab`, `f1` and
+the like, and `key_a` to `key_9`.
 
-- `frame` counts presented pictures. `virtual_us` measures virtual time.
-  `held` is the agent's current button set.
-- `picture_hash` and `data_hash` use the [replay hash functions](traces.md)
-  at the **pause point**. A frame log samples on presentation. The
-  samples can differ between presentations. The picture hash covers
-  the base game buffer even when the PNG uses the enhanced target.
-- `level_index` reads `0x611C18`. During a mission it runs from 0 to 22.
-  It can hold another value outside flight. `turn_a` and `turn_b` are
-  [experimental flight watches](traces.md#finding-the-games-state-with-dumps)
-  with unknown units.
-- `material_index` is the signed word at `0x5112E8` set by command 13.
-  The deprecated alias `speed_word` returns the same value for compatibility.
-  It cannot establish ship speed.
-- Start the server with `--span-drawer native` or `--span-drawer lifted`
-  for a [drawer comparison](spans.md#mcp-pixel-comparison). Only the
-  operator selects the path. Both options add cumulative `native_spans`
-  and `lifted_spans` to state. Every fallback counts toward the latter.
-  The optional socket request `(0, 0, 2)` returns two little-endian
-  64-bit counts at the pause point. The default wire messages are unchanged.
-- `queued_polygons` and `scan_word` read `0x64FD20` and `0x6670F4`.
-  The latter is incremented at `0x437F90`. Both can be reset by the game.
+The game's own words can be typed in flight (`STEROID`, `MAXMEUP`, `IMSTUCK`). Put
+a `Q` first: letters that are keys as well, like the `I` and `M` of the cockpit and
+the map, count as the start of a word and spoil the next.
 
-The socket is inherited from the parent process. The Linux binary only
-accepts `--agent-fd N` with a connected local stream socket and
-`--run --headless --replay --watchdog S`. A disconnect ends this private
-run. For a native client see the fixed-width wire layouts in
-[ohb_agent.py](../tools/ohb_agent.py). No guest pointers cross the socket.
+## What the state says
 
-## Verification on 19 December 2026
+Lengths are the cockpit's: its `Dist` counts them. Flat out the ship does 16 of
+them a second, on the afterburner 48. `x` grows to the east and `z` to the
+north, `y` is up, and the world is 1024 across and wraps around. Angles are
+degrees. A bearing is to the right of the nose, below zero to the left.
 
-The [replay test](../tools/test_agent_replay.py) exercised a disconnect,
-a partial message and an unknown button bit. A passive run and one paused
-for repeated image reads matched on the traced Linux i386 agent build.
-Both Direct3D batch logs also matched their passive runs.
+| Word | |
+| --- | --- |
+| `ship` | `x`, `y`, `z`; `heading` (0 north, 90 east), `pitch` (nose up), `roll` (to the right); `speed` and `velocity` (x, y, z) a second; `throttle`, `hull`, `fuel`, `weapon_energy`, `ship_energy`, `shield_energy` in percent, as the cockpit's gauges; `afterburner`, `cloaked` |
+| `weapon`, `ammo` | the weapon in use; what each one carried has left |
+| `objective` | the one the cockpit points to: `kind`, `text`, `distance`, `bearing`, `height`, `done`, its `targets` (indexes in `ohb_things`) and `targets_left` |
+| `target` | the thing a missile is locked on |
+| `view` | `camera` (`cockpit`, `chase`, `outside`), `cockpit` (`full`, `gauges`, `none`), `map`, `crosshair`: what `change_view`, `instruments`, `map` and `crosshair` switch |
+| `in_flight` | the game reads its stick, so it is not in a menu, a pause or a movie |
+| `dialog`, `menu_bar` | a dialog or an open menu; whether the picture starts with the menu bar |
+| `frame`, `virtual_us` | pictures and microseconds of the game's own clock since the start |
+| `picture_hash`, `data_hash` | of the base picture and of all the game's data ([traces.md](traces.md)), to compare two runs |
 
-| Mode | Matching frames | End data hash, 19 December | End data hash, 22 December |
-| --- | ---: | --- | --- |
-| Software | 412 | `b9b74adbc5239376` | `c9eb0b6a9fb0bd24` |
-| Direct3D 4:3 | 416 | `ad4f6b5834b7d38e` | `f03ee6da151e705e` |
-| Hor+ | 416 | `e5b406d011e33006` | `452921289962ac24` |
+Outside a mission most of it is what the last one left. The addresses and the
+evidence are in the [symbol map](../symbols/hellbender_retail.csv), and
+[`tools/ohb_state.py`](../tools/ohb_state.py) reads them.
 
-The last column is the 64-bit host's, where the same three checks passed
-again. Its logs are version 3 ([what changed](traces.md)).
+## From Python
 
-With the agent option off, a separate traced build matched the camera
-reference for all 2,015 frames in the software mission-change test.
-The agent build with tracing off also passed the software MCP test.
+[`tools/ohb_agent.py`](../tools/ohb_agent.py) is the same without MCP:
 
-The [SDK client test](../tools/test_agent_mcp.py) ran once per mode
-with `--mode software`, `--mode d3d` and `--mode wide`. It checked tool
-discovery, errors before startup, duplicate starts, invalid actions,
-image decoding, repeatable restart, coast versus turn and throttle,
-one-frame stepping, key release and stop. The test used MCP Python SDK
-1.30.0 and Pillow 13.0.0.
+```python
+import sys
+sys.path.insert(0, "tools")
+from ohb_agent import Game
 
-| Mode | First pause | Coast picture after 1 s | Turn and accelerate after 1 s | Material index, coast / turn |
-| --- | ---: | --- | --- | --- |
-| Software | 311 | `0bbd656e97882fdd` | `73b6989c40886731` | 68 / 327 |
-| Direct3D 4:3 | 314 | `8482050c97fb488f` | `7d6a6b1123a68cc2` | 68 / 326 |
-| Hor+ | 314 | `c9ec6b3325325283` | `843e5191ed741451` | 68 / 326 |
+with Game("build-linux/hellbender", "game", mode="wide", size="1280x720", gpu=True) as game:
+    game.step(6000)                                        # past the start: in flight
+    state = game.step(1500, ["accelerate"], turn=0.4)
+    print(state["ship"]["speed"], state["objective"]["bearing"])
+    print(game.things(3))
+    width, height, source, rgb = game.image(crop=(400, 200, 320, 200))
+```
 
-The two Direct3D rows are the 64-bit host's (21 December). The 32-bit one's
-pictures were a step of colour away in a few pixels
-([why](handoff.md#sdl3-and-64-bits-on-linux-21-december-2026)).
+`game.read((address, size), ...)` gives the game's own bytes.
 
-A Windows stdio client also negotiated protocol `2025-11-25` through
-WSL, discovered all five tools and received a 640 × 480 software PNG
-at frame 311. This exercises the Linux host. The Windows game host
-has no agent socket.
+## How it works
+
+`--agent` takes the program's own standard input and output for the talk
+([agent.c](../src/portable/agent.c) has the messages, all little-endian). Only
+the process that started it holds the other ends; when they close, the game
+ends. A person's terminal is refused, and so is `--agent` without `--run
+--headless --replay --watchdog S` (S up to 3600 seconds of the game's time).
+What the program prints goes to its standard error.
+
+The hook sits at the end of `advance` in [replay.c](../src/portable/replay.c),
+after the clock has moved and the game's other threads have had their turn. A
+step ends at the first such point past its time or its frame, so it can run over
+by one move of the clock, and menus that draw nothing still answer. The game's
+stick is there for an agent as it is for the mouse, so the ship turns as far as
+`turn` says; `--no-pad` takes it away.
+
+Reading and looking change nothing in flight. A menu or a dialog is painted when
+its picture is asked for, as a window would. Reads are limited to the program's
+data (`0x4EB000` to `0x878360`) and the game's heap. A request that makes no
+sense is refused with a reason, and the game goes on; half a message ends it.
+
+An open list of the menu bar, and `GetMessage`, used to stop the replay clock
+for good, since the runtime waits there for input that only time can bring. The
+clock moves in both now.
+
+## Checks
+
+```sh
+python3 -B tools/test_agent_replay.py --host PROGRAM --game game   # --mode software, d3d, wide
+python3 -B tools/test_agent_flight.py --host PROGRAM --game game
+python3 -B tools/test_agent_mcp.py --mode wide                     # --sdk: the official client too
+```
+
+`--ini` gives them a clean `HELLBEND.INI`. On 22 December 2026 all passed on
+Linux and, with the Windows program, under Wine, with the same hashes on both:
+
+- **Nothing changes by watching** (`test_agent_replay.py`). A flight paused for
+  reads and pictures gives the frame log of one without an agent, and the same
+  Direct3D batches: 412 frames `c9eb0b6a9fb0bd24` in software, 416
+  `f03ee6da151e705e` in Direct3D, 416 `452921289962ac24` in widescreen. A hundred
+  frames of flight end alike in one step and in a hundred. Nonsense is refused.
+- **Every control does what its name says** (`test_agent_flight.py`): the stick
+  both ways, roll, throttle, afterburner, cloak, weapons, energy, objectives, the
+  distance against the cockpit's own number. Then it hunts the nearest fighter by
+  the state alone, locks missiles on it and shoots it down, and walks through the
+  menu bar, the New Game dialog and the first dialog with the mouse.
+- **The server** (`test_agent_mcp.py`): tools and errors, pictures decoded and
+  compared, a ping answered during a step, a restart that repeats to the bit, a
+  client that goes away. The official Python SDK's client 1.30 gets along with it
+  too, and `mcpb validate` with the bundle.

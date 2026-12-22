@@ -127,6 +127,15 @@ void  __real_hle_heap_free(void *u);
 void *__real_hle_alloc(uint32_t n);
 void  __real_hle_free(void *p);
 uint32_t __real_hle_guest_strdup(const char *s);
+/* What has been handed out so far, freed blocks too (agent.c reads it). */
+int replay_heap_holds(uint32_t va, uint32_t n) {
+    for (int a = 0; g_base && a < 2; a++) {
+        uint32_t lo = hle_va(g_base) + (a ? GH_OTHER : 0u), top = g_ar[a].top ? hle_va(g_ar[a].top) : lo;
+        if (va >= lo && va <= top && n <= top - va) return 1;
+    }
+    return 0;
+}
+
 uint32_t __real_hle_scratch(uint32_t n);
 uint32_t __real_hle_scratch_copy(const void *src, uint32_t n);
 uint32_t __real_hle_scratch_mark(void);

@@ -251,7 +251,9 @@ $s.Save()
 Say "  $lnk"
 
 if (-not (Test-Path $lnk)) { Fail "the shortcut was not made." }
+$packed = $X64 -and (Exec ($pyargs + @('tools\make_mcpb.py'))) -eq 0
 Write-Host ""
 Say "Done. Double-click '$Name' in this folder to play." 'Green'
+if ($packed) { Say "For Claude to play it too, double-click 'OpenHellbender for Claude.mcpb' (docs\agent.md)." }
 Pause-End
 exit 0

@@ -99,6 +99,7 @@ if(NOT MSVC)
   set(HOST_SOURCES
     src/portable/main.c
     src/portable/os.c
+    src/portable/agent.c
     src/portable/replay.c
     src/portable/replay_heap.c
     src/portable/d3d_log.c
@@ -115,12 +116,7 @@ if(NOT MSVC)
   # every C library gives the game the same.
   pcrecomp_gen_sources(hellbender OPTIONS -DOHB_TRIG_LIFTED -include "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/math/trig.h")
   target_include_directories(hellbender PRIVATE src/portable src/replace src/recomp/gen ${HLE} ${CDDA} ${PCRECOMP}/runtime/recomp32)
-  target_compile_definitions(hellbender PRIVATE RECOMP_RETADDR=0u ${GUEST_MEMORY} RECOMP_LOCAL_REGS HLE_SDL3)
-  option(HELLBENDER_AGENT "Enable local lockstep replay control via a private socket" OFF)
-  if(HELLBENDER_AGENT)
-    list(APPEND WRITTEN_SOURCES src/portable/agent.c)
-    target_compile_definitions(hellbender PRIVATE OHB_AGENT)
-  endif()
+  target_compile_definitions(hellbender PRIVATE RECOMP_RETADDR=0u ${GUEST_MEMORY} RECOMP_LOCAL_REGS HLE_SDL3 OHB_AGENT)
   option(HELLBENDER_TEST_POLYGONS "Instrument command 37 for the local polygon comparison" OFF)
   if(HELLBENDER_TEST_POLYGONS)
     list(APPEND WRITTEN_SOURCES tools/test_polygon_live.c)

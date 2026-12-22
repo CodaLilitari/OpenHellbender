@@ -214,10 +214,11 @@ Every option, the in-game controls and the scripted test options are in
   options, and the picture follows the window's size then. A graphics card with
   Vulkan draws them, with smoothed edges; without one the processor does
   ([usage](docs/usage.md#on-the-graphics-card)). HD texture packs come next.
-- **[Agent controls and MCP](docs/agent.md)** on Linux and WSL let a
-  Python script or MCP client step a private headless game, hold flight
-  controls, inspect state and request a PNG. Build with
-  `-DHELLBENDER_AGENT=ON` to enable the local replay hook.
+- **[Claude, Codex or a script can play](docs/agent.md)** (64-bit, Windows and
+  Linux): an MCP server and a Python interface step a private, hidden game,
+  with the stick, the weapons and the menus, read the ship, the mission and what
+  is around, and see the picture. `Setup-64bit.cmd` leaves a bundle that the
+  Claude app installs with a double-click.
 - **Settings that stick (64-bit):** options changed in the game are written
   back into `system\HELLBEND.INI` in place, as on Windows.
 - **The game's Windows 95 dialogs, drawn (64-bit):** opt-in `win32hle` Win95 compositor drawing

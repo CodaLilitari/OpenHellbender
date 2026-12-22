@@ -2,6 +2,30 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
+## Agents on Windows and Linux, 22 December 2026
+
+Claude, Codex or a Python script can play the 64-bit program on both systems
+([how, the tools, the checks](agent.md)). The hook is in every build now, asleep
+until a program starts the game with `--agent`; it was Linux only, an option of
+the build, with nine keys and a few raw words of state.
+
+- **The controls** are a player's: the stick, any of the game's keys by name,
+  typed text, clicks in the menus and dialogs, which its pictures show.
+- **The state** is in plain units, from 34 newly named addresses
+  ([symbol map](../symbols/hellbender_retail.csv)): the ship and its gauges, the
+  weapons, the 319 things of mission 1 with their health, the whole list of
+  objectives with their targets.
+- **The server** needs Python alone, and `Setup-64bit.cmd` packs it for the
+  Claude app.
+
+It is also the quickest way to look at a change: start in any of the 23
+missions, go to a place, ask for a picture or a crop of it, on the graphics card
+of the machine it runs on. The same steps give the same picture before and
+after. All 23 worlds take a little over a minute here, in software.
+
+**Not there:** multiplayer (an agent's replay clock is its own), sound, movies
+(its private copy has none), and a window for a person to watch in.
+
 ## The graphics card, 22 December 2026
 
 What `--direct3d` draws bigger or wider is drawn by the graphics card where
@@ -157,7 +181,8 @@ graphics card.
 2. **HD textures** on the card: a texture recognised by its contents as it is
    loaded, and a bigger picture of the player's own in its place, with mipmaps
    ([the seam](direct3d.md#what-it-means-for-phase-3)). The 64 × 64 ones shimmer
-   in the distance as they are.
+   in the distance as they are. The [agent](agent.md) can fly to a wall and
+   take the same picture with a pack and without.
 3. **The cockpit and the text scaled more evenly.** Each of the game's pixels
    covers whole pixels of the window, so at 1080 lines (2.25 to one) some are
    two wide and some three. At 1440 (3) every one is the same, and at 2160 (4.5)
@@ -284,14 +309,6 @@ Reuse the row and state checks, after identifying that drawer's own
 scratch and exit paths. The dispatcher at `0x4A9581`, material binding
 at `0x48A150` and Direct3D batch construction at `0x403EF0` still use
 generated code.
-
-## Agent control, 19 December 2026
-
-Use the [Python API or stdio MCP server](agent.md) to pause one Linux
-replay, steer it and inspect the picture and flight words. The option
-is off by default. Run `tools/test_agent_replay.py` to verify that
-pausing and reading the picture preserve the trace. The MCP test uses
-a real client and a private game. Both tests require an agent build.
 
 ## Standalone geometry, 19 December 2026
 
