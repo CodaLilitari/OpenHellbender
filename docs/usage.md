@@ -16,7 +16,7 @@ Linux (`build-linux/hellbender`):
 --save NAME                        (Linux) deterministic data/NAME.hel for Save/Restore (interactive
                                    runs without --save open a drawn Win95 file dialog)
 --cue FILE.cue                     Redbook BIN/CUE image for CD audio (also auto-detects *.cue in game/)
---no-pad                           disable XInput / SDL2 gamepad provider
+--no-pad                           disable XInput / SDL3 gamepad provider
 --no-mouse                         (Windows) no flying with the mouse (F10 > Mouse; [hellbender] mouse=0)
 --mp-host HOST                     DirectPlay 1.0 discovery/join host IP (or env HB_MP_HOST)
 --mp-port PORT                     DirectPlay 1.0 TCP port, UDP on port+1 (default 2300; env HB_MP_PORT)
@@ -104,7 +104,7 @@ screen scaled; F11 still toggles the window's own full screen.
   unchanged. Non-headless windows open sized to `W × H` (clamped to the desktop
   if larger) with matching aspect scaling.
 - The Linux host accepts `--hires` dimensions from 1 to 8192 per side.
-  Actual allocations depend on the available 32-bit address space. The
+  Actual allocations depend on the machine's memory. The
   widescreen projection caps the half-width at 1280 for a height of 480,
   so `--wide` rejects ratios above 16:3. Widening also needs all ten
   [widescreen hooks](replacements.md). Omit `--wide` when comparing
@@ -213,8 +213,7 @@ build-linux/hellbender --run --headless --mute --start new --key 0x0D@3 $K \
   watches; `--state-dump F FILE` writes the game's data at frame `F`.
   `tools/trace_compare.py` compares two logs or two dumps; the format and the
   checks are in [traces.md](traces.md). Use the same settings, game files
-  and movies for both runs. Moving host pointers can affect data hashes
-  across builds.
+  and movies for both runs.
 - **Settings**: the game reads and writes `system\HELLBEND.INI`, the only
   HELLBEND.INI it opens. The runtime writes it in place, as Windows does
   (it used to append every write, and the file grew each run), and the

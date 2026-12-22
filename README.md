@@ -9,9 +9,9 @@ well on modern PCs, in the spirit of
 It starts from [sp00nznet's static recompilation](https://github.com/sp00nznet/hellbender)
 of the game's `HELLBEND.EXE`: every function of the game, lifted to C by the
 [pcrecomp](https://github.com/sp00nznet/pcrecomp) toolchain, running on a
-32-bit host on Windows (through Windows' own DLLs) and on Linux (through
-pcrecomp's own Win32 layer, with no Wine). OpenHellbender keeps that game
-running while its code is replaced, piece by piece, with readable C, and
+32-bit host on Windows (through Windows' own DLLs) and a 64-bit one on Linux
+(on SDL3 and pcrecomp's own Win32 layer, with no Wine). OpenHellbender keeps
+that game running while its code is replaced, piece by piece, with readable C, and
 modernised: SDL3, a renderer on the graphics card with higher resolutions and
 HD texture packs, in-game menus, and new netcode. The
 [roadmap](docs/roadmap.md) has the plan.
@@ -33,8 +33,10 @@ HD texture packs, in-game menus, and new netcode. The
   handwritten implementations, including the [camera](docs/projection.md),
   [polygon path](docs/polygons.md) and [textured span drawer](docs/spans.md).
   Three of these also participate in the ten coordinated widescreen
-  hooks. The game still uses its
-  32-bit host. See [the handoff](docs/handoff.md) for the next steps.
+  hooks. See [the handoff](docs/handoff.md) for the next steps.
+- **Phase 3, modernising, has begun on Linux:** higher resolutions,
+  widescreen, and now SDL3 in a 64-bit program whose replays match the
+  32-bit build's frame for frame.
 - **Upstream:** fixes the faithful recomp needs also go to
   [sp00nznet/hellbender](https://github.com/sp00nznet/hellbender) and
   [sp00nznet/pcrecomp](https://github.com/sp00nznet/pcrecomp) as pull requests.
@@ -127,12 +129,12 @@ build.cmd                  & rem build\hellbender.exe
 build\hellbender.exe --run
 ```
 
-Linux (Debian 13 or Ubuntu):
+Linux (Debian 13, or Ubuntu 25.04 and later; `setup.sh` lists the packages
+for Ubuntu 24.04, Fedora and Arch):
 
 ```bash
-sudo dpkg --add-architecture i386 && sudo apt update
-sudo apt install gcc-multilib cmake ninja-build pkg-config git python3-pefile python3-capstone \
-     fonts-liberation libsdl2-dev:i386 libsdl2-ttf-dev:i386
+sudo apt install gcc cmake ninja-build pkg-config git python3-pefile python3-capstone \
+     fonts-liberation libsdl3-dev libsdl3-ttf-dev
 git clone -b win32hle-d3d-dx3 https://github.com/CodaLilitari/pcrecomp ../pcrecomp
 ln -s ~/HELLBEND game
 python3 tools/catalog.py
@@ -144,6 +146,11 @@ build-linux/hellbender --run
 The last line of `run_lift.py` should read `9362 functions in the dispatch
 table, lift errors 0, unimplemented instructions 0`. Running either binary
 without `--run` maps and binds the image (0 unresolved imports), then exits.
+
+Where the system has no SDL3 packages (Ubuntu 24.04), the Linux build fetches
+SDL3 3.4.22 and SDL3_ttf 3.2.2 from their repositories and builds them in
+(`cmake/sdl3.cmake`; `-DOHB_SDL=build` asks for that anywhere).
+`BITS=32 ./build-linux.sh` builds the same host in 32 bits, to compare with.
 
 Common trip-ups:
 
@@ -193,8 +200,8 @@ Every option, the in-game controls and the scripted test options are in
   `Game | View | Options | Help` menu bar, the 4-tab `Options -> Settings...`
   `PropertySheetA`, multiplayer setup/lobby/ship-selection dialogs, and an
   interactive Save/Open file dialog.
-- **Gamepad support (Windows & Linux):** XInput on Windows and SDL2
-  `SDL_GameController` with hotplug on Linux drive the game's own joystick
+- **Gamepad support (Windows & Linux):** XInput on Windows and SDL3's
+  gamepads with hotplug on Linux drive the game's own joystick
   code so its analog flight model and button settings apply:
   - Left stick: pitch and yaw.
   - A or RT: fire. B: next weapon.
@@ -245,8 +252,8 @@ original executable. Details in [docs/roadmap.md](docs/roadmap.md).
 | 0. Survey | fingerprint the executable, document the formats, compare the demo with retail | started: the retail executable is fingerprinted |
 | 1. Map | name the recomp's functions and the game's data in the [symbol map](symbols/hellbender_retail.csv) | started: the joystick code, the renderer ([survey](docs/renderer.md)) |
 | 2. Replace | readable C checked against the lifted implementation ([ledger](docs/replacements.md)) | started: 30 functions, the camera, the polygon path and the textured span drawer |
-| 3. Modernise | SDL3 platform layer; a renderer on the GPU with a classic and an enhanced mode, higher resolutions and HD texture packs; in-game menus in place of the Win95 dialogs; internet play through a lobby beside DirectPlay | planned |
-| 4. Standalone | a 64-bit program without the original executable, on more platforms | planned |
+| 3. Modernise | SDL3 platform layer; a renderer on the GPU with a classic and an enhanced mode, higher resolutions and HD texture packs; in-game menus in place of the Win95 dialogs; internet play through a lobby beside DirectPlay | started on Linux: SDL3, higher resolutions and widescreen |
+| 4. Standalone | a 64-bit program without the original executable, on more platforms | planned; the Linux host is 64-bit already |
 
 ## Credits
 

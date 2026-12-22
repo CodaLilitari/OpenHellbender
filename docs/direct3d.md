@@ -364,12 +364,15 @@ side panels are drawn.
   (byte-identical to `--wide` off); passing `--wide` without `--direct3d`
   logs and runs software mode identically (`512` frames).
 - **Determinism & `--wide` off parity**: two consecutive 25-second
-  `--direct3d --wide` replays (`--key 0x58@20:3000`, 740 frames, data
-  `1714e1877f5b8cdd`) produce byte-identical `--frame-log`, `--d3d-log`, and
-  `--hires-shot` PPMs (SHA-256 `43abbec7…`, 44 s wall time). With `--wide`
-  off, Direct3D (`740` frames, `763acfa0a81253f3`) matches PR #14's baseline,
+  `--direct3d --wide` replays (`--key 0x58@20:3000`, 740 frames) produce
+  byte-identical `--frame-log`, `--d3d-log`, and `--hires-shot` PPMs. With
+  `--wide` off, Direct3D (740 frames) matches PR #14's baseline,
   `OHB_LIFTED=1`, and `--hires 1280x960` byte-for-byte, and
-  `system\HELLBEND.INI` is unchanged.
+  `system\HELLBEND.INI` is unchanged. Since the host's move to SDL3 and 64
+  bits (21 December) the data ends at `7fc38bd447e8c578` with `--wide` and
+  `d1ffde0a25c27b5e` without; the 32-bit host of 16 December gave
+  `1714e1877f5b8cdd` and `763acfa0a81253f3`
+  ([why](handoff.md#sdl3-and-64-bits-on-linux-21-december-2026)).
 
 ## What it means for Phase 3
 

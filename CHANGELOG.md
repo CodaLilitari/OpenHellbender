@@ -6,7 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- **The Linux host is a 64-bit program on SDL3.** No 32-bit libraries are
+  needed any more: `setup.sh` lists the packages, and builds SDL3 and SDL3_ttf
+  in where the system has none. The pictures and the game's data are the same,
+  frame for frame, as from the 32-bit build, which `BITS=32 ./build-linux.sh`
+  still makes. Software Direct3D takes a third of the processor time.
+
 ### Fixed
+- **Ships steer as on Windows** (Linux). The game's stack was just under 4 GB,
+  and a ship's steering (`0x4944C0`) reads a stack address as a number: tiny on
+  Windows, huge there, so ships took the ground's height from the wrong place.
+  The game's memory is under 2 GB now.
 - `OHB_LIFTED` refuses a list that names anything but replaced functions. It
   had skipped typos, and everything past the 32nd address, without a word:
   naming all 37 files of `src/replace` left the last five running the new code.
