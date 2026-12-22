@@ -21,7 +21,34 @@ A pack is a folder of PNG files in `textures`, beside `hellbender-recomp.ini`:
 `textures\my pack\MORBOS01.png`. The menu lists up to twelve. `--textures`
 also takes a path to a folder that is somewhere else.
 
-## Making a pack
+## An HD pack in one step
+
+`Make-HD-textures.cmd` on Windows, or
+
+```sh
+python3 -m pip install --user ncnn numpy pillow
+python3 tools/textures.py export
+python3 tools/upscale.py textures/original textures/hd
+```
+
+makes the pack `hd` out of your own game's textures: [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN)'s
+`x4plus` model redraws each one twice, on the graphics card, up to 512 × 512
+(`--size 256` or `1024` for others). The first run downloads about 80 MB, 45 of
+them for the model, whose hash is checked. The pack takes about 1.1 GB on the
+disk, or a third of that at 256, which is softer up close. A stopped run goes on
+where it was.
+
+The model invents detail, and left alone it also changes what was there.
+[`tools/upscale.py`](../tools/upscale.py) takes that back: each result has to have
+the original's colours when it is made small again, and its grain too, as far as
+the model has painted over it. How far is measured for every picture: the model
+keeps the fine detail of metal, stripes and lava (a correlation of 0.77 to 0.96
+with the original's), and wipes much of it from rough ground and gratings (0.50
+to 0.61). No place may be brighter, darker or more coloured than the original is
+around it, or a red stripe would get a cyan rim. Edges that meet, as a tile's do,
+are scaled as if they went on around.
+
+## Making a pack by hand
 
 1. **Take the game's textures out**, all 3,751 of them, into
    `textures/original` (Python 3.10, nothing else; a quarter of a minute):
@@ -151,5 +178,11 @@ In `GAME.POD` and `STARTUP.POD`, in the folders `ART`, `DATA`, `FOG` and
   picture may change or go as soon as the texture is drawn.
 - In a window, on Linux and under Wine, with real mouse clicks: the menu, and
   three packs, `game` and `smooth` one after another in flight.
+- `tools/upscale.py`: mission 1's 171 textures at 256 and at 512, scaled up by
+  the processor (2 and 6 seconds each on two cores), and a flight with either
+  pack. The game's data are the same as without, and a replay, which waits for
+  every picture, takes a second and a half longer to begin.
+  `Make-HD-textures.cmd`'s answers and endings were tried under Wine, with a
+  stand-in for Python.
 
 All of that on Mesa's software Vulkan. On a real card it has yet to be seen.

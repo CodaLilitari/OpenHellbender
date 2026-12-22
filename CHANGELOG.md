@@ -14,6 +14,9 @@ All notable changes to this project are documented here. The format follows
   `tools/textures.py export` takes the game's 3,751 textures out to paint over or
   scale up, 250 of them in the artists' own colours, which the game never had
   room for, and `check` looks through a finished pack.
+- **An HD pack of your own**: `Make-HD-textures.cmd`, or `tools/upscale.py`, scales
+  the game's textures up eight times with Real-ESRGAN on the graphics card, and
+  holds the result to the original's colours and grain.
 - **Smooth textures**: mipmaps and the card's own filter for the game's
   textures, so distant ground, gratings and smoke no longer sparkle. A window
   has them unless `textures=game` asks for the way of 1996.
