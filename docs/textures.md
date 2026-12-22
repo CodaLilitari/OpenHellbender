@@ -230,11 +230,13 @@ In `GAME.POD` and `STARTUP.POD`, in the folders `ART`, `DATA`, `FOG` and
   every picture, takes a second and a half longer to begin.
   `Make-HD-textures.cmd`'s answers and endings were tried under Wine, with a
   stand-in for Python.
-- The pack on a PC, with an RTX 5070 Ti: two of the card's pictures, compared with
-  the processor's, are within a quarter of a level on average. The run ended at
-  3,564 of 3,888 when the driver lost the card. Of those 3,564, made small again,
-  the middle one is 2.9 levels off its original and the furthest 19, a thin
-  missile. 40 of them, the furthest off and those with letters and faces, were
+- The whole pack on a PC, with an RTX 5070 Ti: two of the card's pictures, compared
+  with the processor's, are within a quarter of a level on average. The first run
+  ended at 3,564 of 3,888 when the driver lost the card, the second made the other
+  324, and the 58 [repaired](#two-hidden-photographs) ones anew, in two minutes.
+  `tools/textures.py check` has nothing to say of the result. Made small again, the
+  middle picture is 2.9 levels off its original and the furthest 19, a thin
+  missile. 60 of them, the furthest off and those with letters and faces, were
   looked at beside the originals: none is spoilt. For going on by itself, the
   process at work was killed in place of a lost card.
 
