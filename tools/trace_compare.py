@@ -7,7 +7,7 @@
 Frame logs (--frame-log): the first frame at which the runs part, and, for
 each thing a line records (the time, the picture, the game's data, the
 watched dwords), the first frame it differs at. Exit status 0 when the logs
-agree. Require complete version 2 logs with matching watch lists.
+agree. Require complete version 3 logs with matching watch lists.
 
 State dumps (--state-dump F FILE, the exe's .data and .bss from 0x500000):
 the addresses whose dwords differ, gathered into ranges, each named after
@@ -28,7 +28,7 @@ FIELDS = ['time', 'picture', 'data', 'watched']
 
 
 # Keep in sync with replay_start, replay_frame and advance in src/portable/replay.c.
-HEADER = '# OpenHellbender frame log 2: frame, virtual ms, picture hash, data hash (FNV-1a 64), watched:'
+HEADER = '# OpenHellbender frame log 3: frame, virtual ms, picture hash, data hash (FNV-1a 64), watched:'
 END = re.compile(r"# the end at ([0-9]+\.[0-9]{3}) ms: the game's data [0-9a-f]{16}")
 
 
@@ -41,7 +41,7 @@ def read_frames(path):
                 continue
             if watched is None:
                 if not line.startswith(HEADER + ' '):
-                    raise ValueError(f'{path}:{n}: expected a version 2 frame log header')
+                    raise ValueError(f'{path}:{n}: expected a version 3 frame log header')
                 watched = line[len(HEADER):].split()
                 if not 1 <= len(watched) <= 16 or any(not re.fullmatch('[0-9A-F]{8}', w) for w in watched):
                     raise ValueError(f'{path}:{n}: invalid watched addresses')

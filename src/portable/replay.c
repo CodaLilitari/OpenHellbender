@@ -34,7 +34,7 @@
  * pointers are the same from run to run and from build to build. A 32-bit
  * host's own addresses can still reach the game's data: with --replay the
  * host restarts itself without address randomisation (replay_pin_addresses).
- * The comparator reports all dump differences (docs/traces.md names the two
+ * The comparator reports all dump differences (docs/traces.md names the one
  * that builds can have).
  */
 #define _GNU_SOURCE
@@ -68,6 +68,7 @@
 #define READ_US        20             /* the clock moves this much each time the game's thread reads it */
 #define DATA_LO        0x00500000u    /* HELLBEND.EXE's .data and .bss */
 #define DATA_HI        0x00878360u
+#define P_JOYGETPOSEX  0x0050C8D8u
 #define MAX_WATCH      16
 
 static int g_on;
@@ -109,9 +110,15 @@ static uint64_t fnv64_bytes(uint64_t h, const uint8_t *p, size_t n) {
 }
 
 /* The game's data, as it is, pointers included: every run and every build
- * lays the game's memory out the same (docs/traces.md). */
+ * lays the game's memory out the same (docs/traces.md). Without one word, the
+ * address GetProcAddress gave the game for joyGetPosEx: it is the runtime's
+ * own, and moves when the runtime learns another function. */
 static uint64_t data_hash(void) {
-    return fnv64((const uint32_t *)hle_ptr(DATA_LO), (DATA_HI - DATA_LO) / 4u);
+    const uint32_t *p = (const uint32_t *)hle_ptr(DATA_LO);
+    size_t n = (DATA_HI - DATA_LO) / 4u, skip = (P_JOYGETPOSEX - DATA_LO) / 4u;
+    uint64_t h = 1469598103934665603ull;
+    for (size_t i = 0; i < n; i++) if (i != skip) h = (h ^ p[i]) * 1099511628211ull;
+    return h;
 }
 static uint32_t now_ms(void) { return BASE_MS + (uint32_t)(now_us() / 1000u); }
 
@@ -507,7 +514,7 @@ void replay_start(const uint32_t *screen, int w, int h) {
     g_main_tid = hle_thread_id();
     qsort(g_act, (size_t)g_nact, sizeof *g_act, by_time);
     if (g_flog) {
-        fprintf(g_flog, "# OpenHellbender frame log 2: frame, virtual ms, picture hash, data hash (FNV-1a 64), watched:");
+        fprintf(g_flog, "# OpenHellbender frame log 3: frame, virtual ms, picture hash, data hash (FNV-1a 64), watched:");
         for (int k = 0; k < g_nwatch; k++) fprintf(g_flog, " %08X", g_watch[k]);
         fputc('\n', g_flog);
         fflush(g_flog);
