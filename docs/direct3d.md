@@ -312,6 +312,18 @@ scale, widens frustum clipping (`|x| <= z`) and object sphere culling
 visible to the outer edges, keeps targeting brackets (`0x47C4B0`/`0x47C910`)
 aligned, and leaves the radar and weapon sub-viewports (`0x42C9D0`) untouched.
 
+The width belongs to whoever draws. In the game's own window its software
+renderer has 640 pixels a row and no more, and the game goes there and back in
+flight: `F1` for its help, `F4`. It sets its view before it switches, not after:
+`0x46FE80` calls `0x43A7D0`, which calls `0x485910`, and only then leaves the
+full screen (`0x43A900`, `0x402570`), and `F4`'s way back does not set the view
+at all. So `0x429F00`, which every scene starts with, gives the main view the
+wide half width while `[0x502268]` says that Direct3D draws, and the game's own
+319 when it does not (`ohb_wide_scene`). Until 22 December the wide one stayed,
+and after `F1` the software renderer wrote polygons past the ends of its rows.
+A replay that goes there and back twice draws the 4:3 run's pictures in the
+window, byte for byte, and the check of every span finds none out of its row.
+
 - **Signed `sx` bias**: `0x40F7B0` (`polygon_gather`) and terrain/sky routines
   test bit 31 (`0x80000000`) of `[v+0x18]` (`sx`) as an off-screen outcode
   flag. `0x42A690` (`vertex_transform`) and `0x42A8C0` (`vertex_project_clip`)

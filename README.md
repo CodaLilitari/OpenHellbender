@@ -32,7 +32,7 @@ HD texture packs, in-game menus, and new netcode. The
   ([ledger](docs/replacements.md)). Thirty game functions now have
   handwritten implementations, including the [camera](docs/projection.md),
   [polygon path](docs/polygons.md) and [textured span drawer](docs/spans.md).
-  Three of these also participate in the ten coordinated widescreen
+  Four of these also participate in the eleven coordinated widescreen
   hooks. See [the handoff](docs/handoff.md) for the next steps.
 - **Phase 3, modernising, has begun:** higher resolutions and widescreen, in
   a 64-bit program on SDL3 for Linux and Windows, whose replays match each

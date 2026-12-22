@@ -18,6 +18,7 @@ static OhbSinCos angle(uint32_t value) {
 void sub_00429F00(void) {
     OR_LIFTED(0x00429F00u, sub_00429F00_lifted);
     ENTER(0x00429F00u);
+    ohb_wide_scene();
     unsigned width = MEM32(0x512640u), height = MEM32(0x512644u);
     int32_t zoom = (int32_t)MEM32(0x512550u);
     OhbMatrix basis = ohb_camera_basis(angle(ARG(0)), angle(ARG(1)), angle(ARG(2)),

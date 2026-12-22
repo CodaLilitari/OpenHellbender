@@ -27,6 +27,10 @@ All notable changes to this project are documented here. The format follows
   older logs; their picture hashes still hold.
 
 ### Fixed
+- **`F1` in flight no longer garbles widescreen.** The game goes to its window
+  for its help and draws there in software, 640 pixels a row, but was still
+  given the wide view, and wrote past the ends of its rows. The view belongs to
+  whoever draws now, and `F4` brings the wide one back.
 - **The game's own windows** (64-bit), walked through one by one on Linux and
   under Wine. pcrecomp's `win32hle-d3d-dx3` has what they needed:
   - The game's questions and messages are shown and answered: "Are you sure you
