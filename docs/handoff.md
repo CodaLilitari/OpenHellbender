@@ -23,7 +23,12 @@ What the game itself draws over its 3D, on the graphics card
 The first two cost the processor 0.8 ms a frame on the cloud machine. The
 software's bigger picture has the second, but its pixels are still whole ones.
 
-**Not seen yet:** on a real card.
+**On a real card:** the RTX 5070 Ti in Andrei's PC (driver 621.47) drew the
+cockpit of a hidden flight, at 1280 × 720, within one of 255 levels of the
+software's Vulkan here, and the five replays there have the reference logs, one of
+them at 3840 × 2160.
+
+**Not seen yet:** in a window on a real card.
 
 ## Texture packs, 22 December 2026
 
@@ -49,7 +54,10 @@ it works, what was checked). It needs pcrecomp `70b5d0b` or later.
   1 was flown with its 171 textures made so, at 256 and 512. Up close 512 is
   clearly the sharper.
 
-**Not seen yet:** any of it on a real card, and the pack of all 3,888 pictures.
+The smooth textures were drawn by a real card in the same flights: 0.4% to 0.5% of
+the 3D's pixels are more than 8 of 255 levels from the software's Vulkan here.
+
+**Not seen yet:** a pack on a real card, and the pack of all 3,888 pictures.
 
 ## Agents on Windows and Linux, 22 December 2026
 

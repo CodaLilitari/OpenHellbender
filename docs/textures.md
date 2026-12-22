@@ -185,4 +185,6 @@ In `GAME.POD` and `STARTUP.POD`, in the folders `ART`, `DATA`, `FOG` and
   `Make-HD-textures.cmd`'s answers and endings were tried under Wine, with a
   stand-in for Python.
 
-All of that on Mesa's software Vulkan. On a real card it has yet to be seen.
+All of that on Mesa's software Vulkan. Of a real card, an RTX 5070 Ti, there are
+pictures with the smooth textures, which look the same; a pack has yet to be seen
+on one.
