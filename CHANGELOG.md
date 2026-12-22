@@ -22,6 +22,9 @@ All notable changes to this project are documented here. The format follows
   has them unless `textures=game` asks for the way of 1996.
 
 ### Changed
+- **The cockpit and its text are even at 1080 lines** on the graphics card, and
+  at every other height that is no multiple of 480: each of the game's pixels
+  covers just the area it scales to. `Nearest` in `F12` keeps them whole.
 - **[Agents play on Windows too](docs/agent.md), with everything a player has**
   (64-bit). The hook is in every build, asleep until a program starts the game
   with `--agent`, and talks over standard input and output; `--agent-fd` and
@@ -60,6 +63,12 @@ All notable changes to this project are documented here. The format follows
   older logs; their picture hashes still hold.
 
 ### Fixed
+- **The instruments leave no trail** in the bigger picture, on the card and in
+  software. The compass's needle had drawn blue specks behind it, and bits of old
+  messages stayed on their screen.
+- A graphics card slower than the game no longer lets a hidden game's frames
+  pile up until the program crashes. When an agent's game does end by itself, the
+  answer says where.
 - **A replay no longer stops for good** when a list of the menu bar is open or
   the game waits in `GetMessage`: the virtual clock moves there now.
 - The 64-bit Windows program keeps to the output its parent gives it: started

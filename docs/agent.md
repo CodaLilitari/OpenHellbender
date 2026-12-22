@@ -73,7 +73,7 @@ own game, never to the desktop.
 | `ohb_things` | What is alive in the level, the nearest first: what it is, its health, whether it flies, where it is from the ship. `flying` and `within` narrow it. |
 | `ohb_mission` | Every objective of the mission in its order, with its place, its targets and whether it is done. |
 | `ohb_read` | Dwords of the game's own data, to find out what they mean ([the map](../symbols/hellbender_retail.csv)). |
-| `ohb_log` | The end of the program's log. |
+| `ohb_log` | The end of the program's log. A game that crashes takes its log with it, so the call that was waiting for it answers with the fault and where it was. |
 | `ohb_stop` | End the game and discard its files. |
 
 The controls of a step are let go at the next one unless it has them too; a key

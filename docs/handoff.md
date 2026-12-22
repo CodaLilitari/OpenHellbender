@@ -2,6 +2,29 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
+## The cockpit in the big picture, 22 December 2026
+
+What the game itself draws over its 3D, on the graphics card
+([how](direct3d.md#on-the-graphics-card)). It is all in pcrecomp, `696e968`.
+
+- **Even at every size.** The cockpit, the instruments and the text are laid over
+  the finished picture once, each of the game's pixels over just the area it
+  scales to. At 1080 lines some had been two pixels wide and some three.
+- **Nothing left behind.** The compass's needle had drawn a trail of specks, and
+  bits of old messages stayed on their screen, at any size, in software too: the
+  game goes on in a surface with the picture of two frames ago, and the big
+  picture did not follow it there.
+- **No pile of frames.** Without a window, a card slower than the game got its
+  frames faster than it could draw them, until the program crashed. It was found
+  here with a busy processor playing the card; a slow real one could have done it
+  to an agent's game. No more than three are under way now.
+- `tools/test_big_picture.py HOST` holds the card's cockpit against the game's.
+
+The first two cost the processor 0.8 ms a frame on the cloud machine. The
+software's bigger picture has the second, but its pixels are still whole ones.
+
+**Not seen yet:** on a real card.
+
 ## Texture packs, 22 December 2026
 
 The game's textures can have bigger pictures in their place, and are smooth
@@ -210,11 +233,7 @@ graphics card.
    not known; the tool says how much is left. What it shows may want changes:
    whether the ground's tiles still meet, faces and signs that the model has
    spoilt (a pack may leave names out), what a loading level costs.
-3. **The cockpit and the text scaled more evenly.** Each of the game's pixels
-   covers whole pixels of the window, so at 1080 lines (2.25 to one) some are
-   two wide and some three. At 1440 (3) every one is the same, and at 2160 (4.5)
-   it hardly shows. The scaling filters of `F12` do not reach them.
-4. **pcrecomp's own main**, merged into `win32hle-d3d-dx3`. On 17 December it
+3. **pcrecomp's own main**, merged into `win32hle-d3d-dx3`. On 17 December it
    took our pull requests #283 to #285 and fixed #286 and #288. Seven files
    conflict. With its `disasm32` at `5c61db4`, `tools/catalog.py` finds 9,070
    functions in the retail executable instead of 9,362, so the catalog, the lift
