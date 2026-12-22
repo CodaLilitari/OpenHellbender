@@ -9,11 +9,13 @@ and without.
 ## Choosing
 
 `F10 > 3D view > Textures`, at once and in flight; `[display] textures` in
-`hellbender-recomp.ini`; or `--textures NAME` for one run:
+`hellbender-recomp.ini`; or `--textures NAME` for one run. Until you choose, the
+game takes the pack [`hd`](#an-hd-pack-in-one-step) if there is one, else
+`smooth`:
 
 | Setting | What it is |
 | --- | --- |
-| `smooth` | The game's textures with mipmaps and the card's own filter, up to 16 samples along a slant. Close by they look the same; far away the ground, the gratings and the smoke no longer sparkle. This is what a new player gets. |
+| `smooth` | The game's textures with mipmaps and the card's own filter, up to 16 samples along a slant. Close by they look the same; far away the ground, the gratings and the smoke no longer sparkle. |
 | `game` | Texel by texel, as the software draws them and a card did in 1996. |
 | a pack's name | Its pictures, and `smooth` for every texture it does not have. |
 

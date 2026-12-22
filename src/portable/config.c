@@ -45,7 +45,7 @@ int hb_config_valid_scale(const char *s) {
 }
 
 int hb_config_valid_view(const char *s) {
-    return s && (!strcasecmp(s, "classic") || !strcasecmp(s, "direct3d") || !strcasecmp(s, "wide"));
+    return s && (!strcasecmp(s, "auto") || !strcasecmp(s, "classic") || !strcasecmp(s, "direct3d") || !strcasecmp(s, "wide"));
 }
 
 /* A word of the settings, in lower case. */
@@ -63,11 +63,11 @@ void hb_config_defaults(hb_config_t *cfg) {
     snprintf(cfg->scale, sizeof cfg->scale, "%s", "sharp");
     cfg->bars_blur = 1;
     cfg->fullscreen = 0;
-    snprintf(cfg->view, sizeof cfg->view, "%s", "classic");
+    snprintf(cfg->view, sizeof cfg->view, "%s", "auto");
     cfg->lines = 0;
     cfg->gpu = 1;
     cfg->antialias = 4;
-    snprintf(cfg->textures, sizeof cfg->textures, "%s", "smooth");
+    snprintf(cfg->textures, sizeof cfg->textures, "%s", "auto");
     cfg->pad_enabled = 1;
     cfg->mouse = 1;
     cfg->mouse_speed = 100;
@@ -155,7 +155,8 @@ int hb_config_load(hb_config_t *cfg) {
                 int v = atoi(val);
                 if (v == 0 || v == 1 || v == 2 || v == 4 || v == 8) cfg->antialias = v ? v : 1;
             } else if (!strcasecmp(key, "textures")) {
-                if (!strcasecmp(val, "game") || !strcasecmp(val, "smooth")) set_word(cfg->textures, sizeof cfg->textures, val);
+                if (!strcasecmp(val, "auto") || !strcasecmp(val, "game") || !strcasecmp(val, "smooth"))
+                    set_word(cfg->textures, sizeof cfg->textures, val);
                 else if (*val && strlen(val) < sizeof cfg->textures) snprintf(cfg->textures, sizeof cfg->textures, "%s", val);
             }
         } else if (!strcasecmp(sec, "hellbender") && !strcasecmp(key, "mouse")) {
@@ -225,8 +226,8 @@ static void write_section(FILE *f, int section, const hb_config_t *cfg) {
         fprintf(f, "[display]\nresolution=%dx%d\nscale=%s\nbars=%s\nfullscreen=%d\nview=%s\nlines=%s\ngpu=%d\nantialias=%d\ntextures=%s\n",
                 cfg->width, cfg->height, cfg->scale[0] ? cfg->scale : "sharp",
                 cfg->bars_blur ? "blur" : "black", cfg->fullscreen != 0,
-                cfg->view[0] ? cfg->view : "classic", lines, cfg->gpu != 0, cfg->antialias,
-                cfg->textures[0] ? cfg->textures : "smooth");
+                cfg->view[0] ? cfg->view : "auto", lines, cfg->gpu != 0, cfg->antialias,
+                cfg->textures[0] ? cfg->textures : "auto");
     } else if (section == SEC_PAD)
         fprintf(f, "[pad]\npad=%d\n", cfg->pad_enabled != 0);
     else

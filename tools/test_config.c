@@ -18,8 +18,11 @@ int main(void) {
     hb_config_defaults(&cfg);
     assert(hb_config_load(&cfg));
     assert(cfg.width == 800 && cfg.height == 600 && !cfg.pad_enabled);
-    assert(!cfg.mouse && cfg.mouse_speed == 100 && !strcmp(cfg.view, "classic") && !cfg.lines && cfg.gpu && cfg.antialias == 4);
-    assert(!strcmp(cfg.textures, "smooth"));
+    assert(!cfg.mouse && cfg.mouse_speed == 100 && !strcmp(cfg.view, "auto") && !cfg.lines && cfg.gpu && cfg.antialias == 4);
+    assert(!strcmp(cfg.textures, "auto"));
+    assert(hb_config_save(&cfg));                                    /* what nobody has chosen stays so */
+    strcpy(cfg.view, "wide"), strcpy(cfg.textures, "game");
+    assert(hb_config_load(&cfg) && !strcmp(cfg.view, "auto") && !strcmp(cfg.textures, "auto"));
     cfg.pad_enabled = cfg.fullscreen = cfg.mouse_look = 1;
     cfg.mouse_speed = 200, cfg.lines = 1080, cfg.gpu = 0, cfg.antialias = 2;
     strcpy(cfg.view, "wide"), strcpy(cfg.textures, "My Pack 2");     /* a folder's name: as it is */

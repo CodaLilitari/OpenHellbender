@@ -324,6 +324,12 @@ int textures_use(const char *name) {
     }
     return ok;
 }
+const char *textures_usual(void) {
+    char path[PATH_MAX * 2];
+    SDL_PathInfo info;
+    snprintf(path, sizeof path, "%s/hd", g_folder);
+    return SDL_GetPathInfo(path, &info) && info.type == SDL_PATHTYPE_DIRECTORY ? "hd" : "smooth";
+}
 void textures_init(const char *folder, int wait) {
     snprintf(g_folder, sizeof g_folder, "%s", folder);
     g_wait = wait;
@@ -337,7 +343,7 @@ static SDL_EnumerationResult SDLCALL list_one(void *arg, const char *folder, con
     char path[PATH_MAX * 2];
     SDL_PathInfo info;
     snprintf(path, sizeof path, "%s/%s", g_folder, name);
-    if (*name == '.' || strlen(name) >= TEXTURES_NAME || !strcmp(name, "game") || !strcmp(name, "smooth") ||
+    if (*name == '.' || strlen(name) >= TEXTURES_NAME || !strcmp(name, "game") || !strcmp(name, "smooth") || !strcmp(name, "auto") ||
         !SDL_GetPathInfo(path, &info) || info.type != SDL_PATHTYPE_DIRECTORY) return SDL_ENUM_CONTINUE;
     snprintf(l->name[l->n++], TEXTURES_NAME, "%s", name);
     return l->n < l->max ? SDL_ENUM_CONTINUE : SDL_ENUM_SUCCESS;

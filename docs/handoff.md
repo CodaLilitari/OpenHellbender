@@ -2,6 +2,20 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
+## A first start, 22 December 2026
+
+- **Widescreen on the graphics card is what a new player sees**, at the window's
+  resolution, with the pack `hd` if it is there: `view=auto` and `textures=auto` in
+  `hellbender-recomp.ini`, which stay until something is chosen in `F10 > 3D view`.
+  The program opens the card before anything else to know. Without one it is the
+  game's own software view. Headless runs and options on the command line are as
+  they were. Tried on Linux and with the Windows program under Wine.
+- **Found on the way:** on X11 a window over the left or the upper edge of the
+  screen ended the game in flight, and one higher than the screen did so at once. The
+  server refuses the barriers that SDL holds the mouse with there, and Xlib's own
+  handler ends the program. pcrecomp `e168409` goes on instead, and opens the
+  first window as large as the desktop has room for.
+
 ## The cockpit in the big picture, 22 December 2026
 
 What the game itself draws over its 3D, on the graphics card
@@ -248,8 +262,9 @@ graphics card.
    full screen, with 1, 4 and 8 samples; the mouse, the arrows, a pad if there
    is one; `F1` and `F4`, `F11`, Alt+Tab, the pause; saving, resuming, a setting
    that comes back, and leaving. Then the 32-bit program with its new stick.
-   When the 64-bit one holds up, `Setup.cmd` can build it, `src/runtime` can go,
-   and widescreen on the card can be the view a new player starts with.
+   When the 64-bit one holds up, `Setup.cmd` can build it, and `src/runtime` can
+   go. A first start is in widescreen on the card already (`view=auto`), with the
+   pack `hd` if it is there (`textures=auto`).
 2. **The HD pack in flight** on Andrei's PC, where it lies ready (`F10 > 3D view >
    Textures > hd`): several worlds, with `smooth` beside it. What it shows may want
    changes: whether the ground's tiles still meet, faces and signs that the model

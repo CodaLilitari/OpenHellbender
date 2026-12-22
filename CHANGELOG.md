@@ -24,6 +24,10 @@ All notable changes to this project are documented here. The format follows
   has them unless `textures=game` asks for the way of 1996.
 
 ### Changed
+- **A first start is in widescreen, on the graphics card** (64-bit), at the window's
+  resolution, and with the HD pack if there is one. Where no card can draw it, it is
+  the game's own software view as before. What you choose in `F10 > 3D view` stays.
+  The window's title says that `F10` has the settings.
 - **The cockpit and its text are even at 1080 lines** on the graphics card, and
   at every other height that is no multiple of 480: each of the game's pixels
   covers just the area it scales to. `Nearest` in `F12` keeps them whole.
@@ -71,6 +75,9 @@ All notable changes to this project are documented here. The format follows
   a mess of green and orange, and put specks on the power cans, a small explosion
   and a part of the cockpit. All 58 textures show as they were saved now, in every
   view.
+- **On Linux with X11, a window pushed over the left or the upper edge of the
+  screen no longer ends the game** in flight, nor does one that opened higher than
+  the screen. The first window fits the desktop now, on every system.
 - **The instruments leave no trail** in the bigger picture, on the card and in
   software. The compass's needle had drawn blue specks behind it, and bits of old
   messages stayed on their screen.
