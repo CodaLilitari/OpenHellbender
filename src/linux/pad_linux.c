@@ -1,5 +1,5 @@
 /*
- * pad_linux.c - SDL2 GameController + --fake-pad parity with src/runtime/pad.c.
+ * pad_linux.c - SDL3 gamepads + --fake-pad parity with src/runtime/pad.c.
  *
  * Feeds WINMM joyGetNumDevs / joyGetDevCapsA / joyGetPos via win32hle's
  * hle_joy_set_provider() callback and injects synthetic roll / nav / menu keys
@@ -24,7 +24,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <SDL.h>
+#include <SDL3/SDL.h>
 
 #include "win32hle.h"
 
@@ -70,7 +70,7 @@ static int                g_pad_on = 1;
 static int                g_pad_cli_disabled;
 static int                g_headless;
 static uint32_t           g_t0;
-static SDL_GameController *g_gc;
+static SDL_Gamepad       *g_gc;
 static int                g_sdl_tried;
 static int                g_was_key[4];
 
@@ -119,28 +119,25 @@ static int pad_ensure_sdl(void) {
     if (g_headless || !g_pad_on) return 0;
     if (!g_sdl_tried) {
         g_sdl_tried = 1;
-        if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) != 0) {
-            fprintf(stderr, "[pad] SDL_INIT_GAMECONTROLLER failed: %s\n", SDL_GetError());
+        if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
+            fprintf(stderr, "[pad] SDL_INIT_GAMEPAD failed: %s\n", SDL_GetError());
             return 0;
         }
     }
-    SDL_GameControllerUpdate();
-    if (g_gc && !SDL_GameControllerGetAttached(g_gc)) {
+    SDL_UpdateGamepads();
+    if (g_gc && !SDL_GamepadConnected(g_gc)) {
         fprintf(stderr, "[pad] controller disconnected\n");
-        SDL_GameControllerClose(g_gc);
+        SDL_CloseGamepad(g_gc);
         g_gc = NULL;
     }
-    if (!g_gc) {
-        int n = SDL_NumJoysticks();
-        for (int i = 0; i < n; i++) {
-            if (SDL_IsGameController(i)) {
-                g_gc = SDL_GameControllerOpen(i);
-                if (g_gc) {
-                    const char *name = SDL_GameControllerName(g_gc);
-                    fprintf(stderr, "[pad] controller connected: %s\n", name ? name : "SDL GameController");
-                    break;
-                }
-            }
+    if (!g_gc && SDL_HasGamepad()) {
+        int n = 0;
+        SDL_JoystickID *ids = SDL_GetGamepads(&n);
+        for (int i = 0; i < n && !g_gc; i++) g_gc = SDL_OpenGamepad(ids[i]);
+        SDL_free(ids);
+        if (g_gc) {
+            const char *name = SDL_GetGamepadName(g_gc);
+            fprintf(stderr, "[pad] controller connected: %s\n", name ? name : "SDL gamepad");
         }
     }
     return g_gc != NULL;
@@ -173,33 +170,33 @@ static int pad_read(hb_pad_state_t *out) {
     if (win && !(SDL_GetWindowFlags(win) & SDL_WINDOW_INPUT_FOCUS))
         return 1; /* present, but neutral while unfocused */
 
-    out->lx = apply_deadzone(SDL_GameControllerGetAxis(g_gc, SDL_CONTROLLER_AXIS_LEFTX) / 32767.0f, 0.16f);
-    out->ly = apply_deadzone(SDL_GameControllerGetAxis(g_gc, SDL_CONTROLLER_AXIS_LEFTY) / 32767.0f, 0.16f);
-    out->rx = apply_deadzone(SDL_GameControllerGetAxis(g_gc, SDL_CONTROLLER_AXIS_RIGHTX) / 32767.0f, 0.16f);
-    out->ry = apply_deadzone(SDL_GameControllerGetAxis(g_gc, SDL_CONTROLLER_AXIS_RIGHTY) / 32767.0f, 0.16f);
-    out->lt = SDL_GameControllerGetAxis(g_gc, SDL_CONTROLLER_AXIS_TRIGGERLEFT) / 32767.0f;
-    out->rt = SDL_GameControllerGetAxis(g_gc, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) / 32767.0f;
+    out->lx = apply_deadzone(SDL_GetGamepadAxis(g_gc, SDL_GAMEPAD_AXIS_LEFTX) / 32767.0f, 0.16f);
+    out->ly = apply_deadzone(SDL_GetGamepadAxis(g_gc, SDL_GAMEPAD_AXIS_LEFTY) / 32767.0f, 0.16f);
+    out->rx = apply_deadzone(SDL_GetGamepadAxis(g_gc, SDL_GAMEPAD_AXIS_RIGHTX) / 32767.0f, 0.16f);
+    out->ry = apply_deadzone(SDL_GetGamepadAxis(g_gc, SDL_GAMEPAD_AXIS_RIGHTY) / 32767.0f, 0.16f);
+    out->lt = SDL_GetGamepadAxis(g_gc, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) / 32767.0f;
+    out->rt = SDL_GetGamepadAxis(g_gc, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) / 32767.0f;
     if (out->lt < 0.0f) out->lt = 0.0f;
     if (out->rt < 0.0f) out->rt = 0.0f;
 
-    static const struct { SDL_GameControllerButton b; uint32_t bit; } map[] = {
-        { SDL_CONTROLLER_BUTTON_DPAD_UP,       HB_PAD_UP },
-        { SDL_CONTROLLER_BUTTON_DPAD_DOWN,     HB_PAD_DOWN },
-        { SDL_CONTROLLER_BUTTON_DPAD_LEFT,     HB_PAD_LEFT },
-        { SDL_CONTROLLER_BUTTON_DPAD_RIGHT,    HB_PAD_RIGHT },
-        { SDL_CONTROLLER_BUTTON_START,         HB_PAD_START },
-        { SDL_CONTROLLER_BUTTON_BACK,          HB_PAD_BACK },
-        { SDL_CONTROLLER_BUTTON_LEFTSTICK,     HB_PAD_LSTICK },
-        { SDL_CONTROLLER_BUTTON_RIGHTSTICK,    HB_PAD_RSTICK },
-        { SDL_CONTROLLER_BUTTON_LEFTSHOULDER,  HB_PAD_LB },
-        { SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, HB_PAD_RB },
-        { SDL_CONTROLLER_BUTTON_A,             HB_PAD_A },
-        { SDL_CONTROLLER_BUTTON_B,             HB_PAD_B },
-        { SDL_CONTROLLER_BUTTON_X,             HB_PAD_X },
-        { SDL_CONTROLLER_BUTTON_Y,             HB_PAD_Y },
+    static const struct { SDL_GamepadButton b; uint32_t bit; } map[] = {
+        { SDL_GAMEPAD_BUTTON_DPAD_UP,        HB_PAD_UP },
+        { SDL_GAMEPAD_BUTTON_DPAD_DOWN,      HB_PAD_DOWN },
+        { SDL_GAMEPAD_BUTTON_DPAD_LEFT,      HB_PAD_LEFT },
+        { SDL_GAMEPAD_BUTTON_DPAD_RIGHT,     HB_PAD_RIGHT },
+        { SDL_GAMEPAD_BUTTON_START,          HB_PAD_START },
+        { SDL_GAMEPAD_BUTTON_BACK,           HB_PAD_BACK },
+        { SDL_GAMEPAD_BUTTON_LEFT_STICK,     HB_PAD_LSTICK },
+        { SDL_GAMEPAD_BUTTON_RIGHT_STICK,    HB_PAD_RSTICK },
+        { SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,  HB_PAD_LB },
+        { SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, HB_PAD_RB },
+        { SDL_GAMEPAD_BUTTON_SOUTH,          HB_PAD_A },      /* by place: A on an Xbox pad, B on a Switch's */
+        { SDL_GAMEPAD_BUTTON_EAST,           HB_PAD_B },
+        { SDL_GAMEPAD_BUTTON_WEST,           HB_PAD_X },
+        { SDL_GAMEPAD_BUTTON_NORTH,          HB_PAD_Y },
     };
     for (unsigned k = 0; k < sizeof map / sizeof *map; k++)
-        if (SDL_GameControllerGetButton(g_gc, map[k].b)) out->buttons |= map[k].bit;
+        if (SDL_GetGamepadButton(g_gc, map[k].b)) out->buttons |= map[k].bit;
     return 1;
 }
 
@@ -270,7 +267,7 @@ void pad_linux_poll(void) {
 
 void pad_linux_shutdown(void) {
     if (g_gc) {
-        SDL_GameControllerClose(g_gc);
+        SDL_CloseGamepad(g_gc);
         g_gc = NULL;
     }
 }

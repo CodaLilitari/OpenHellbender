@@ -4,7 +4,7 @@
  * The same lifted C as the Windows build (src/recomp/gen), on pcrecomp's
  * runtime/win32hle instead of runtime/native32: every Win32 call the game
  * makes is answered by win32hle (files, the .ini, MFC's windows, drawn Win95
- * dialogs/controls/menus/PropertySheets, GDI on an SDL2 window, Smacker
+ * dialogs/controls/menus/PropertySheets, GDI on an SDL3 window, Smacker
  * movies, BIN/CUE Redbook CD audio, WINMM joystick/gamepad, DirectPlay 1.0
  * TCP/UDP multiplayer, and waveOut), so there is no Windows and no Wine.
  *
@@ -31,7 +31,7 @@
 #include <execinfo.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
-#include <SDL.h>
+#include <SDL3/SDL.h>
 
 #include "win32hle.h"
 #include "pe_loader.h"
@@ -859,8 +859,8 @@ void recomp_not_lifted(uint32_t va) {
 static void on_fault(int sig, siginfo_t *si, void *uc) {
     static volatile int once;
     (void)uc;
-    if (sig == SIGSEGV && (uintptr_t)si->si_addr - 0xA0000u < 0x10000u && g_cur_func == VGA_PROBE_FN &&
-        mmap((void *)0xA0000, 0x1000, PROT_READ, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) != MAP_FAILED) {
+    if (sig == SIGSEGV && (uintptr_t)si->si_addr - ADDR(0xA0000u) < 0x10000u && g_cur_func == VGA_PROBE_FN &&
+        mmap((void *)ADDR(0xA0000u), 0x1000, PROT_READ, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) != MAP_FAILED) {
         static const char msg[] = "[vga] the 0xA0000 probe faulted, as on NT: no direct VGA\n";
         MEM32(VGA_FLAG) = 0;
         if (write(2, msg, sizeof msg - 1)) {}

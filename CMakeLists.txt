@@ -1,9 +1,10 @@
 # =============================================================================
-# Hellbender (1996) - static recompilation host, 32-bit, on pcrecomp
+# Hellbender (1996) - static recompilation host on pcrecomp
 #
 #   py -3 tools/catalog.py && py -3 run_lift.py     # -> src/recomp/gen/
 #   build.cmd                 # Windows: vcvarsall amd64_x86 + Ninja -> build/hellbender.exe (runtime/native32)
-#   ./build-linux.sh          # Linux: gcc -m32 + SDL2 -> build-linux/hellbender (runtime/win32hle, no Wine)
+#   ./build-linux.sh          # Linux: gcc + SDL3, 64-bit -> build-linux/hellbender (runtime/win32hle, no Wine);
+#                             # BITS=32 in front -> build-linux32/ (cmake/linux-i386.cmake)
 #
 # The toolkit is ../pcrecomp on win32hle-d3d-dx3, or -DPCRECOMP=<checkout>.
 # =============================================================================
@@ -38,8 +39,16 @@ if(HELLBENDER_GEOMETRY_ONLY)
   return()
 endif()
 
-if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
-  message(FATAL_ERROR "the host must be 32-bit: build.cmd (vcvarsall amd64_x86) on Windows, build-linux.sh on Linux")
+if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4 AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  message(FATAL_ERROR "the native32 host must be 32-bit: build.cmd (vcvarsall amd64_x86)")
+endif()
+# Where the game's memory is. In a 32-bit host its addresses are the host's;
+# in a 64-bit one its 4 GB is one block at a fixed address (win32hle's
+# README, Guest memory).
+if(CMAKE_SIZEOF_VOID_P EQUAL 4)
+  set(GUEST_MEMORY RECOMP_FLAT_MEMORY)
+else()
+  set(GUEST_MEMORY RECOMP_MEM_BASE=0x100000000000ull)
 endif()
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE RelWithDebInfo)
@@ -71,11 +80,9 @@ endif()
 # Tracing). Off by default: every lifted function's entry then pays for it.
 option(HELLBENDER_TRACE "build with pcrecomp's function tracing" OFF)
 
-# ---- native Linux: the lifted C on runtime/win32hle (src/linux, cmake/linux-i386.cmake)
+# ---- native Linux: the lifted C on runtime/win32hle (src/linux)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  find_package(PkgConfig REQUIRED)
-  pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)
-  pkg_check_modules(SDL2_TTF REQUIRED IMPORTED_TARGET SDL2_ttf)
+  include(cmake/sdl3.cmake)
   set(HLE ${PCRECOMP}/runtime/win32hle)
   set(CDDA ${PCRECOMP}/runtime/cdda)
   file(GLOB HLE_SOURCES CONFIGURE_DEPENDS "${HLE}/*.c")
@@ -94,7 +101,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   add_executable(hellbender ${LINUX_HOST_SOURCES} ${HLE_SOURCES} ${CDDA}/cdda.c ${REPLACE_SOURCES})
   pcrecomp_gen_sources(hellbender)
   target_include_directories(hellbender PRIVATE src/linux src/replace src/recomp/gen ${HLE} ${CDDA} ${PCRECOMP}/runtime/recomp32)
-  target_compile_definitions(hellbender PRIVATE RECOMP_RETADDR=0u RECOMP_FLAT_MEMORY RECOMP_LOCAL_REGS)
+  target_compile_definitions(hellbender PRIVATE RECOMP_RETADDR=0u ${GUEST_MEMORY} RECOMP_LOCAL_REGS HLE_SDL3)
   option(HELLBENDER_AGENT "Enable local lockstep replay control via a private socket" OFF)
   if(HELLBENDER_AGENT)
     target_sources(hellbender PRIVATE src/linux/agent.c)
@@ -121,7 +128,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   # 64-bit inode numbers (XFS, Btrfs, WSL's /mnt), and the game's files with it.
   set_source_files_properties(${LINUX_HOST_SOURCES} ${HLE_SOURCES} ${CDDA}/cdda.c PROPERTIES COMPILE_DEFINITIONS "_FILE_OFFSET_BITS=64")
   target_compile_options(hellbender PRIVATE -fno-strict-aliasing -fwrapv)
-  target_link_libraries(hellbender PRIVATE PkgConfig::SDL2 PkgConfig::SDL2_TTF pthread m)
+  target_link_libraries(hellbender PRIVATE SDL3_ttf::SDL3_ttf SDL3::SDL3 pthread m)
   # --replay (src/linux/replay.c, replay_heap.c): the runtime's clock calls,
   # and its heap calls, go through the host, which passes them on unless a
   # replay is running.
