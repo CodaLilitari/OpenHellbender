@@ -24,7 +24,7 @@ The rules a replacement keeps: it is called with `g_esp` at the dummy return add
 
 ## On Windows
 
-The Windows host has no replay and runs in real time, so two flights cannot be compared frame by frame. Fly the same keys twice, hidden and muted, the second time with the lifted bodies, and look at the pictures side by side. `--game` names a copy of the game folder (here `C:\flight\game`, copied there first), so the player's settings and saves stay as they are. In a batch file, from the repository's folder:
+The 64-bit program replays on Windows as on Linux, and gives the same log ([traces.md](traces.md)). The 32-bit Windows host has no replay and runs in real time, so two flights cannot be compared frame by frame. Fly the same keys twice, hidden and muted, the second time with the lifted bodies, and look at the pictures side by side. `--game` names a copy of the game folder (here `C:\flight\game`, copied there first), so the player's settings and saves stay as they are. In a batch file, from the repository's folder:
 
 ```bat
 set "OUT=C:\flight"

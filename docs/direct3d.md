@@ -341,7 +341,7 @@ In full cockpit mode (`[0x5125D4] == 2 && [0x512568] == 0`), the 3D view rect
 occupies `y = 73..359` framed by a riveted gunmetal top visor (`y = 0..103`
 left, `0..101` right) and bottom instrument console (`y = 357..479`).
 `0x420A60` (`cockpit_draw`) latches a per-frame cockpit-drawn flag (cleared
-after each Flip), and `src/linux/wide_panel.c` (via `hle_d3d_composite_hook`)
+after each Flip), and `src/portable/wide_panel.c` (via `hle_d3d_composite_hook`)
 extends both top and bottom bulkheads into `[0, x_off)` and `[x_off + mid_w, w)`
 as plain dark-steel panels matched to the cockpit edge extent and console
 shelf, healing the retail bitmap's 1-pixel black column at `x = 639`, while
@@ -369,9 +369,10 @@ side panels are drawn.
   `--wide` off, Direct3D (740 frames) matches PR #14's baseline,
   `OHB_LIFTED=1`, and `--hires 1280x960` byte-for-byte, and
   `system\HELLBEND.INI` is unchanged. Since the host's move to SDL3 and 64
-  bits (21 December) the data ends at `7fc38bd447e8c578` with `--wide` and
-  `d1ffde0a25c27b5e` without; the 32-bit host of 16 December gave
-  `1714e1877f5b8cdd` and `763acfa0a81253f3`
+  bits the data ends at `7f4286a5a25658de` with `--wide` and
+  `3d20ba2f5acc2e7e` without, on Linux and Windows (log version 3, 22
+  December); the 32-bit host of 16 December gave `1714e1877f5b8cdd` and
+  `763acfa0a81253f3`
   ([why](handoff.md#sdl3-and-64-bits-on-linux-21-december-2026)).
 
 ## What it means for Phase 3

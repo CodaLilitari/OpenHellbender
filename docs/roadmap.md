@@ -27,7 +27,7 @@ Readable C takes the place of lifted functions one batch at a time. The build ke
 
 Each subsystem moves behind a portable platform layer, as in OpenOutwars' Phase 3:
 
-- **Platform:** SDL3 for the window, the keyboard and raw mouse, controllers and rebinding, and audio; it takes the place of the Win32 the game runs on today (`native32` on Windows, `win32hle` on Linux). Started on 21 December: the Linux host is a 64-bit program on SDL3. The same host built for Windows comes next, so both systems get the same features.
+- **Platform:** SDL3 for the window, the keyboard and raw mouse, controllers and rebinding, and audio; it takes the place of the Win32 the game runs on today (`native32` on Windows, `win32hle` on Linux). Started on 21 December: the host in `src/portable` is a 64-bit program on SDL3, for Linux and Windows alike. The 32-bit Windows host stays until that one has proved itself on real PCs. Rebinding is to come.
 - **Renderer:** the game draws its 3D in software into 8-bit pictures no larger than 640×480, or, with a 3D card, through its own Direct3D renderer. That one now runs on the runtime (`--direct3d`, [direct3d.md](direct3d.md)), and it is the road taken onto the graphics card (OpenGL 3.3 / ES 3.0 and the SDL3 GPU API). Its batches can be drawn at higher resolutions, with the 2D the CPU draws between them laid over them. Textures keyed by their file names let HD texture packs replace them. Widescreen widens the game's own projection and view rectangle, so the view grows instead of stretching. A classic mode keeps the software look; an enhanced mode is the new one.
 - **Interface:** in-game menus in place of the Windows 95 dialogs (Quick Configuration, New Game, the Options property sheet, the file dialogs).
 - **Network:** internet play through a lobby, beside a DirectPlay-compatible transport, keeping the game's own way of staying in sync. Deeper changes, such as hiding lag, wait for Phase 4.
@@ -35,9 +35,8 @@ Each subsystem moves behind a portable platform layer, as in OpenOutwars' Phase 
 
 ## Phase 4: standalone (planned)
 
-A 64-bit program (the Linux host is one already) that needs no `HELLBEND.EXE`, reading the player's own game files, on Windows, Linux and more, once the game's code has been replaced.
+A 64-bit program (the portable host is one already) that needs no `HELLBEND.EXE`, reading the player's own game files, on Windows, Linux and more, once the game's code has been replaced.
 
 ## Alongside
 
 - **Upstream:** fixes the faithful recomp needs go to [sp00nznet/hellbender](https://github.com/sp00nznet/hellbender) and [sp00nznet/pcrecomp](https://github.com/sp00nznet/pcrecomp) as pull requests.
-- **Linux mouse flying:** the Windows host has it (`src/runtime/pad.c`); `src/linux/pad_linux.c` does not yet.
