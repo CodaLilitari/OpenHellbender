@@ -7,6 +7,20 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Changed
+- **[Agents play on Windows too](docs/agent.md), with everything a player has**
+  (64-bit). The hook is in every build, asleep until a program starts the game
+  with `--agent`, and talks over standard input and output; `--agent-fd` and
+  `-DHELLBENDER_AGENT` are gone. A step takes the stick, any of the game's
+  controls by name, typed text and clicks in menus and dialogs. The state is in
+  plain units: the ship's place, heading, speed, hull and energies, weapon and
+  ammunition, the objective and the way to it, the locked target; `turn_a`,
+  `turn_b`, `material_index`, `speed_word`, `queued_polygons` and `scan_word`
+  are gone from it. New tools list what is around and the whole mission, and
+  read the game's data. Pictures come from the graphics card, whole, cropped or
+  made smaller.
+- **The MCP server needs nothing but Python 3.10**, and finds the build and the
+  game by itself. `Setup-64bit.cmd` packs it for the Claude app
+  (`OpenHellbender for Claude.mcpb`, `tools/make_mcpb.py`).
 - **Direct3D's bigger picture follows the window** (64-bit): as many lines as
   the window has, and in widescreen as wide as it is, whatever its size becomes.
   `[display] lines` is `window` unless set to a number; it was 720. The window
@@ -31,6 +45,10 @@ All notable changes to this project are documented here. The format follows
   older logs; their picture hashes still hold.
 
 ### Fixed
+- **A replay no longer stops for good** when a list of the menu bar is open or
+  the game waits in `GetMessage`: the virtual clock moves there now.
+- The 64-bit Windows program keeps to the output its parent gives it: started
+  hidden by another program, it had written to `hellbender.log` instead.
 - **`F1` in flight no longer garbles widescreen.** The game goes to its window
   for its help and draws there in software, 640 pixels a row, but was still
   given the wide view, and wrote past the ends of its rows. The view belongs to

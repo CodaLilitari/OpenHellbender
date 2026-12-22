@@ -114,7 +114,8 @@ bytes without a guest, game data or generated C.
 Use [the Linux setup](../README.md) with your own files, a clean INI and
 an external build directory. Keep the earlier traced host from
 `9a76f8e` as `BASE`. Set `GAME` and `INI` to absolute paths.
-Use an agent-enabled earlier host for the optional third MCP arm.
+The MCP comparison takes a third host with `--baseline`, one that knows
+`--agent` (22 December or later).
 
 ```sh
 OUT="$(cd .. && pwd)/ohb-spans"
@@ -122,7 +123,7 @@ mkdir -p "$OUT"
 cmake -S . -B "$OUT/portable" -DHELLBENDER_GEOMETRY_ONLY=ON
 cmake --build "$OUT/portable" -j 2
 ctest --test-dir "$OUT/portable" --output-on-failure
-BUILD_DIR="$OUT/native" CMAKE_ARGS="-DHELLBENDER_TRACE=ON -DHELLBENDER_AGENT=ON" sh build-linux.sh
+BUILD_DIR="$OUT/native" CMAKE_ARGS="-DHELLBENDER_TRACE=ON" sh build-linux.sh
 BUILD_DIR="$OUT/check" CMAKE_ARGS="-DHELLBENDER_TRACE=ON -DHELLBENDER_TEST_SPANS=ON" sh build-linux.sh
 BITS=-m32 sh tools/test_span_guest.sh
 BITS=-m64 sh tools/test_span_guest.sh
@@ -181,22 +182,22 @@ includes the user's Story movies in the private install.
 
 ## MCP pixel comparison
 
-Install the [agent dependencies](agent.md). The [test](../tools/test_span_mcp.py)
-launches real stdio MCP servers. One uses the native drawer and one
-forces only this address through its generated body. The optional
-baseline predates the replacement. The client checks the actual route
-counters, sends identical button sets, compares step and state results,
-checks the image labels and compares **all decoded RGB bytes** from
-`ohb_view`. It also requires a repeatable restart and a visible difference
-between coasting and holding right plus accelerate in interactive mode.
+The [test](../tools/test_span_mcp.py) launches real [MCP servers](agent.md).
+One uses the native drawer and one forces only this address through its
+generated body. The optional baseline is another build. The client checks
+the actual route counters, sends identical button sets, compares step and
+state results, checks the image labels and compares **all decoded RGB
+bytes** from `ohb_view`. It also requires a repeatable restart and a visible
+difference between coasting and holding right plus accelerate in
+interactive mode.
 
 ```sh
 python3 -B tools/test_span_mcp.py --host "$OUT/native/hellbender" \
-  --baseline "$BASE" --game "$GAME" --ini "$INI" --frames-per-input 200 --demo
+  --game "$GAME" --ini "$INI" --frames-per-input 200 --demo
 python3 -B tools/test_span_mcp.py --host "$OUT/native/hellbender" \
-  --baseline "$BASE" --game "$GAME" --ini "$INI" --replay campaign
+  --game "$GAME" --ini "$INI" --replay campaign
 python3 -B tools/test_span_mcp.py --host "$OUT/native/hellbender" \
-  --baseline "$BASE" --game "$GAME" --ini "$INI" --replay flight
+  --game "$GAME" --ini "$INI" --replay flight
 ```
 
 The last two commands run the fixed scripts through the agent, one
@@ -318,7 +319,7 @@ route. These observations include restarts and frames where the drawer
 was idle. The live checks also covered the startup frames before MCP
 paused.
 
-For the fixed scripts a separate [agent socket](agent.md) run used
+For the fixed scripts a separate [agent](agent.md) run used
 the same inputs, pause schedule and `--frame-log`. All 227,176 pause
 records matched the MCP frame, clock, picture hash, data hash, level
 and count. The presentation logs matched the unpaused controls byte

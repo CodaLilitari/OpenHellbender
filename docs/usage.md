@@ -30,6 +30,7 @@ There are two programs, and most options are shared:
 --mp-port PORT                     DirectPlay 1.0 TCP port, UDP on port+1 (default 2300; env HB_MP_PORT)
 --mp-bind ADDR                     DirectPlay 1.0 host bind address (default 127.0.0.1; use 0.0.0.0 for LAN; env HB_MP_BIND)
 --native-dplay                     (32-bit) bypass built-in DirectPlay 1.0 SP and load retail dpwsock.dll
+--agent                            (64-bit) played by the program that starts it (docs/agent.md)
 --wav FILE.wav                     record game audio to a WAV file (exact RIFF/data headers)
 ```
 
