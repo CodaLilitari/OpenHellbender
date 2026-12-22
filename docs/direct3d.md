@@ -266,7 +266,17 @@ made and the presenter shows it in the frame's place
 (`hle_screen_picture_hook`). The CPU reaches the target only through
 DirectDraw (`Lock`, `Blt`, `BltFast`, `GetDC`), so the layer takes its
 baseline there and compares only when one of those has touched the
-target: a few times a frame, not once a polygon. The game's own surfaces are drawn exactly
+target: a few times a frame, not once a polygon.
+
+A Flip gives the game its other surface, with the picture of two frames ago,
+while the scaled target has the last one. So right after it, the target gets
+that surface's pixels wherever the two differ, and the CPU's drawing again
+where an edge of the 3D came near it: such an edge can lie in a finer pixel
+only, and then the game's own picture has nothing there for the CPU to paint
+over. Without this the compass's needle left a trail of specks, and pieces of old
+messages stayed on their screen.
+
+The game's own surfaces are drawn exactly
 as without it; a run's frame log, `--d3d-log` and `--shot` pictures are
 unchanged with `--hires` on, and two runs give the same enhanced
 picture. Ask for the window's own size and the 3D is drawn at the
@@ -310,9 +320,18 @@ nothing is read back from the card for the game.
   are smooth, as they are in a window. Blending and depth are the card's.
 - **8 bits a channel**, where the game's target has 5 and 6, and up to 8
   samples a pixel along the edges of the triangles.
-- **The CPU's drawing** goes up as a picture of 640 × 480 with holes, and each
-  of its pixels covers whole pixels of the target, the same ones as in
-  software.
+- **The CPU's drawing** goes up as pictures of 640 × 480 with holes. What comes
+  before a batch goes into the target, each of its pixels over whole ones, as in
+  software, because a blended batch reads it. As the frame ends, the cockpit,
+  the instruments and the text are laid over the finished picture once, each
+  pixel by the area it covers, so all are of one size: at 1080 lines, 2.25 to
+  one, the strokes of a letter had been two or three pixels wide by chance. Only
+  where two meet inside a pixel are they mixed. At 960 and 1440 lines, 2 and 3 to
+  one, it is the same picture either way. With the `Nearest` scaling of `F12`
+  they are whole pixels, as before.
+- **At most three frames are on the card at a time.** A window holds the game
+  back by itself, but nothing does without one: with a card slower than the game,
+  an agent's or a replay's frames piled up until the memory for them ran out.
 - **The window's renderer is on the same card**, so the finished picture is
   shown from where it is.
 - **The picture follows the window** (`--hires window`): each Flip looks at the
@@ -331,6 +350,14 @@ Vulkan's validation layer has nothing to say. The 25-second replay with
 8 bits make of 5 and 6, and the rest lie on edges. In a window: resizing in
 flight, wider and narrower than 4:3, full screen, minimising, the `F10` menu's
 switches, `F1` and `F4`, the dialogs, the movies.
+
+`tools/test_big_picture.py HOST` flies in the cockpit and holds the card's
+picture against the game's own, above and below the 3D view: every pixel of the
+cockpit at its place and of its size, at 960 lines, at 1080, and at 1080 with
+`Nearest`. 0.01% to 0.08% of the pixels are more than a step of 16-bit colour from
+what they should be: the edges of the compass's needle and horizon, which are
+3D. Before, with the trails, it was 0.04% to 0.1%, and at 1080 lines, with
+uneven pixels, 5%.
 
 And on Andrei's PC, on an NVIDIA GeForce RTX 5070 Ti (driver 621.47), hidden
 and headless so far: the same script has the reference log, and the card's

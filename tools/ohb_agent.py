@@ -188,11 +188,16 @@ class Game:
             self._held = []
             self._pause(self.channel.answer(60))
         except BaseException as error:
-            tail = self.log(8)
-            self.close()
-            if isinstance(error, (RuntimeError, TimeoutError)) and tail:
-                raise RuntimeError(f"{error}. Its log ends:\n{tail}") from None
+            self._over(error)
             raise
+
+    def _over(self, error):
+        """End a game that no longer answers, and say why, with what its log ends in: from the fault on, if it had one."""
+        log = self.log(200)
+        tail = log[log.rindex("=== fault"):].splitlines()[:16] if "=== fault" in log else log.splitlines()[-8:]
+        self.close()
+        if isinstance(error, (RuntimeError, TimeoutError)) and tail:
+            raise RuntimeError(f"{error}. Its log ends:\n" + "\n".join(tail)) from None
 
     def _pause(self, data):
         version, us, frame, picture, game, doing = PAUSE.unpack(data)
@@ -213,8 +218,8 @@ class Game:
             return self.channel.ask(what, data, seconds)
         except Refused:
             raise
-        except BaseException:
-            self.close()
+        except BaseException as error:
+            self._over(error)
             raise
 
     def read(self, *ranges):

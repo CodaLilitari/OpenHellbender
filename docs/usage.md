@@ -38,8 +38,9 @@ In-game controls: `F2` New Game, `Enter` Begin Mission, `Esc` skip movie /
 End Game in flight, `Arrows` pitch/yaw, `X`/`Z` throttle, `Space` fire,
 `F3` pause, `Ctrl+S` save, `Ctrl+R` resume a saved game,
 `F4`/`F11`/`Alt+Enter` fullscreen, `F10` remaster settings, `F12` cycle
-scaling filter. The game stands still while one of its menus or windows is
-open, as on Windows.
+scaling filter (of the game's own picture; in the bigger one from the graphics
+card only `Nearest` counts, which keeps the cockpit's pixels whole). The game
+stands still while one of its menus or windows is open, as on Windows.
 
 The mouse flies the ship (the retail game has no mouse control). In flight
 the pointer becomes a cross held in the window, and the
