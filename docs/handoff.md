@@ -54,11 +54,11 @@ it works, what was checked). It needs pcrecomp `70b5d0b` or later.
   1 was flown with its 171 textures made so, at 256 and 512. Up close 512 is
   clearly the sharper.
 
-- **On Andrei's PC** the pack was made up to picture 3,564 of 3,888, a quarter of a
-  second each on his RTX 5070 Ti, when the driver lost the card (`vkCreateFence
-  failed -3`, `vkQueueSubmit failed -4`). Nothing says why; 20,000 runs of ncnn on
-  Mesa's Vulkan leak nothing. The tool starts itself again now when that happens.
-  Of the 40 pictures looked at none is spoilt. All of them will take 1.2 GB.
+- **On Andrei's PC** the pack is complete: 3,888 pictures, 1.2 GB, a quarter of a
+  second each on his RTX 5070 Ti, and none spoilt of the 60 looked at. The first run
+  ended at 3,564, when the driver lost the card (`vkCreateFence failed -3`,
+  `vkQueueSubmit failed -4`). Nothing says why; 20,000 runs of ncnn on Mesa's
+  Vulkan leak nothing. The tool starts itself again now when that happens.
 - **Two hidden photographs** turned up in the look through all the pictures: the
   game's makers, on the floor of a chamber in the caves of mission 6, garbled by a
   second conversion of their colours, as ten other textures are. That is the
@@ -250,13 +250,11 @@ graphics card.
    that comes back, and leaving. Then the 32-bit program with its new stick.
    When the 64-bit one holds up, `Setup.cmd` can build it, `src/runtime` can go,
    and widescreen on the card can be the view a new player starts with.
-2. **The HD pack on Andrei's PC**: the last 324 pictures, and the 58 repaired
-   ones anew: with the checkout up to date, `Make-HD-textures.cmd` makes just those
-   (`Make HD textures.cmd` in his game folder starts it with its question
-   answered). Then a look at it in flight in several worlds, with `smooth` beside it.
-   What it shows may want changes: whether the ground's tiles still meet, faces
-   and signs that the model has spoilt (a pack may leave names out), what a
-   loading level costs.
+2. **The HD pack in flight** on Andrei's PC, where it lies ready (`F10 > 3D view >
+   Textures > hd`): several worlds, with `smooth` beside it. What it shows may want
+   changes: whether the ground's tiles still meet, faces and signs that the model
+   has spoilt (a pack may leave names out), what a loading level costs. `Make HD
+   textures.cmd` in his game folder brings the pack up to date after a new export.
 3. **pcrecomp's own main**, merged into `win32hle-d3d-dx3`. On 17 December it
    took our pull requests #283 to #285 and fixed #286 and #288. Seven files
    conflict. With its `disasm32` at `5c61db4`, `tools/catalog.py` finds 9,070
