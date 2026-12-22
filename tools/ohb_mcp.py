@@ -145,8 +145,11 @@ class Tools:
           mission=number("Which mission a new game starts in; each one passed over takes a few seconds.", 1, 23, 1),
           width=number("Width of the enhanced picture (wide and d3d).", 320, 3840, 960),
           antialias={"type": "integer", "enum": [1, 2, 4, 8], "default": 4,
-                     "description": "Samples a pixel, on the graphics card."})
-    def ohb_start(self, mode, start, mission, width, antialias):
+                     "description": "Samples a pixel, on the graphics card."},
+          textures={"type": "string", "default": "smooth",
+                    "description": "There: smooth, as a player's window has them; game, as they were in 1996; or a texture "
+                                   "pack, by its folder's name in textures or by a path."})
+    def ohb_start(self, mode, start, mission, width, antialias, textures):
         if self.game is not None and self.game.channel is not None:
             raise ValueError("A game is running: ohb_stop ends it")
         o, more = self.options, {}
@@ -160,12 +163,12 @@ class Tools:
         if mode != "software":
             width &= ~1
             more.update(size=(width, width * (9 if mode == "wide" else 12) // 16), gpu=o.gpu,
-                        antialias=antialias if o.gpu else None)
+                        antialias=antialias if o.gpu else None, textures=textures if o.gpu else None)
         self.game = Game(o.host, o.game, mode, start, o.ini, **more)
         state = self.game.step(6000)
         if start == "new" and mission > 1:
             state = self.game.go_to_mission(mission)
-        said = [line for line in self.game.log(400).splitlines() if line.startswith("[gpu]")]
+        said = [line for line in self.game.log(400).splitlines() if line.startswith(("[gpu]", "[textures]"))]
         if mode != "software":
             state["drawn_by"] = said or ["the processor: no graphics card was used"]
         state["buttons"] = sorted(k for k in self.game.keys if not k.startswith("key_")) + ["key_a ... key_9"]

@@ -19,6 +19,7 @@ docs/screenshots/
 
 # --- Generated from your copy: never committed ---
 work/
+/textures/
 src/recomp/gen/
 *.d3dframes
 *.d3dblob
