@@ -136,7 +136,8 @@ $need = @(@('the headless desktop', 'runtime\native32\native32.c', 'native32_hea
           @('the DirectPlay 1.0 SP', 'runtime\native32\dplay1_sp.c', 'dplay1_sp_set_bind'),
           @('the native32 Win11 stack fix', 'runtime\native32\native32.c', 'is_in_place_arg'))
 if ($X64) { $need += @(@('win32hle on Windows', 'runtime\win32hle\win\socket.c', 'WSAStartup'),
-                       @('the message boxes', 'runtime\win32hle\user32.c', 'p_MessageBox')) }
+                       @('the message boxes', 'runtime\win32hle\user32.c', 'p_MessageBox'),
+                       @('drawing on the graphics card', 'runtime\win32hle\win32hle.h', 'hle_d3d_layer_hook')) }
 function Missing { @($need | Where-Object {
   $f = Join-Path $Toolkit $_[1]
   -not ((Test-Path $f) -and (Select-String -Path $f -Pattern $_[2] -SimpleMatch -Quiet)) } | ForEach-Object { $_[0] }) }

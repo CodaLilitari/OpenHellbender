@@ -288,8 +288,49 @@ Direct3D replay of [usage](usage.md#replays)' script with the throttle
 held at second 20 takes 52 s real without `--hires`, and 160 s at 1280 ×
 960 (292 s before `1fc5d0d`, which compared and copied the whole screen
 around every polygon; its pictures are byte-identical to the faster
-one's). The rest is drawing four times the pixels in software; the
-graphics card is where that goes next.
+one's). The rest is drawing four times the pixels in software.
+
+## On the graphics card
+
+With a graphics card, that second drawing is done there: SDL3's GPU
+interface, on Vulkan, in the runtime's `d3d_sdlgpu.c`
+(`hle_d3d_enhanced_gpu`, [usage](usage.md#on-the-graphics-card)). The game's
+own 640 × 480 picture is drawn by the processor as before, because the game
+and its replays need it in memory: the CPU draws the cockpit into it between
+batches, and what it drew is found by comparing. So a run's frame log,
+`--d3d-log` and `--shot` pictures are the same with a card and without, and
+nothing is read back from the card for the game.
+
+- **A frame is kept as a list**, in order: triangles, gathered into draws of
+  one state, clears, and the CPU's pictures. At the Flip it is sent in one
+  go. The target keeps its pixels from frame to frame, as the software's does.
+- **The shading is `d3d_raster.c`'s**, line by line in SPIR-V
+  (`sdlgpu/draw.frag`): the colour key and the filter work on single texels, so
+  a keyed edge looks as it does in software. Blending and depth are the card's.
+- **8 bits a channel**, where the game's target has 5 and 6, and up to 8
+  samples a pixel along the edges of the triangles.
+- **The CPU's drawing** goes up as a picture of 640 × 480 with holes, and each
+  of its pixels covers whole pixels of the target, the same ones as in
+  software.
+- **The window's renderer is on the same card**, so the finished picture is
+  shown from where it is.
+- **The picture follows the window** (`--hires window`): each Flip looks at the
+  window's size, makes the target again when it has changed, and widens or
+  narrows the game's view for the next scene.
+- **The side panels** cannot be painted into a picture that is not in memory.
+  They are a layer over it, sent when it changes (below).
+
+Checked on the cloud machine, which has no graphics card, with Mesa's software
+Vulkan: the runtime's selftests draw the same triangles, states, clears and
+pictures both ways and compare them, on Linux and, under Wine, on Windows, and
+Vulkan's validation layer has nothing to say. The 25-second replay with
+`--wide` has the reference log with `--gpu`. Its pictures at 5 and 13 seconds
+(two movies) are the software's to the byte; in flight at least
+99.99% of the pixels are within one step of 16-bit colour of them, which is what
+8 bits make of 5 and 6, and the rest lie on edges. In a window: resizing in
+flight, wider and narrower than 4:3, full screen, minimising, the `F10` menu's
+switches, `F1` and `F4`, the dialogs, the movies. No real card has drawn it
+yet.
 
 ## Wider view: Hor+ widescreen
 
@@ -353,13 +394,30 @@ In full cockpit mode (`[0x5125D4] == 2 && [0x512568] == 0`), the 3D view rect
 occupies `y = 73..359` framed by a riveted gunmetal top visor (`y = 0..103`
 left, `0..101` right) and bottom instrument console (`y = 357..479`).
 `0x420A60` (`cockpit_draw`) latches a per-frame cockpit-drawn flag (cleared
-after each Flip), and `src/portable/wide_panel.c` (via `hle_d3d_composite_hook`)
-extends both top and bottom bulkheads into `[0, x_off)` and `[x_off + mid_w, w)`
+after each Flip), and `src/portable/wide_panel.c` extends both top and bottom
+bulkheads into `[0, x_off)` and `[x_off + mid_w, w)`
 as plain dark-steel panels matched to the cockpit edge extent and console
 shelf, healing the retail bitmap's 1-pixel black column at `x = 639`, while
 leaving the middle 3D windshield completely unobstructed. On HUD-only (`I`),
 HUD-off (`I`), chase/external (`O`), title, briefing, and movie frames, no
 side panels are drawn.
+
+The panels are a layer over the picture, painted when something they are made
+from changes: laid over it by the card (`hle_d3d_layer_hook`), or copied into it
+in software (`hle_d3d_composite_hook`). They are made from the cockpit's pixels
+alone. Two things had made them flicker, and the first would have sent the
+whole layer to the card on nearly every frame:
+
+- Column 639 is open to the scene behind the cockpit where the visor tapers. It
+  is closed with the metal beside it now, whatever is behind it; before, only
+  where that was dark.
+- The rows the panels end at come from the mask of what the CPU drew, and a
+  frame's mask can miss a row, or have one too many, where the cockpit has the
+  scene's colour or a raindrop runs down the edge: by 1 to 29 rows in at
+  least 59 of 1,956 frames. An end now stays until another has been there for 8 frames.
+
+In those 1,956 frames, two missions with turns and rain, the whole layer is
+painted 3 times, and the strip along column 639 about 45 times.
 
 **Measured checks** (mission 1 replays, from immutable `system\HELLBEND.INI`):
 
@@ -395,13 +453,16 @@ coordinates, the states, the triangles. A DirectX 2 and 3 layer in the
 runtime that turns each `Execute` into GPU draws (SDL3's GPU API) builds on:
 
 - **Higher resolutions**: done, above — the layer draws the vertices into a
-  bigger target, scaled, with the CPU's 2D over it.
+  bigger target, scaled, with the CPU's 2D over it, on the graphics card or in
+  software.
 - **Hor+ widescreen**: done, above — widened game projection/clipping paired
   with the layer's uniform height-scaled Hor+ target and plain cockpit side
   panels.
 - **HD textures**: each texture passes through `Lock`, `Unlock` and `Load` as
   16-bit pixels the game converted from a named 64 × 64 file; the layer can
-  recognise it (by its contents) and use an HD picture in its place.
+  recognise it (by its contents) and use an HD picture in its place. The card
+  reads single texels of the 64 × 64 ones, so distant ground shimmers as it did
+  in 1996: bigger ones want mipmaps and the card's own filter.
 - **Recording and comparing** (worklist items 6 and 8): an `Execute` call is
   a complete, documented record of a batch.
 

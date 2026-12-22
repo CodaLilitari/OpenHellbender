@@ -2,14 +2,44 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
+## The graphics card, 22 December 2026
+
+What `--direct3d` draws bigger or wider is drawn by the graphics card where
+there is one with Vulkan, in the 64-bit program on Linux and Windows
+([how, and how it was checked](direct3d.md#on-the-graphics-card),
+[the options](usage.md#on-the-graphics-card)). It needs pcrecomp `12b54f2` or
+later and, on Linux, SDL 3.4. The references below have not moved: the game's
+own picture is the processor's as before, with a card and without.
+
+- **The picture follows the window**: as many lines as it has, and in the wide
+  view as wide as it is. `[display] lines` is `window` now unless set to a
+  number.
+- **`F10 > 3D view`** switches the lines, the card and the antialiasing while
+  the game runs. The view itself still waits for the next run: the game asks
+  for Direct3D once, as it starts.
+- **Found on the way:** in the wide view, `F1` in flight garbled the picture,
+  because the game's software renderer, which draws in its window, was given
+  the wide view ([why](direct3d.md#wider-view-hor-widescreen)). The side panels
+  flickered now and then, and column 639 beside them was open to a bright
+  scene. After a menu in flight, the mouse's cross stayed an arrow.
+
+**No real graphics card has drawn it.** The cloud machine has none: Mesa's
+software Vulkan stood in for it, on Linux and, under Wine, on Windows. So its
+speed, its smoothness and its look on a card and a driver are for Andrei's PC
+to show.
+
 ## The 64-bit program on Windows, 21 and 22 December 2026
 
-The host in `src/portable` (it was `src/linux`) builds for 64-bit Windows too,
-with pcrecomp `44bbf08` or later: `Setup-64bit.cmd` from nothing, or
-`python3 tools/build_windows.py`, on Windows or on Linux. The compiler is zig's
-clang with mingw-w64's headers and libraries, one Python package, so the program
-tried here under Wine is the one a PC builds. **No PC has run it yet**: no
-Windows desktop, sound device, controller or graphics card has seen it.
+The host in `src/portable` (it was `src/linux`) builds for 64-bit Windows too:
+`Setup-64bit.cmd` from nothing, or `python3 tools/build_windows.py`, on Windows
+or on Linux. The compiler is zig's clang with mingw-w64's headers and libraries,
+one Python package, so the program tried here under Wine is the one a PC builds.
+
+**On Andrei's PC**, on 22 December (`31b9a5c`, pcrecomp `44bbf08`): built there
+in two and a half minutes, and the first three scripts below, headless, gave
+the same logs as here, byte for byte. It had not been played yet when this was
+written: its window, sound, movies, mouse and controllers are still to be tried
+on a real Windows.
 
 **The references** (the [scripts](usage.md#replays), with movies; `K` for the
 Escapes that skip them). Linux and Windows give the same log, byte for byte, in
@@ -106,19 +136,30 @@ cores, 3 seconds the second time.
 
 **Could go upstream**, when Andrei says so: the jump under clang (sp00nznet's
 main has the fault too, since `8127b0d`), the shared variables, the `.ini` and
-overlay fixes, sockets on Windows, and what the windows needed.
+overlay fixes, sockets on Windows, what the windows needed, and drawing on the
+graphics card.
 
 **Next, in order:**
 
-1. **Fly it on Andrei's PC**, with him there. Update the toolkit beside it
-   first, then `Setup-64bit.cmd`. Look at: the start and `hellbender.log`; the
-   movies and the sound; `F10`'s menus and the three views; the mouse, the
-   arrows, a pad if there is one; `F11`, Alt+Tab, the pause; saving, resuming,
-   a setting that comes back, and leaving; how fast widescreen runs. Then the
-   32-bit program with its new stick. When the 64-bit one holds up, `Setup.cmd`
-   can build it, and `src/runtime` can go.
-2. **The enhanced picture on the graphics card** (SDL3's GPU API).
-3. **pcrecomp's own main**, merged into `win32hle-d3d-dx3`. On 17 December it
+1. **Play it on Andrei's PC**, with him there, on the graphics card. `Build
+   OpenHellbender 64-bit.cmd` in his game folder updates both checkouts, builds,
+   and flies the three scripts. Look at: the start and `hellbender.log` (its
+   `[gpu]` line names the card); the movies and the sound; `F10`'s menus and
+   the three views; how fast and how smooth widescreen is, in a window and in
+   full screen, with 1, 4 and 8 samples; the mouse, the arrows, a pad if there
+   is one; `F1` and `F4`, `F11`, Alt+Tab, the pause; saving, resuming, a setting
+   that comes back, and leaving. Then the 32-bit program with its new stick.
+   When the 64-bit one holds up, `Setup.cmd` can build it, `src/runtime` can go,
+   and widescreen on the card can be the view a new player starts with.
+2. **HD textures** on the card: a texture recognised by its contents as it is
+   loaded, and a bigger picture of the player's own in its place, with mipmaps
+   ([the seam](direct3d.md#what-it-means-for-phase-3)). The 64 × 64 ones shimmer
+   in the distance as they are.
+3. **The cockpit and the text scaled more evenly.** Each of the game's pixels
+   covers whole pixels of the window, so at 1080 lines (2.25 to one) some are
+   two wide and some three. At 1440 (3) every one is the same, and at 2160 (4.5)
+   it hardly shows. The scaling filters of `F12` do not reach them.
+4. **pcrecomp's own main**, merged into `win32hle-d3d-dx3`. On 17 December it
    took our pull requests #283 to #285 and fixed #286 and #288. Seven files
    conflict. With its `disasm32` at `5c61db4`, `tools/catalog.py` finds 9,070
    functions in the retail executable instead of 9,362, so the catalog, the lift

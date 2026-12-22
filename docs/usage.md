@@ -17,7 +17,8 @@ There are two programs, and most options are shared:
 --fullscreen | --windowed          override fullscreen state for this run
 --classic                          (32-bit) use the original 1996 Win32 windows
 --direct3d | --software            (64-bit) the game's own Direct3D renderer, or its software one
---hires WxH, --wide                (64-bit) Direct3D's 3D at that size, and widescreen (below)
+--hires WxH | window, --wide       (64-bit) Direct3D's 3D at that size, and widescreen (below)
+--gpu | --no-gpu, --antialias N    (64-bit) those on the graphics card or not; 1, 2, 4 or 8 samples a pixel there
 --start MODE                       (64-bit) dialog (default: drawn Quick Config 265) | menu | new |
                                    multiplayer | restore | demo | close
 --save NAME                        (64-bit) deterministic data/NAME.hel for Save/Restore (interactive
@@ -67,11 +68,13 @@ count for that run only.
 
 - **Scaling, sidebars, full screen, resolution**, for the window's picture:
   `[display] scale`, `bars`, `fullscreen` and `resolution`.
-- **3D view** (64-bit, from the next run): `[display] view=classic` (the
-  game's software renderer), `direct3d` (4:3) or `wide` (as wide as the
-  screen), and `lines`, the height Direct3D draws at, 720 unless set. `wide`
-  at 1080 lines on a 16:9 screen is `--direct3d --wide --hires 1920x1080`.
-  Direct3D is drawn by the processor for now, so more lines cost speed.
+- **3D view** (64-bit): `[display] view=classic` (the game's software
+  renderer), `direct3d` (4:3) or `wide` (as wide as the window), from the next
+  run. The rest acts at once: `lines`, the height Direct3D draws at, `window`
+  unless set (as many as the window has, whatever its size becomes) or a
+  number from 480 to 4320; `gpu`, 1 for the [graphics
+  card](#on-the-graphics-card); `antialias`, 1, 2, 4 or 8 samples a pixel
+  there, 4 unless set.
 - **Gamepad and mouse**: `[pad] pad`, and `[hellbender]` as above.
 
 Double-clicked, or started from its shortcut, the 64-bit Windows program has
@@ -113,8 +116,9 @@ reads them: `useDirect3D` 1, `autoFullScreen` 1 and `preferredDisplay` 2 (640
 back the values it answers. The window shows the game's full
 screen scaled; F11 still toggles the window's own full screen. For its file
 windows the game goes to its window and back, but after a cancelled Resume
-Game it stays there, as the original does, and draws in software: `F4`, or
-Full Screen in its View menu, brings Direct3D back.
+Game, or after `F1`, it stays there, as the original does, and draws in
+software, in 4:3: `F4`, or Full Screen in its View menu, brings Direct3D and
+the wide view back.
 
 - Shots (`--shot`) and replays' pictures are the game's full screen when it
   has one: a Flip is a frame.
@@ -139,6 +143,9 @@ Full Screen in its View menu, brings Direct3D back.
   game's own picture is unchanged. `--hires-shot S FILE` writes that
   enhanced picture where a `--shot` writes the game's
   ([direct3d.md](direct3d.md#drawn-bigger-higher-resolutions)).
+  `--hires window` follows the window: it opens at two thirds of the screen's
+  height, the picture has as many lines as it, and with `--wide` it is as wide.
+  The `3D view` menu's settings do the same.
 - `--wide` (with `--direct3d`) enables true Hor+ widescreen: wider horizontal
   3D view with identical vertical FOV and zero stretching, the 640-wide
   cockpit centred with plain dark-steel side panels in full cockpit view,
@@ -154,14 +161,29 @@ Full Screen in its View menu, brings Direct3D back.
 - `--hires` takes dimensions from 1 to 8192 per side.
   Actual allocations depend on the machine's memory. The
   widescreen projection caps the half-width at 1280 for a height of 480,
-  so `--wide` rejects ratios above 16:3. Widening also needs all ten
+  so `--wide` rejects ratios above 16:3. Widening also needs all eleven
   [widescreen hooks](replacements.md). Omit `--wide` when comparing
   against `OHB_LIFTED=1`. A 4:3 target still allows that comparison.
 
-On the cloud machine (two cores, no graphics card) mission 1 flies at about
-15 to 25 frames a second this way, a frame mostly three or four batches, drawn
-by the runtime's software rasteriser. Drawing it on the graphics card is the
-[next step](handoff.md).
+### On the graphics card
+
+What `--hires` and `--wide` draw goes to the graphics card when there is one
+with Vulkan, on Linux and Windows. The first lines of the log say so:
+`[gpu]`, the card, its driver and the samples a pixel. Edges are smoothed
+(`--antialias`, `F10 > 3D view > Antialiasing`), and dark tones are finer than
+the game's 16 bits have them. The game's own 640 × 480 picture is still the
+processor's work, so the game, its replays and a `--shot` are the same either
+way ([how](direct3d.md#on-the-graphics-card)).
+
+- Without one the processor draws all of it, as `--no-gpu` asks for. When the
+  picture follows the window it has 720 lines then, unless `lines` says more:
+  on two cores mission 1 flies at about 15 to 25 frames a second.
+- On Linux it needs SDL 3.4. Where the system's is older, CMake says so, and
+  `CMAKE_ARGS=-DOHB_SDL=build ./build-linux.sh` builds one in.
+- `--headless` runs leave the card alone unless `--gpu` is there.
+- For tests: `HLE_GPU_ANY=1` in the environment takes a Vulkan that is itself
+  software (Mesa's lavapipe), which is slower than the runtime's own drawing,
+  and `HLE_GPU_DEBUG=1` turns on Vulkan's validation layer, if installed.
 
 ## Tracing
 

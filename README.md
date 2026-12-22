@@ -34,10 +34,11 @@ HD texture packs, in-game menus, and new netcode. The
   [polygon path](docs/polygons.md) and [textured span drawer](docs/spans.md).
   Four of these also participate in the eleven coordinated widescreen
   hooks. See [the handoff](docs/handoff.md) for the next steps.
-- **Phase 3, modernising, has begun:** higher resolutions and widescreen, in
-  a 64-bit program on SDL3 for Linux and Windows, whose replays match each
-  other byte for byte. The Windows one is new: it has run under Wine, not yet
-  on a PC, so the 32-bit program is still there beside it.
+- **Phase 3, modernising, has begun:** higher resolutions and widescreen, on
+  the graphics card, in a 64-bit program on SDL3 for Linux and Windows, whose
+  replays match each other byte for byte. The Windows one is new: it has flown
+  the replays on a PC and is still to be played there, and no real graphics
+  card has drawn it yet, so the 32-bit program is still there beside it.
 - **Upstream:** fixes the faithful recomp needs also go to
   [sp00nznet/hellbender](https://github.com/sp00nznet/hellbender) and
   [sp00nznet/pcrecomp](https://github.com/sp00nznet/pcrecomp) as pull requests.
@@ -210,8 +211,9 @@ Every option, the in-game controls and the scripted test options are in
   `1680x720`) widens the 3D view horizontally with identical vertical FOV,
   keeping the 640-wide cockpit centred with plain metallic side panels and
   full-width 3D in HUD-only/chase views. `F10 > 3D view` chooses them without
-  options. Drawn in software for now; GPU back
-  ends and HD texture packs come next.
+  options, and the picture follows the window's size then. A graphics card with
+  Vulkan draws them, with smoothed edges; without one the processor does
+  ([usage](docs/usage.md#on-the-graphics-card)). HD texture packs come next.
 - **[Agent controls and MCP](docs/agent.md)** on Linux and WSL let a
   Python script or MCP client step a private headless game, hold flight
   controls, inspect state and request a PNG. Build with
@@ -277,7 +279,7 @@ original executable. Details in [docs/roadmap.md](docs/roadmap.md).
 | 0. Survey | fingerprint the executable, document the formats, compare the demo with retail | started: the retail executable is fingerprinted |
 | 1. Map | name the recomp's functions and the game's data in the [symbol map](symbols/hellbender_retail.csv) | started: the joystick code, the renderer ([survey](docs/renderer.md)) |
 | 2. Replace | readable C checked against the lifted implementation ([ledger](docs/replacements.md)) | started: 30 functions, the camera, the polygon path and the textured span drawer |
-| 3. Modernise | SDL3 platform layer; a renderer on the GPU with a classic and an enhanced mode, higher resolutions and HD texture packs; in-game menus in place of the Win95 dialogs; internet play through a lobby beside DirectPlay | started: SDL3, higher resolutions and widescreen |
+| 3. Modernise | SDL3 platform layer; a renderer on the GPU with a classic and an enhanced mode, higher resolutions and HD texture packs; in-game menus in place of the Win95 dialogs; internet play through a lobby beside DirectPlay | started: SDL3, higher resolutions and widescreen on the graphics card |
 | 4. Standalone | a 64-bit program without the original executable, on more platforms | planned; the host is 64-bit already |
 
 ## Credits
