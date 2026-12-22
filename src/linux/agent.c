@@ -48,7 +48,7 @@ int agent_write(const void *data, unsigned size) {
     return 1;
 }
 
-/* Fixed-size little endian messages on the Linux i386 host. A closed
+/* Fixed-size little endian messages on the Linux host. A closed
  * controller ends this private replay. A partial command is an error. */
 static int receive(uint32_t request[3]) {
     unsigned done = 0;

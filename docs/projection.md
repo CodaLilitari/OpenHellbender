@@ -100,7 +100,7 @@ each run and expect watchdog exit 4.
 | `0x42A510` point transform | 3,633 | 3,338 | 3,338 |
 | `0x429F00` camera matrix | 1,614 | 1,614 | 1,614 |
 | Frames | 512 | 740 | 740 |
-| Final game-data hash | `a877c11b02f024d1` | `763acfa0a81253f3` | `1714e1877f5b8cdd` |
+| Final game-data hash (32-bit host of that day) | `a877c11b02f024d1` | `763acfa0a81253f3` | `1714e1877f5b8cdd` |
 
 All three frame logs matched the saved references byte for byte. Software
 and 4:3 also matched the same executable running with `OHB_LIFTED=1` in

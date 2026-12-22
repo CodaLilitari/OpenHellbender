@@ -2,6 +2,75 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
+## SDL3 and 64 bits on Linux, 21 December 2026
+
+The Linux host is a 64-bit program on SDL3 and SDL3_ttf now, with pcrecomp
+`167d134` or later. `./build-linux.sh` builds it, with the system's SDL3 or,
+where there are no packages, from source (`cmake/sdl3.cmake`).
+`BITS=32 ./build-linux.sh` builds the same host in 32 bits.
+
+**The references** (the [scripts](usage.md#replays) with movies; `K` for the
+Escapes that skip them):
+
+| Script | Frames | End data |
+| --- | ---: | --- |
+| Software, 25 s | 512 | `a877c11b02f024d1` |
+| `--direct3d`, `X` held from second 20 | 740 | `d1ffde0a25c27b5e` |
+| the same with `--wide` (1280 × 720) | 740 | `7fc38bd447e8c578` |
+| Software sweep of the 23 missions, no movies | 33,617 | `ab25a88347727f8c` |
+
+How it was checked:
+
+- **SDL2 against SDL3**, both in 32 bits: the same 512 and 740 pictures, the
+  text in the dialogs included, and the same data but for one stale host
+  address in frame 1. In a window, under Xvfb with real X input: the menus by
+  mouse, `F10`'s menu, `F11`, `F12`, New Game and turning in flight, the last
+  four again in 64 bits.
+- **32 against 64 bits**, both on SDL3: the same log, byte for byte, in the
+  first two scripts. In the sweep of the 23 missions, and over three missions
+  with weapons and views (5,142 software frames), every picture is the same.
+  Two data hashes differ in each, by the last bit of a sine in padding
+  ([traces.md](traces.md)).
+- **The handwritten functions** against `OHB_LIFTED=1` in 64 bits: the three
+  missions at 320 × 400 and 640 × 480 and in Direct3D (5,148 frames), and
+  15,910,727 spans in the live check, all matching. The agent, MCP and
+  synthetic comparison tests pass, and the 64-bit checker of the
+  [polygon path](polygons.md#standalone-geometry) agrees with all 96,886 draws
+  of mission 1.
+- **SDL3 from source**, without HarfBuzz: the same log as with the packages.
+
+**Found on the way: ships steered by a stack address.** `0x4944C0`, a ship's
+steering, adds `[esp+0xE8]` times its speed to its position before it asks
+`0x41C300` for the ground's height ahead, and nothing sets that local on this
+path. A stack address is left there. On Windows it is something like
+`0x0063FE3C`, a float so small that it adds nothing. In the 32-bit Linux host
+the game's stack was just under 4 GB, `0xF6B3AB64` reads as -1.8e33, the sum
+does not fit an integer, `_ftol` gives 0, and the ship took the ground's
+height from the wrong place. The 64-bit host keeps the game's memory under
+2 GB as Windows does, and pcrecomp's flat layout now does too (`2d855a9`). So
+every Linux flight long enough to meet a ship ends with other data than before
+that day: the numbers in the older sections, and in the docs of the 19 December
+work, are the old host's.
+
+**The Direct3D pictures** differ from the old host's by a step of 565 in a few
+pixels (99.99% identical at 24 seconds): the software rasteriser's floats rode
+the x87's 64-bit registers there. Both builds use doubles now, as the game did.
+
+**Speed:** the Direct3D script takes 14.8 seconds of processor time in 64
+bits and 38 to 41 in 32. The software one takes 6 to 8 in either.
+
+**Next, in order:**
+
+1. The same host built for Windows, so `--direct3d`, `--hires`, `--wide` and
+   replays run there too. win32hle builds with mingw-w64 already.
+2. The enhanced picture drawn on the graphics card (SDL3's GPU API).
+3. pcrecomp's own main, merged into `win32hle-d3d-dx3`. On 17 December it took
+   our pull requests #283 to #285 and fixed #286 and #288. Seven files conflict.
+   With its `disasm32` at `5c61db4`, `tools/catalog.py` finds 9,070 functions in
+   the retail executable instead of 9,362, so the catalog, the lift and the
+   numbers that quote them all change: a pull request of its own, with the
+   replays compared across it.
+
 ## Review, 21 December 2026
 
 Claude rechecked Coda's work of 19 December (`68daeea` to `cc9698e`) on the
@@ -105,7 +174,7 @@ matched all 42,312 frame rows and the final console hash.
 
 Five more entries use [portable math](projection.md). Together with
 `dl_origin` these were the first six replacements. Two retain their Hor+
-responsibilities. The game host is still 32-bit. Keep the stack write
+responsibilities. Keep the stack write
 in `0042A690_vertex_transform.c` while `0x458280` depends on it.
 The [test record](projection.md#mission-1-verification-19-december-2026)
 includes the 512/740/740-frame comparisons and the synthetic test commands.
@@ -172,7 +241,7 @@ build-linux/hellbender --run --headless --mute --direct3d --wide --start new \
 
 `--direct3d --wide` defaults to 1280 × 720 (16:9) when `--hires` is omitted (or uses a wider `--res` / `hellbender-recomp.ini` size); pass `--hires 1920x1080`, `--hires 1280x800` (16:10), or `--hires 1680x720` (21:9) for other aspects. Without `--headless`, the window opens sized to match `W × H` with crisp aspect scaling. The game keeps its settings in `system\HELLBEND.INI`, the only HELLBEND.INI it opens; start comparable runs from the same copy of it (a run leaves it as it found it).
 
-**The references**, on this build (`widescreen-hor-plus` + `pcrecomp` `f4a8386`):
+**The references then**, on `widescreen-hor-plus` with pcrecomp `f4a8386` (today's are [at the top](#sdl3-and-64-bits-on-linux-21-december-2026)):
 
 - The software replay (the script in [usage](usage.md#replays)) ends at 512 frames (frame 259 picture `2a12e942562a4c58`, end data `a877c11b02f024d1`; identical with `OHB_LIFTED` and with `--wide` passed without `--direct3d`, which logs and ignores `--wide`).
 - With `--direct3d` and the throttle held from second 20 (`--key 0x58@20:3000`): 740 frames and `763acfa0a81253f3`. `--wide` off matches PR #14's baseline, `OHB_LIFTED=1`, and `--hires 1280x960` byte-for-byte in both `--frame-log` and `--d3d-log`.
@@ -180,9 +249,9 @@ build-linux/hellbender --run --headless --mute --direct3d --wide --start new \
 - Active turning flight at 44 s (the 45-second script above): the centred 960 × 720 strip of 16:9 `1280 × 720` matches 4:3 `960 × 720` at 98.89% bit-exact and 100.00% within one RGB565 step in the 3D window (`x = 4..956, y = 108..540`), while left and right 3D wings show 78.5% / 95.8% non-dark world geometry ([direct3d.md](direct3d.md#wider-view-hor-widescreen)).
 - Passing `--wide` with a 4:3 `--hires 960x720` keeps the 4:3 view without distortion (byte-identical to `--wide` off).
 - Rechecked on the cloud machine at review (16 December): software 512 frames `a877c11b02f024d1`; Direct3D 740 frames `763acfa0a81253f3`; with `--hires 1280x960`, the same frames, `--d3d-log` and 24-second picture, byte for byte, as `main` before this work; `--wide` 740 frames `1714e1877f5b8cdd` twice, with the same pictures. A 25-second `--wide` replay takes about 160 s there.
-- Data hashes compare within one build of the host (moving host pointers/stacks shift the FNV-1a data hash across builds; [traces.md](traces.md)); across builds compare pictures, frame counts, watched dwords, or dumps.
+- Data hashes compared within one build of that host only. Since 21 December they compare across builds too ([traces.md](traces.md)).
 - Records of frames 1249 and 1706 (the 45-second run above) match the off-screen drawing batch by batch: 47 and 3 pixels a step out in the world batch, the rest exact ([direct3d.md](direct3d.md#recorded-and-drawn-again-item-8c)).
-- The runtime's selftests (`runtime/win32hle/build_selftests.sh` in pcrecomp): 27, all passing on 32-bit with 0 warnings on touched files, and `d3d_dx3_selftest.c` passes under `-m32 -fsanitize=address,undefined` with `HLE_D3DTHREADS=1` and `4`.
+- The runtime's selftests (`runtime/win32hle/build_selftests.sh` in pcrecomp): 27, all passing on SDL2 in 32 bits and, since 21 December, on SDL3 in 32 and 64 (`HLE_SDL3=1`), and `d3d_dx3_selftest.c` passes under `-m32 -fsanitize=address,undefined` with `HLE_D3DTHREADS=1` and `4`.
 
 **What to know before going on** ([direct3d.md](direct3d.md#what-a-run-shows) has the evidence):
 
@@ -192,7 +261,7 @@ build-linux/hellbender --run --headless --mute --direct3d --wide --start new \
 - Direct3D draws the world, and in small batches the radar's disc, the weapon's picture and the radar's arrow. The cockpit, the instrument bars, the panels' text and the radar's lines are written by the CPU into the locked back buffer between batches (`0x420A60` -> `0x45C540`/`0x45C570`).
 - `sz` is 0 and there is no z-buffer. The quads that fill the screen with one colour carry a NaN `rhw`, which every back end takes as 1.
 - With `--wide`, what the CPU draws over the 3D into the game's 640 × 480 surface (rain streaks, stars) shows only in the middle 4:3; the wings show the 3D alone. Target brackets on things in the wings are likely the same, not yet checked.
-- `--direct3d`, `--hires`, and `--wide` are the Linux host's only. The Windows host runs on the real DirectX (`native32`), untested in this mode, and the PC is not to be used unattended.
+- `--direct3d`, `--hires`, and `--wide` are the Linux host's only, until that host is built for Windows. The Windows host of today runs on the real DirectX (`native32`), untested in this mode, and the PC is not to be used unattended.
 - Under WSL on the PC, the game files come off the ISO read-only: make them writable first. The heap pointers Muse saw shuffled between WSL runs are what the replay heap's two arenas (PR #13) fixed on the cloud machine; the 19 December WSL checks above now reproduce the reference traces.
 
 **Next:** GPU back ends (Vulkan / SDL3 GPU) behind the enhanced/widescreen Direct3D seam, HD texture packs keyed by texture contents/name, and the SDL3 platform layer.

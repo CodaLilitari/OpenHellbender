@@ -30,12 +30,12 @@
  * parted. --state-dump F FILE writes the game's data as it
  * is at frame F, for the tool to compare address by address (docs/traces.md).
  *
- * The runtime's heap is the host's, so its addresses move from run to run
- * with address randomisation, and the game's pointers with them: with
- * --replay the host restarts itself without it (replay_pin_addresses). The
- * heap still starts after the host's own image, so it moves between builds:
- * compare data hashes within a build. The comparator reports all dump
- * differences, including pointers that might have moved between builds.
+ * The game's heap has a fixed place of its own (replay_heap.c), so its
+ * pointers are the same from run to run and from build to build. A 32-bit
+ * host's own addresses can still reach the game's data: with --replay the
+ * host restarts itself without address randomisation (replay_pin_addresses).
+ * The comparator reports all dump differences (docs/traces.md names the two
+ * that builds can have).
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -108,9 +108,8 @@ static uint64_t fnv64_bytes(uint64_t h, const uint8_t *p, size_t n) {
     return h;
 }
 
-/* The game's data, as it is. Within one build every run lays memory out the
- * same, pointers included; another build moves the host's heap, so its data
- * hash differs even when the game's state does not (docs/traces.md). */
+/* The game's data, as it is, pointers included: every run and every build
+ * lays the game's memory out the same (docs/traces.md). */
 static uint64_t data_hash(void) {
     return fnv64((const uint32_t *)hle_ptr(DATA_LO), (DATA_HI - DATA_LO) / 4u);
 }

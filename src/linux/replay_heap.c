@@ -30,16 +30,11 @@
 #include <pthread.h>
 #include <stdio.h>
 #include <string.h>
-#include <sys/mman.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
 #include "win32hle.h"
 #include "replay.h"
-
-#ifndef MAP_FIXED_NOREPLACE
-#define MAP_FIXED_NOREPLACE 0x100000
-#endif
 
 #define GH_BASE  0x40000000u
 #define GH_SIZE  0x30000000u          /* 768 MB reserved; pages are taken as they are touched */
@@ -68,15 +63,12 @@ static int arena_of(const void *b) { return (const uint8_t *)b >= g_base + GH_OT
 static uint32_t *hdr(void *u) { return (uint32_t *)((uint8_t *)u - HDR); }
 
 static int reserve(void) {
-    void *p = mmap((void *)(uintptr_t)GH_BASE, GH_SIZE, PROT_READ | PROT_WRITE,
-                   MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED_NOREPLACE, -1, 0);
-    if (p != (void *)(uintptr_t)GH_BASE) {
-        if (p != MAP_FAILED) munmap(p, GH_SIZE);
+    if (hle_vm_reserve(GH_BASE, GH_SIZE) != GH_BASE) {
         fprintf(stderr, "[replay] no room for the game's heap at %08X: runs may not repeat\n", GH_BASE);
         g_failed = 1;
         return 0;
     }
-    g_base = (uint8_t *)p;
+    g_base = (uint8_t *)hle_ptr(GH_BASE);
     g_ar[0].top = g_base, g_ar[0].end = g_base + GH_OTHER;
     g_ar[1].top = g_base + GH_OTHER, g_ar[1].end = g_base + GH_SIZE;
     return 1;
@@ -92,7 +84,7 @@ static void *gh_alloc(uint32_t n) {
     if (g_base || reserve()) {
         arena_t *a = &g_ar[arena_of_thread()];
         b = a->free[k];
-        if (b) a->free[k] = (uint8_t *)(uintptr_t)((uint32_t *)b)[3];
+        if (b) a->free[k] = (uint8_t *)hle_ptr(((uint32_t *)b)[3]);
         else if ((size_t)(a->end - a->top) >= (32u << k)) b = a->top, a->top += 32u << k;
     }
     pthread_mutex_unlock(&g_mx);
@@ -112,7 +104,7 @@ static void gh_free(void *u) {
     pthread_mutex_lock(&g_mx);
     arena_t *a = &g_ar[arena_of(h)];
     h[1] = 0;
-    h[3] = (uint32_t)(uintptr_t)a->free[h[2]];
+    h[3] = hle_va(a->free[h[2]]);
     a->free[h[2]] = (uint8_t *)h;
     pthread_mutex_unlock(&g_mx);
 }

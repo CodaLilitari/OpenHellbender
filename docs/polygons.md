@@ -305,7 +305,7 @@ on traced Linux i386. These counts sum the two thread columns in `--profile`.
 | Texture adjustment | 170,118 | 180,986 | 192,078 |
 | Depth comparisons | 0 | 527,661 | 529,745 |
 | Frames | 512 | 740 | 740 |
-| End data hash | `a877c11b02f024d1` | `763acfa0a81253f3` | `1714e1877f5b8cdd` |
+| End data hash (32-bit host of that day) | `a877c11b02f024d1` | `763acfa0a81253f3` | `1714e1877f5b8cdd` |
 
 All frame logs, profiles, frame-300 data dumps and both Direct3D batch
 logs matched the baseline. The same binary with `OHB_LIFTED=1` also matched
@@ -425,7 +425,7 @@ call to `0x4A9581` supplies the row and two complete edges for comparison.
 The probe rejects a command with more than 1,024 rows.
 
 Build the 64-bit checker as in the README. After game setup, use Bash from
-the project root with a separate 32-bit probe build. Here `PCRECOMP` points
+the project root with a separate probe build. Here `PCRECOMP` points
 to the same toolkit as the game. The probe stays disabled until the pipe
 is requested. Keep it local and leave the ordinary build option off.
 
@@ -461,9 +461,11 @@ runs matched the full profile count and had zero differing vertices.
 
 The software comparisons forced the generated polygon bodies. Direct3D
 used the earlier camera build at `1492067` with the probe linked in,
-including its existing Hor+ hook. The checker does not emulate a 64-bit game host.
-The 32-bit host still supplies the transformed pool, texture state and
-viewport data, and draws the frame. The three short runs and both demos
+including its existing Hor+ hook. The checker is not a game host: the
+game's supplies the transformed pool, texture state and viewport data, and
+draws the frame. That was the 32-bit host. The 64-bit one of 21 December gives
+the checker the same counts in the first row, with no difference either. The
+three short runs and both demos
 also matched the baseline frame logs, profiles and state dumps. Both
 widescreen reference pictures matched (24 seconds in the mission,
 21 seconds in the demo).

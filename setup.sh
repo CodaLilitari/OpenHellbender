@@ -33,16 +33,28 @@ step "Checking the tools"
 need=()
 for t in python3 gcc cmake ninja pkg-config git; do command -v $t >/dev/null || need+=("$t"); done
 python3 -c 'import pefile, capstone' 2>/dev/null || need+=("python3-pefile python3-capstone")
-echo 'int main(void){return 0;}' | gcc -m32 -x c - -o /dev/null 2>/dev/null || need+=("gcc-multilib")
-PKG_CONFIG_PATH=/usr/lib/i386-linux-gnu/pkgconfig:/usr/lib32/pkgconfig pkg-config --exists sdl2 SDL2_ttf \
-  || need+=("SDL2 and SDL2_ttf for i386")
+# SDL3 and SDL3_ttf: packages, or built with the game (cmake/sdl3.cmake),
+# which takes the desktop's own headers.
+if ! pkg-config --exists 'sdl3 >= 3.2' sdl3-ttf 2>/dev/null; then
+  if pkg-config --exists freetype2 x11 xext xcursor xi xrandr xfixes xscrnsaver xtst wayland-client xkbcommon egl 2>/dev/null \
+     && { pkg-config --exists alsa || pkg-config --exists libpulse; }; then
+    say "  no SDL3 packages here: SDL3 3.4.22 and SDL3_ttf 3.2.2 are built with the game (git, about 270 MB in build-linux)"
+  else
+    need+=("SDL3 and SDL3_ttf, or the headers to build them")
+  fi
+fi
 if [ ${#need[@]} -gt 0 ]; then
   say "  Missing: ${need[*]}"
-  say "  Debian, Ubuntu: sudo dpkg --add-architecture i386 && sudo apt update"
-  say "                  sudo apt install gcc-multilib cmake ninja-build pkg-config git python3 python3-pefile python3-capstone \\"
-  say "                       fonts-liberation libsdl2-dev:i386 libsdl2-ttf-dev:i386"
-  say "  Fedora: sudo dnf install gcc cmake ninja-build git python3-pefile python3-capstone glibc-devel.i686 SDL2-devel.i686 SDL2_ttf-devel.i686"
-  say "  Arch: sudo pacman -S gcc cmake ninja git python-pefile python-capstone lib32-sdl2 lib32-sdl2_ttf (multilib)"
+  say "  Debian 13, Ubuntu 25.04 and later:"
+  say "    sudo apt install gcc cmake ninja-build pkg-config git python3 python3-pefile python3-capstone \\"
+  say "         fonts-liberation libsdl3-dev libsdl3-ttf-dev"
+  say "  Ubuntu 24.04, Debian 12 (no SDL3 packages: it is built from source):"
+  say "    sudo apt install gcc cmake ninja-build pkg-config git python3 python3-pefile python3-capstone \\"
+  say "         fonts-liberation libfreetype-dev libx11-dev libxext-dev libxcursor-dev libxi-dev libxrandr-dev \\"
+  say "         libxfixes-dev libxss-dev libxtst-dev libwayland-dev libxkbcommon-dev libegl-dev libasound2-dev \\"
+  say "         libpulse-dev libudev-dev libdbus-1-dev"
+  say "  Fedora: sudo dnf install gcc cmake ninja-build pkgconf git python3-pefile python3-capstone SDL3-devel SDL3_ttf-devel"
+  say "  Arch: sudo pacman -S gcc cmake ninja pkgconf git python-pefile python-capstone ttf-liberation sdl3 sdl3_ttf"
   fail "install those, then run ./setup.sh again."
 fi
 
@@ -64,7 +76,8 @@ grep -q u_TranslateMDISysAccel "$PCRECOMP/runtime/win32hle/user32.c" \
   && grep -q hle_d3d_render_wide "$PCRECOMP/runtime/win32hle/d3d.c" \
   && grep -q hle_d3d_composite_hook "$PCRECOMP/runtime/win32hle/d3d.c" \
   && grep -q ini_keyline "$PCRECOMP/runtime/win32hle/kernel32_ext.c" \
-  || fail "$PCRECOMP is missing required win32hle/cdda support (ui_paint, smack, dplay1_sp, cdda, DirectX 3's d3d with enhanced/widescreen rendering, the in-place .ini writer): update to $PCRECOMP_BRANCH or set PCRECOMP"
+  && [ -f "$PCRECOMP/runtime/win32hle/hle_sdl.h" ] \
+  || fail "$PCRECOMP is missing required win32hle/cdda support (ui_paint, smack, dplay1_sp, cdda, DirectX 3's d3d with enhanced/widescreen rendering, the in-place .ini writer, SDL3): update it to $PCRECOMP_BRANCH (git -C $PCRECOMP pull) or set PCRECOMP"
 export PCRECOMP
 say "  pcrecomp: $PCRECOMP"
 

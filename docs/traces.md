@@ -6,12 +6,23 @@ change to the game's code that keeps its behaviour gives the same trace too,
 on a traced build or one with replaced functions. That is the check every
 replaced function (the [ledger](replacements.md)) has to pass.
 
-One pointer in the game's data points into the host itself: `0x50C8D8`
-(`p_joyGetPosEx`), the address `GetProcAddress` gave for `joyGetPosEx`,
-which moves when the host's table of shims changes (16 December, one
-more shim moved it by 0x10). So data hashes compare runs of one build of
-the host; across builds that change its shims, compare the pictures, or
-dumps (`--dumps` names that one dword).
+Data hashes compare across builds too, since 21 December. In the 64-bit host
+everything the game can point at is in its own 4 GB, laid out the same each
+time, and `BITS=32 ./build-linux.sh` gives the same hashes. Two things can
+still part them, and `--dumps` names either:
+
+- `0x50C8D8` (`p_joyGetPosEx`), the address `GetProcAddress` gave for
+  `joyGetPosEx`, moves when the host's table of shims changes (16 December,
+  one more shim moved it by 0x10).
+- `sin`, `cos` and `atan2` are the C library's, and another library, or glibc's
+  32-bit one, can differ in a double's last bit. It has shown up only in
+  padding the game never reads (`0x62D5E8`..`0x62D62C`, in two of the sweep's
+  33,617 frames), where stack leftovers are copied.
+
+Hashes in these docs from before that day are from the 32-bit host as it was,
+with the game's stack just under 4 GB. That changed how ships steered
+([the handoff](handoff.md#sdl3-and-64-bits-on-linux-21-december-2026)), so any
+flight long enough to meet one ends differently now.
 
 ## Recording one
 
@@ -36,8 +47,7 @@ build-linux/hellbender --run --headless --mute --start new --key 0x0D@3 $K \
   where a Flip is a frame.
 - **data hash**: the game's data, its `.data` and `.bss` (`0x500000` to
   `0x878360`), pointers included: under `--replay` the game's heap is one of
-  its own at a fixed address ([usage](usage.md#replays)). Compare data hashes
-  within a build. Host pointers can still change between builds.
+  its own at a fixed address ([usage](usage.md#replays)).
 - **watched**: dwords given with `--trace-dword ADDR` (up to 16 addresses,
   hex `500000` through `87835C` inclusive). The
   default three move in flight with the controls (below); give the option to
