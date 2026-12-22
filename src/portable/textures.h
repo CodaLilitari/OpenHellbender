@@ -16,6 +16,10 @@ void textures_init(const char *folder, int wait);
  * (and "smooth" it is). It may change while the game runs. */
 int textures_use(const char *name);
 
+/* What a player gets who has not chosen: "hd", the pack that tools/upscale.py
+ * makes out of the game's own textures, if there is one, else "smooth". */
+const char *textures_usual(void);
+
 void textures_frame(void);           /* between two frames: what the threads have read goes up */
 
 /* The packs there are, sorted: how many (at most max). */

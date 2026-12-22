@@ -903,8 +903,9 @@ static void open_f10_menu(void) {
         { "Classic, in software (next run)", "Direct3D, 4:3 (next run)", "Direct3D, widescreen (next run)" }
     };
     int running = !g_direct3d ? 0 : g_wide_active ? 2 : 1;
+    const char *next = strcmp(g_cfg_saved.view, "auto") ? g_cfg_saved.view : k_f10_views[running];
     for (int k = 0; k < 3; k++)
-        g_f10_view[k] = (hle_menu_item_t){ views[k != running][k], NULL, F10_VIEW_CLASSIC + k, !strcmp(g_cfg_saved.view, k_f10_views[k]), NULL, 0 };
+        g_f10_view[k] = (hle_menu_item_t){ views[k != running][k], NULL, F10_VIEW_CLASSIC + k, !strcmp(next, k_f10_views[k]), NULL, 0 };
     g_f10_view[3] = g_f10_view[10] = (hle_menu_item_t){ NULL, NULL, 0, 0, NULL, 0 };
     for (int k = 0; k < 6; k++)
         g_f10_view[4 + k] = (hle_menu_item_t){ k_f10_lines[k].label, NULL, g_direct3d ? F10_LINES + k_f10_lines[k].lines : 0,
@@ -1386,8 +1387,13 @@ static void usage(void) {
 }
 
 /* The view F10's menu saved ([display] view, lines): Direct3D, 4:3 or as wide
- * as the window. */
+ * as the window. Nobody has chosen one yet: wide, if a graphics card can draw
+ * it, else the game's software. */
 static void saved_view(void) {
+    if (!strcmp(g_cfg.view, "auto")) {
+        int card = (g_gpu >= 0 ? g_gpu : g_cfg.gpu) && hle_d3d_enhanced_gpu(g_antialias ? g_antialias : g_cfg.antialias) == 0;
+        snprintf(g_cfg.view, sizeof g_cfg.view, "%s", card ? "wide" : "classic");
+    }
     if (!strcmp(g_cfg.view, "classic")) return;
     g_direct3d = hle_d3d_dx3 = 1;
     g_wide = !strcmp(g_cfg.view, "wide");
@@ -1724,13 +1730,17 @@ int main(int argc, char **argv) {
         g_card_on = g_card && (g_gpu > 0 || g_cfg.gpu);
         if (g_card && !g_card_on) hle_d3d_enhanced_gpu(0);                  /* there, for F10's menu */
     }
-    const char *textures = g_textures ? g_textures : g_cfg.textures;
     if (g_card) {
         textures_init(packs, replay_on() || g_headless);
-        if (!textures_use(textures)) g_textures = "smooth";
-    } else if (g_textures && strcmp(textures, "game")) fprintf(stderr, "[textures] --textures is for the graphics card (--gpu)\n");
+        if (!strcmp(g_textures ? g_textures : g_cfg.textures, "auto")) {
+            snprintf(g_cfg.textures, sizeof g_cfg.textures, "%s", g_headless ? "smooth" : textures_usual());
+            g_textures = NULL;
+        }
+        if (!textures_use(g_textures ? g_textures : g_cfg.textures)) g_textures = "smooth";
+    } else if (g_textures && strcmp(g_textures, "game")) fprintf(stderr, "[textures] --textures is for the graphics card (--gpu)\n");
     if (hle_screen_open("Hellbender", g_cfg.fullscreen, g_headless) != 0)
         return stopped("No window could be opened (%s).", SDL_GetError());
+    hle_screen_title("Hellbender - F10 for settings");
     if ((g_hires_w || g_follow) && !g_direct3d) fprintf(stderr, "[hires] --hires draws the Direct3D batches: add --direct3d\n");
     if (g_wide_active) {
         hle_d3d_render_wide(1);

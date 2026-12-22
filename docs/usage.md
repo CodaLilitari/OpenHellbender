@@ -72,12 +72,14 @@ count for that run only.
   `[display] scale`, `bars`, `fullscreen` and `resolution`.
 - **3D view** (64-bit): `[display] view=classic` (the game's software
   renderer), `direct3d` (4:3) or `wide` (as wide as the window), from the next
-  run. The rest acts at once: `lines`, the height Direct3D draws at, `window`
-  unless set (as many as the window has, whatever its size becomes) or a
-  number from 480 to 4320; `gpu`, 1 for the [graphics
-  card](#on-the-graphics-card); `antialias`, 1, 2, 4 or 8 samples a pixel
-  there, 4 unless set; `textures`, `smooth` unless set, `game`, or a [texture
-  pack](textures.md)'s name.
+  run. Until you choose, it is `auto`: widescreen where a [graphics
+  card](#on-the-graphics-card) can draw it, else classic. The rest acts at once:
+  `lines`, the height Direct3D draws at, `window` unless set (as many as the
+  window has, whatever its size becomes) or a number from 480 to 4320; `gpu`, 1
+  for the graphics card; `antialias`, 1, 2, 4 or 8 samples a pixel there, 4
+  unless set; `textures`, `game`, `smooth` or a [texture pack](textures.md)'s
+  name, and `auto` until you choose: the pack `hd` if there is one, else
+  `smooth`.
 - **Gamepad and mouse**: `[pad] pad`, and `[hellbender]` as above.
 
 Double-clicked, or started from its shortcut, the 64-bit Windows program has

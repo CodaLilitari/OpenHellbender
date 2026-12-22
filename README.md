@@ -108,8 +108,9 @@ Windows options and custom sections. Its header gives the build command.
 
 1. Clone or download this repository into a folder with ~2 GB free.
 2. Double-click one of these, or both (they share the game and the lift):
-   - **`Setup-64bit.cmd`**: the 64-bit program, with the game's Direct3D
-     renderer, higher resolutions and widescreen (`F10 > 3D view`). It needs
+   - **`Setup-64bit.cmd`**: the 64-bit program. It starts in widescreen, at your
+     window's resolution, if you have a graphics card with Vulkan; `F10 > 3D view`
+     has the other views. It needs
      no Visual Studio: its compiler is zig, a Python package (about 150 MB
      with CMake and Ninja, for your user only).
    - **`Setup.cmd`**: the 32-bit program, through Windows' own DLLs, compiled
