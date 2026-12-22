@@ -1,20 +1,27 @@
 /*
  * pad.c - the game's joystick, made of what the player has: an Xbox
- * controller, the mouse and the arrow keys, through the game's own joystick
- * code. WINMM's joyGetNumDevs / joyGetDevCapsA / joyGetPos, and the
- * joyGetPosEx the game looks up itself (GetProcAddress on winmm.dll: on a
- * Windows 11 PC with no joystick it read that in flight, never joyGetPos, and
- * the ship turned on its own) answer with one stick, so the game's analog
- * flight model and its own button bindings (HELLBEND.INI [Control], the same
- * as Fury3's) apply.
+ * controller and the mouse, through the game's own joystick code. WINMM's
+ * joyGetNumDevs / joyGetDevCapsA / joyGetPos, and the joyGetPosEx the game
+ * looks up itself (GetProcAddress on winmm.dll: on a Windows 11 PC with no
+ * joystick it read that in flight, never joyGetPos, and the ship turned on
+ * its own) answer with one stick, so the game's analog flight model and its
+ * own button bindings (HELLBEND.INI [Control], the same as Fury3's) apply.
  *
- * Told it has a joystick ([Control] joystickActive, which host.c answers with
- * pad_active()), the game flies by the stick alone: its pitch and yaw keys
- * (the [Control] up/down/left/rightKey scan codes, the arrows) stop turning
- * the ship, while the throttle, roll, weapons and the rest stay keys. So the
- * stick is the sum, held to -1..1, of:
+ * [Control] joystickActive, which host.c answers with JOYSTICK while there is
+ * a stick, is the kind of controls the game flies by (its settings read the
+ * names in this order):
  *
- *   the arrows   full deflection while held: the keys' own turn, as before
+ *   0 Keyboard
+ *   1 Gamepad       the stick presses the four arrow keys, on or off: nothing
+ *                   up to half way, then the whole turn (0x40E861)
+ *   2 Joystick      the turn is as far as the stick is (0x463E01)
+ *   3 Joystick with Throttle    and the third axis is the speed (0x46439F)
+ *   4 Microsoft SideWinder 3D Pro
+ *
+ * With JOYSTICK the arrow keys go on working beside the stick, with their own
+ * way of growing (the whole turn after half a second, gone in a quarter,
+ * 0x464A9B). So the stick is the sum, held to -1..1, of:
+ *
  *   the pad      left stick pitch and yaw; A or RT fire (button 1), B next
  *                weapon (2), LB / RB throttle down / up (buttons 3 and 4);
  *                right stick roll (the rollLeftKey / rollRightKey keys),
@@ -135,10 +142,8 @@ static int winmm_now(float* x, float* y, UINT* buttons) {
     return 1;
 }
 
-/* ---- the arrows and the mouse, from the game's own messages -------------- */
+/* ---- the mouse, from the game's own messages ------------------------------ */
 
-static int g_bind[4] = { 0x4B, 0x4D, 0x48, 0x50 };   /* [Control] leftKey rightKey upKey downKey */
-static int g_keys;                                    /* held: 1 left, 2 right, 4 up, 8 down */
 static int g_buttons;                                 /* held: 1 left, 2 right, 4 middle */
 static DWORD g_wheel_until;
 static int g_wheel_dir;
@@ -147,32 +152,16 @@ static HWND g_taken_wnd;
 static volatile DWORD g_read_at;                      /* the game's last look at the stick */
 static DWORD g_mouse_at;
 static float g_mx, g_my;                              /* the mouse's part, screen y down */
-static float g_fx, g_fy;                              /* --fake-mouse's pointer, from the center */
-
-/* host.c's GetPrivateProfileIntA hands over the game's own key bindings. */
-void pad_bind(const char* key, UINT value) {
-    static const char* const names[4] = { "leftKey", "rightKey", "upKey", "downKey" };
-    for (int i = 0; i < 4; i++)
-        if (!_stricmp(key, names[i]) && value && value < 0x80) g_bind[i] = (int)value;
-}
+static float g_fx, g_fy;                              /* --fake-mouse's pointer, from the crosshair */
 
 static void untake(void) {
     if (InterlockedExchange(&g_taken, 0)) ClipCursor(NULL);
 }
 
-/* The game's messages, as they leave its queue (host.c's hooks): the arrows
- * and the buttons held, and the wheel while the mouse is the stick's. */
+/* The game's messages, as they leave its queue (host.c's hooks): the buttons
+ * held, and the wheel while the mouse is the stick's. */
 void pad_message(const MSG* m) {
-    int bit = 0;
     switch (m->message) {
-    case WM_KEYDOWN: case WM_KEYUP: {
-        int sc = (int)((m->lParam >> 16) & 0xFF);
-        for (int i = 0; i < 4; i++)
-            if (sc == g_bind[i]) bit |= 1 << i;
-        if (m->message == WM_KEYDOWN) g_keys |= bit;
-        else g_keys &= ~bit;
-        return;
-    }
     case WM_LBUTTONDOWN: case WM_LBUTTONDBLCLK: g_buttons |= 1; return;
     case WM_RBUTTONDOWN: case WM_RBUTTONDBLCLK: g_buttons |= 2; return;
     case WM_MBUTTONDOWN: case WM_MBUTTONDBLCLK: g_buttons |= 4; return;
@@ -228,7 +217,18 @@ static RECT client_rect(HWND w) {
     return r;
 }
 
-/* The pointer's place, from the center, as the stick: full at `full`,
+/* The game's crosshair in the window, where the ship's nose points: the
+ * middle of the 3D view (proj_center_y), which the cockpit moves up from the
+ * picture's own, to line 216 of 480. */
+static POINT crosshair(RECT r) {
+    POINT c = { (r.left + r.right) / 2, (r.top + r.bottom) / 2 };
+    LONG w = r.right - r.left, h = r.bottom - r.top, up = h < w * 3 / 4 ? h : w * 3 / 4;   /* the picture's height */
+    LONG gh = (LONG)MEM32(0x00512644u), cy = (LONG)(MEM32(0x005B365Cu) >> 16);             /* picture_height */
+    if (cy > gh / 4 && cy < gh - gh / 4) c.y += (cy * 2 - gh) * up / (gh * 2);
+    return c;
+}
+
+/* The pointer's place, from the crosshair, as the stick: full at `full`,
  * nothing inside `dead` (a circle), up being nose up. */
 static void toward(float dx, float dy, float dead, float full, float* x, float* y) {
     float r = sqrtf(dx * dx + dy * dy), k;
@@ -270,7 +270,7 @@ static void mouse_now(DWORD now, DWORD last_read, float* x, float* y, int* butto
             return;
         }
         r = client_rect(w);
-        c.x = (r.left + r.right) / 2, c.y = (r.top + r.bottom) / 2;
+        c = crosshair(r);
         height = (float)(r.bottom - r.top);
         if (!g_taken || now - last_read > 250) {      /* taken now, on the crosshair */
             g_taken_wnd = w;
@@ -338,11 +338,6 @@ static void stick(float* x, float* y, UINT* buttons) {
     } else if (winmm_now(&px, &py, &wb)) {
         *x += px, *y += py, *buttons |= wb;
     }
-    if (!g_headless && !g_nmscript && GetForegroundWindow() != (HWND)present_window()) g_keys = 0;   /* let go elsewhere */
-    if (g_keys & 1) *x -= 1;
-    if (g_keys & 2) *x += 1;
-    if (g_keys & 4) *y -= 1;   /* upKey: nose down, as the stick pushed forward */
-    if (g_keys & 8) *y += 1;
     mouse_now(now, last, &mx, &my, &mb);
     *x += mx, *y += my;
     if (mb & 1) *buttons |= JOY_BUTTON1;
@@ -358,7 +353,7 @@ static UINT WINAPI hb_joyGetNumDevs(void) {
 static MMRESULT WINAPI hb_joyGetDevCapsA(UINT_PTR id, LPJOYCAPSA c, UINT n) {
     if (!ours() || id != 0 || !c) return joyGetDevCapsA(id, c, n);
     memset(c, 0, n);
-    strcpy(c->szPname, "Mouse, keys and pad");
+    strcpy(c->szPname, "Mouse and pad");
     c->wXmax = c->wYmax = c->wZmax = 65535;
     c->wNumButtons = c->wMaxButtons = 4;
     c->wNumAxes = c->wMaxAxes = 2;
@@ -378,7 +373,7 @@ static void read_stick(float* x, float* y, UINT* b) {
     static float said_x, said_y;
     static UINT said_b;
     stick(x, y, b);
-    if (!told++) printf("[stick] the game reads the stick: the pad, the arrows%s (at %lu ms)\n",
+    if (!told++) printf("[stick] the game reads the stick: the pad%s (at %lu ms)\n",
                         g_mouse_on ? " and the mouse" : "", GetTickCount() - g_t0);
     if ((g_nmscript || g_nscript) && (fabsf(*x - said_x) > 0.25f || fabsf(*y - said_y) > 0.25f || *b != said_b)) {
         printf("[stick] x %+.2f y %+.2f buttons %u at %lu ms\n", *x, *y, *b, GetTickCount() - g_t0);
