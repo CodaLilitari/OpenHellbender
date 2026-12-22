@@ -38,6 +38,7 @@ build-*/
 *.pdb
 *.ilk
 setup.log
+hellbender.log
 *.lnk
 hellbender-recomp.ini
 

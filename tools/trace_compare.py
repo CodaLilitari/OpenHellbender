@@ -27,7 +27,7 @@ DATA_SIZE = 0x00878360 - DATA_LO
 FIELDS = ['time', 'picture', 'data', 'watched']
 
 
-# Keep in sync with replay_start, replay_frame and advance in src/linux/replay.c.
+# Keep in sync with replay_start, replay_frame and advance in src/portable/replay.c.
 HEADER = '# OpenHellbender frame log 2: frame, virtual ms, picture hash, data hash (FNV-1a 64), watched:'
 END = re.compile(r"# the end at ([0-9]+\.[0-9]{3}) ms: the game's data [0-9a-f]{16}")
 

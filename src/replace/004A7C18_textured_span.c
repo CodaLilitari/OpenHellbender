@@ -4,7 +4,7 @@
 #include "scan_guest.h"
 #include "../engine/renderer/span.h"
 #ifdef OHB_AGENT
-#include "../linux/agent.h"
+#include "../portable/agent.h"
 #endif
 
 static void lifted_span(void) {

@@ -43,7 +43,6 @@
 #include <ctype.h>
 #include <math.h>
 #include <pthread.h>
-#include <sys/personality.h>
 #include <unistd.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -51,6 +50,7 @@
 #include <time.h>
 
 #include "win32hle.h"
+#include "os.h"
 #include "replay.h"
 #ifdef OHB_AGENT
 #include "agent.h"
@@ -286,7 +286,6 @@ static void advance(uint64_t us) {
 #endif
 }
 
-
 static void dump_data(const char *file) {
     FILE *f = fopen(file, "wb");
     size_t written = f ? fwrite(hle_ptr(DATA_LO), 1, DATA_HI - DATA_LO, f) : 0;
@@ -322,6 +321,7 @@ void replay_frame(void) {
                 (unsigned long long)data_hash());
         for (int k = 0; k < g_nwatch; k++) fprintf(g_flog, " %d", (int32_t)MEM32(g_watch[k]));
         fputc('\n', g_flog);
+        fflush(g_flog);                  /* a line at a time: Windows has no line buffering */
     }
     for (int k = 0; k < g_ndump; k++)
         if (g_dump[k].frame == g_frames) dump_data(g_dump[k].file);
@@ -455,7 +455,7 @@ int replay_arg(int argc, char **argv, int *i) {
         }
         /* The host changes to game/ before the first frame. */
         char *file = g_dump[g_ndump].file;
-        int n = *path == '/' ? snprintf(file, PATH_MAX, "%s", path)
+        int n = os_absolute(path) ? snprintf(file, PATH_MAX, "%s", path)
               : getcwd(cwd, sizeof cwd) ? snprintf(file, PATH_MAX, "%s/%s", cwd, path) : -1;
         if (n < 0 || n >= PATH_MAX) {
             fprintf(stderr, "[replay] cannot resolve %s\n", path);
@@ -489,26 +489,16 @@ int replay_open_outputs(void) {
             fprintf(stderr, "[replay] cannot write %s\n", g_log_path);
             return 0;
         }
-        setvbuf(g_flog, NULL, _IOLBF, 0);
     }
     return 1;
 }
 
 int replay_on(void) { return g_on; }
 
-/* First thing in main: with --replay, restart without address randomisation,
- * so the heap, and the game's pointers into it, land where they did last
- * time. The personality survives exec, so the restart happens once. */
+/* First thing in main, before the options are read. */
 void replay_pin_addresses(int argc, char **argv) {
-    for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "--replay")) continue;
-        int p = personality(0xffffffff);
-        if (p == -1 || (p & ADDR_NO_RANDOMIZE)) return;
-        if (personality((unsigned long)p | ADDR_NO_RANDOMIZE) != -1) execv("/proc/self/exe", argv);
-        fprintf(stderr, "[replay] could not restart without address randomisation: "
-                        "pointers will differ from run to run\n");
-        return;
-    }
+    for (int i = 1; i < argc; i++)
+        if (!strcmp(argv[i], "--replay")) { os_pin_addresses(argv); return; }
 }
 
 void replay_start(const uint32_t *screen, int w, int h) {
@@ -520,6 +510,7 @@ void replay_start(const uint32_t *screen, int w, int h) {
         fprintf(g_flog, "# OpenHellbender frame log 2: frame, virtual ms, picture hash, data hash (FNV-1a 64), watched:");
         for (int k = 0; k < g_nwatch; k++) fprintf(g_flog, " %08X", g_watch[k]);
         fputc('\n', g_flog);
+        fflush(g_flog);
     }
     fprintf(stderr, "[replay] a virtual clock: %.3f ms a frame, 1 ms an empty message queue; %d scripted actions\n",
             g_step_ms, g_nact);

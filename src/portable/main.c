@@ -1,12 +1,13 @@
 /*
- * Hellbender - the native Linux host.
+ * Hellbender - the portable host, for Linux and 64-bit Windows.
  *
- * The same lifted C as the Windows build (src/recomp/gen), on pcrecomp's
- * runtime/win32hle instead of runtime/native32: every Win32 call the game
- * makes is answered by win32hle (files, the .ini, MFC's windows, drawn Win95
- * dialogs/controls/menus/PropertySheets, GDI on an SDL3 window, Smacker
- * movies, BIN/CUE Redbook CD audio, WINMM joystick/gamepad, DirectPlay 1.0
- * TCP/UDP multiplayer, and waveOut), so there is no Windows and no Wine.
+ * The same lifted C as the 32-bit Windows host (src/recomp/gen), on
+ * pcrecomp's runtime/win32hle instead of runtime/native32: every Win32 call
+ * the game makes is answered by win32hle (files, the .ini, MFC's windows,
+ * drawn Win95 dialogs/controls/menus/PropertySheets, GDI on an SDL3 window,
+ * Smacker movies, BIN/CUE Redbook CD audio, WINMM joystick/gamepad,
+ * DirectPlay 1.0 TCP/UDP multiplayer, and waveOut), so the game sees the same
+ * Win32 on every system, and no Windows or Wine is needed.
  *
  *   build-linux/hellbender --run                 # Quick Configuration dialog
  *   build-linux/hellbender --run --res 1280x960 --scale sharp --fullscreen
@@ -24,11 +25,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
-#include <signal.h>
 #include <unistd.h>
 #include <limits.h>
 #include <pthread.h>
-#include <execinfo.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <SDL3/SDL.h>
@@ -36,6 +35,9 @@
 #include "win32hle.h"
 #include "pe_loader.h"
 #include "host.h"
+#include "config.h"
+#include "os.h"
+#include "pad.h"
 #include "replay.h"
 #ifdef OHB_AGENT
 #include "agent.h"
@@ -63,34 +65,10 @@ int ohb_use_lifted(uint32_t va);   /* src/replace/replace.c */
 #define WS_VISIBLE    0x10000000u
 #define ID_FULLSCR    32787u          /* Hellbender's F4 / View -> Full Screen command */
 
-/* ---- cross-module Linux host interfaces (config_linux.c, pad_linux.c, filedlg_linux.c) ---- */
+/* ---- the file dialogs (filedlg.c) ---- */
 
-typedef struct {
-    int  width;
-    int  height;
-    char scale[16];
-    int  bars_blur;
-    int  fullscreen;
-    int  pad_enabled;
-} hb_config_t;
-
-extern int         hb_config_parse_res(const char *s, int *w_out, int *h_out);
-extern int         hb_config_valid_scale(const char *s);
-extern void        hb_config_defaults(hb_config_t *cfg);
-extern int         hb_config_load(hb_config_t *cfg);
-extern int         hb_config_save(const hb_config_t *cfg);
-
-extern int         pad_linux_arg(int argc, char **argv, int *i);
-extern int         pad_linux_cli_disabled(void);
-extern int         pad_linux_enabled(void);
-extern void        pad_linux_set_enabled(int on);
-extern int         pad_linux_active(void);
-extern void        pad_linux_init(uint32_t t0, int headless);
-extern void        pad_linux_poll(void);
-extern void        pad_linux_shutdown(void);
-
-extern void        filedlg_linux_set_save(const char *name, int explicit_override);
-extern void        filedlg_linux_init(int headless);
+extern void        filedlg_set_save(const char *name, int explicit_override);
+extern void        filedlg_init(int headless);
 extern void        hb_GetOpenFileNameA(void);
 extern void        hb_GetSaveFileNameA(void);
 
@@ -106,6 +84,7 @@ static int g_hires_w, g_hires_h;
 /* --wide: Hor+ widescreen with --direct3d (wider view, identical vertical FOV,
  * centred 640-wide cockpit with plain metallic side panels). */
 static int g_wide, g_wide_active;
+static int g_view_given;              /* one of these, or --software: the saved view is not asked */
 static unsigned g_watchdog_s;
 static int g_w = 640, g_h = 480;
 static uint32_t *g_screen;
@@ -166,8 +145,11 @@ static void update_menu_bar_visibility(void) {
 
 static void hb_GetVersion(void) { RET(0xC3B60004u, 0); }   /* Windows 95, as host.c */
 
-/* Message boxes go to the log and answer the safe way: Cancel, No, Abort. */
+/* Message boxes are drawn (user32.c). Where nobody would see one, headless,
+ * it goes to the log and is answered the safe way: Cancel, No, Abort. */
+static recomp_func_t g_hle_messagebox;
 static void hb_MessageBoxA(void) {                          /* (hwnd, text, caption, type) */
+    if (!g_headless) { g_hle_messagebox(); return; }
     uint32_t type = A32(3) & 0xFu, r = 1;                   /* IDOK */
     if (type == 1 || type == 5 || type == 3) r = 2;         /* OKCANCEL, RETRYCANCEL, YESNOCANCEL: IDCANCEL */
     else if (type == 4) r = 7;                              /* YESNO: IDNO */
@@ -179,10 +161,15 @@ static void hb_MessageBoxA(void) {                          /* (hwnd, text, capt
 /* [CD-ROM] names where the game's files are:
  * startupPodName / gamePodName -> C:\SYSTEM\*.POD or C:\*.POD,
  * CDROMPath -> C:\system\Story when <game_dir>/system/Story exists (matching
- * Windows src/runtime/host.c so Smacker movies play), else empty. */
+ * Windows src/runtime/host.c so Smacker movies play), else empty,
+ * helpFileName is empty, and the game takes the help file beside the
+ * program. It copies the name over MFC's own (0x455AF0), which has room for
+ * that path and no more: an .ini from another PC, whose path is longer, wrote
+ * over what lay behind it, and the game crashed as it ended. */
 static void hb_GetPrivateProfileStringA(void) {             /* (sec, key, def, out, n, file) */
     const char *sec = ASTR(0), *key = A32(1) ? ASTR(1) : NULL, *want = NULL;
     uint32_t out = A32(3), n = A32(4);
+    if (key && out && n && !strcasecmp(key, "helpFileName")) { MEM8(out) = 0; RET(0, 6); }
     if (sec && key && out && n && !strcasecmp(sec, "CD-ROM")) {
         if (!strcasecmp(key, "startupPodName")) want = "STARTUP.POD";
         else if (!strcasecmp(key, "gamePodName")) want = "GAME.POD";
@@ -216,7 +203,8 @@ static void hb_GetPrivateProfileStringA(void) {             /* (sec, key, def, o
 /* [Graphics] autoFullScreen is 0 (fullscreen is handled by SDL via F11 / F4).
  * [Help] showQuickHelpFlag is suppressed only in --headless runs so automated
  * flight scripts are not blocked; interactive runs match Windows.
- * [Control] joystickActive is forced to 1 when a gamepad or --fake-pad is active. */
+ * [Control] joystickActive is JOYSTICK while the pad or the mouse is the
+ * game's stick (pad.c). */
 static void hb_GetPrivateProfileIntA(void) {                /* (sec, key, def, file) */
     char sec[48], key[48];
     snprintf(sec, sizeof sec, "%s", A32(0) ? ASTR(0) : "");
@@ -226,7 +214,7 @@ static void hb_GetPrivateProfileIntA(void) {                /* (sec, key, def, f
     if (g_headless && !strcasecmp(key, "showQuickHelpFlag")) g_eax = 0;
     if (g_direct3d && !strcasecmp(key, "useDirect3D")) g_eax = 1;
     if (g_direct3d && !strcasecmp(key, "preferredDisplay")) g_eax = 2;   /* 640 x 480: the game's full screen needs it */
-    if (!strcasecmp(key, "joystickActive") && pad_linux_active()) g_eax = 1;
+    if (!strcasecmp(key, "joystickActive") && pad_active()) g_eax = JOYSTICK;
     fprintf(stderr, "[ini] [%s] %s = %u\n", sec, key, g_eax);
 }
 
@@ -238,11 +226,12 @@ static recomp_func_t g_hle_ini_write;
 static int host_answers(const char *sec, const char *key) {
     if (!sec || !key) return 0;
     if (!strcasecmp(sec, "CD-ROM"))
-        return !strcasecmp(key, "startupPodName") || !strcasecmp(key, "gamePodName") || !strcasecmp(key, "CDROMPath");
+        return !strcasecmp(key, "startupPodName") || !strcasecmp(key, "gamePodName") || !strcasecmp(key, "CDROMPath") ||
+               !strcasecmp(key, "helpFileName");
     if (!strcasecmp(key, "autoFullScreen")) return 1;
     if (g_headless && !strcasecmp(key, "showQuickHelpFlag")) return 1;
     if (g_direct3d && (!strcasecmp(key, "useDirect3D") || !strcasecmp(key, "preferredDisplay"))) return 1;
-    if (!strcasecmp(key, "joystickActive") && pad_linux_active()) return 1;
+    if (!strcasecmp(key, "joystickActive") && pad_active()) return 1;
     return 0;
 }
 static void hb_WritePrivateProfileStringA(void) {           /* (sec, key, val, file) */
@@ -271,7 +260,11 @@ static void hb_SetMenu(void) {                              /* (hwnd, hmenu) */
 }
 
 /* Intercept F4 / View -> Full Screen (WM_COMMAND 32787) before it reaches
- * Hellbender's DirectDraw exclusive fullscreen handler, matching Windows host.c. */
+ * Hellbender's DirectDraw exclusive fullscreen handler, matching Windows host.c.
+ * Under --direct3d the game draws only in that full screen, and leaves it for
+ * Resume Game: when it is in its window, the command is the game's, which
+ * brings its picture back. */
+static int fullscreen_is_ours(void) { return !g_direct3d || MEM32(0x57976Cu) != 0; }   /* the game's own full screen */
 static void toggle_fullscreen_cmd(void) {
     int fs = 0;
     hle_screen_settings(NULL, &fs);
@@ -284,7 +277,7 @@ static void hb_TranslateAcceleratorA(void) {                /* (hwnd, haccel, MS
     if (t && t != 0x1C000005u && mp) {
         uint32_t m = MEM32(mp + 4), k = MEM32(mp + 8);
         if ((m == WM_KEYDOWN || m == WM_SYSKEYDOWN) && k == 0x73u /* VK_F4 */ &&
-            !(hle_input_vk(0x10) & 0x80) && !(hle_input_vk(0x11) & 0x80) && !(hle_input_vk(0x12) & 0x80)) {
+            !(hle_input_vk(0x10) & 0x80) && !(hle_input_vk(0x11) & 0x80) && !(hle_input_vk(0x12) & 0x80) && fullscreen_is_ours()) {
             toggle_fullscreen_cmd();
             RET(1, 3);
         }
@@ -294,7 +287,7 @@ static void hb_TranslateAcceleratorA(void) {                /* (hwnd, haccel, MS
 
 static void hb_DispatchMessageA(void) {                     /* (const MSG*) */
     uint32_t mp = A32(0);
-    if (mp && MEM32(mp + 4) == WM_COMMAND && (MEM32(mp + 8) & 0xFFFFu) == ID_FULLSCR) {
+    if (mp && MEM32(mp + 4) == WM_COMMAND && (MEM32(mp + 8) & 0xFFFFu) == ID_FULLSCR && fullscreen_is_ours()) {
         toggle_fullscreen_cmd();
         RET(0, 1);
     }
@@ -302,7 +295,7 @@ static void hb_DispatchMessageA(void) {                     /* (const MSG*) */
 }
 
 static void hb_SendMessageA(void) {                         /* (hwnd, msg, wParam, lParam) */
-    if (A32(1) == WM_COMMAND && (A32(2) & 0xFFFFu) == ID_FULLSCR) {
+    if (A32(1) == WM_COMMAND && (A32(2) & 0xFFFFu) == ID_FULLSCR && fullscreen_is_ours()) {
         toggle_fullscreen_cmd();
         RET(0, 4);
     }
@@ -663,8 +656,12 @@ static void hb_waveOutWrite(void) {                       /* (hwo, &WAVEHDR, siz
     g_in_waveout_write = 0;
 }
 
+/* Settings, Controls, Calibrate... opens Windows 95's joystick panel, and
+ * without one goes back to the keyboard. This stick is always in order. */
+static void hb_ShowJoyCPL(void) { RET(0, 1); }
+
 static const win32hle_shim g_shims[] = {
-    { "GetVersion", hb_GetVersion }, { "MessageBoxA", hb_MessageBoxA },
+    { "GetVersion", hb_GetVersion }, { "MessageBoxA", hb_MessageBoxA }, { "ShowJoyCPL", hb_ShowJoyCPL },
     { "GetPrivateProfileStringA", hb_GetPrivateProfileStringA }, { "GetPrivateProfileIntA", hb_GetPrivateProfileIntA },
     { "WritePrivateProfileStringA", hb_WritePrivateProfileStringA },
     { "CreateWindowExA", hb_CreateWindowExA }, { "ShowWindow", hb_ShowWindow },
@@ -700,7 +697,18 @@ enum {
     F10_RES_1280,
     F10_RES_1600,
     F10_PAD_TOGGLE = 501,
-    F10_RESUME = 601
+    F10_MOUSE_FLY = 551,
+    F10_MOUSE_POINT,
+    F10_MOUSE_LOOK,
+    F10_MOUSE_INVERT,
+    F10_MOUSE_SLOW,
+    F10_MOUSE_NORMAL,
+    F10_MOUSE_FAST,
+    F10_RESUME = 601,
+    F10_VIEW_CLASSIC = 701,
+    F10_VIEW_DIRECT3D,
+    F10_VIEW_WIDE,
+    F10_LINES = 10000                 /* and so many lines */
 };
 
 static const struct { int id; const char *name; const char *label; } k_f10_scales[] = {
@@ -720,7 +728,14 @@ static const struct { int id; int w, h; const char *label; } k_f10_res[] = {
 static hle_menu_item_t g_f10_scale[5];
 static hle_menu_item_t g_f10_bars[2];
 static hle_menu_item_t g_f10_res[4];
-static hle_menu_item_t g_f10_root[7];
+static const char *const k_f10_views[] = { "classic", "direct3d", "wide" };
+static const struct { int lines; const char *label; } k_f10_lines[] = {
+    { 480, "480 lines (the game's own)" }, { 720, "720 lines" }, { 960, "960 lines" },
+    { 1080, "1080 lines" }, { 1440, "1440 lines" }, { 2160, "2160 lines" }
+};
+static hle_menu_item_t g_f10_mouse[9];
+static hle_menu_item_t g_f10_view[10];
+static hle_menu_item_t g_f10_root[9];
 
 static void on_settings_changed(const char *scale, int bars, int fullscreen) {
     if (scale && hb_config_valid_scale(scale) && strcmp(scale, g_cfg.scale)) {
@@ -771,12 +786,31 @@ static void on_f10_chosen(int id) {
         }
     }
     if (id == F10_PAD_TOGGLE) {
-        int on = !pad_linux_enabled();
-        pad_linux_set_enabled(on);
+        int on = !pad_enabled();
+        pad_set_enabled(on);
         g_cfg.pad_enabled = on;
         g_cfg_saved.pad_enabled = on;
         hb_config_save(&g_cfg_saved);
         return;
+    }
+    if ((id >= F10_VIEW_CLASSIC && id <= F10_VIEW_WIDE) || id > F10_LINES) {
+        if (id > F10_LINES) g_cfg_saved.lines = id - F10_LINES;
+        else snprintf(g_cfg_saved.view, sizeof g_cfg_saved.view, "%s", k_f10_views[id - F10_VIEW_CLASSIC]);
+        hb_config_save(&g_cfg_saved);
+        fprintf(stderr, "[config] 3D view: %s, %d lines (takes effect on restart)\n", g_cfg_saved.view, g_cfg_saved.lines);
+        return;
+    }
+    if (id >= F10_MOUSE_FLY && id <= F10_MOUSE_FAST) {
+        pad_mouse_free();   /* taken again, the new way, at the game's next look at the stick */
+        if (id == F10_MOUSE_FLY) g_mouse_on = !g_mouse_on;
+        else if (id == F10_MOUSE_INVERT) g_mouse_invert = !g_mouse_invert;
+        else if (id <= F10_MOUSE_LOOK) g_mouse_look = id == F10_MOUSE_LOOK;
+        else g_mouse_speed = id == F10_MOUSE_SLOW ? 50 : id == F10_MOUSE_FAST ? 200 : 100;
+        g_cfg_saved.mouse = g_cfg.mouse = g_mouse_on;
+        g_cfg_saved.mouse_look = g_cfg.mouse_look = g_mouse_look;
+        g_cfg_saved.mouse_invert = g_cfg.mouse_invert = g_mouse_invert;
+        g_cfg_saved.mouse_speed = g_cfg.mouse_speed = g_mouse_speed;
+        hb_config_save(&g_cfg_saved);
     }
 }
 
@@ -797,14 +831,34 @@ static void open_f10_menu(void) {
             (g_cfg_saved.width == k_f10_res[k].w && g_cfg_saved.height == k_f10_res[k].h), NULL, 0
         };
     }
+    static const char *const views[3] = { "Classic, in software", "Direct3D, 4:3", "Direct3D, widescreen" };
+    for (int k = 0; k < 3; k++)
+        g_f10_view[k] = (hle_menu_item_t){ views[k], NULL, F10_VIEW_CLASSIC + k, !strcmp(g_cfg_saved.view, k_f10_views[k]), NULL, 0 };
+    g_f10_view[3] = (hle_menu_item_t){ NULL, NULL, 0, 0, NULL, 0 };
+    for (int k = 0; k < 6; k++)
+        g_f10_view[4 + k] = (hle_menu_item_t){ k_f10_lines[k].label, NULL, strcmp(g_cfg_saved.view, "classic") ? F10_LINES + k_f10_lines[k].lines : 0,
+                                               g_cfg_saved.lines == k_f10_lines[k].lines, NULL, 0 };
+    /* The game asks for its controls once, as it starts: a mouse turned on after that flies the next run. */
+    g_f10_mouse[0] = (hle_menu_item_t){ pad_active() ? "Fly with the mouse" : "Fly with the mouse (next run)",
+                                        NULL, F10_MOUSE_FLY, g_mouse_on, NULL, 0 };
+    g_f10_mouse[1] = (hle_menu_item_t){ NULL,                      NULL, 0,                0, NULL, 0 };
+    g_f10_mouse[2] = (hle_menu_item_t){ "Steer toward the pointer", NULL, F10_MOUSE_POINT,  !g_mouse_look, NULL, 0 };
+    g_f10_mouse[3] = (hle_menu_item_t){ "Turn as the mouse moves", NULL, F10_MOUSE_LOOK,   g_mouse_look, NULL, 0 };
+    g_f10_mouse[4] = (hle_menu_item_t){ "Mouse up is nose down",   NULL, F10_MOUSE_INVERT, g_mouse_invert, NULL, 0 };
+    g_f10_mouse[5] = (hle_menu_item_t){ NULL,                      NULL, 0,                0, NULL, 0 };
+    g_f10_mouse[6] = (hle_menu_item_t){ "Speed: slow",             NULL, F10_MOUSE_SLOW,   g_mouse_speed < 100, NULL, 0 };
+    g_f10_mouse[7] = (hle_menu_item_t){ "Speed: normal",           NULL, F10_MOUSE_NORMAL, g_mouse_speed == 100, NULL, 0 };
+    g_f10_mouse[8] = (hle_menu_item_t){ "Speed: fast",             NULL, F10_MOUSE_FAST,   g_mouse_speed > 100, NULL, 0 };
     g_f10_root[0] = (hle_menu_item_t){ "Scaling",            "F12",      0,              0, g_f10_scale, 5 };
     g_f10_root[1] = (hle_menu_item_t){ "Sidebars",           NULL,       0,              0, g_f10_bars,  2 };
     g_f10_root[2] = (hle_menu_item_t){ "Fullscreen",         "F11 / F4", F10_FULLSCREEN, fs != 0, NULL, 0 };
     g_f10_root[3] = (hle_menu_item_t){ "Resolution (next run)", NULL,    0,              0, g_f10_res,   4 };
-    g_f10_root[4] = (hle_menu_item_t){ "Gamepad as joystick", NULL,      F10_PAD_TOGGLE, pad_linux_enabled(), NULL, 0 };
-    g_f10_root[5] = (hle_menu_item_t){ NULL,                 NULL,       0,              0, NULL, 0 };
-    g_f10_root[6] = (hle_menu_item_t){ "Resume",             "Esc",      F10_RESUME,     0, NULL, 0 };
-    hle_screen_menu(g_f10_root, 7, on_f10_chosen);
+    g_f10_root[4] = (hle_menu_item_t){ "3D view (next run)", NULL,       0,              0, g_f10_view, 10 };
+    g_f10_root[5] = (hle_menu_item_t){ "Gamepad as joystick", NULL,      F10_PAD_TOGGLE, pad_enabled(), NULL, 0 };
+    g_f10_root[6] = (hle_menu_item_t){ "Mouse",              NULL,       0,              0, g_f10_mouse, 9 };
+    g_f10_root[7] = (hle_menu_item_t){ NULL,                 NULL,       0,              0, NULL, 0 };
+    g_f10_root[8] = (hle_menu_item_t){ "Resume",             "Esc",      F10_RESUME,     0, NULL, 0 };
+    hle_screen_menu(g_f10_root, 9, on_f10_chosen);
 }
 
 static int on_screen_key(int sdl_scancode, int down) {
@@ -818,11 +872,33 @@ static int on_screen_key(int sdl_scancode, int down) {
 }
 
 static int want_cursor(void) {
+    if (pad_mouse_taken()) return !g_mouse_look;             /* the cross it steers toward */
     return hle_ui_paint_has_dialog() || hle_cursor_shown();
+}
+void host_picture_size(int *w, int *h) {                     /* the game's own full screen, else its window */
+    const uint8_t *px;
+    const uint32_t *pal;
+    int pitch, bpp;
+    if (!hle_dd_frame(&px, w, h, &pitch, &bpp, &pal, NULL)) *w = g_w, *h = g_h;
+}
+/* How wide one of those pixels is on the screen, in its heights: more than 1
+ * when the widescreen picture is shown in place of the game's 640 x 480. */
+float host_pixel_width(void) {
+    return g_wide_active ? (float)g_hires_w * 480.0f / ((float)g_hires_h * 640.0f) : 1.0f;
+}
+/* The game's crosshair in a picture of that size, where the ship's nose
+ * points: the middle of the 3D view (proj_center_x and _y), which the cockpit
+ * moves up from the picture's own, to line 216 of 480. */
+void host_crosshair(int w, int h, int *x, int *y) {
+    uint32_t gw = MEM32(0x00512640u), gh = MEM32(0x00512644u);   /* picture_width, picture_height */
+    uint32_t cx = MEM32(0x005B3658u) >> 16, cy = MEM32(0x005B365Cu) >> 16;
+    *x = w / 2, *y = h / 2;
+    if (cx <= gw / 4 || cx >= gw - gw / 4 || cy <= gh / 4 || cy >= gh - gh / 4) return;
+    *x = (int)(cx * (uint32_t)w / gw), *y = (int)(cy * (uint32_t)h / gh);
 }
 
 static void on_screen_poll(void) {
-    pad_linux_poll();
+    pad_poll();
     if (g_cdda_on) hle_cdda_tick();
     update_menu_bar_visibility();
     hle_ui_paint_flush();
@@ -839,7 +915,7 @@ static void on_host_exit(int code) {
 #endif
     wav_close();
     if (g_cdda_on) hle_cdda_close();
-    pad_linux_shutdown();
+    pad_shutdown();
 }
 
 /* ---- faults, the watchdog, scripted keys and shots ----------------------- */
@@ -856,27 +932,23 @@ void recomp_not_lifted(uint32_t va) {
     hle_exit(2);
 }
 
-static void on_fault(int sig, siginfo_t *si, void *uc) {
-    static volatile int once;
-    (void)uc;
-    if (sig == SIGSEGV && (uintptr_t)si->si_addr - ADDR(0xA0000u) < 0x10000u && g_cur_func == VGA_PROBE_FN &&
-        mmap((void *)ADDR(0xA0000u), 0x1000, PROT_READ, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) != MAP_FAILED) {
-        static const char msg[] = "[vga] the 0xA0000 probe faulted, as on NT: no direct VGA\n";
-        MEM32(VGA_FLAG) = 0;
-        if (write(2, msg, sizeof msg - 1)) {}
-        return;
-    }
-    if (__sync_lock_test_and_set(&once, 1)) _exit(3);
-    fprintf(stderr, "\n=== fault: signal %d, address %p ===\n  in lifted sub_%08X, last import %s\n", sig, si->si_addr,
+/* The start's look at the VGA's memory: a page that reads as nothing. */
+static int fix_fault(void *addr) {
+    static const char msg[] = "[vga] the 0xA0000 probe faulted, as on NT: no direct VGA\n";
+    if ((uintptr_t)addr - ADDR(0xA0000u) >= 0x10000u || g_cur_func != VGA_PROBE_FN ||
+        mmap((void *)ADDR(0xA0000u), 0x1000, PROT_READ, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) == MAP_FAILED) return 0;
+    MEM32(VGA_FLAG) = 0;
+    if (write(2, msg, sizeof msg - 1)) {}
+    return 1;
+}
+static void on_fault(const char *what, void *addr) {
+    fprintf(stderr, "\n=== fault: %s, address %p ===\n  in lifted sub_%08X, last import %s\n", what, addr,
             g_cur_func, g_cur_import ? g_cur_import : "(none)");
-    void *frames[32];
-    backtrace_symbols_fd(frames, backtrace(frames, 32), 2);
 #ifdef RECOMP_TRACE
     recomp_dump_trace("fault");   /* the last lifted functions entered */
     recomp_trace_flush();
     profile_stop();
 #endif
-    _exit(3);
 }
 
 #define MAX_EVENTS 256
@@ -1073,9 +1145,29 @@ static void start_thread(void *(*fn)(void *), void *arg) {
     pthread_detach(t);
 }
 
+/* Where one of the game's imports is. One the runtime does not have ends the
+ * run when the game calls it, so the log names each from the start. */
+static int g_missing;
+static uint32_t import_named(const char *name) {
+    uint32_t va = hle_resolve(name);
+    if (va) return va;
+    fprintf(stderr, "[pe] not implemented: %s\n", name);
+    g_missing++;
+    return hle_resolve_or_stub(name);
+}
+
+/* A start that cannot go on: main's exit code. */
+static int stopped(const char *format, const char *name) {
+    char text[PATH_MAX + 64];
+    snprintf(text, sizeof text, format, name);
+    fprintf(stderr, "%s\n", text);
+    os_tell(text);
+    return 1;
+}
+
 static void absolute(const char *p, char *out) {
     char cwd[PATH_MAX];
-    int n = p[0] == '/' ? snprintf(out, PATH_MAX, "%s", p)
+    int n = os_absolute(p) ? snprintf(out, PATH_MAX, "%s", p)
                         : snprintf(out, PATH_MAX, "%s/%s", getcwd(cwd, sizeof cwd) ? cwd : ".", p);
     if (n < 0 || n >= PATH_MAX) out[0] = 0;
 }
@@ -1120,6 +1212,7 @@ static int parse_hires(const char *s) {
     if (!isdigit((unsigned char)*s) || !h || h > 8192 || *end) return 0;
     g_hires_w = (int)w;
     g_hires_h = (int)h;
+    g_view_given = 1;
     return 1;
 }
 
@@ -1134,12 +1227,13 @@ static int set_start(const char *name) {
 }
 
 static void usage(void) {
-    printf("usage: hellbender [--run] [--game DIR] [--exe PATH] [--headless] [--mute] [--direct3d]\n"
+    printf("usage: hellbender [--run] [--game DIR] [--exe PATH] [--headless] [--mute] [--direct3d|--software]\n"
            "                  [--res WxH] [--scale sharp|smooth|crt|nearest|integer]\n"
            "                  [--bars blur|black] [--fullscreen|--windowed]\n"
            "                  [--start dialog|menu|new|multiplayer|restore|demo|close] [--save NAME]\n"
            "                  [--cue FILE.cue] [--mp-host HOST] [--mp-port PORT] [--mp-bind ADDR]\n"
            "                  [--no-pad] [--fake-pad S MS BUTTONS LX LY RX RY LT RT]\n"
+           "                  [--no-mouse] [--fake-mouse S MS VX VY BUTTONS]\n"
            "                  [--wav out.wav] [--watchdog S] [--shot S out.ppm]\n"
            "                  [--key VK@S[:MS]] [--type TEXT@S] [--windows] [--trace] [--d3d-log FILE]\n"
            "                  [--d3d-record F FILE (frame F's Direct3D batches, frame-log numbering)]\n"
@@ -1159,10 +1253,28 @@ static void usage(void) {
 #endif
 }
 
+/* The view F10's menu saved ([display] view, lines): Direct3D at so many
+ * lines, as wide as 4:3 or as the screen is. */
+static void saved_view(void) {
+    int w = 4, h = 3;
+    if (!strcmp(g_cfg.view, "classic")) return;
+    g_direct3d = hle_d3d_dx3 = 1;
+    if (!strcmp(g_cfg.view, "wide")) {
+        const SDL_DisplayMode *m = SDL_InitSubSystem(SDL_INIT_VIDEO) ? SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay()) : NULL;
+        w = 16, h = 9;
+        if (m && m->w * 3 > m->h * 4) w = m->w, h = m->h;
+        if (w * 3 > h * 16) w = 16, h = 3;               /* as far as the game's projection goes */
+        g_wide = 1;
+    }
+    if (g_wide || g_cfg.lines > 480) g_hires_h = g_cfg.lines, g_hires_w = g_cfg.lines * w / h & ~1;
+}
+
 int main(int argc, char **argv) {
     const char *game = "game", *exe = NULL;
     int run = 0;
     replay_pin_addresses(argc, argv);
+    replay_heap_first_thread();
+    os_log("hellbender.log");
     setvbuf(stderr, NULL, _IONBF, 0);
 
     /* Load saved settings before chdir(game_dir); CLI flags override active session only. */
@@ -1197,7 +1309,7 @@ int main(int argc, char **argv) {
         if (parsed) continue;
         if (d3d_log_arg(argc, argv, &i)) continue;
         if (d3d_record_arg(argc, argv, &i)) continue;
-        if (pad_linux_arg(argc, argv, &i)) continue;
+        if (pad_arg(argc, argv, &i)) continue;
         if (!strcmp(argv[i], "--run")) run = 1;
         else if (!strcmp(argv[i], "--headless")) g_headless = 1;
 #ifdef OHB_AGENT
@@ -1208,14 +1320,15 @@ int main(int argc, char **argv) {
             }
         }
 #endif
-        else if (!strcmp(argv[i], "--direct3d")) g_direct3d = 1, hle_d3d_dx3 = 1;
+        else if (!strcmp(argv[i], "--direct3d")) g_direct3d = 1, hle_d3d_dx3 = 1, g_view_given = 1;
+        else if (!strcmp(argv[i], "--software")) g_direct3d = 0, hle_d3d_dx3 = 0, g_view_given = 1;
         else if (!strcmp(argv[i], "--hires") && i + 1 < argc) {
             if (!parse_hires(argv[++i])) {
                 fprintf(stderr, "--hires wants a size like 1280x960 (1..8192 per side)\n");
                 return 1;
             }
         }
-        else if (!strcmp(argv[i], "--wide")) g_wide = 1;
+        else if (!strcmp(argv[i], "--wide")) g_wide = g_view_given = 1;
         else if (!strcmp(argv[i], "--mute")) hle_dsound_set_master(0.0f);
         else if (!strcmp(argv[i], "--game") && i + 1 < argc) game = argv[++i];
         else if (!strcmp(argv[i], "--exe") && i + 1 < argc) exe = argv[++i];
@@ -1240,7 +1353,7 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "--fullscreen")) g_cfg.fullscreen = 1;
         else if (!strcmp(argv[i], "--windowed")) g_cfg.fullscreen = 0;
         else if (!strcmp(argv[i], "--start") && i + 1 < argc && set_start(argv[i + 1])) i++;
-        else if (!strcmp(argv[i], "--save") && i + 1 < argc) filedlg_linux_set_save(argv[++i], 1);
+        else if (!strcmp(argv[i], "--save") && i + 1 < argc) filedlg_set_save(argv[++i], 1);
         else if (!strcmp(argv[i], "--cue") && i + 1 < argc) absolute(argv[++i], g_cue_path);
         else if (!strcmp(argv[i], "--mp-host") && i + 1 < argc) {
             snprintf(g_mp_host, sizeof g_mp_host, "%s", argv[++i]);
@@ -1297,6 +1410,7 @@ int main(int argc, char **argv) {
         return 1;
     }
 #endif
+    if (!g_view_given && !g_headless) saved_view();
     if (g_wide) {
         if (!g_direct3d) {
             fprintf(stderr, "[wide] --wide draws the Direct3D batches wider: add --direct3d (ignoring --wide)\n");
@@ -1333,8 +1447,10 @@ int main(int argc, char **argv) {
         }
     }
 
-    if (!pad_linux_cli_disabled())
-        pad_linux_set_enabled(g_cfg.pad_enabled);
+    if (!pad_cli_disabled())
+        pad_set_enabled(g_cfg.pad_enabled);
+    if (!pad_mouse_disabled()) g_mouse_on = g_cfg.mouse;
+    g_mouse_look = g_cfg.mouse_look, g_mouse_invert = g_cfg.mouse_invert, g_mouse_speed = g_cfg.mouse_speed;
 
     g_w = g_cfg.width;
     g_h = g_cfg.height;
@@ -1342,38 +1458,25 @@ int main(int argc, char **argv) {
     if (!g_screen) { fprintf(stderr, "out of memory allocating %dx%d screen\n", g_w, g_h); return 1; }
 
     char game_full[PATH_MAX], exe_full[PATH_MAX], tried[PATH_MAX + 16];
-    if (!realpath(game, game_full)) { fprintf(stderr, "no game folder at %s (README)\n", game); return 1; }
+    if (!realpath(game, game_full)) return stopped("There is no game folder at %s (README).", game);
     if (!exe) {
         snprintf(tried, sizeof tried, "%s/HELLBEND.EXE", game_full);
         if (access(tried, R_OK)) snprintf(tried, sizeof tried, "%s/hellbend.exe", game_full);
         exe = tried;
     }
-    if (!realpath(exe, exe_full)) { fprintf(stderr, "no %s (README)\n", exe); return 1; }
+    if (!realpath(exe, exe_full)) return stopped("There is no %s (README).", exe);
     hle_set_drive('C', game_full);
 
     atexit(wav_close);
     hle_on_exit = on_host_exit;
     if (g_wav) hle_audio_stream_tap = on_audio_stream_tap;
 
-    signal(SIGPIPE, SIG_IGN);
-    { void *f[1]; backtrace(f, 1); }                     /* loads libgcc now, not in the fault handler */
-    {
-        static uint8_t alt[1 << 16];
-        stack_t ss = { .ss_sp = alt, .ss_size = sizeof alt };
-        sigaltstack(&ss, NULL);
-        struct sigaction sa;
-        memset(&sa, 0, sizeof sa);
-        sa.sa_sigaction = on_fault;
-        sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
-        sigaction(SIGSEGV, &sa, NULL);
-        sigaction(SIGBUS, &sa, NULL);
-        sigaction(SIGFPE, &sa, NULL);
-        sigaction(SIGILL, &sa, NULL);
-    }
+    os_catch_faults(fix_fault, on_fault);
 
     g_hle_ini             = hle_fn(win32hle_kernel32_ext, "GetPrivateProfileStringA");
     g_hle_ini_int         = hle_fn(win32hle_kernel32_ext, "GetPrivateProfileIntA");
     g_hle_ini_write       = hle_fn(win32hle_kernel32_ext, "WritePrivateProfileStringA");
+    g_hle_messagebox      = hle_fn(win32hle_user32, "MessageBoxA");
     g_hle_create          = hle_fn(win32hle_user32, "CreateWindowExA");
     g_hle_show            = hle_fn(win32hle_user32, "ShowWindow");
     g_hle_move            = hle_fn(win32hle_user32, "MoveWindow");
@@ -1399,11 +1502,12 @@ int main(int argc, char **argv) {
     /* Register Hellbender overrides and opt-in title subsystems before core win32hle. */
     replay_register();                                   /* --replay's answers come first */
     win32hle_register(g_shims);
+    hle_module_register_synth("joy.cpl");
     hle_comctl32_ps_register();
     hle_smack_register();
     hle_dplay1_register();
     recomp_host_init();
-    filedlg_linux_init(g_headless);
+    filedlg_init(g_headless);
 
     if (g_mp_configured) {
         hle_dplay1_set_config(g_mp_host[0] ? g_mp_host : NULL, g_mp_port);
@@ -1415,17 +1519,15 @@ int main(int argc, char **argv) {
         fprintf(stderr, "[mp] bind=%s\n", g_mp_bind);
     }
 
-    printf("Hellbender recomp host (native Linux)\n  lifted functions in dispatch: %u\n  %dx%d, scale=%s, bars=%s, %s\n",
-           recomp_dispatch_count, g_w, g_h, g_cfg.scale, g_cfg.bars_blur ? "blur" : "black",
+    printf("Hellbender recomp host (portable, %s)\n  lifted functions in dispatch: %u\n  %dx%d, scale=%s, bars=%s, %s\n",
+           os_name, recomp_dispatch_count, g_w, g_h, g_cfg.scale, g_cfg.bars_blur ? "blur" : "black",
            g_cfg.fullscreen ? "fullscreen" : "windowed");
 
     pe_image img;
-    if (recomp_pe_map(exe_full, &img) != 0 || img.base != IMAGE_BASE) {
-        fprintf(stderr, "cannot map %s at 0x%08X\n", exe_full, IMAGE_BASE);
-        return 1;
-    }
+    if (recomp_pe_map(exe_full, &img) != 0 || img.base != IMAGE_BASE)
+        return stopped("%s is not the program this was built from.", exe_full);
     hle_module_add(GUEST_EXE, img.base, img.resource_rva, img.resource_size, 1);
-    int unresolved = recomp_pe_bind(&img, hle_resolve_or_stub);
+    int unresolved = recomp_pe_bind(&img, import_named) + g_missing;
     printf("  mapped %s: 0x%08X-0x%08X, %d imports not implemented yet\n",
            exe_full, img.base, img.base + img.span, unresolved);
 
@@ -1464,7 +1566,8 @@ int main(int argc, char **argv) {
     hle_screen_poll_hook     = on_screen_poll;
     hle_proc_filter          = on_proc_filter;
 
-    if (hle_screen_open("Hellbender", g_cfg.fullscreen, g_headless) != 0) return 1;
+    if (hle_screen_open("Hellbender", g_cfg.fullscreen, g_headless) != 0)
+        return stopped("No window could be opened (%s).", SDL_GetError());
     if (g_hires_w) {
         if (!g_direct3d) fprintf(stderr, "[hires] --hires draws the Direct3D batches: add --direct3d\n");
         hle_d3d_render_size(g_hires_w, g_hires_h);
@@ -1498,7 +1601,7 @@ int main(int argc, char **argv) {
     d3d_log_start();
     d3d_record_start();   /* after the log's: the recorder chains its hook */
     g_t0 = hle_ticks_ms();
-    pad_linux_init(g_t0, g_headless);
+    pad_init(g_t0, g_headless);
 #ifdef RECOMP_TRACE
     profile_start(g_t0, replay_on());   /* the same clock as the scripted events */
 #endif

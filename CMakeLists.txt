@@ -39,8 +39,11 @@ if(HELLBENDER_GEOMETRY_ONLY)
   return()
 endif()
 
-if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4 AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+if(MSVC AND NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
   message(FATAL_ERROR "the native32 host must be 32-bit: build.cmd (vcvarsall amd64_x86)")
+endif()
+if(WIN32 AND NOT MSVC AND NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+  message(FATAL_ERROR "the portable host is 64-bit on Windows: a 32-bit one is native32's, with MSVC")
 endif()
 # Where the game's memory is. In a 32-bit host its addresses are the host's;
 # in a 64-bit one its 4 GB is one block at a fixed address (win32hle's
@@ -80,43 +83,55 @@ endif()
 # Tracing). Off by default: every lifted function's entry then pays for it.
 option(HELLBENDER_TRACE "build with pcrecomp's function tracing" OFF)
 
-# ---- native Linux: the lifted C on runtime/win32hle (src/linux)
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+# ---- the portable host: the lifted C on runtime/win32hle (src/portable), for
+# Linux, and for 64-bit Windows with a mingw-w64 compiler
+if(NOT MSVC)
   include(cmake/sdl3.cmake)
   set(HLE ${PCRECOMP}/runtime/win32hle)
+  # The toolkit's last change this host needs, found by a line it added. An
+  # older one builds too, but the game's own windows do not work with it.
+  file(STRINGS "${HLE}/user32.c" OHB_TOOLKIT REGEX "p_MessageBox" LIMIT_COUNT 1)
+  if(NOT OHB_TOOLKIT)
+    message(FATAL_ERROR "the pcrecomp at ${PCRECOMP} is too old. Update it: git -C ${PCRECOMP} pull, on branch win32hle-d3d-dx3")
+  endif()
   set(CDDA ${PCRECOMP}/runtime/cdda)
   file(GLOB HLE_SOURCES CONFIGURE_DEPENDS "${HLE}/*.c")
   list(FILTER HLE_SOURCES EXCLUDE REGEX "_selftest\\.c$")   # includes ui_paint.c, comctl32_ps.c, smack.c, dplay1_sp.c
-  set(LINUX_HOST_SOURCES
-    src/linux/main.c
-    src/linux/replay.c
-    src/linux/replay_heap.c
-    src/linux/d3d_log.c
-    src/linux/d3d_record.c
-    src/linux/wide_panel.c
-    src/linux/config_linux.c
-    src/linux/pad_linux.c
-    src/linux/filedlg_linux.c
+  set(HOST_SOURCES
+    src/portable/main.c
+    src/portable/os.c
+    src/portable/replay.c
+    src/portable/replay_heap.c
+    src/portable/d3d_log.c
+    src/portable/d3d_record.c
+    src/portable/wide_panel.c
+    src/portable/config.c
+    src/portable/pad.c
+    src/portable/filedlg.c
+    src/engine/math/trig.c
   )
-  add_executable(hellbender ${LINUX_HOST_SOURCES} ${HLE_SOURCES} ${CDDA}/cdda.c ${REPLACE_SOURCES})
-  pcrecomp_gen_sources(hellbender)
-  target_include_directories(hellbender PRIVATE src/linux src/replace src/recomp/gen ${HLE} ${CDDA} ${PCRECOMP}/runtime/recomp32)
+  set(WRITTEN_SOURCES ${HOST_SOURCES} ${HLE_SOURCES} ${CDDA}/cdda.c ${REPLACE_SOURCES})   # by hand, not lifted
+  add_executable(hellbender)
+  # The FPU's angles are the project's own (src/engine/math/trig.h), so that
+  # every C library gives the game the same.
+  pcrecomp_gen_sources(hellbender OPTIONS -DOHB_TRIG_LIFTED -include "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/math/trig.h")
+  target_include_directories(hellbender PRIVATE src/portable src/replace src/recomp/gen ${HLE} ${CDDA} ${PCRECOMP}/runtime/recomp32)
   target_compile_definitions(hellbender PRIVATE RECOMP_RETADDR=0u ${GUEST_MEMORY} RECOMP_LOCAL_REGS HLE_SDL3)
   option(HELLBENDER_AGENT "Enable local lockstep replay control via a private socket" OFF)
   if(HELLBENDER_AGENT)
-    target_sources(hellbender PRIVATE src/linux/agent.c)
+    list(APPEND WRITTEN_SOURCES src/portable/agent.c)
     target_compile_definitions(hellbender PRIVATE OHB_AGENT)
   endif()
   option(HELLBENDER_TEST_POLYGONS "Instrument command 37 for the local polygon comparison" OFF)
   if(HELLBENDER_TEST_POLYGONS)
-    target_sources(hellbender PRIVATE tools/test_polygon_live.c)
+    list(APPEND WRITTEN_SOURCES tools/test_polygon_live.c)
     set_source_files_properties(tools/test_polygon_live.c PROPERTIES COMPILE_DEFINITIONS OHB_POLYGON_PROBE)
     target_link_options(hellbender PRIVATE -Wl,--wrap=sub_004597D0 -Wl,--wrap=sub_00437F90
       -Wl,--wrap=sub_004261F0 -Wl,--wrap=sub_004A9581)
   endif()
   option(HELLBENDER_TEST_SPANS "Compare each software mode 5 span with the local lift" OFF)
   if(HELLBENDER_TEST_SPANS)
-    target_sources(hellbender PRIVATE tools/test_span_live.c tools/test_span_stream.c)
+    list(APPEND WRITTEN_SOURCES tools/test_span_live.c tools/test_span_stream.c)
     set_source_files_properties(tools/test_span_stream.c PROPERTIES COMPILE_DEFINITIONS OHB_SPAN_PROBE)
     target_link_options(hellbender PRIVATE -Wl,--wrap=sub_004A7C18
       -Wl,--wrap=sub_004A7C18_lifted -Wl,--wrap=hle_exit)
@@ -126,30 +141,51 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   endif()
   # 64-bit file offsets: a 32-bit stat fails with EOVERFLOW on a disk with
   # 64-bit inode numbers (XFS, Btrfs, WSL's /mnt), and the game's files with it.
-  set_source_files_properties(${LINUX_HOST_SOURCES} ${HLE_SOURCES} ${CDDA}/cdda.c PROPERTIES COMPILE_DEFINITIONS "_FILE_OFFSET_BITS=64")
-  target_compile_options(hellbender PRIVATE -fno-strict-aliasing -fwrapv)
+  set_source_files_properties(${HOST_SOURCES} ${HLE_SOURCES} ${CDDA}/cdda.c PROPERTIES COMPILE_DEFINITIONS "_FILE_OFFSET_BITS=64")
+  # No fused multiply-adds: they round once where the game's FPU rounds twice,
+  # and only some processors have them.
+  target_compile_options(hellbender PRIVATE -fno-strict-aliasing -fwrapv -ffp-contract=off)
   target_link_libraries(hellbender PRIVATE SDL3_ttf::SDL3_ttf SDL3::SDL3 pthread m)
-  # --replay (src/linux/replay.c, replay_heap.c): the runtime's clock calls,
-  # and its heap calls, go through the host, which passes them on unless a
-  # replay is running.
-  target_link_options(hellbender PRIVATE -Wl,--wrap=hle_ticks_ms -Wl,--wrap=hle_mono_ns
-    -Wl,--wrap=hle_heap_alloc -Wl,--wrap=hle_heap_realloc -Wl,--wrap=hle_heap_free
-    -Wl,--wrap=hle_alloc -Wl,--wrap=hle_free -Wl,--wrap=hle_guest_strdup
-    -Wl,--wrap=hle_scratch -Wl,--wrap=hle_scratch_copy -Wl,--wrap=hle_scratch_mark
-    -Wl,--wrap=hle_scratch_release)
   if(HELLBENDER_TRACE)
     # The tracer is Windows code; the two calls it makes come from
-    # src/linux/compat/windows.h, which only it sees.
+    # src/portable/compat/windows.h, which only it sees.
     set(TRACE_C ${PCRECOMP}/runtime/recomp32/recomp_trace.c)
-    target_sources(hellbender PRIVATE ${TRACE_C} src/trace/profile.c)
+    target_sources(hellbender PRIVATE ${TRACE_C})
+    list(APPEND WRITTEN_SOURCES src/trace/profile.c)
     target_include_directories(hellbender PRIVATE src/trace)
     set_source_files_properties(${TRACE_C} PROPERTIES
-      INCLUDE_DIRECTORIES ${CMAKE_CURRENT_SOURCE_DIR}/src/linux/compat)
+      INCLUDE_DIRECTORIES ${CMAKE_CURRENT_SOURCE_DIR}/src/portable/compat)
     # host_lite.c and the tracer both define g_cur_import, the name of the last
     # native call: with -fcommon the tracer's definition is the one both use.
-    set_source_files_properties(${HLE}/host_lite.c PROPERTIES COMPILE_OPTIONS -fcommon)
+    set_property(SOURCE ${HLE}/host_lite.c APPEND PROPERTY COMPILE_OPTIONS -fcommon)
     target_compile_definitions(hellbender PRIVATE RECOMP_TRACE=1)
   endif()
+  target_sources(hellbender PRIVATE ${WRITTEN_SOURCES})
+  if(WIN32)
+    # The POSIX the runtime and the host use, on Windows (win32hle's win/).
+    # The game runs on the first thread, and lifted code nests deep: Windows'
+    # 1 MB of stack becomes 16 (Linux has 8). No compiler DLLs to ship.
+    file(GLOB HLE_WIN_SOURCES CONFIGURE_DEPENDS "${HLE}/win/*.c")
+    target_sources(hellbender PRIVATE ${HLE_WIN_SOURCES})
+    target_include_directories(hellbender PRIVATE ${HLE}/win)
+    set_property(SOURCE ${WRITTEN_SOURCES} ${HLE_WIN_SOURCES} APPEND PROPERTY COMPILE_OPTIONS -include posix.h)
+    target_link_libraries(hellbender PRIVATE ws2_32)
+    target_link_options(hellbender PRIVATE -static -Wl,--stack,16777216)
+  endif()
+  # --replay (src/portable/replay.c, replay_heap.c): calls to the runtime's
+  # clock and heap go to the host's __wrap_X, which passes them on to the
+  # runtime's own, __real_X, unless a replay is running. That is what GNU ld's
+  # --wrap does; naming them as each file is compiled works with any linker.
+  set(WRAP_kernel32.c hle_ticks_ms)
+  set(WRAP_host_lite.c hle_mono_ns)
+  set(WRAP_guest_mem.c hle_heap_alloc hle_heap_realloc hle_heap_free hle_alloc hle_free hle_guest_strdup
+    hle_scratch hle_scratch_copy hle_scratch_mark hle_scratch_release)
+  foreach(home kernel32.c host_lite.c guest_mem.c)
+    foreach(f ${WRAP_${home}})
+      set_property(SOURCE ${WRITTEN_SOURCES} APPEND PROPERTY COMPILE_OPTIONS -D${f}=__wrap_${f})
+      set_property(SOURCE ${HLE}/${home} APPEND PROPERTY COMPILE_OPTIONS -U${f} -D${f}=__real_${f})
+    endforeach()
+  endforeach()
   return()
 endif()
 
