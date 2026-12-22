@@ -31,6 +31,7 @@ All notable changes to this project are documented here. The format follows
   for its help and draws there in software, 640 pixels a row, but was still
   given the wide view, and wrote past the ends of its rows. The view belongs to
   whoever draws now, and `F4` brings the wide one back.
+- After a menu in flight the mouse's cross is back. It had stayed an arrow.
 - **The game's own windows** (64-bit), walked through one by one on Linux and
   under Wine. pcrecomp's `win32hle-d3d-dx3` has what they needed:
   - The game's questions and messages are shown and answered: "Are you sure you
