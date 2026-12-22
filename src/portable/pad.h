@@ -10,6 +10,7 @@ int  pad_cli_disabled(void);                       /* --no-pad */
 int  pad_enabled(void);
 void pad_set_enabled(int on);
 int  pad_active(void);                             /* the game has a joystick */
+int  pad_read_lately(void);                        /* the game looked at its stick: it is in flight */
 #define JOYSTICK 2u                                /* ... and flies by it so ([Control] joystickActive, see pad.c) */
 void pad_init(uint32_t t0, int headless);
 void pad_poll(void);

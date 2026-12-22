@@ -47,7 +47,7 @@
  *     4 middle); it stays where it went, and no real mouse is used
  *
  * Headless runs and replays leave the real mouse alone, so a script's flight
- * is its own.
+ * is its own. An agent's stick (--agent, agent.c) is there unless --no-pad.
  */
 #define _GNU_SOURCE
 #include <math.h>
@@ -61,6 +61,7 @@
 #include "win32hle.h"
 #include "pad.h"
 #include "replay.h"
+#include "agent.h"
 
 /* XInput button bits (exact parity with pcrecomp/runtime/present/present.h) */
 enum {
@@ -269,6 +270,7 @@ static SDL_Cursor *g_cross, *g_cursor_before;
 static int mouse_flies(void) { return g_mouse_on && !g_headless && !replay_on(); }
 
 int pad_mouse_taken(void) { return g_taken; }
+int pad_read_lately(void) { return g_read_at && hle_ticks_ms() - g_read_at <= 250; }
 
 /* The pointer as a cross, for as long as it is the stick's. Asked at every
  * look: the screen sets the game's own again after a menu (screen.c). */
@@ -423,6 +425,7 @@ int pad_active(void) {
     if (decided) return 1;
     if (!g_pad_on) return 0;
     if (g_nscript > 0) return 1;
+    if (agent_active()) return 1;
     return pad_ensure_sdl();
 }
 
@@ -445,6 +448,8 @@ static int joy_poll_cb(int id, hle_joy_state_t *out) {
     }
     mouse_now(now, last, &mx, &my, &b);
     x += mx, y += my;
+    uint32_t held;
+    if (agent_stick(&mx, &my, &held)) x += mx, y += my, b |= held;
     if (g_nscript || g_nmscript) {     /* a scripted run's every change, in the log */
         static float said_x, said_y;
         static uint32_t said_b;

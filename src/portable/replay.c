@@ -10,10 +10,12 @@
  *  - the clock is virtual. It moves --replay-step ms (default 1000/60) each
  *    time a picture reaches the window (a GDI blit, or a Flip in the game's
  *    own full screen, where Direct3D draws), 1 ms each time the game's thread
- *    finds its message queue empty, 20 us each time the game's thread reads
- *    it (0x41F510 waits for the clock to move, reading it in a loop), and as
- *    long as the game's thread asks to sleep. timeGetTime, GetTickCount, the date, and the runtime's own clock
- *    (hle_ticks_ms, wrapped at link time: timers, message times) read it.
+ *    finds its message queue empty or the runtime waits on it for input
+ *    (GetMessage, an open menu), 20 us each time the game's thread reads it
+ *    (0x41F510 waits for the clock to move, reading it in a loop), and as long
+ *    as the game's thread asks to sleep. timeGetTime, GetTickCount, the date,
+ *    and the runtime's own clock (hle_ticks_ms, wrapped at link time: timers,
+ *    message times) read it.
  *  - the game's other threads run only when the clock passes the end of
  *    their Sleep, one at a time, while the game's thread waits. The runtime
  *    runs one thread at a time anyway (the machine lock); now the order is
@@ -52,9 +54,7 @@
 #include "win32hle.h"
 #include "os.h"
 #include "replay.h"
-#ifdef OHB_AGENT
 #include "agent.h"
-#endif
 #ifdef RECOMP_TRACE
 #include "profile.h"
 #endif
@@ -249,9 +249,7 @@ static void park(uint32_t ms) {
 
 /* ---- the clock moves -------------------------------------------------------- */
 
-#ifdef OHB_AGENT
 static uint64_t picture_hash(void);
-#endif
 static void advance(uint64_t us) {
     __atomic_store_n(&g_now_us, g_now_us + us, __ATOMIC_RELEASE);
 #ifdef RECOMP_TRACE
@@ -285,12 +283,10 @@ static void advance(uint64_t us) {
         }
         hle_exit(4);
     }
-#ifdef OHB_AGENT
     /* Quiescent point, after the scripted actions and other threads. Empty
      * message queues also get here, so a menu need not present a frame. */
     if (agent_active())
         agent_tick(g_now_us, g_frames, picture_hash, data_hash, g_key);
-#endif
 }
 
 static void dump_data(const char *file) {
@@ -319,9 +315,11 @@ static uint64_t picture_hash(void) {
     return fnv64(g_screen, (size_t)g_w * (size_t)g_h);
 }
 
+static uint64_t g_frame_us;
+int replay_still(void) { return g_now_us - g_frame_us > 250000u; }
 void replay_frame(void) {
     if (!g_on || !is_main()) return;
-    g_frames++;
+    g_frames++, g_frame_us = g_now_us;
     if (g_flog && g_screen) {
         fprintf(g_flog, "%llu %.3f %016llx %016llx", (unsigned long long)g_frames, g_now_us / 1000.0,
                 (unsigned long long)picture_hash(),
@@ -362,10 +360,19 @@ static void r_PeekMessageA(void) {                         /* (&msg, hwnd, min, 
         fprintf(stderr, "[replay] %.3f ms: message %04X to %08X (%08X, %08X)\n", g_now_us / 1000.0,
                 MEM32(msg + 4), MEM32(msg), MEM32(msg + 8), MEM32(msg + 12));
 }
-static void r_GetMessageA(void) {                          /* counted: a blocking wait would stop the clock */
-    if (is_main() && !g_getmessages++)
-        fprintf(stderr, "[replay] the game's thread waits in GetMessageA: the clock does not move while it waits\n");
+/* Where the runtime itself waits for input on the game's thread, in GetMessage
+ * and with a list of the menu bar open, it asks for some at every turn: that
+ * moves the clock, or nothing on it (a key, an agent's step) would ever come. */
+static int g_waits;
+static void replay_pump(void) {
+    hle_screen_pump();
+    if (is_main() && (g_waits || hle_ui_paint_menu_owner())) advance(1000);
+}
+static void r_GetMessageA(void) {
+    int mine = is_main();
+    g_getmessages += (unsigned long)mine, g_waits += mine;
     g_hle_getmsg();
+    g_waits -= mine;
 }
 
 static void r_CreateThread(void) {
@@ -512,6 +519,7 @@ void replay_start(const uint32_t *screen, int w, int h) {
     if (!g_on) return;
     g_screen = screen, g_w = w, g_h = h;
     g_main_tid = hle_thread_id();
+    hle_set_pump_hook(replay_pump);
     qsort(g_act, (size_t)g_nact, sizeof *g_act, by_time);
     if (g_flog) {
         fprintf(g_flog, "# OpenHellbender frame log 3: frame, virtual ms, picture hash, data hash (FNV-1a 64), watched:");

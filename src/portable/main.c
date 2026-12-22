@@ -39,9 +39,7 @@
 #include "os.h"
 #include "pad.h"
 #include "replay.h"
-#ifdef OHB_AGENT
 #include "agent.h"
-#endif
 #include "d3d_log.h"
 #include "d3d_record.h"
 #include "widescreen.h"
@@ -1047,42 +1045,88 @@ static uint32_t frame_rgb(const uint8_t *row, int x, int bpp, const uint32_t *pa
     return v & 0xFFFFFFu;
 }
 
-#ifdef OHB_AGENT
-/* Observe the replay's own buffers without repainting the UI or writing
- * a file. The enhanced target may be absent before the first 3D frame. */
-int agent_image(int enhanced) {
+/* Are there dialogs, or the menu bar (its height, 0 without), in the picture?
+ * The game's own full screen has no bar, and in its window an agent does
+ * without while the game draws: a flight's picture is the game's. */
+int agent_menu_bar(int *height) {
+    const uint8_t *px;
+    const uint32_t *pal;
+    int w, h, pitch, bpp, dialog = hle_ui_paint_has_dialog();
+    update_menu_bar_visibility();
+    *height = (dialog || replay_still()) && !hle_dd_frame(&px, &w, &h, &pitch, &bpp, &pal, NULL) ? hle_ui_paint_menu_bar_height() : 0;
+    return dialog || *height;
+}
+
+/* The picture an agent asks for (agent.c), as the player would see it or, with
+ * enhanced, at --hires size where there is one (none before the first 3D
+ * frame). Menus and dialogs are painted for it as for a window; in flight it
+ * only looks. Made smaller, a pixel is the mean of all it covers. */
+const char *agent_picture(const agent_picture_t *ask) {
     int w = g_w, h = g_h, pitch = g_w * 4, bits = 32;
     const uint32_t *large = NULL, *pal = NULL;
     const uint8_t *pixels = (const uint8_t *)g_screen;
     uint32_t source = 0;
-    if (enhanced && hle_d3d_enhanced_frame(&large, &w, &h, NULL)) {
-        source = 2;
-        pixels = (const uint8_t *)large;
-        pitch = w * 4;
-    } else if (hle_dd_frame(&pixels, &w, &h, &pitch, &bits, &pal, NULL)) {
+    int bar, menus = agent_menu_bar(&bar);
+    if (!menus && hle_dd_frame(&pixels, &w, &h, &pitch, &bits, &pal, NULL)) {
         source = 1;
+        if (ask->enhanced && hle_d3d_enhanced_frame(&large, &w, &h, NULL))
+            source = 2, pixels = (const uint8_t *)large, pitch = w * 4, bits = 32;
     } else {
-        pixels = (const uint8_t *)g_screen;
-        w = g_w; h = g_h; pitch = w * 4; bits = 32;
-    }
-    if (!pixels || w < 1 || w > 4096 || h < 1 || h > 2160 ||
-        (bits != 8 && bits != 16 && bits != 32) || pitch < w * (bits / 8)) return 0;
-    uint32_t header[] = {(uint32_t)w, (uint32_t)h, source};
-    if (!agent_write(header, sizeof header)) return 0;
-    uint8_t rgb[4096 * 3];
-    for (int y = 0; y < h; ++y) {
-        const uint8_t *row = pixels + (size_t)y * pitch;
-        for (int x = 0; x < w; ++x) {
-            uint32_t c = frame_rgb(row, x, bits, pal);
-            rgb[3*x] = (uint8_t)(c >> 16);
-            rgb[3*x+1] = (uint8_t)(c >> 8);
-            rgb[3*x+2] = (uint8_t)c;
+        pixels = (const uint8_t *)g_screen, w = g_w, h = g_h, pitch = w * 4, bits = 32;
+        if (menus) {
+            hle_ui_paint_flush();
+            hle_ui_present_frame(&pixels, &w, &h, &pitch, &bits, NULL);
         }
-        if (!agent_write(rgb, (unsigned)w * 3u)) return 0;
     }
-    return 1;
+    if (!pixels || w < 1 || h < 1 || w > 8192 || h > 8192 || (bits != 8 && bits != 16 && bits != 32)) return "no picture yet";
+    if (ask->x >= (uint32_t)w || ask->y >= (uint32_t)h) return "that part is outside the picture";
+    int x0 = (int)ask->x, y0 = (int)ask->y, cw = w - x0, ch = h - y0;
+    if (ask->w && ask->w < (uint32_t)cw) cw = (int)ask->w;
+    if (ask->h && ask->h < (uint32_t)ch) ch = (int)ask->h;
+    int ow = ask->out_w && ask->out_w < (uint32_t)cw ? (int)ask->out_w : cw;
+    int oh = ow == cw ? ch : (int)((long long)ch * ow / cw);
+    if (oh < 1) oh = 1;
+
+    float *sum = calloc((size_t)ow * 3u + 3u, sizeof *sum), *next = calloc((size_t)ow * 3u + 3u, sizeof *next);
+    uint8_t *rgb = malloc((size_t)ow * 3u);
+    const char *why = !sum || !next || !rgb ? "out of memory" : NULL;
+    if (!why) {
+        uint32_t head[5] = { (uint32_t)ow, (uint32_t)oh, source, (uint32_t)w, (uint32_t)h };
+        agent_send(0, (uint32_t)(sizeof head + (size_t)ow * (size_t)oh * 3u));
+        agent_write(head, sizeof head);
+        double kx = (double)ow / cw, ky = (double)oh / ch;
+        float whole = (float)(kx * ky);
+        for (int y = 0, oy = 0; y < ch; y++) {
+            const uint8_t *row = pixels + (size_t)(y0 + y) * (size_t)pitch;
+            /* The part of this row (of this pixel, below) that falls to the next one out. */
+            double edge = (y + 1) * ky - (oy + 1);
+            float later = edge > 0 && oy + 1 < oh ? (float)(edge / ky) : 0;
+            for (int x = 0, ox = 0; x < cw; x++) {
+                uint32_t c = frame_rgb(row, x0 + x, bits, pal);
+                float v[3] = { (float)(c >> 16 & 0xFFu), (float)(c >> 8 & 0xFFu), (float)(c & 0xFFu) };
+                double over = (x + 1) * kx - (ox + 1);
+                float right = over > 0 && ox + 1 < ow ? (float)(over / kx) : 0;
+                for (int k = 0; k < 3; k++) {
+                    sum[3 * ox + k] += v[k] * (1 - later) * (1 - right), sum[3 * ox + 3 + k] += v[k] * (1 - later) * right;
+                    next[3 * ox + k] += v[k] * later * (1 - right), next[3 * ox + 3 + k] += v[k] * later * right;
+                }
+                if (over > -1e-7 && ox + 1 < ow) ox++;
+            }
+            if (edge > -1e-7 || y + 1 == ch) {
+                for (int i = 0; i < 3 * ow; i++) {
+                    float v = sum[i] * whole + 0.5f;
+                    rgb[i] = v >= 255.0f ? 255 : (uint8_t)v;
+                }
+                agent_write(rgb, (unsigned)ow * 3u);
+                float *t = sum; sum = next, next = t;
+                memset(next, 0, ((size_t)ow * 3u + 3u) * sizeof *next);
+                oy++;
+            }
+        }
+    }
+    free(sum), free(next), free(rgb);
+    return why;
 }
-#endif
 
 /* --hires-shot: the enhanced picture (the batches at --hires size), taken
  * where a --shot of the same file name would take the game's. */
@@ -1164,7 +1208,8 @@ static uint32_t scan_of(uint32_t vk) {
         [0x70] = 0x3B, [0x71] = 0x3C, [0x72] = 0x3D, [0x73] = 0x3E, [0x74] = 0x3F, [0x75] = 0x40, [0x76] = 0x41,
         [0x77] = 0x42, [0x78] = 0x43, [0x79] = 0x44, [0x7A] = 0x57, [0x7B] = 0x58,
         [0xBA] = 0x27, [0xBB] = 0x0D, [0xBC] = 0x33, [0xBD] = 0x0C, [0xBE] = 0x34, [0xBF] = 0x35, [0xC0] = 0x29,
-        [0xDB] = 0x1A, [0xDC] = 0x2B, [0xDD] = 0x1B, [0xDE] = 0x28 };
+        [0xDB] = 0x1A, [0xDC] = 0x2B, [0xDD] = 0x1B, [0xDE] = 0x28,
+        [0x6A] = 0x37, [0x6B] = 0x4E, [0x6D] = 0x4A };
     return scan[vk & 0xFFu];
 }
 
@@ -1306,9 +1351,8 @@ static void usage(void) {
            "                  [--replay [--replay-step MS] [--frame-log FILE] [--trace-dword ADDR]\n"
            "                            [--state-dump F FILE]]\n");
     replay_help();
-#ifdef OHB_AGENT
-    printf("  --agent-fd N          inherited local control socket (needs --run --headless --replay --watchdog S)\n");
-#endif
+    printf("  --agent               played by the program that starts it, over standard input and output (docs/agent.md;\n"
+           "                        needs --run --headless --replay --watchdog S)\n");
 #ifdef RECOMP_TRACE
     fflush(stdout);
     fprintf(stderr, "function tracing (this build):\n");
@@ -1341,7 +1385,13 @@ int main(int argc, char **argv) {
     int run = 0;
     replay_pin_addresses(argc, argv);
     replay_heap_first_thread();
-    os_log("hellbender.log");
+    int logged = 0;                /* what is printed has a place */
+    for (int i = 1; i < argc && !logged; i++)
+        if (!strcmp(argv[i], "--agent") && !(logged = agent_open())) {
+            fprintf(stderr, "[agent] --agent is for a program that starts this one with pipes of its own (docs/agent.md)\n");
+            return 1;
+        }
+    if (!logged) os_log("hellbender.log");
     setvbuf(stderr, NULL, _IONBF, 0);
 
     /* Load saved settings before chdir(game_dir); CLI flags override active session only. */
@@ -1379,14 +1429,7 @@ int main(int argc, char **argv) {
         if (pad_arg(argc, argv, &i)) continue;
         if (!strcmp(argv[i], "--run")) run = 1;
         else if (!strcmp(argv[i], "--headless")) g_headless = 1;
-#ifdef OHB_AGENT
-        else if (!strcmp(argv[i], "--agent-fd")) {
-            if (++i == argc || !agent_open(argv[i])) {
-                fprintf(stderr, "[agent] expected one inherited Unix stream socket\n");
-                return 1;
-            }
-        }
-#endif
+        else if (!strcmp(argv[i], "--agent")) continue;            /* taken above */
         else if (!strcmp(argv[i], "--direct3d")) g_direct3d = 1, hle_d3d_dx3 = 1, g_view_given = 1;
         else if (!strcmp(argv[i], "--software")) g_direct3d = 0, hle_d3d_dx3 = 0, g_view_given = 1;
         else if (!strcmp(argv[i], "--hires") && i + 1 < argc) {
@@ -1480,12 +1523,10 @@ int main(int argc, char **argv) {
     }
 
     (void)ohb_use_lifted(0);   /* a mistyped OHB_LIFTED stops here, not in flight */
-#ifdef OHB_AGENT
     if (agent_active() && (!run || !g_headless || !replay_on() || !g_watchdog_s || g_watchdog_s > 3600)) {
         fprintf(stderr, "[agent] requires --run --headless --replay --watchdog 1..3600\n");
         return 1;
     }
-#endif
     if (!g_view_given && !g_headless) saved_view();
     if (g_wide) {
         if (!g_direct3d) {
