@@ -105,9 +105,9 @@ All notable changes to this project are documented here. The format follows
   data are the same with a card and without. `--gpu`, `--no-gpu` and
   `--antialias 1|2|4|8`, or `F10 > 3D view`, which switches the card, the
   antialiasing and the lines while the game runs. It needs pcrecomp `12b54f2`
-  and, on Linux, SDL 3.4; else the processor draws, as before. Tried on a
-  software Vulkan so far, not yet on a real card
-  ([docs/direct3d.md](docs/direct3d.md#on-the-graphics-card)).
+  and, on Linux, SDL 3.4; else the processor draws, as before. An RTX 5070 Ti
+  takes 1.4 ms a frame for 3840 × 2160 with 4 samples, where the processor beside
+  it takes 6.7 for 1280 × 720 ([docs/direct3d.md](docs/direct3d.md#on-the-graphics-card)).
 - **The 64-bit program on Windows** (`Setup-64bit.cmd`), from the same files as
   the Linux one: the game's Direct3D renderer, higher resolutions, widescreen
   and replays, with no Visual Studio (`tools/build_windows.py` builds it with

@@ -37,8 +37,8 @@ HD texture packs, in-game menus, and new netcode. The
 - **Phase 3, modernising, has begun:** higher resolutions and widescreen, on
   the graphics card, in a 64-bit program on SDL3 for Linux and Windows, whose
   replays match each other byte for byte. The Windows one is new: it has flown
-  the replays on a PC and is still to be played there, and no real graphics
-  card has drawn it yet, so the 32-bit program is still there beside it.
+  the replays on a PC, on its graphics card too, and is still to be played
+  there, so the 32-bit program is still there beside it.
 - **Upstream:** fixes the faithful recomp needs also go to
   [sp00nznet/hellbender](https://github.com/sp00nznet/hellbender) and
   [sp00nznet/pcrecomp](https://github.com/sp00nznet/pcrecomp) as pull requests.
