@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **[HD texture packs](docs/textures.md)** on the graphics card (64-bit): a
+  folder of PNG files named like the game's textures, of any size, chosen in
+  `F10 > 3D view > Textures` while the game runs, or with `[display] textures`
+  or `--textures`. A folder in the pack can be for one world or one level.
+  `tools/textures.py export` takes the game's 3,751 textures out to paint over or
+  scale up, 250 of them in the artists' own colours, which the game never had
+  room for, and `check` looks through a finished pack.
+- **Smooth textures**: mipmaps and the card's own filter for the game's
+  textures, so distant ground, gratings and smoke no longer sparkle. A window
+  has them unless `textures=game` asks for the way of 1996.
+
 ### Changed
 - **[Agents play on Windows too](docs/agent.md), with everything a player has**
   (64-bit). The hook is in every build, asleep until a program starts the game

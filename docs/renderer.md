@@ -181,18 +181,19 @@ flight runs these (profile):
 - The data is in two of Terminal Reality's POD archives (a file count, an
   80-byte comment, then a name, size and offset for each file):
   `GAME.POD`, 4,341 files, and `STARTUP.POD`, 1,206.
-- **Textures** are raw 8-bit images: 3,317 files of 4,096 bytes (64 by 64)
-  and 26 of 16,384 (128 by 128, one for each of the 26 levels, likely the
-  sky's) in `GAME.POD`. **Palettes** are 768-byte `.ACT` files, 256 RGB
-  colours. Each level lists its textures in a `.TEX` text file (a count,
-  then names: `FLOAT.TEX` lists 274).
+- **Textures** are raw 8-bit images of 4,096 bytes (64 by 64): 3,317 files in
+  `GAME.POD` and 445 in `STARTUP.POD`. **Palettes** are 768-byte `.ACT` files,
+  256 RGB colours. Each level lists its ground's textures in a `.TEX` text file
+  (a count, then names: `FLOAT.TEX` lists 274). [textures.md](textures.md#the-files)
+  has the rest: which palette, which are see-through, and the levels' heights
+  (`DATA\*.RAW`, 128 by 128).
 - `STARTUP.POD` holds whole pictures: 64,000 bytes (320 by 200), 128,000
   (320 by 400) and 307,200 (640 by 480).
 - Each level has its own set of files besides (`.CL0`..`.CL2`, `.CLR`,
   `.RA0`..`.RA5`, `.DEF`, `.NAV`, `.FOG`, `.LVL` ...), and `GAME.POD` holds
   238 `.BIN` files, likely the models.
 
-So an HD texture pack can be keyed by file name: every texture has one.
+So a [texture pack](textures.md) goes by file names: every texture has one.
 
 ## The Direct3D renderer
 
