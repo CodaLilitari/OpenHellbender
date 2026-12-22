@@ -329,8 +329,22 @@ Vulkan's validation layer has nothing to say. The 25-second replay with
 99.99% of the pixels are within one step of 16-bit colour of them, which is what
 8 bits make of 5 and 6, and the rest lie on edges. In a window: resizing in
 flight, wider and narrower than 4:3, full screen, minimising, the `F10` menu's
-switches, `F1` and `F4`, the dialogs, the movies. No real card has drawn it
-yet.
+switches, `F1` and `F4`, the dialogs, the movies.
+
+And on Andrei's PC, on an NVIDIA GeForce RTX 5070 Ti (driver 621.47), hidden
+and headless so far: the same script has the reference log, and the card's
+pictures are Mesa's within 8 of 255 levels in at least 99.999% of the pixels,
+at 1280 × 720 and, with 4 samples, at 3840 × 2160. The time for the whole
+script, movies and all, 740 frames:
+
+| Drawn | Seconds | More than the first, a frame |
+| --- | ---: | ---: |
+| the game's own 640 × 480 only | 34.3 | |
+| 1280 × 720, by the processor | 39.3 | 6.7 ms |
+| 3840 × 2160 with 4 samples, by the card | 35.3 | 1.4 ms |
+
+The last includes reading one picture back and writing it to a file. What a
+window adds, and how it feels, is not measured yet.
 
 ## Wider view: Hor+ widescreen
 

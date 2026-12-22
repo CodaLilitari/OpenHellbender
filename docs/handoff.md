@@ -23,10 +23,11 @@ own picture is the processor's as before, with a card and without.
   flickered now and then, and column 639 beside them was open to a bright
   scene. After a menu in flight, the mouse's cross stayed an arrow.
 
-**No real graphics card has drawn it.** The cloud machine has none: Mesa's
-software Vulkan stood in for it, on Linux and, under Wine, on Windows. So its
-speed, its smoothness and its look on a card and a driver are for Andrei's PC
-to show.
+**On a real card:** the RTX 5070 Ti in Andrei's PC drew two hidden flights the
+same night (`3d81f63`), with the reference logs and the pictures seen here, and
+3840 × 2160 with 4 samples cost it 1.4 ms a frame
+([the numbers](direct3d.md#on-the-graphics-card)). It has not been played in a
+window there yet, so how smooth it is, and how it looks in motion, is still open.
 
 ## The 64-bit program on Windows, 21 and 22 December 2026
 
@@ -35,9 +36,10 @@ The host in `src/portable` (it was `src/linux`) builds for 64-bit Windows too:
 or on Linux. The compiler is zig's clang with mingw-w64's headers and libraries,
 one Python package, so the program tried here under Wine is the one a PC builds.
 
-**On Andrei's PC**, on 22 December (`31b9a5c`, pcrecomp `44bbf08`): built there
-in two and a half minutes, and the first three scripts below, headless, gave
-the same logs as here, byte for byte. It had not been played yet when this was
+**On Andrei's PC**, on 22 December (`31b9a5c`, pcrecomp `44bbf08`, and again with
+the graphics card's `3d81f63` and `12b54f2`): built there in two and a half
+minutes, an update in half a minute, and the first three scripts below, headless,
+gave the same logs as here, byte for byte. It had not been played yet when this was
 written: its window, sound, movies, mouse and controllers are still to be tried
 on a real Windows.
 
@@ -143,7 +145,8 @@ graphics card.
 
 1. **Play it on Andrei's PC**, with him there, on the graphics card. `Build
    OpenHellbender 64-bit.cmd` in his game folder updates both checkouts, builds,
-   and flies the three scripts. Look at: the start and `hellbender.log` (its
+   and flies the three scripts, and the third twice more on the card, all hidden.
+   Look at: the start and `hellbender.log` (its
    `[gpu]` line names the card); the movies and the sound; `F10`'s menus and
    the three views; how fast and how smooth widescreen is, in a window and in
    full screen, with 1, 4 and 8 samples; the mouse, the arrows, a pad if there
