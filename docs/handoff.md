@@ -19,9 +19,14 @@ it works, what was checked). It needs pcrecomp `70b5d0b` or later.
   unit a step (they had been taken for skies); the ship's shadow is a texture the
   game draws itself, for every frame.
 
-**Not seen yet:** any of it on a real card, and a pack scaled up by a good tool.
-The pictures so far are 8 times the game's by plain resampling, which shows that
-it works and little more.
+- **An HD pack in one step:** `Make-HD-textures.cmd`, or `tools/upscale.py`, has
+  Real-ESRGAN redraw the game's textures at 512 × 512 on the graphics card, and
+  then holds them to the original: left alone, the model paints over the grain
+  of the ground, shifts colours, and puts cyan rims beside red stripes. Mission
+  1 was flown with its 171 textures made so, at 256 and 512. Up close 512 is
+  clearly the sharper.
+
+**Not seen yet:** any of it on a real card, and the pack of all 3,888 pictures.
 
 ## Agents on Windows and Linux, 22 December 2026
 
@@ -199,10 +204,12 @@ graphics card.
    that comes back, and leaving. Then the 32-bit program with its new stick.
    When the 64-bit one holds up, `Setup.cmd` can build it, `src/runtime` can go,
    and widescreen on the card can be the view a new player starts with.
-2. **A first good pack**, for Andrei's own copy: the export through an upscaler
-   on his PC, then a look at it in flight, with `smooth` beside it. What it shows
-   may want changes: how large is enough, whether the ground's tiles still meet,
-   what a loading level costs.
+2. **The HD pack on Andrei's PC**: `Make-HD-textures.cmd` in his checkout, then a
+   look at it in flight in several worlds, with `smooth` beside it. It asks
+   before it downloads, and takes 1.1 GB on the disk. How long the card needs is
+   not known; the tool says how much is left. What it shows may want changes:
+   whether the ground's tiles still meet, faces and signs that the model has
+   spoilt (a pack may leave names out), what a loading level costs.
 3. **The cockpit and the text scaled more evenly.** Each of the game's pixels
    covers whole pixels of the window, so at 1080 lines (2.25 to one) some are
    two wide and some three. At 1440 (3) every one is the same, and at 2160 (4.5)

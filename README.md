@@ -217,9 +217,11 @@ Every option, the in-game controls and the scripted test options are in
   ([usage](docs/usage.md#on-the-graphics-card)).
 - **[HD texture packs](docs/textures.md)** (64-bit, on the graphics card): a
   folder of PNG files with the names of the game's textures, chosen in `F10 > 3D
-  view > Textures` while you fly. `tools/textures.py` takes the game's own 3,751
-  out as PNG files to paint over or scale up. Without a pack the game's textures
-  are smoothed with mipmaps, so the distance no longer sparkles.
+  view > Textures` while you fly. `Make-HD-textures.cmd` makes one from your own
+  game's, scaled up eight times by Real-ESRGAN on your graphics card, and
+  `tools/textures.py` takes all 3,751 out as PNG files to paint over. Without a
+  pack the game's textures are smoothed with mipmaps, so the distance no longer
+  sparkles.
 - **[Claude, Codex or a script can play](docs/agent.md)** (64-bit, Windows and
   Linux): an MCP server and a Python interface step a private, hidden game,
   with the stick, the weapons and the menus, read the ship, the mission and what
