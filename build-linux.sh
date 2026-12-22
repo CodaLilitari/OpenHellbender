@@ -1,6 +1,6 @@
 #!/bin/sh
 # Configure and build the native Linux host: the lifted C on pcrecomp's
-# runtime/win32hle (src/linux), with no Windows and no Wine.
+# runtime/win32hle (src/portable), with no Windows and no Wine.
 #
 #   ./build-linux.sh                       # -> build-linux/hellbender
 #   build-linux/hellbender --run           # with the game in ./game

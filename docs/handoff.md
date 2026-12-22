@@ -2,22 +2,138 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
+## The 64-bit program on Windows, 21 and 22 December 2026
+
+The host in `src/portable` (it was `src/linux`) builds for 64-bit Windows too,
+with pcrecomp `44bbf08` or later: `Setup-64bit.cmd` from nothing, or
+`python3 tools/build_windows.py`, on Windows or on Linux. The compiler is zig's
+clang with mingw-w64's headers and libraries, one Python package, so the program
+tried here under Wine is the one a PC builds. **No PC has run it yet**: no
+Windows desktop, sound device, controller or graphics card has seen it.
+
+**The references** (the [scripts](usage.md#replays), with movies; `K` for the
+Escapes that skip them). Linux and Windows give the same log, byte for byte, in
+all four, and `BITS=32` on Linux in the first two:
+
+| Script | Frames | End data |
+| --- | ---: | --- |
+| Software, 25 s | 512 | `a2b9f51afe1c4a27` |
+| `--direct3d`, `X` held from second 20 | 740 | `3d20ba2f5acc2e7e` |
+| the same with `--wide` (1280 × 720) | 740 | `7f4286a5a25658de` |
+| Software sweep of the 23 missions, no movies | 33,617 | `0c0fea38ed487bd8` |
+
+They are version 3 of the log: the data hash leaves out the one address in the
+game's data that is the runtime's ([traces.md](traces.md)), so a new function
+in pcrecomp no longer moves it.
+
+**What Windows needed**, each now the same on both systems:
+
+- **One copy of each shared variable.** GCC and clang for Windows give every
+  object file its own copy of a weak variable, without a word. 16 variables of
+  the lift had 103 copies each, and the widescreen wings were black
+  (pcrecomp `f8f9920`).
+- **Settings that save.** The runtime renamed the new `HELLBEND.INI` over the
+  old one, which Windows refuses, so nothing changed in the game was kept.
+  pcrecomp's selftests had been failing on it, above the five lines their
+  script showed. They all pass on Windows now (`eae19c5`), 28 of 28.
+- **The same sines.** The game cuts its angles to whole steps, so a sine one
+  last bit apart moved something in 6,399 of the sweep's 33,617 pictures. The
+  lifted code's `FSIN`, `FCOS` and `FPATAN` call `src/engine/math/trig.c`,
+  which works in sums of two doubles with the FPU's own 66-bit pi, rounded as
+  the FPU does. `tools/test_trig.c` has the known sums, the same with GCC,
+  clang and zig, in 32 and 64 bits.
+- **The replay's clock and heap** were put in with GNU ld's `--wrap`, which
+  zig's linker does not have. CMake renames the calls instead.
+- **DirectPlay's sockets**, on Winsock (`eae19c5`).
+- **A jump that comes back.** clang makes a true jump of the lift's
+  `RECOMP_ITAIL`, and a function that leaves by one never took its exception
+  frame out of the runtime's list. MFC's window procedure does, and the program
+  crashed after a game was saved under Direct3D (`bcf64e3`,
+  `itail_selftest.c`). GCC's builds never did.
+
+**The game's own windows** were walked through by hand, with real X input, on
+Linux and under Wine: the four menus, the Settings and what they open, saving
+and resuming in flight and from the start, the pause, Exit, the multiplayer
+lobby, and the same under Direct3D. Much of it had never worked in this host.
+pcrecomp's changelog for `44bbf08` has the list and `dialogs_selftest.c` the
+tests; in short:
+
+- Message boxes are drawn. They had gone to the log and been answered No or
+  Cancel, which a run with `--headless` still does.
+- `OK` left the Settings open, and `Cancel` left the game waiting for a window
+  that was gone. File windows ended the program. Dialogs opened from a dialog
+  lay under it, and under Direct3D some could not be seen at all.
+- The game stands still while a menu is open, as on Windows. In flight it had
+  painted over the list.
+- A shortcut counts by the keys as they were when it was pressed, so a quick
+  `Ctrl+S` works in flight.
+- **Leaving crashed**, on both systems: `[CD-ROM] helpFileName` of the `.ini`
+  that came with these game files is a path on somebody else's PC. The game
+  copies it over MFC's own name for the help file (`0x455AF0`), which was 49
+  bytes too short for it. The hosts answer it empty now.
+
+A saved game puts the ship back where it was (its record at `0x5B3830`), and
+the ship's keys work after each window. A Linux and a Windows program have
+hosted and joined each other's games, talked in the lobby and flown together,
+on one machine. Not there: the help (`F1`, Pilot Assistance), which is Windows
+Help, and the web page. 88 of the 507 Windows functions the game names are not
+in the runtime; the log lists them, and nothing tried so far calls one.
+
+**The stick.** `[Control] joystickActive` is the list of controls in the game's
+settings: 0 Keyboard, 1 Gamepad, 2 Joystick, 3 Joystick with Throttle, 4
+SideWinder 3D Pro. Both hosts answered 1, and with 1 the game turns the stick
+into its four arrow keys. They answer 2 now. Degrees a second, half a second
+after the push, at mission 1's start:
+
+| Stick | 0.1 | 0.3 | 0.49 | 0.51 | 0.75 | 1.0 | arrow key |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Gamepad | 0 | 0 | 0 | 95 | 95 | 95 | 96 |
+| Joystick | 10 | 30 | 49 | 51 | 74 | 97 | 96 |
+
+The arrow keys need no help from the host with 2: a flight by them is the same,
+picture for picture, with a stick there and without. The pointer's still point
+is the game's crosshair now (`proj_center_x` and `_y`), not the middle of the
+picture. The same change is in `src/runtime`, the 32-bit program. There it has
+been compiled, not flown.
+
+**Also checked:** in a window under Wine, with real X input, the menus by mouse,
+`F10` with its new `3D view` and `Mouse` menus, `F11`, New Game, and flying by
+mouse in the three views (17, 50 and 115 degrees a second with the pointer 40,
+80 and 160 of 480 lines from the crosshair, the same as on Linux). Changed
+settings come back the next run. `tools/setup.ps1 -X64` from a clean copy, in
+PowerShell 7 on Linux with stand-ins for `py` and the shortcut: 6 minutes on two
+cores, 3 seconds the second time.
+
+**Could go upstream**, when Andrei says so: the jump under clang (sp00nznet's
+main has the fault too, since `8127b0d`), the shared variables, the `.ini` and
+overlay fixes, sockets on Windows, and what the windows needed.
+
+**Next, in order:**
+
+1. **Fly it on Andrei's PC**, with him there. Update the toolkit beside it
+   first, then `Setup-64bit.cmd`. Look at: the start and `hellbender.log`; the
+   movies and the sound; `F10`'s menus and the three views; the mouse, the
+   arrows, a pad if there is one; `F11`, Alt+Tab, the pause; saving, resuming,
+   a setting that comes back, and leaving; how fast widescreen runs. Then the
+   32-bit program with its new stick. When the 64-bit one holds up, `Setup.cmd`
+   can build it, and `src/runtime` can go.
+2. **The enhanced picture on the graphics card** (SDL3's GPU API).
+3. **pcrecomp's own main**, merged into `win32hle-d3d-dx3`. On 17 December it
+   took our pull requests #283 to #285 and fixed #286 and #288. Seven files
+   conflict. With its `disasm32` at `5c61db4`, `tools/catalog.py` finds 9,070
+   functions in the retail executable instead of 9,362, so the catalog, the lift
+   and the numbers that quote them all change: a pull request of its own, with
+   the replays compared across it.
+
 ## SDL3 and 64 bits on Linux, 21 December 2026
 
 The Linux host is a 64-bit program on SDL3 and SDL3_ttf now, with pcrecomp
 `167d134` or later. `./build-linux.sh` builds it, with the system's SDL3 or,
 where there are no packages, from source (`cmake/sdl3.cmake`).
-`BITS=32 ./build-linux.sh` builds the same host in 32 bits.
-
-**The references** (the [scripts](usage.md#replays) with movies; `K` for the
-Escapes that skip them):
-
-| Script | Frames | End data |
-| --- | ---: | --- |
-| Software, 25 s | 512 | `a877c11b02f024d1` |
-| `--direct3d`, `X` held from second 20 | 740 | `d1ffde0a25c27b5e` |
-| the same with `--wide` (1280 × 720) | 740 | `7fc38bd447e8c578` |
-| Software sweep of the 23 missions, no movies | 33,617 | `ab25a88347727f8c` |
+`BITS=32 ./build-linux.sh` builds the same host in 32 bits. The references are
+above; until the sines changed that evening, the first three ended at
+`a877c11b02f024d1`, `d1ffde0a25c27b5e` and `7fc38bd447e8c578`, with the same
+pictures.
 
 How it was checked:
 
@@ -29,8 +145,7 @@ How it was checked:
 - **32 against 64 bits**, both on SDL3: the same log, byte for byte, in the
   first two scripts. In the sweep of the 23 missions, and over three missions
   with weapons and views (5,142 software frames), every picture is the same.
-  Two data hashes differ in each, by the last bit of a sine in padding
-  ([traces.md](traces.md)).
+  Two data hashes differed in each, by the last bit of a sine in padding.
 - **The handwritten functions** against `OHB_LIFTED=1` in 64 bits: the three
   missions at 320 × 400 and 640 × 480 and in Direct3D (5,148 frames), and
   15,910,727 spans in the live check, all matching. The agent, MCP and
@@ -58,18 +173,6 @@ the x87's 64-bit registers there. Both builds use doubles now, as the game did.
 
 **Speed:** the Direct3D script takes 14.8 seconds of processor time in 64
 bits and 38 to 41 in 32. The software one takes 6 to 8 in either.
-
-**Next, in order:**
-
-1. The same host built for Windows, so `--direct3d`, `--hires`, `--wide` and
-   replays run there too. win32hle builds with mingw-w64 already.
-2. The enhanced picture drawn on the graphics card (SDL3's GPU API).
-3. pcrecomp's own main, merged into `win32hle-d3d-dx3`. On 17 December it took
-   our pull requests #283 to #285 and fixed #286 and #288. Seven files conflict.
-   With its `disasm32` at `5c61db4`, `tools/catalog.py` finds 9,070 functions in
-   the retail executable instead of 9,362, so the catalog, the lift and the
-   numbers that quote them all change: a pull request of its own, with the
-   replays compared across it.
 
 ## Review, 21 December 2026
 
@@ -274,22 +377,22 @@ build-linux/hellbender --run --headless --mute --direct3d --wide --start new \
 
 Each item lists what "done" means. Work them in order; an item may start before the one above it is finished when it does not depend on it.
 
-1. **Tracing on Linux.** The Windows host can be built with pcrecomp's function tracing (`HELLBENDER_TRACE`, `-DRECOMP_TRACE`: `--calltrace`, `--argtrace`, `--watch`, `--poison` ...); the Linux host cannot yet. Done: `build-linux.sh` takes the same option, `src/linux/main.c` passes the options to `recomp_trace_arg`, and a traced headless run into mission 1 writes a call trace.
+1. **Tracing on Linux.** The Windows host can be built with pcrecomp's function tracing (`HELLBENDER_TRACE`, `-DRECOMP_TRACE`: `--calltrace`, `--argtrace`, `--watch`, `--poison` ...); the Linux host cannot yet. Done: `build-linux.sh` takes the same option, `src/portable/main.c` passes the options to `recomp_trace_arg`, and a traced headless run into mission 1 writes a call trace.
 2. **A function profile of the game.** Done: a tool in `tools/` that turns a call trace into counts per function, per phase of a scripted run (menus, movies, flight), and a profile of a mission-1 flight committed as a doc (counts and addresses only).
 3. **Renderer survey.** Done: `docs/renderer.md` describes the frame from the mission loop to the picture on screen (3D world, cockpit and HUD, the blit), the rasterizer's functions, the frame buffer and palette, and the texture formats, each claim pointing at an address or a log; the functions named in the [symbol map](../symbols/hellbender_retail.csv).
 4. **The Direct3D renderer.** Done from reading: [direct3d.md](direct3d.md) maps the interfaces and methods it calls, the device features and texture formats it requires, and its execute buffers: it hands Direct3D pre-transformed, pre-lit triangles, so `IDirect3DDevice::Execute` is the seam. Seeing it run needed the runtime to answer DirectX 2 and 3, which it does since item 8. Andrei left where it lives to us (15 December): the generic part (the interfaces, execute buffers, drawing through the GPU back ends) goes on a new branch of the CodaLilitari/pcrecomp fork, and Hellbender's part (HD packs keyed by texture file name, the resolution and look settings, the cockpit's composing) in this repository's host, through hooks the layer offers. Nothing goes to sp00nznet's pcrecomp without asking him. That run answered the doc's open questions (the cockpit in this mode, the batches of a mission frame) in item 8b.
-5. **Deterministic replay.** Done: `--replay` (`src/linux/replay.c`, [usage](usage.md#replays)): a virtual clock moved by the frames, the empty message queues and the clock reads; the sound thread in turn; the script at virtual seconds on the game's thread; no address randomisation. Two runs into mission 1's flight give the same 512 frames, the same messages and the same game data; a traced build gives the same frames. Virtual seconds stand in for frame numbers: the clock is the same each run, so they are as exact.
+5. **Deterministic replay.** Done: `--replay` (`src/portable/replay.c`, [usage](usage.md#replays)): a virtual clock moved by the frames, the empty message queues and the clock reads; the sound thread in turn; the script at virtual seconds on the game's thread; no address randomisation. Two runs into mission 1's flight give the same 512 frames, the same messages and the same game data; a traced build gives the same frames. Virtual seconds stand in for frame numbers: the clock is the same each run, so they are as exact.
 6. **Traces.** Done: the replay frame log hashes the picture and the game's data each frame and watches chosen dwords (`--trace-dword`); `--state-dump` writes the data at a frame; `tools/trace_compare.py` names the first frame two traces part at, and what two dumps differ in; [traces.md](traces.md). The plain and the traced builds give the same trace. The player's position is not found yet (traces.md says what was tried); the watched defaults are three guesses that move with the controls.
 7. **The replacement mechanism.** Done: `src/replace/XXXXXXXX_name.c` defines `sub_XXXXXXXX`; `tools/replacements.py` (run by CMake and after each lift) renames the lifted body `sub_XXXXXXXX_lifted`; `OHB_LIFTED` runs the lifted body instead, to compare in one build; [replacements.md](replacements.md) has the rules and the ledger. The first, display list command 1 (`0x4564B0`), gives the same trace as the lifted body, on the plain and the traced builds.
 8. **The renderer seam: the game's Direct3D on the runtime.** In three steps, each its own pull request:
    - **8a, pcrecomp (a new branch of the CodaLilitari/pcrecomp fork, from `hellbender-linux-needs`; nothing to sp00nznet):** DirectX 2 and 3's Direct3D in `runtime/win32hle`, beside `d3d.c`'s DirectX 6: `IDirect3D` (from `IDirectDraw::QueryInterface`, `EnumDevices` offering one hardware device with what [direct3d.md](direct3d.md) lists), `IDirect3DDevice` (from the back buffer's `QueryInterface`), `IDirect3DViewport`, `IDirect3DExecuteBuffer` (`Lock`, `Unlock`, `SetExecuteData`), `IDirect3DTexture` (`GetHandle`, `Load`), and `Execute` turning `D3DOP_PROCESSVERTICES` (copy), `D3DOP_STATERENDER`, `D3DOP_TRIANGLE` and `D3DOP_EXIT` into `d3d.c`'s triangles (its software, Vulkan and Metal back ends). `DDCAPS_3D` is reported only when a host asks (a flag), so other games see no change. Selftests in the style of `ddraw_selftest.c`. Done: the selftests pass, and Hellbender with `useDirect3D=1` draws its 3D this way. **Done (15 December):** branch `win32hle-d3d-dx3` of the fork, `a8b0c75` (the layer, `d3d_dx3_selftest.c`) and `89289d1` (`hle_d3d_execute_hook`, each batch for a host); all 27 selftests pass; the game's renderer draws mission 1 with it.
    - **8b, here:** build against that branch; a host option for the Direct3D path (setting `useDirect3D` and the runtime's flag); `--replay` traces of it; the open questions in direct3d.md answered (the cockpit, the batches of a frame) and the doc updated. **Done:** `--direct3d` (the flag, and `useDirect3D` 1, `autoFullScreen` 1, `preferredDisplay` 2: the game draws with Direct3D only in its own full screen at 640 × 480); shots and replays take the full screen's picture, a Flip being a frame (two Direct3D replays match, and the software replay's trace is unchanged); `--d3d-log`; the build, `setup.sh`, `tools/setup.ps1` and the launcher on `win32hle-d3d-dx3`; [direct3d.md](direct3d.md) says what a run shows.
-   - **8c, here:** record `Execute` calls (the seam) for chosen frames, and a tool that draws them off screen with OpenGL 3.3 or SDL3's GPU API and compares the picture with the runtime's. **Done (16 December):** `--d3d-record F FILE` (`src/linux/d3d_record.c`, chained on 8b's hook; records never committed), the fork's `0910aa3` helpers, `tools/d3d_draw` (OpenGL 3.3, llvmpipe) and `tools/d3d_record_compare.py`; frames 1249 and 1706 match batch by batch (world 99.97%+ exact, the rest exact).
+   - **8c, here:** record `Execute` calls (the seam) for chosen frames, and a tool that draws them off screen with OpenGL 3.3 or SDL3's GPU API and compares the picture with the runtime's. **Done (16 December):** `--d3d-record F FILE` (`src/portable/d3d_record.c`, chained on 8b's hook; records never committed), the fork's `0910aa3` helpers, `tools/d3d_draw` (OpenGL 3.3, llvmpipe) and `tools/d3d_record_compare.py`; frames 1249 and 1706 match batch by batch (world 99.97%+ exact, the rest exact).
 
 After 8, the next milestones come from the roadmap's Phase 3: the SDL3 platform layer, and the renderer on the graphics card at higher resolutions. Andrei asked for both of these by name (15 December):
 
 - **Higher resolutions:** the Direct3D batches drawn at the window's resolution (their 640 × 480 coordinates scaled), with the 2D the CPU writes into the back buffer between batches (the cockpit, instruments, text: [direct3d.md](direct3d.md#what-a-run-shows)) laid over them, upscaled. **Done (16 December):** the fork's enhanced rendering (`hle_d3d_render_size`, a flip-time composite, `win32hle-d3d-dx3` `e75a478`; software scale first and window size, as Andrei settled) and `--hires WxH` / `--hires-shot` here; [direct3d.md](direct3d.md#drawn-bigger-higher-resolutions) has the measurements. The GPU back ends behind the same seam are the later step.
-- **Widescreen:** a wider view, not a stretched one. The game projects its vertices for 640 × 480 itself, so its projection and view rectangle are widened, with its clipping and culling. The 640-wide cockpit stays centred; its sides get plain panel extensions (Andrei's choice, 16 December). **Done (16 December):** 10 hooks around lifted functions (`src/replace/`, [replacements.md](replacements.md#widescreen-hooks)) + 44 confirmed symbols in `symbols/hellbender_retail.csv`; `pcrecomp` `win32hle-d3d-dx3` `f4a8386` (`hle_d3d_render_wide`, `hle_d3d_composite_hook`, `screen.c` picture-hook aspect scaling); and `--wide` + plain metallic cockpit side panels (`src/linux/wide_panel.c`) here ([direct3d.md](direct3d.md#wider-view-hor-widescreen)).
+- **Widescreen:** a wider view, not a stretched one. The game projects its vertices for 640 × 480 itself, so its projection and view rectangle are widened, with its clipping and culling. The 640-wide cockpit stays centred; its sides get plain panel extensions (Andrei's choice, 16 December). **Done (16 December):** 10 hooks around lifted functions (`src/replace/`, [replacements.md](replacements.md#widescreen-hooks)) + 44 confirmed symbols in `symbols/hellbender_retail.csv`; `pcrecomp` `win32hle-d3d-dx3` `f4a8386` (`hle_d3d_render_wide`, `hle_d3d_composite_hook`, `screen.c` picture-hook aspect scaling); and `--wide` + plain metallic cockpit side panels (`src/portable/wide_panel.c`) here ([direct3d.md](direct3d.md#wider-view-hor-widescreen)).
 
 ## How the work is done
 
@@ -301,7 +404,7 @@ After 8, the next milestones come from the roadmap's Phase 3: the SDL3 platform 
 
 ## Done so far
 
-- Hor+ widescreen (Phase 3, second of Andrei's two goals, 16 December): `--direct3d --wide` (defaulting to 1280 × 720, or any wider `--hires WxH`: checked at 1280 × 720, 1280 × 800, 1680 × 720, 1920 × 1080, plus 4:3 graceful fallback). 10 hooks in `src/replace/` widen `[0x5B3650]` (`proj_half_w`) so `0x429F00` derives exact Hor+ horizontal aspect while keeping vertical FOV and 4:3 pixel scale identical, add `+1024<<16` `sx` bias across `0x42A690`/`0x42A8C0`/`0x437F90` so negative `x < 0` clears bit-31 outcode checks, widen `0x404440`/`0x404380` fill quads, suppress `0x451210`'s 1px 4:3 border lines, bounds-guard CPU-2D stars/rain (`0x485760`/`0x484F00`), and latch per-frame cockpit visibility in `0x420A60`; 44 new confirmed symbols added to `symbols/hellbender_retail.csv`. The fork's `f4a8386` adds `hle_d3d_render_wide`, `hle_d3d_composite_hook`, centred pure-2D black pillars, and `screen.c` picture-hook aspect scaling (27/27 selftests + ASan/UBSan pass). `src/linux/wide_panel.c` extends the top visor and bottom console with plain dark-steel side panels strictly when the full cockpit draws, leaving the 3D canopy unobstructed and zero leakage on title/briefing/movies/HUD-only/HUD-off/chase. Checked: `--wide` off matches `OHB_LIFTED=1` and `--hires 1280x960` byte-for-byte; two `--wide` replays repeat identically; `flight44` 16:9 centre strip matches 4:3 `960 × 720` at 98.89% exact / 100.00% within one 565 step.
+- Hor+ widescreen (Phase 3, second of Andrei's two goals, 16 December): `--direct3d --wide` (defaulting to 1280 × 720, or any wider `--hires WxH`: checked at 1280 × 720, 1280 × 800, 1680 × 720, 1920 × 1080, plus 4:3 graceful fallback). 10 hooks in `src/replace/` widen `[0x5B3650]` (`proj_half_w`) so `0x429F00` derives exact Hor+ horizontal aspect while keeping vertical FOV and 4:3 pixel scale identical, add `+1024<<16` `sx` bias across `0x42A690`/`0x42A8C0`/`0x437F90` so negative `x < 0` clears bit-31 outcode checks, widen `0x404440`/`0x404380` fill quads, suppress `0x451210`'s 1px 4:3 border lines, bounds-guard CPU-2D stars/rain (`0x485760`/`0x484F00`), and latch per-frame cockpit visibility in `0x420A60`; 44 new confirmed symbols added to `symbols/hellbender_retail.csv`. The fork's `f4a8386` adds `hle_d3d_render_wide`, `hle_d3d_composite_hook`, centred pure-2D black pillars, and `screen.c` picture-hook aspect scaling (27/27 selftests + ASan/UBSan pass). `src/portable/wide_panel.c` extends the top visor and bottom console with plain dark-steel side panels strictly when the full cockpit draws, leaving the 3D canopy unobstructed and zero leakage on title/briefing/movies/HUD-only/HUD-off/chase. Checked: `--wide` off matches `OHB_LIFTED=1` and `--hires 1280x960` byte-for-byte; two `--wide` replays repeat identically; `flight44` 16:9 centre strip matches 4:3 `960 × 720` at 98.89% exact / 100.00% within one 565 step.
 - Higher resolutions, about twice as fast (16 December): the CPU's drawing is found where DirectDraw lets the CPU at the screen, not around every polygon (the fork's `1fc5d0d`); the same pictures, byte for byte, in 160 s instead of 292 for a 25-second replay at 1280 × 960.
 - Replays repeat exactly (PR #13): the game's thread has an arena of the replay heap to itself. A thread entering the game's code for the first time had taken its thread block from the game's lists at a varying moment, and shuffled the game's next blocks (about one run in three here, more under WSL).
 - Settings (PR #14): `system\HELLBEND.INI` written in place (the fork's `007d9dd`; it had grown to 12,000 lines and options never came back), the host's own answers kept out of it, and the docs naming the file the game opens.

@@ -30,8 +30,6 @@
 #include <pthread.h>
 #include <stdio.h>
 #include <string.h>
-#include <sys/syscall.h>
-#include <unistd.h>
 
 #include "win32hle.h"
 #include "replay.h"
@@ -54,11 +52,9 @@ static int on(void) { return replay_on() && !g_failed; }
 static int mine(const void *u) {
     return g_base && (const uint8_t *)u >= g_base + HDR && (const uint8_t *)u < g_base + GH_SIZE;
 }
-static int arena_of_thread(void) {
-    static __thread int a = -1;
-    if (a < 0) a = syscall(SYS_gettid) == getpid() ? 0 : 1;
-    return a;
-}
+static __thread int t_first;             /* the process's first thread, the game's own */
+void replay_heap_first_thread(void) { t_first = 1; }
+static int arena_of_thread(void) { return !t_first; }
 static int arena_of(const void *b) { return (const uint8_t *)b >= g_base + GH_OTHER; }
 static uint32_t *hdr(void *u) { return (uint32_t *)((uint8_t *)u - HDR); }
 

@@ -1,5 +1,5 @@
 /*
- * d3d_draw.c - draw a --d3d-record (src/linux/d3d_record.c) off screen
+ * d3d_draw.c - draw a --d3d-record (src/portable/d3d_record.c) off screen
  * with OpenGL 3.3: the runtime's software rasteriser (pcrecomp's
  * d3d_raster.c) transcribed, its vertex stage as d3d_vulkan.c's
  * d3d.vert has it, the batches replayed as IDirect3DDevice::Execute runs

@@ -1,20 +1,29 @@
 # One-click setup for the Hellbender static recompilation.
-# Run it by double-clicking Setup.cmd in the repo folder; the README's
-# "Step by step" is the same thing by hand, command for command.
+# Run it by double-clicking Setup.cmd in the repo folder, or Setup-64bit.cmd
+# for the 64-bit program; the README's "Step by step" is the same thing by
+# hand, command for command.
 #
 # It checks the tools, links your copy of the game (your Hellbender folder,
 # with HELLBEND.EXE and its PODs) as game\, catalogs HELLBEND.EXE, lifts it to
 # C, builds build\hellbender.exe and leaves a shortcut to it in this folder. Catalog and lift
 # reuse successful results unless -Force is set. The build is incremental. Everything it does goes to setup.log.
 #
+#   -X64                                     the 64-bit program on SDL3 instead: build-windows\hellbender.exe
 #   -GameDir <folder with HELLBEND.EXE>      skip the question (-Game works too)
 #   -Yes                                     answer yes to every install question
+#
+# The two programs share the game folder, the catalog and the lift, and can
+# both be set up. The 32-bit one is compiled with Visual Studio's C++ tools;
+# the 64-bit one with zig, CMake and Ninja, three Python packages.
 #
 # The toolkit is ..\pcrecomp on win32hle-d3d-dx3 (PCRECOMP
 # overrides it). Under recomp-launcher (RECOMP_LAUNCHER=1) it never waits for
 # Enter, and exit code 0 means the shortcut is there.
-param([switch]$Force, [switch]$Yes, [Alias('Game')][string]$GameDir = "")
+param([switch]$Force, [switch]$Yes, [switch]$X64, [Alias('Game')][string]$GameDir = "")
 $Game = $GameDir
+$Exe = 'build\hellbender.exe'
+$Name = 'Hellbender'
+if ($X64) { $Exe = 'build-windows\hellbender.exe'; $Name = 'Hellbender 64-bit' }
 
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
@@ -33,7 +42,7 @@ function Step($n, $t) { Write-Host ""; Say "[$n/5] $t" 'Cyan' }
 function Pause-End { if (-not $Yes -and $env:RECOMP_LAUNCHER -ne '1') { Read-Host "Press Enter to close" | Out-Null } }
 function Fail($t) {
   Say ""; Say "Setup stopped: $t" 'Red'
-  Say "The details are in $Log. Fix that and run Setup.cmd again; finished steps are skipped." 'Yellow'
+  Say "The details are in $Log. Fix that and run setup again; finished steps are skipped." 'Yellow'
   Pause-End; exit 1
 }
 trap { Fail "$_" }
@@ -58,7 +67,7 @@ function Run($what, [string[]]$cmd) {
 }
 
 if ($env:RECOMP_LAUNCHER -ne '1') { Clear-Host }
-Say "Hellbender: static recompilation setup" 'White'
+Say "Hellbender: static recompilation setup$(if ($X64) { ', the 64-bit program' })" 'White'
 Say "You need your own Hellbender (see the README), and about 2 GB free."
 
 # ---------------------------------------------------------------- tools
@@ -98,17 +107,20 @@ if ((Exec ($pyargs + @('-c', 'import pefile, capstone'))) -ne 0) {
   Run "Installing pefile and capstone" ($pyargs + @('-m', 'pip', 'install', '--user', 'pefile', 'capstone'))
 }
 
+function Need-Git($for) {
+  if (Get-Command git -ErrorAction SilentlyContinue) { return }
+  if (-not (Ask "  git is needed to fetch $for. Install Git for Windows now (winget, about 60 MB)?")) { Fail "git is needed to fetch $for." }
+  if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { Fail "winget is missing. Install Git for Windows yourself." }
+  Exec @('winget', 'install', '-e', '--id', 'Git.Git', '--accept-package-agreements', '--accept-source-agreements') | Out-Null
+  Refresh-Path
+  if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Fail "Git did not install. Install Git for Windows yourself." }
+}
+
 $PcrecompUrl = if ($env:PCRECOMP_URL) { $env:PCRECOMP_URL } else { 'https://github.com/CodaLilitari/pcrecomp' }
 $PcrecompBranch = if ($env:PCRECOMP_BRANCH) { $env:PCRECOMP_BRANCH } else { 'win32hle-d3d-dx3' }
 if (-not (Test-Path (Join-Path $Toolkit 'tools\lift\lift32.py'))) {
   Say "  The pcrecomp toolkit is not beside this folder ($Toolkit)."
-  if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
-    if (-not (Ask "  git is needed to fetch it. Install Git for Windows now (winget, about 60 MB)?")) { Fail "git is needed to fetch pcrecomp." }
-    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { Fail "winget is missing. Install Git for Windows yourself." }
-    Exec @('winget', 'install', '-e', '--id', 'Git.Git', '--accept-package-agreements', '--accept-source-agreements') | Out-Null
-    Refresh-Path
-    if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Fail "Git did not install. Install Git for Windows yourself." }
-  }
+  Need-Git 'pcrecomp'
   if (-not (Ask "  Download it now (git, about 20 MB)?")) { Fail "pcrecomp is required at $Toolkit." }
   Run "Cloning pcrecomp ($PcrecompUrl @ $PcrecompBranch)" @('git', 'clone', '--depth', '1', '-b', $PcrecompBranch, $PcrecompUrl, $Toolkit)
 }
@@ -123,6 +135,8 @@ $need = @(@('the headless desktop', 'runtime\native32\native32.c', 'native32_hea
           @('the CDDA BIN/CUE mixer', 'runtime\cdda\cdda.c', 'cdda_open'),
           @('the DirectPlay 1.0 SP', 'runtime\native32\dplay1_sp.c', 'dplay1_sp_set_bind'),
           @('the native32 Win11 stack fix', 'runtime\native32\native32.c', 'is_in_place_arg'))
+if ($X64) { $need += @(@('win32hle on Windows', 'runtime\win32hle\win\socket.c', 'WSAStartup'),
+                       @('the message boxes', 'runtime\win32hle\user32.c', 'p_MessageBox')) }
 function Missing { @($need | Where-Object {
   $f = Join-Path $Toolkit $_[1]
   -not ((Test-Path $f) -and (Select-String -Path $f -Pattern $_[2] -SimpleMatch -Quiet)) } | ForEach-Object { $_[0] }) }
@@ -147,15 +161,28 @@ function Find-VS {
   }
   return $null
 }
-if (-not (Find-VS)) {
-  Say "  Visual Studio 2022 with the C++ tools is not installed. The recompiled game is C, and this is the compiler."
-  if (-not (Ask "  Install the Visual Studio 2022 Build Tools with the C++ workload now (winget, about 3 GB)?")) { Fail "a C compiler (Visual Studio 2022 C++) is required." }
-  if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { Fail "winget is missing. Install Visual Studio 2022 Build Tools with 'Desktop development with C++' yourself." }
-  Exec @('winget', 'install', '-e', '--id', 'Microsoft.VisualStudio.2022.BuildTools', '--accept-package-agreements', '--accept-source-agreements',
-         '--override', '--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended') | Out-Null
-  if (-not (Find-VS)) { Fail "the Build Tools did not install. Install Visual Studio 2022 with 'Desktop development with C++' yourself." }
+if ($X64) {
+  # zig (a C compiler with Windows' headers and libraries), CMake and Ninja
+  # are Python packages; SDL3 comes from GitHub while it builds.
+  Need-Git 'SDL3'
+  $BuildWindows = $pyargs + @('tools\build_windows.py')
+  if ((Exec ($BuildWindows + @('--check'))) -ne 0) {
+    Say "  The C compiler (zig), CMake or Ninja are missing: Python packages, about 150 MB to download, 500 MB on disk."
+    if (-not (Ask "  Install them now (pip, for your user only)?")) { Fail "zig, CMake and Ninja are required." }
+    Run "Installing zig, CMake and Ninja" ($BuildWindows + @('--check', '--install'))
+  }
+  Say "  C compiler: zig"
+} else {
+  if (-not (Find-VS)) {
+    Say "  Visual Studio 2022 with the C++ tools is not installed. The recompiled game is C, and this is the compiler."
+    if (-not (Ask "  Install the Visual Studio 2022 Build Tools with the C++ workload now (winget, about 3 GB)?")) { Fail "a C compiler (Visual Studio 2022 C++) is required." }
+    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { Fail "winget is missing. Install Visual Studio 2022 Build Tools with 'Desktop development with C++' yourself." }
+    Exec @('winget', 'install', '-e', '--id', 'Microsoft.VisualStudio.2022.BuildTools', '--accept-package-agreements', '--accept-source-agreements',
+           '--override', '--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended') | Out-Null
+    if (-not (Find-VS)) { Fail "the Build Tools did not install. Install Visual Studio 2022 with 'Desktop development with C++' yourself." }
+  }
+  Say "  C compiler: $(Find-VS)"
 }
-Say "  C compiler: $(Find-VS)"
 
 # ---------------------------------------------------------------- the game
 # The game is linked, not copied: game\ is a junction to your install.
@@ -204,17 +231,18 @@ $liftArgs = @('run_lift.py')
 if ($Force) { $catalogArgs += '--force' } else { $liftArgs += '--if-needed' }
 Run "Checking the function catalog" ($pyargs + $catalogArgs)
 
-Step 4 "Recompiling to C, then building build\hellbender.exe (several minutes)"
+Step 4 "Recompiling to C, then building $Exe (several minutes)"
 Run "Checking the lift" ($pyargs + $liftArgs)
 $env:PCRECOMP = ($Toolkit -replace '\\', '/')
-Run "Compiling" @('cmd', '/d', '/c', "`"$Root\build.cmd`"")
+if ($X64) { Run "Compiling (the first time also SDL3, from GitHub, about 120 MB)" $BuildWindows }
+else { Run "Compiling" @('cmd', '/d', '/c', "`"$Root\build.cmd`"") }
 
 # ---------------------------------------------------------------- shortcut
 Step 5 "Making the shortcut"
-$lnk = Join-Path $Root 'Hellbender.lnk'
+$lnk = Join-Path $Root "$Name.lnk"
 $sh = New-Object -ComObject WScript.Shell
 $s = $sh.CreateShortcut($lnk)
-$s.TargetPath = Join-Path $Root 'build\hellbender.exe'
+$s.TargetPath = Join-Path $Root $Exe
 $s.Arguments = '--run'
 $s.WorkingDirectory = $Root
 $s.IconLocation = (Join-Path $Root 'game\HELLBEND.EXE') + ',0'
@@ -223,6 +251,6 @@ Say "  $lnk"
 
 if (-not (Test-Path $lnk)) { Fail "the shortcut was not made." }
 Write-Host ""
-Say "Done. Double-click 'Hellbender' in this folder to play." 'Green'
+Say "Done. Double-click '$Name' in this folder to play." 'Green'
 Pause-End
 exit 0

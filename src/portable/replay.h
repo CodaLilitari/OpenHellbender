@@ -7,6 +7,7 @@
 #include <stdint.h>
 
 void replay_pin_addresses(int argc, char **argv); /* first in main: restart without address randomisation */
+void replay_heap_first_thread(void);              /* in main: this thread is the game's own */
 int  replay_arg(int argc, char **argv, int *i);   /* 1 consumed, 0 unrelated, -1 invalid */
 int  replay_on(void);
 int  replay_open_outputs(void);                    /* before chdir, 0 on error */

@@ -1,10 +1,11 @@
 /*
- * config_linux.c - hellbender-recomp.ini persistence for the Linux host.
+ * config.c - hellbender-recomp.ini persistence for the portable host.
  *
- * Loads [display] and [pad] (also accepting Windows' [hellbender] section for
- * pad=) on startup before chdir(game_dir), lets CLI flags override the active
- * session without clobbering saved values, and writes updated settings back on
- * F10 / F11 / F12 changes.
+ * Loads [display], [pad] and the mouse's keys in [hellbender] (whose pad= the
+ * 32-bit Windows host writes, and which counts where [pad] has none) on
+ * startup before chdir(game_dir), lets CLI flags override the active session
+ * without clobbering saved values, and writes updated settings back on F10 /
+ * F11 / F12 changes.
  */
 #define _GNU_SOURCE
 #include <ctype.h>
@@ -17,14 +18,8 @@
 #include <strings.h>
 #include <unistd.h>
 
-typedef struct {
-    int  width;
-    int  height;
-    char scale[16];     /* sharp | smooth | crt | nearest | integer */
-    int  bars_blur;     /* 1 = blur, 0 = black */
-    int  fullscreen;    /* 0 or 1 */
-    int  pad_enabled;   /* 1 or 0 */
-} hb_config_t;
+#include "config.h"
+#include "os.h"
 
 static char g_ini_path[PATH_MAX];
 
@@ -49,6 +44,17 @@ int hb_config_valid_scale(const char *s) {
     return 0;
 }
 
+int hb_config_valid_view(const char *s) {
+    return s && (!strcasecmp(s, "classic") || !strcasecmp(s, "direct3d") || !strcasecmp(s, "wide"));
+}
+
+/* A word of the settings, in lower case. */
+static void set_word(char *out, size_t room, const char *val) {
+    size_t i = 0;
+    for (; i < room - 1 && val[i]; i++) out[i] = (char)tolower((unsigned char)val[i]);
+    out[i] = 0;
+}
+
 void hb_config_defaults(hb_config_t *cfg) {
     if (!cfg) return;
     memset(cfg, 0, sizeof *cfg);
@@ -57,7 +63,11 @@ void hb_config_defaults(hb_config_t *cfg) {
     snprintf(cfg->scale, sizeof cfg->scale, "%s", "sharp");
     cfg->bars_blur = 1;
     cfg->fullscreen = 0;
+    snprintf(cfg->view, sizeof cfg->view, "%s", "classic");
+    cfg->lines = 720;
     cfg->pad_enabled = 1;
+    cfg->mouse = 1;
+    cfg->mouse_speed = 100;
 }
 
 static void ensure_path(void) {
@@ -123,17 +133,28 @@ int hb_config_load(hb_config_t *cfg) {
                 int w, h;
                 if (hb_config_parse_res(val, &w, &h)) cfg->width = w, cfg->height = h;
             } else if (!strcasecmp(key, "scale")) {
-                if (hb_config_valid_scale(val)) {
-                    for (size_t i = 0; i < sizeof cfg->scale - 1 && val[i]; i++)
-                        cfg->scale[i] = (char)tolower((unsigned char)val[i]), cfg->scale[i + 1] = 0;
-                }
+                if (hb_config_valid_scale(val)) set_word(cfg->scale, sizeof cfg->scale, val);
             } else if (!strcasecmp(key, "bars")) {
                 if (!strcasecmp(val, "blur")) cfg->bars_blur = 1;
                 else if (!strcasecmp(val, "black")) cfg->bars_blur = 0;
                 else cfg->bars_blur = parse_bool(val, cfg->bars_blur);
             } else if (!strcasecmp(key, "fullscreen")) {
                 cfg->fullscreen = parse_bool(val, cfg->fullscreen);
+            } else if (!strcasecmp(key, "view")) {
+                if (hb_config_valid_view(val)) set_word(cfg->view, sizeof cfg->view, val);
+            } else if (!strcasecmp(key, "lines")) {
+                int v = atoi(val);
+                if (v >= 480 && v <= 4320) cfg->lines = v;
             }
+        } else if (!strcasecmp(sec, "hellbender") && !strcasecmp(key, "mouse")) {
+            cfg->mouse = parse_bool(val, cfg->mouse);
+        } else if (!strcasecmp(sec, "hellbender") && !strcasecmp(key, "mouse_look")) {
+            cfg->mouse_look = parse_bool(val, cfg->mouse_look);
+        } else if (!strcasecmp(sec, "hellbender") && !strcasecmp(key, "mouse_invert")) {
+            cfg->mouse_invert = parse_bool(val, cfg->mouse_invert);
+        } else if (!strcasecmp(sec, "hellbender") && !strcasecmp(key, "mouse_speed")) {
+            int v = atoi(val);
+            if (v) cfg->mouse_speed = v < 25 ? 25 : v > 400 ? 400 : v;
         } else if (!strcasecmp(sec, "pad") || (!have_pad && !strcasecmp(sec, "hellbender"))) {
             if (!strcasecmp(key, "pad") || !strcasecmp(key, "enabled")) {
                 cfg->pad_enabled = parse_bool(val, cfg->pad_enabled);
@@ -148,22 +169,60 @@ int hb_config_load(hb_config_t *cfg) {
     return 1;
 }
 
-/* Keep Windows settings, comments and unknown keys. Emit each set of
- * Linux keys once, even if an older INI contains duplicate sections. */
+/* A line of any length, its newline included, in *line (freed by the
+ * caller); 0 at the end. */
+static int read_line(char **line, size_t *room, FILE *f) {
+    size_t n = 0;
+    for (;;) {
+        if (*room - n < 128) {
+            char *more = realloc(*line, *room + 256);
+            if (!more) return 0;
+            *line = more, *room += 256;
+        }
+        if (!fgets(*line + n, (int)(*room - n), f)) return n != 0;
+        n += strlen(*line + n);
+        if (n && (*line)[n - 1] == '\n') return 1;
+    }
+}
+
+/* The keys that are this host's, by section. The other host's settings,
+ * comments and unknown keys stay. */
+enum { SEC_DISPLAY = 1, SEC_PAD = 2, SEC_HELLBENDER = 4 };
+static int section_of(const char *name) {
+    return !strcasecmp(name, "display") ? SEC_DISPLAY : !strcasecmp(name, "pad") ? SEC_PAD
+         : !strcasecmp(name, "hellbender") ? SEC_HELLBENDER : 0;
+}
+static int is_ours(int section, const char *key) {
+    static const struct { int section; const char *key; } ours[] = {
+        { SEC_DISPLAY, "resolution" }, { SEC_DISPLAY, "scale" }, { SEC_DISPLAY, "bars" }, { SEC_DISPLAY, "fullscreen" },
+        { SEC_DISPLAY, "view" }, { SEC_DISPLAY, "lines" },
+        { SEC_PAD, "pad" }, { SEC_PAD, "enabled" },
+        { SEC_HELLBENDER, "mouse" }, { SEC_HELLBENDER, "mouse_look" }, { SEC_HELLBENDER, "mouse_invert" },
+        { SEC_HELLBENDER, "mouse_speed" },
+    };
+    for (unsigned i = 0; i < sizeof ours / sizeof *ours; i++)
+        if (ours[i].section == section && !strcasecmp(ours[i].key, key)) return 1;
+    return 0;
+}
+/* Each set once, even if an older INI has a section twice. */
 static void write_section(FILE *f, int section, const hb_config_t *cfg) {
-    if (section == 1)
-        fprintf(f, "[display]\nresolution=%dx%d\nscale=%s\nbars=%s\nfullscreen=%d\n",
+    if (section == SEC_DISPLAY)
+        fprintf(f, "[display]\nresolution=%dx%d\nscale=%s\nbars=%s\nfullscreen=%d\nview=%s\nlines=%d\n",
                 cfg->width, cfg->height, cfg->scale[0] ? cfg->scale : "sharp",
-                cfg->bars_blur ? "blur" : "black", cfg->fullscreen != 0);
-    else
+                cfg->bars_blur ? "blur" : "black", cfg->fullscreen != 0,
+                cfg->view[0] ? cfg->view : "classic", cfg->lines);
+    else if (section == SEC_PAD)
         fprintf(f, "[pad]\npad=%d\n", cfg->pad_enabled != 0);
+    else
+        fprintf(f, "[hellbender]\nmouse=%d\nmouse_look=%d\nmouse_invert=%d\nmouse_speed=%d\n",
+                cfg->mouse != 0, cfg->mouse_look != 0, cfg->mouse_invert != 0, cfg->mouse_speed);
 }
 
 static int update_ini(FILE *in, FILE *out, const hb_config_t *cfg) {
     char *line = NULL;
     size_t capacity = 0;
     int section = 0, written = 0;
-    while (in && getline(&line, &capacity, in) >= 0) {
+    while (in && read_line(&line, &capacity, in)) {
         char *copy = strdup(line);
         if (!copy) { free(line); return 0; }
         char *s = trim(copy), *end;
@@ -171,7 +230,7 @@ static int update_ini(FILE *in, FILE *out, const hb_config_t *cfg) {
         if (*s == '[' && (end = strchr(s, ']'))) {
             *end = 0;
             s = trim(s + 1);
-            section = !strcasecmp(s, "display") ? 1 : !strcasecmp(s, "pad") ? 2 : 0;
+            section = section_of(s);
             if (section && !(written & section)) {
                 write_section(out, section, cfg);
                 written |= section;
@@ -179,21 +238,16 @@ static int update_ini(FILE *in, FILE *out, const hb_config_t *cfg) {
             }
         } else if (section && (end = strchr(s, '='))) {
             *end = 0;
-            s = trim(s);
-            if (section == 1)
-                keep = strcasecmp(s, "resolution") && strcasecmp(s, "scale") &&
-                       strcasecmp(s, "bars") && strcasecmp(s, "fullscreen");
-            else
-                keep = strcasecmp(s, "pad") && strcasecmp(s, "enabled");
+            keep = !is_ours(section, trim(s));
         }
         free(copy);
         if (keep) fputs(line, out);
     }
     free(line);
     if (in && (!feof(in) || ferror(in))) return 0;
-    for (int k = 1; k <= 2; k++) {
+    for (int k = SEC_DISPLAY; k <= SEC_HELLBENDER; k *= 2) {
         if (written & k) continue;
-        if (in || k == 2) fputc('\n', out);
+        if (in || k != SEC_DISPLAY) fputc('\n', out);
         write_section(out, k, cfg);
     }
     return !ferror(out);
@@ -214,11 +268,13 @@ int hb_config_save(const hb_config_t *cfg) {
         if (fd >= 0) { close(fd); unlink(tmp); }
         goto failed;
     }
+#ifndef _WIN32
     struct stat st;
     if (in && !fstat(fileno(in), &st)) fchmod(fd, st.st_mode & 0777);
+#endif
     int ok = update_ini(in, out, cfg);
     if (in) fclose(in);
-    if (fclose(out) || !ok || rename(tmp, path)) {
+    if (fclose(out) || !ok || os_replace(tmp, path)) {
         unlink(tmp);
         goto failed;
     }

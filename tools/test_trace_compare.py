@@ -12,7 +12,7 @@ else:
     import trace_compare
 
 
-HEADER = ('# OpenHellbender frame log 2: frame, virtual ms, picture hash, data hash '
+HEADER = ('# OpenHellbender frame log 3: frame, virtual ms, picture hash, data hash '
           '(FNV-1a 64), watched: 0050CC58 0050CC5C 005112E8\n')
 ROW1 = '1 12.000 2a12e942562a4c58 7706d778cf07e854 0 0 484\n'
 ROW2 = '2 12.100 0011223344556677 8899aabbccddeeff -2147483648 2147483647 484\n'

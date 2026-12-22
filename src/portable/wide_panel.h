@@ -1,6 +1,6 @@
 /*
  * wide_panel.h - Plain metallic cockpit side-panel extensions for Hor+
- * widescreen Direct3D frames (src/linux/wide_panel.c).
+ * widescreen Direct3D frames (src/portable/wide_panel.c).
  */
 #ifndef OPENHELLBENDER_WIDE_PANEL_H
 #define OPENHELLBENDER_WIDE_PANEL_H

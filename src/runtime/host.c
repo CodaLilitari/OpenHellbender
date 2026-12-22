@@ -340,14 +340,12 @@ static HWND WINAPI hb_CreateDialogIndirectParamA(HINSTANCE hi, LPCDLGTEMPLATEA t
 /* The game's settings, in the log. [Graphics] autoFullScreen is 0 under the
  * presenter and with --windowed (a mission stays in the window: the game's
  * full screen is DirectDraw's exclusive mode), and [Control] joystickActive
- * is 1 with the pad or the mouse (pad.c, which also takes the arrows' scan
- * codes from [Control]). */
+ * is JOYSTICK with the pad or the mouse (pad.c). */
 static int g_windowed;
 static UINT WINAPI hb_GetPrivateProfileIntA(LPCSTR sec, LPCSTR key, INT def, LPCSTR file) {
     UINT r = GetPrivateProfileIntA(sec, key, def, file);
     if ((g_windowed || !g_classic) && key && !_stricmp(key, "autoFullScreen")) r = 0;   /* the presenter's F11 */
-    if (key && !_stricmp(key, "joystickActive") && pad_active()) r = 1;
-    if (key && sec && !_stricmp(sec, "Control")) pad_bind(key, r);   /* the arrows' scan codes */
+    if (key && !_stricmp(key, "joystickActive") && pad_active()) r = JOYSTICK;
     printf("[ini] [%s] %s = %u\n", sec ? sec : "", key ? key : "", r);
     return r;
 }
@@ -357,11 +355,20 @@ static UINT WINAPI hb_GetPrivateProfileIntA(LPCSTR sec, LPCSTR key, INT def, LPC
  * "intro.smk"), the CD's system\Story; startupPodName and gamePodName the
  * two archives (GAME.POD stays on the CD in a small install). A copied game
  * folder has CDROMPath empty, and any of them can name a drive that is gone:
- * then the game folder's own copy is answered, when it has one. */
+ * then the game folder's own copy is answered, when it has one.
+ * helpFileName: the game copies it over MFC's own name for the help
+ * file (0x455AF0), which has room for the one beside the program and no more.
+ * A longer path, or one that is not there (an .ini from another PC), is
+ * answered empty: the game then takes the file beside the program. */
 static DWORD WINAPI hb_GetPrivateProfileStringA(LPCSTR sec, LPCSTR key, LPCSTR def, LPSTR out, DWORD n, LPCSTR file) {
     DWORD r = GetPrivateProfileStringA(sec, key, def, out, n, file);
     const char* want = NULL;
     char p[MAX_PATH];
+    if (key && out && n && !_stricmp(key, "helpFileName") &&
+        (r > strlen(g_game_dir) + strlen("\\HELLBEND.HLP") || GetFileAttributesA(out) == INVALID_FILE_ATTRIBUTES)) {
+        *out = 0;
+        return 0;
+    }
     if (!sec || !key || !out || !n || _stricmp(sec, "CD-ROM")) return r;
     if (!_stricmp(key, "CDROMPath")) want = "system\\Story";
     else if (!_stricmp(key, "startupPodName")) want = "system\\STARTUP.POD";

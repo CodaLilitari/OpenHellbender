@@ -1,7 +1,12 @@
 # Usage
 
-Most runtime options are shared across Windows (`build\hellbender.exe`) and
-Linux (`build-linux/hellbender`):
+There are two programs, and most options are shared:
+
+- **64-bit**, on SDL3 (`src/portable`): `build-linux/hellbender` on Linux and
+  `build-windows\hellbender.exe` on Windows. Everything new goes here:
+  Direct3D, higher resolutions, widescreen, replays.
+- **32-bit Windows** (`src/runtime`): `build\hellbender.exe`, through Windows'
+  own DLLs.
 
 ```text
 --run                              launch the game (omitting it performs a map+bind dry run)
@@ -10,28 +15,32 @@ Linux (`build-linux/hellbender`):
 --scale MODE                       sharp | smooth | crt | nearest | integer
 --bars MODE                        blur | black
 --fullscreen | --windowed          override fullscreen state for this run
---classic                          (Windows) use the original 1996 Win32 windows
---start MODE                       (Linux) dialog (default: drawn Quick Config 265) | menu | new |
+--classic                          (32-bit) use the original 1996 Win32 windows
+--direct3d | --software            (64-bit) the game's own Direct3D renderer, or its software one
+--hires WxH, --wide                (64-bit) Direct3D's 3D at that size, and widescreen (below)
+--start MODE                       (64-bit) dialog (default: drawn Quick Config 265) | menu | new |
                                    multiplayer | restore | demo | close
---save NAME                        (Linux) deterministic data/NAME.hel for Save/Restore (interactive
+--save NAME                        (64-bit) deterministic data/NAME.hel for Save/Restore (interactive
                                    runs without --save open a drawn Win95 file dialog)
 --cue FILE.cue                     Redbook BIN/CUE image for CD audio (also auto-detects *.cue in game/)
---no-pad                           disable XInput / SDL3 gamepad provider
---no-mouse                         (Windows) no flying with the mouse (F10 > Mouse; [hellbender] mouse=0)
+--no-pad                           no gamepad
+--no-mouse                         no flying with the mouse (F10 > Mouse; [hellbender] mouse=0)
 --mp-host HOST                     DirectPlay 1.0 discovery/join host IP (or env HB_MP_HOST)
 --mp-port PORT                     DirectPlay 1.0 TCP port, UDP on port+1 (default 2300; env HB_MP_PORT)
 --mp-bind ADDR                     DirectPlay 1.0 host bind address (default 127.0.0.1; use 0.0.0.0 for LAN; env HB_MP_BIND)
---native-dplay                     (Windows) bypass built-in DirectPlay 1.0 SP and load retail dpwsock.dll
+--native-dplay                     (32-bit) bypass built-in DirectPlay 1.0 SP and load retail dpwsock.dll
 --wav FILE.wav                     record game audio to a WAV file (exact RIFF/data headers)
 ```
 
 In-game controls: `F2` New Game, `Enter` Begin Mission, `Esc` skip movie /
 End Game in flight, `Arrows` pitch/yaw, `X`/`Z` throttle, `Space` fire,
-`Ctrl+S` save, `F4`/`F11`/`Alt+Enter` fullscreen, `F10` remaster settings,
-`F12` cycle scaling filter.
+`F3` pause, `Ctrl+S` save, `Ctrl+R` resume a saved game,
+`F4`/`F11`/`Alt+Enter` fullscreen, `F10` remaster settings, `F12` cycle
+scaling filter. The game stands still while one of its menus or windows is
+open, as on Windows.
 
-The mouse flies the ship on Windows (the game itself never had mouse
-control). In flight the pointer becomes a cross held in the window, and the
+The mouse flies the ship (the retail game has no mouse control). In flight
+the pointer becomes a cross held in the window, and the
 ship turns toward it: on the crosshair it flies straight, and the farther the
 pointer is from it the faster it turns. The left button fires, the right one
 picks the next weapon, the wheel moves the throttle, and the middle button
@@ -39,26 +48,62 @@ puts the pointer back on the crosshair. Menus, dialogs, Alt+Tab and the pause
 give the pointer back. `F10 > Mouse` turns it off, inverts it, sets its speed,
 or switches to turning as the mouse moves, with the pointer hidden (saved in
 `hellbender-recomp.ini`'s `[hellbender]`: `mouse`, `mouse_look`,
-`mouse_invert`, `mouse_speed` in percent). It works through the game's own
-joystick code, together with the pad and the arrows, which keep flying the
-ship when the game reads the joystick.
+`mouse_invert`, `mouse_speed` in percent).
 
-Headless & automated test options (supported on both hosts):
+The mouse and the pad fly through the game's own joystick code, as its
+Joystick controls (`[Control] joystickActive` 2), so the ship turns as far as
+the stick is: 50 degrees a second at half way, 100 at the whole. Its Gamepad
+controls (1), which the hosts used before 21 December, take a stick as four
+keys, with nothing up to half way and the whole turn past it. The arrows fly
+the ship beside either, with their own way of growing: the whole turn after
+half a second.
 
-- `--headless`: run on a private desktop (Windows) or dummy SDL driver (Linux).
-- `--mute` (or `PCRECOMP_MUTE=1` on Windows): silence audio output.
-- `--watchdog S`: stop cleanly after `S` seconds.
-- `--shot S FILE`: save a screenshot at second `S` (`.bmp` on Windows, `.ppm` on Linux).
+## Settings
+
+`F10` in the game, or `hellbender-recomp.ini`: in the folder the 64-bit
+program is started from (its shortcut starts it in the repository's), and
+beside `build\hellbender.exe` for the 32-bit one. Options on the command line
+count for that run only.
+
+- **Scaling, sidebars, full screen, resolution**, for the window's picture:
+  `[display] scale`, `bars`, `fullscreen` and `resolution`.
+- **3D view** (64-bit, from the next run): `[display] view=classic` (the
+  game's software renderer), `direct3d` (4:3) or `wide` (as wide as the
+  screen), and `lines`, the height Direct3D draws at, 720 unless set. `wide`
+  at 1080 lines on a 16:9 screen is `--direct3d --wide --hires 1920x1080`.
+  Direct3D is drawn by the processor for now, so more lines cost speed.
+- **Gamepad and mouse**: `[pad] pad`, and `[hellbender]` as above.
+
+Double-clicked, or started from its shortcut, the 64-bit Windows program has
+no console: it writes its log to `hellbender.log` in the folder it starts in,
+and shows a message when it cannot start. The log starts with the Windows
+functions the runtime does not have (`[pe] not implemented`, 88 of the 507 the
+game names, for printing, metafiles and the like). The game does not call them
+in any path tried; one that is called ends the program, and the log's last
+lines say which.
+
+## Scripted runs
+
+Both programs take these:
+
+- `--headless`: run on a private desktop (32-bit) or SDL's dummy driver (64-bit).
+  In 64 bits a message box is not shown then: it goes to the log and is
+  answered Cancel, No or Abort where it can be.
+- `--mute` (or `PCRECOMP_MUTE=1`, 32-bit): silence audio output.
+- `--watchdog S`: stop cleanly after `S` seconds, exit code 4. (3 is a crash,
+  with the place in the log. When the game leaves by itself the code is the
+  game's own, whatever its last message carried: 0 and 65 have been seen.)
+- `--shot S FILE`: save a screenshot at second `S` (`.bmp`, 32-bit; `.ppm`, 64-bit).
 - `--key VK@S[:MS]`: press (or hold for `MS` ms) virtual key `VK` at second `S`.
 - `--type TEXT@S`: type characters at second `S` (e.g. cheat codes such as `STEROID`, `IMSTUCK`, `AUNTEM8`).
-- `--cmd ID@S`: (Windows) post `WM_COMMAND` `ID` at second `S`.
+- `--cmd ID@S`: (32-bit) post `WM_COMMAND` `ID` at second `S`.
 - `--fake-pad S MS BUTTONS LX LY RX RY LT RT`: inject scripted gamepad input.
-- `--fake-mouse S MS VX VY BUTTONS`: (Windows) scripted mouse in flight, moving `VX`,`VY` pixels a second of a 640x480 window, `BUTTONS` held (1 left, 2 right, 4 middle).
-- `--windows`, `--trace`: (Linux) log window tree with shots / trace HLE calls.
+- `--fake-mouse S MS VX VY BUTTONS`: scripted mouse in flight, moving `VX`,`VY` pixels a second of a 640x480 window, `BUTTONS` held (1 left, 2 right, 4 middle).
+- `--windows`, `--trace`: (64-bit) log window tree with shots / trace HLE calls.
 
 ## Direct3D
 
-`--direct3d` (Linux) draws with the game's own Direct3D renderer, through the
+`--direct3d` (64-bit) draws with the game's own Direct3D renderer, through the
 DirectX 2 and 3 layer on pcrecomp's `win32hle-d3d-dx3` branch, instead of its
 software renderer. The game uses Direct3D only in its own full screen at 640
 × 480 ([direct3d.md](direct3d.md#when-it-is-used)), so the option sets the
@@ -66,7 +111,10 @@ runtime's flag (`hle_d3d_dx3`) and answers three of the game's settings as it
 reads them: `useDirect3D` 1, `autoFullScreen` 1 and `preferredDisplay` 2 (640
 × 480). `system\HELLBEND.INI` itself is not changed: the host does not write
 back the values it answers. The window shows the game's full
-screen scaled; F11 still toggles the window's own full screen.
+screen scaled; F11 still toggles the window's own full screen. For its file
+windows the game goes to its window and back, but after a cancelled Resume
+Game it stays there, as the original does, and draws in software: `F4`, or
+Full Screen in its View menu, brings Direct3D back.
 
 - Shots (`--shot`) and replays' pictures are the game's full screen when it
   has one: a Flip is a frame.
@@ -103,7 +151,7 @@ screen scaled; F11 still toggles the window's own full screen.
   view cleanly without distortion, and omitting `--wide` leaves all 4:3 paths
   unchanged. Non-headless windows open sized to `W × H` (clamped to the desktop
   if larger) with matching aspect scaling.
-- The Linux host accepts `--hires` dimensions from 1 to 8192 per side.
+- `--hires` takes dimensions from 1 to 8192 per side.
   Actual allocations depend on the machine's memory. The
   widescreen projection caps the half-width at 1280 for a height of 480,
   so `--wide` rejects ratios above 16:3. Widening also needs all ten
@@ -112,8 +160,8 @@ screen scaled; F11 still toggles the window's own full screen.
 
 On the cloud machine (two cores, no graphics card) mission 1 flies at about
 15 to 25 frames a second this way, a frame mostly three or four batches, drawn
-by the runtime's software rasteriser (its Vulkan back end is not turned on by
-this host yet).
+by the runtime's software rasteriser. Drawing it on the graphics card is the
+[next step](handoff.md).
 
 ## Tracing
 
@@ -170,7 +218,8 @@ build-linux-trace/hellbender --run --headless --mute --start new \
 ## Replays
 
 `--replay` runs the game on a virtual clock, so that two runs of one script
-are the same run, frame for frame (Linux host, any build):
+are the same run, frame for frame (the 64-bit program, on Linux and Windows,
+any build):
 
 ```sh
 K=""; for t in 6 8 10 12 14 16 18; do K="$K --key 0x1B@$t"; done
@@ -189,7 +238,7 @@ build-linux/hellbender --run --headless --mute --start new --key 0x0D@3 $K \
   clock passes the end of its 50 ms sleep, while the game's thread waits.
 - **Sound**: each waveOut buffer is done as soon as it is written; nothing
   plays.
-- **Memory**: the game's heap is one of its own (`src/linux/replay_heap.c`),
+- **Memory**: the game's heap is one of its own (`src/portable/replay_heap.c`),
   at `0x40000000`, its blocks handed out in the order the game asks and
   zeroed. The runtime's heap is the host's `malloc`, where a block lands and
   what it held before depend on the host's own allocations, its environment
@@ -205,9 +254,12 @@ build-linux/hellbender --run --headless --mute --start new --key 0x0D@3 $K \
   seconds, and happen on the game's thread; the run ends at the watchdog's
   second, exit code 4. The real watchdog stays, 20 times longer plus a
   minute, as a guard.
-- **Addresses**: the host restarts itself without address randomisation, so
-  the rest of memory (thread stacks, the runtime's own mappings) lands in the
-  same places each run too.
+- **Addresses**: in 64 bits all the game can point at is in one block of
+  4 GB, always at the same place. A 32-bit build restarts itself without
+  address randomisation for the same end.
+- **Sines**: the FPU's sine, cosine and arctangent, which every C library
+  rounds in its own way, are the project's own (`src/engine/math/trig.c`), so
+  Linux and Windows give the same log, byte for byte.
 - **`--frame-log FILE`**: a line a frame with its virtual time, a hash of the
   picture (the window's, or the game's full screen when it has one), a hash of the game's data and the dwords `--trace-dword`
   watches; `--state-dump F FILE` writes the game's data at frame `F`.
@@ -221,7 +273,8 @@ build-linux/hellbender --run --headless --mute --start new --key 0x0D@3 $K \
   and the `[CD-ROM]` paths always, `showQuickHelpFlag` when headless,
   `joystickActive` with a pad, and `useDirect3D` and `preferredDisplay`
   under `--direct3d`. A run leaves the file as it found it unless an option
-  is changed in the game; start comparable runs from the same copy.
+  is changed in the game, or there is a stick, whose range the game writes
+  down (`xStickMax` and the like); start comparable runs from the same copy.
 - `OHB_REPLAY_LOG=1` logs every message the game's thread takes, with its
   virtual time.
 

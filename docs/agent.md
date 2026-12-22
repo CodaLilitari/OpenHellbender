@@ -104,8 +104,8 @@ access, file selection, save management or network play.
 
 ## Reading an observation
 
-The [hook](../src/linux/agent.c) runs on the main game thread at the
-end of [advance](../src/linux/replay.c), after the clock, scripted
+The [hook](../src/portable/agent.c) runs on the main game thread at the
+end of [advance](../src/portable/replay.c), after the clock, scripted
 actions and other game threads have had their turn. A frame boundary
 or a timer increment can end a step. This keeps the game responsive in
 a menu that is presenting no frames. Steps can run past the time target
@@ -157,11 +157,14 @@ a partial message and an unknown button bit. A passive run and one paused
 for repeated image reads matched on the traced Linux i386 agent build.
 Both Direct3D batch logs also matched their passive runs.
 
-| Mode | Matching frames | End data hash |
-| --- | ---: | --- |
-| Software | 412 | `b9b74adbc5239376` |
-| Direct3D 4:3 | 416 | `ad4f6b5834b7d38e` |
-| Hor+ | 416 | `e5b406d011e33006` |
+| Mode | Matching frames | End data hash, 19 December | End data hash, 22 December |
+| --- | ---: | --- | --- |
+| Software | 412 | `b9b74adbc5239376` | `c9eb0b6a9fb0bd24` |
+| Direct3D 4:3 | 416 | `ad4f6b5834b7d38e` | `f03ee6da151e705e` |
+| Hor+ | 416 | `e5b406d011e33006` | `452921289962ac24` |
+
+The last column is the 64-bit host's, where the same three checks passed
+again. Its logs are version 3 ([what changed](traces.md)).
 
 With the agent option off, a separate traced build matched the camera
 reference for all 2,015 frames in the software mission-change test.
@@ -177,8 +180,12 @@ one-frame stepping, key release and stop. The test used MCP Python SDK
 | Mode | First pause | Coast picture after 1 s | Turn and accelerate after 1 s | Material index, coast / turn |
 | --- | ---: | --- | --- | --- |
 | Software | 311 | `0bbd656e97882fdd` | `73b6989c40886731` | 68 / 327 |
-| Direct3D 4:3 | 314 | `ee901ec0468288ea` | `47953837fb676a64` | 68 / 326 |
-| Hor+ | 314 | `1e572d6cca6a2359` | `7fd5eba8c87ed00e` | 68 / 326 |
+| Direct3D 4:3 | 314 | `8482050c97fb488f` | `7d6a6b1123a68cc2` | 68 / 326 |
+| Hor+ | 314 | `c9ec6b3325325283` | `843e5191ed741451` | 68 / 326 |
+
+The two Direct3D rows are the 64-bit host's (21 December). The 32-bit one's
+pictures were a step of colour away in a few pixels
+([why](handoff.md#sdl3-and-64-bits-on-linux-21-december-2026)).
 
 A Windows stdio client also negotiated protocol `2025-11-25` through
 WSL, discovered all five tools and received a 640 × 480 software PNG

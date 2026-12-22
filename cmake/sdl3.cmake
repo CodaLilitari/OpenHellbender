@@ -1,4 +1,4 @@
-# SDL3 and SDL3_ttf for the portable host (src/linux): the system's packages,
+# SDL3 and SDL3_ttf for the portable host (src/portable): the system's packages,
 # or, where there are none (Ubuntu 24.04), built into the program from their
 # release tags.
 #

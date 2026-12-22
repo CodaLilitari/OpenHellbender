@@ -193,7 +193,7 @@ but on the frame, not the window the game draws in:
 
 ## Linux: `runtime/win32hle`
 
-The same lifted C on pcrecomp's own Win32 (`src/linux/main.c`,
+The same lifted C on pcrecomp's own Win32 (`src/portable/main.c`,
 `build-linux.sh`), as [Fury3's](https://github.com/sp00nznet/fury3) Linux
 host: no Windows and no Wine. 350 of the game's 507 imports had an answer in
 win32hle when this began; the rest bind to stubs that name themselves when
@@ -422,7 +422,7 @@ fixed in `pcrecomp/runtime/win32hle` with regression tests in
   / `Ctrl+Shift+Tab` tab switching; `ShowOwnedPopups` + `WM_MDIDESTROY`
   (merged from `win32hle-mfc-quit`) allow clean `Game -> Exit` and `[X]`
   shutdown; `comctl32_ps`/`smack`/`dplay1` registrations are opt-in per-title
-  in `src/linux/main.c`; and `expand_tabs_clean()` expands `\t` to spaces in
+  in `src/portable/main.c`; and `expand_tabs_clean()` expands `\t` to spaces in
   `gdidc.c`.
 
 ### L13. Clean-Room Smacker (`SMK2`/`SMK4`) Movies
@@ -454,16 +454,16 @@ tone in Linux `--wav` capture and live `[cdaudio] play track 2` on Windows).
 
 ### L15. Linux Remaster Parity: Pad, High-Res, F10/INI, File Dialog & WAV Flush
 
-- **Gamepad (`src/linux/pad_linux.c`):** `SDL_GameController` with hotplug,
+- **Gamepad (`src/portable/pad.c`):** `SDL_GameController` with hotplug,
   16% deadzone, focus-neutral polling, `--no-pad`, and `--fake-pad`, wired
   through `hle_joy_set_provider()` to `winmm.c` (`joyGetNumDevs`,
   `joyGetDevCapsA`, `joyGetPos`, `joyGetPosEx`) with exact parity against
   Windows `src/runtime/pad.c`.
-- **Display & Settings (`src/linux/config_linux.c` + `main.c`):** dynamic
+- **Display & Settings (`src/portable/config.c` + `main.c`):** dynamic
   `--res WxH` (`320x200..3840x2160`), `--scale`, `--bars`, `--fullscreen` /
   `--windowed`, `WM_COMMAND 32787` (F4) fullscreen toggle, F10
   `hle_screen_menu()`, and `hellbender-recomp.ini` persistence.
-- **Interactive File Dialog (`src/linux/filedlg_linux.c`):** deterministic
+- **Interactive File Dialog (`src/portable/filedlg.c`):** deterministic
   `--save` / `--headless` auto-answer preserved, while interactive runs open
   a drawn Win95 modal `Open Saved Game` / `Save Game As` dialog listing
   `data/*.hel`.

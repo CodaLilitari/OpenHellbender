@@ -1,5 +1,5 @@
 /*
- * filedlg_linux.c - Win32 GetOpenFileNameA / GetSaveFileNameA for Hellbender.
+ * filedlg.c - Win32 GetOpenFileNameA / GetSaveFileNameA for Hellbender.
  *
  * Two modes:
  *   1. Deterministic (--headless or explicit --save NAME): auto-answers
@@ -237,12 +237,12 @@ static void ensure_init(void) {
     g_dlg_proc_va = hle_resolve("hb.FileDlgProc");
 }
 
-void filedlg_linux_set_save(const char *name, int explicit_override) {
+void filedlg_set_save(const char *name, int explicit_override) {
     if (name && name[0]) g_save_name = name;
     if (explicit_override) g_save_explicit = 1;
 }
 
-void filedlg_linux_init(int headless) {
+void filedlg_init(int headless) {
     g_headless = headless;
     ensure_init();
 }

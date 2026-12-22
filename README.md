@@ -8,9 +8,9 @@ well on modern PCs, in the spirit of
 
 It starts from [sp00nznet's static recompilation](https://github.com/sp00nznet/hellbender)
 of the game's `HELLBEND.EXE`: every function of the game, lifted to C by the
-[pcrecomp](https://github.com/sp00nznet/pcrecomp) toolchain, running on a
-32-bit host on Windows (through Windows' own DLLs) and a 64-bit one on Linux
-(on SDL3 and pcrecomp's own Win32 layer, with no Wine). OpenHellbender keeps
+[pcrecomp](https://github.com/sp00nznet/pcrecomp) toolchain, running in a
+64-bit program on Linux and Windows (on SDL3 and pcrecomp's own Win32 layer,
+with no Wine), or a 32-bit one through Windows' own DLLs. OpenHellbender keeps
 that game running while its code is replaced, piece by piece, with readable C, and
 modernised: SDL3, a renderer on the graphics card with higher resolutions and
 HD texture packs, in-game menus, and new netcode. The
@@ -23,7 +23,7 @@ HD texture packs, in-game menus, and new netcode. The
   and Linux. Every mission and the ending can be reached (checked by skipping
   ahead with the game's own cheat), and movies, Redbook CD audio from a disc
   image (or the game's `.MOD` music), saves, scaling to any window size,
-  controllers, mouse flying (Windows) and two-player DirectPlay 1.0 on a LAN
+  controllers, mouse flying and two-player DirectPlay 1.0 on a LAN
   work. [docs/bringup.md](docs/bringup.md) logs every wall hit on Windows and
   Linux and its fix.
 - **Phase 2, replacing the lifted code, has begun.** Replays on a virtual
@@ -34,9 +34,10 @@ HD texture packs, in-game menus, and new netcode. The
   [polygon path](docs/polygons.md) and [textured span drawer](docs/spans.md).
   Three of these also participate in the ten coordinated widescreen
   hooks. See [the handoff](docs/handoff.md) for the next steps.
-- **Phase 3, modernising, has begun on Linux:** higher resolutions,
-  widescreen, and now SDL3 in a 64-bit program whose replays match the
-  32-bit build's frame for frame.
+- **Phase 3, modernising, has begun:** higher resolutions and widescreen, in
+  a 64-bit program on SDL3 for Linux and Windows, whose replays match each
+  other byte for byte. The Windows one is new: it has run under Wine, not yet
+  on a PC, so the 32-bit program is still there beside it.
 - **Upstream:** fixes the faithful recomp needs also go to
   [sp00nznet/hellbender](https://github.com/sp00nznet/hellbender) and
   [sp00nznet/pcrecomp](https://github.com/sp00nznet/pcrecomp) as pull requests.
@@ -70,7 +71,7 @@ or levels, or screenshots of them. The lifted C is generated on your machine,
 from your own copy, into the gitignored `src/recomp/gen/`. You need your own
 Hellbender CD, or its files copied out:
 
-- `HELLBEND.EXE` (and `SMACKW32.DLL` on Windows);
+- `HELLBEND.EXE` (and `SMACKW32.DLL` for the 32-bit Windows program);
 - `system\GAME.POD`, `STARTUP.POD`, `HELLBEND.INI` and `HELLBEND.INF`;
 - `system\Story\` for the movies (optional);
 - a Redbook `.cue`/`.bin` disc image for CD audio (optional; the game's
@@ -101,9 +102,17 @@ Windows options and custom sections. Its header gives the build command.
 **Windows:**
 
 1. Clone or download this repository into a folder with ~2 GB free.
-2. Double-click **`Setup.cmd`** (or run
-   `Setup.cmd -GameDir D:\HELLBEND -Yes`).
-3. Play with the **`Hellbender`** shortcut in that folder.
+2. Double-click one of these, or both (they share the game and the lift):
+   - **`Setup-64bit.cmd`**: the 64-bit program, with the game's Direct3D
+     renderer, higher resolutions and widescreen (`F10 > 3D view`). It needs
+     no Visual Studio: its compiler is zig, a Python package (about 150 MB
+     with CMake and Ninja, for your user only).
+   - **`Setup.cmd`**: the 32-bit program, through Windows' own DLLs, compiled
+     with Visual Studio's C++ tools (about 3 GB if you have none).
+
+   Either takes `-GameDir D:\HELLBEND -Yes` to ask nothing.
+3. Play with the shortcut it leaves in that folder: **`Hellbender 64-bit`**
+   or **`Hellbender`**.
 
 **Linux:**
 
@@ -117,14 +126,26 @@ or `pacman` install command and exits cleanly.
 
 ### Step by step
 
-Windows needs Python 3.10+ with `pefile` and `capstone`, and Visual Studio
-2022+ C++ x86 tools. Clone pcrecomp next to this folder, or set `PCRECOMP`:
+Windows needs git and Python 3.10+ with `pefile` and `capstone`. Clone pcrecomp
+next to this folder, or set `PCRECOMP`:
 
 ```cmd
 git clone -b win32hle-d3d-dx3 https://github.com/CodaLilitari/pcrecomp ..\pcrecomp
 mklink /J game D:\HELLBEND
 py -3 tools\catalog.py     & rem the function catalog
 py -3 run_lift.py          & rem the lifted C
+```
+
+Then the 64-bit program, with zig, CMake and Ninja from Python's packages:
+
+```cmd
+py -3 tools\build_windows.py --install     & rem build-windows\hellbender.exe
+build-windows\hellbender.exe --run
+```
+
+or the 32-bit one, with Visual Studio 2022 or later and its C++ x86 tools:
+
+```cmd
 build.cmd                  & rem build\hellbender.exe
 build\hellbender.exe --run
 ```
@@ -144,13 +165,15 @@ build-linux/hellbender --run
 ```
 
 The last line of `run_lift.py` should read `9362 functions in the dispatch
-table, lift errors 0, unimplemented instructions 0`. Running either binary
+table, lift errors 0, unimplemented instructions 0`. Running any of them
 without `--run` maps and binds the image (0 unresolved imports), then exits.
 
-Where the system has no SDL3 packages (Ubuntu 24.04), the Linux build fetches
+Where the system has no SDL3 packages (Windows, Ubuntu 24.04), the build fetches
 SDL3 3.4.22 and SDL3_ttf 3.2.2 from their repositories and builds them in
 (`cmake/sdl3.cmake`; `-DOHB_SDL=build` asks for that anywhere).
-`BITS=32 ./build-linux.sh` builds the same host in 32 bits, to compare with.
+`BITS=32 ./build-linux.sh` builds the Linux program in 32 bits, to compare
+with. `python3 tools/build_windows.py` builds the Windows one on Linux too, and
+`cmake/mingw-w64.cmake` does it with GCC.
 
 Common trip-ups:
 
@@ -165,19 +188,19 @@ Every option, the in-game controls and the scripted test options are in
 
 ## What it adds today
 
-- **Shared presenter & scaling (Windows & Linux):** resizable window at any
+- **Shared presenter & scaling:** resizable window at any
   size with sharp, smooth, CRT, nearest, or integer scaling (`--scale`),
   blur or black sidebars (`--bars`), borderless fullscreen via F11,
   Alt+Enter, or the game's own F4, an F10 in-game settings overlay, and
-  persistent `hellbender-recomp.ini` beside the Windows binary or in the
-  launch directory on Linux. On Linux, toggling fullscreen or cycling
+  persistent `hellbender-recomp.ini` ([where](docs/usage.md#settings)).
+  In the 64-bit program, toggling fullscreen or cycling
   filters saves the changed setting and keeps unrelated command-line
   overrides temporary.
 - **High resolution:** `--res 1280x960` (any multiple-of-4 size up to
   `3840x2160`, or `[display] resolution` in `hellbender-recomp.ini`) for the
   picture the window shows. In software the game still draws its 3D at its
   own resolution; with `--direct3d --hires WxH` (below) the 3D is drawn at W × H.
-- **The game's Direct3D renderer, higher resolutions, and Hor+ widescreen (Linux):**
+- **The game's Direct3D renderer, higher resolutions, and Hor+ widescreen (64-bit):**
   `--direct3d` runs Hellbender's own 1996 Direct3D renderer, at 640 × 480 in
   the game's full screen, on pcrecomp's DirectX 2 and 3 layer
   ([usage](docs/usage.md#direct3d), [direct3d.md](docs/direct3d.md)).
@@ -186,37 +209,38 @@ Every option, the in-game controls and the scripted test options are in
   `1280x720`, or a wider `--hires WxH` such as `1920x1080`, `1280x800`, or
   `1680x720`) widens the 3D view horizontally with identical vertical FOV,
   keeping the 640-wide cockpit centred with plain metallic side panels and
-  full-width 3D in HUD-only/chase views. Drawn in software for now; GPU back
+  full-width 3D in HUD-only/chase views. `F10 > 3D view` chooses them without
+  options. Drawn in software for now; GPU back
   ends and HD texture packs come next.
 - **[Agent controls and MCP](docs/agent.md)** on Linux and WSL let a
   Python script or MCP client step a private headless game, hold flight
   controls, inspect state and request a PNG. Build with
   `-DHELLBENDER_AGENT=ON` to enable the local replay hook.
-- **Settings that stick (Linux):** options changed in the game are written
+- **Settings that stick (64-bit):** options changed in the game are written
   back into `system\HELLBEND.INI` in place, as on Windows.
-- **Native Win95 UI on Linux:** opt-in `win32hle` Win95 compositor drawing
+- **The game's Windows 95 dialogs, drawn (64-bit):** opt-in `win32hle` Win95 compositor drawing
   Quick Configuration (`265`, with full background artwork, owner-draw
   metallic buttons, and owner-draw combos), New Game (`502`), the
   `Game | View | Options | Help` menu bar, the 4-tab `Options -> Settings...`
-  `PropertySheetA`, multiplayer setup/lobby/ship-selection dialogs, and an
-  interactive Save/Open file dialog.
-- **Gamepad support (Windows & Linux):** XInput on Windows and SDL3's
-  gamepads with hotplug on Linux drive the game's own joystick
+  `PropertySheetA`, multiplayer setup/lobby/ship-selection dialogs, an
+  interactive Save/Open file dialog, and the game's message boxes.
+- **Gamepad support:** SDL3's gamepads with hotplug (64-bit) or XInput
+  (32-bit) drive the game's own joystick
   code so its analog flight model and button settings apply:
   - Left stick: pitch and yaw.
   - A or RT: fire. B: next weapon.
   - RB and LB: throttle up and down.
   - Right stick: roll.
   - Y: Enter. Start: Esc.
-- **Mouse flying (Windows):** in flight the pointer becomes a cross held in
+- **Mouse flying:** in flight the pointer becomes a cross held in
   the window and the ship turns toward it; left button fire, right button
   next weapon, wheel throttle, middle button back to the crosshair; the
-  arrows keep flying the ship alongside the pad. `F10 > Mouse` for its
+  arrows keep flying the ship alongside. `F10 > Mouse` for its
   settings ([usage](docs/usage.md)).
 - **Movies & CD audio:** automatic `system\Story` discovery when
   `HELLBEND.INI`'s `[CD-ROM] CDROMPath` is empty or points to a missing
-  drive (using native `SMACKW32.DLL` on Windows and a clean-room pure-C
-  `SMK2`/`SMK4` decoder on Linux), plus optional Redbook CD audio via
+  drive (through the game's `SMACKW32.DLL` in the 32-bit program and a
+  clean-room pure-C `SMK2`/`SMK4` decoder in the 64-bit one), plus optional Redbook CD audio via
   `--cue FILE.cue` (or auto-detected `*.cue` in the game folder) with clean
   `.MOD` music fallback when no disc image is present.
 - **LAN / loopback multiplayer:** cross-platform DirectPlay 1.0 Service
@@ -225,6 +249,7 @@ Every option, the in-game controls and the scripted test options are in
   the box on both Linux and Windows (`--mp-host` / `--mp-port` / `--mp-bind`).
   Listening sockets bind `127.0.0.1` (loopback) by default; pass
   `--mp-bind 0.0.0.0` (or `HB_MP_BIND=0.0.0.0`) to host on LAN or cross-OS.
+  A Linux and a Windows program have flown in one game, on one machine.
 - **`--classic` (Windows):** the game in its original Win32 windows.
 
 ## What we know so far
@@ -232,7 +257,7 @@ Every option, the in-game controls and the scripted test options are in
 | | |
 | --- | --- |
 | Executable | `HELLBEND.EXE`, linked 4 September 1996 (PE timestamp `0x322DFC6A`) by MS Link 3.10, with MFC 4 (its window classes, such as `AfxFrameOrView40s`); image base `0x400000`, entry `0x4ADD30` |
-| Graphics | 3D drawn in software, from display lists of polygons through 22 span routines, into an 8-bit picture of `gamePIXX` × `gamePIXY` (320×400 by default; 320×200 and 640×480 seen), stretched onto the window through GDI, or DirectDraw in the game's own full screen. A second renderer, Direct3D with DirectX 2 and 3's execute buffers, is there for 3D cards ([docs/renderer.md](docs/renderer.md)); it runs on Linux with `--direct3d`, at 640 × 480 in the game's own full screen ([docs/direct3d.md](docs/direct3d.md)) |
+| Graphics | 3D drawn in software, from display lists of polygons through 22 span routines, into an 8-bit picture of `gamePIXX` × `gamePIXY` (320×400 by default; 320×200 and 640×480 seen), stretched onto the window through GDI, or DirectDraw in the game's own full screen. A second renderer, Direct3D with DirectX 2 and 3's execute buffers, is there for 3D cards ([docs/renderer.md](docs/renderer.md)); it runs with `--direct3d` in the 64-bit program, at 640 × 480 in the game's own full screen ([docs/direct3d.md](docs/direct3d.md)) |
 | Input | the keyboard through window messages; a joystick through WINMM: `joyGetPos`, imported, and `joyGetPosEx`, which `0x45BDE0` looks up on `winmm.dll` and `0x45BF90` reads in flight |
 | Audio | one waveOut mix at 11,025 Hz; music from the CD's audio tracks (MCI) or `.MOD` |
 | Movies | Smacker (`SMACKW32.DLL`), 32 `.SMK` files in `system\Story` |
@@ -252,8 +277,8 @@ original executable. Details in [docs/roadmap.md](docs/roadmap.md).
 | 0. Survey | fingerprint the executable, document the formats, compare the demo with retail | started: the retail executable is fingerprinted |
 | 1. Map | name the recomp's functions and the game's data in the [symbol map](symbols/hellbender_retail.csv) | started: the joystick code, the renderer ([survey](docs/renderer.md)) |
 | 2. Replace | readable C checked against the lifted implementation ([ledger](docs/replacements.md)) | started: 30 functions, the camera, the polygon path and the textured span drawer |
-| 3. Modernise | SDL3 platform layer; a renderer on the GPU with a classic and an enhanced mode, higher resolutions and HD texture packs; in-game menus in place of the Win95 dialogs; internet play through a lobby beside DirectPlay | started on Linux: SDL3, higher resolutions and widescreen |
-| 4. Standalone | a 64-bit program without the original executable, on more platforms | planned; the Linux host is 64-bit already |
+| 3. Modernise | SDL3 platform layer; a renderer on the GPU with a classic and an enhanced mode, higher resolutions and HD texture packs; in-game menus in place of the Win95 dialogs; internet play through a lobby beside DirectPlay | started: SDL3, higher resolutions and widescreen |
+| 4. Standalone | a 64-bit program without the original executable, on more platforms | planned; the host is 64-bit already |
 
 ## Credits
 

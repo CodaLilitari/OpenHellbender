@@ -1,7 +1,7 @@
 /* Run from the source root with
- * cc -Wall -Wextra tools/test_config.c -o /tmp/hb-test-config && /tmp/hb-test-config
+ * cc -Wall -Wextra tools/test_config.c src/portable/os.c -o /tmp/hb-test-config && /tmp/hb-test-config
  * Uses only a private temporary INI, no game or SDL. */
-#include "../src/linux/config_linux.c"
+#include "../src/portable/config.c"
 #include <assert.h>
 
 int main(void) {
@@ -18,12 +18,16 @@ int main(void) {
     hb_config_defaults(&cfg);
     assert(hb_config_load(&cfg));
     assert(cfg.width == 800 && cfg.height == 600 && !cfg.pad_enabled);
-    cfg.pad_enabled = cfg.fullscreen = 1;
+    assert(!cfg.mouse && cfg.mouse_speed == 100 && !strcmp(cfg.view, "classic") && cfg.lines == 720);
+    cfg.pad_enabled = cfg.fullscreen = cfg.mouse_look = 1;
+    cfg.mouse_speed = 200, cfg.lines = 1080;
+    strcpy(cfg.view, "wide");
     assert(hb_config_save(&cfg));
     for (int i = 0; i < 2; i++) {
         hb_config_defaults(&cfg);
         assert(hb_config_load(&cfg));
         assert(cfg.fullscreen && cfg.pad_enabled && cfg.width == 800 && cfg.height == 600);
+        assert(!cfg.mouse && cfg.mouse_look && cfg.mouse_speed == 200 && !strcmp(cfg.view, "wide") && cfg.lines == 1080);
         assert(hb_config_save(&cfg));
     }
     char text[1024] = {0};
@@ -31,7 +35,8 @@ int main(void) {
     assert(f && fread(text, 1, sizeof text - 1, f) > 0 && feof(f));
     assert(!fclose(f));
     assert(strstr(text, "; comment") && strstr(text, "vsync=0"));
-    assert(strstr(text, "[hellbender]\r\nmouse=0\r\npad=0"));
+    const char *hb = strstr(text, "[hellbender]"), *mouse = strstr(text, "\nmouse=0");   /* once, with the other host's pad= */
+    assert(hb && mouse > hb && !strstr(mouse + 1, "\nmouse=") && strstr(mouse, "\npad=0") < strstr(text, "[custom]"));
     assert(strstr(text, "[custom]\r\nkeep=yes"));
     const char *pad = strstr(text, "[pad]");
     assert(pad && !strstr(pad + 1, "[pad]"));

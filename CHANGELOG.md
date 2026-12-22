@@ -7,13 +7,55 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Changed
+- **The mouse and the pad turn the ship by how far they are pushed**, in every
+  program. The hosts had told the game it had its Gamepad controls, which take
+  a stick as four keys: nothing up to half way, the whole turn past it. They
+  say Joystick now, so a small push turns a little. The arrow keys fly beside
+  it as they always did in the game, the whole turn after half a second.
 - **The Linux host is a 64-bit program on SDL3.** No 32-bit libraries are
   needed any more: `setup.sh` lists the packages, and builds SDL3 and SDL3_ttf
   in where the system has none. The pictures and the game's data are the same,
   frame for frame, as from the 32-bit build, which `BITS=32 ./build-linux.sh`
   still makes. Software Direct3D takes a third of the processor time.
+- The sines, cosines and arctangents the game asks the FPU for are the
+  project's own (`src/engine/math/trig.c`), the FPU's to the last bit in all
+  but a few of 200,000 random angles. Each C library rounds in its own way, and
+  replays on Linux and Windows would have differed.
+- **Frame logs are version 3** (`--frame-log`): the data hash leaves out
+  `0x50C8D8`, the one address in the game's data that is the runtime's and
+  moved with every function pcrecomp gained. `tools/trace_compare.py` refuses
+  older logs; their picture hashes still hold.
 
 ### Fixed
+- **The game's own windows** (64-bit), walked through one by one on Linux and
+  under Wine. pcrecomp's `win32hle-d3d-dx3` has what they needed:
+  - The game's questions and messages are shown and answered: "Are you sure you
+    wish to end the current game?", "Restore these settings to their default
+    values?". They had only gone to the log, and every question was answered No
+    or Cancel, so Exit did nothing in flight.
+  - `OK` closes the Settings, and after `Cancel` the game goes on. It had stood
+    still behind the closed window.
+  - Save Game and Resume Game open their windows. They ended the program.
+  - A quick `Ctrl+S` or `Ctrl+R` counts in flight, and an open menu stays on
+    the screen there: the game stands still behind it.
+  - Customize Keyboard and Customize Joystick open over the Settings, not under
+    them, and `Calibrate...` leaves the controls as they are.
+  - With Direct3D every window can be seen. Some were behind the picture, and
+    the game looked hung.
+  - In the multiplayer lobby, Enter in the line of text clears it for the next
+    one (the others see it as it is typed). It had taken a guest on to the
+    ships ahead of the host.
+- **Leaving the game no longer crashes.** The game copies the help file's name
+  from `HELLBEND.INI` over MFC's own, which has room for the path beside the
+  program. The one in this game's `.ini` was from another PC and longer, and
+  wrote over what lay behind. The hosts answer that key empty now (the 32-bit
+  one when the file is not there or the name too long), and the game finds the
+  help file beside itself.
+- `F4`, and Full Screen in the View menu, bring Direct3D back when the game has
+  gone to its window (64-bit).
+- With the pointer on the game's crosshair the ship flies straight. The
+  still point was the middle of the picture, and the cockpit's view has its
+  crosshair above that, at line 216 of 480.
 - **Ships steer as on Windows** (Linux). The game's stack was just under 4 GB,
   and a ship's steering (`0x4944C0`) reads a stack address as a number: tiny on
   Windows, huge there, so ships took the ground's height from the wrong place.
@@ -44,6 +86,16 @@ All notable changes to this project are documented here. The format follows
   once per pass of the CPU's, not per polygon (`1fc5d0d`).
 
 ### Added
+- **The 64-bit program on Windows** (`Setup-64bit.cmd`), from the same files as
+  the Linux one: the game's Direct3D renderer, higher resolutions, widescreen
+  and replays, with no Visual Studio (`tools/build_windows.py` builds it with
+  zig). Its replays are the Linux program's, byte for byte. It has run under
+  Wine so far, not yet on a PC; the 32-bit program stays beside it.
+- **Mouse flying** in the 64-bit program, as in the 32-bit one, and an
+  `F10 > Mouse` menu for its settings.
+- **`F10 > 3D view`** (64-bit): software, Direct3D or widescreen, and how many
+  lines Direct3D draws, saved for the next run (`[display] view`, `lines`).
+  `--software` overrides it for a run.
 - The [software drawer for command 37](docs/spans.md) now draws textured
   spans in portable C. The standalone geometry library can render an
   indexed face into caller-supplied rows. Use `HELLBENDER_TEST_SPANS`
