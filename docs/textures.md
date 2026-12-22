@@ -34,9 +34,12 @@ python3 tools/upscale.py textures/original textures/hd
 makes the pack `hd` out of your own game's textures: [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN)'s
 `x4plus` model redraws each one twice, on the graphics card, up to 512 × 512
 (`--size 256` or `1024` for others). The first run downloads about 80 MB, 45 of
-them for the model, whose hash is checked. The pack takes about 1.1 GB on the
-disk, or a third of that at 256, which is softer up close. A stopped run goes on
-where it was.
+them for the model, whose hash is checked. The pack takes about 1.2 GB on the
+disk, or a third of that at 256, which is softer up close. An RTX 5070 Ti needs a
+quarter of a second for each picture, a quarter of an hour in all. A stopped run
+goes on where it was, and where Windows loses the graphics card in between, as it
+has done once, the tool starts again by itself. After a new export only the
+pictures that have changed are made again.
 
 The model invents detail, and left alone it also changes what was there.
 [`tools/upscale.py`](../tools/upscale.py) takes that back: each result has to have
@@ -67,7 +70,7 @@ are scaled as if they went on around.
    pack"` lists what the game cannot use, what it will change, and how many of
    its textures the pack has.
 
-`original` is a pack too, and not quite the game's look. 250 textures were
+`original` is a pack too, and not quite the game's look. 192 textures were
 drawn with 256 colours of their own, which the game fits into the level's; the
 export has the artists' colours. The bubbles of the power-ups are blue and
 violet in it, where the game has only grey. `--as-shown` writes them as the
@@ -106,6 +109,35 @@ What a picture may be:
 Not in a pack's reach: the cockpit, its instruments and the text, which the CPU
 paints; the menus, briefings and movies; and `SHADOW`, the ship's, which the game
 draws anew for every frame.
+
+## Two hidden photographs
+
+Deep in the caves under mission 6 is a chamber with lamps, and on its floor, in
+frames of brick, lie two photographs of 6 × 4 textures each: Terminal Reality's
+team (`TRTEAM00` to `23`) and Microsoft's (`MSTEAM00` to `23`). In the original
+they are a mess of green and orange that hardly looks like people.
+
+They had been saved in the level's colours, but the palette each was drawn
+with, its `.ACT`, stayed behind in the game's files, and the texture loader
+takes an `.ACT` by a texture's name for that texture's own: it fitted every texel
+into the level's colours a second time, from colours it was not in. Ten more
+textures have such an `.ACT`: the eight views of the power can (`ENCA0000` to
+`0007`), which got specks, a small explosion (`EXP1`) and a part of the cockpit
+(`BACK2`). All 58 show as they were saved now, in every view, software too, with
+a pack and without
+([`00489C10_texture_size_load.c`](../src/replace/00489C10_texture_size_load.c)),
+and the export has them right. `OHB_LIFTED=489C10` shows them as in 1996.
+
+The right palette of a picture is the one in which a texel is most like its
+neighbours. By that the 58 are 1.02 to 6.06 times smoother in the level's
+colours than in their `.ACT`'s, and the other 192 are not smoother at all.
+`tools/test_own_colours.py` measures it, and looks in the running game.
+
+**The way there:** 555 units south-west of mission 6's start (heading 237), on the
+island at (-188, -188), a shaft goes down into the caves. From its foot a tunnel
+leads due west into the largest one, and the photographs are in that one's south,
+from (368, -304) to (472, -272), at a depth of 51. With the controls alone it took
+73 seconds from the start, under fire on the way.
 
 ## How it works
 
@@ -147,16 +179,26 @@ In `GAME.POD` and `STARTUP.POD`, in the folders `ART`, `DATA`, `FOG` and
   `.LVL` names. Where the sky is a texture, entries 192 to 207 of the sky's
   palette take the place of the last 16; where it is stars (`.VOX`, in `ROID` and
   `SHIP`) they stay (read at `0x5B3350` in flight, in six worlds). A `.ACT` named
-  like a texture is that texture's own.
+  like a texture is that texture's own, but for [58](#two-hidden-photographs).
 - **`FOG\*.MAP`**: for each world, 32 × 32 × 32 bytes, the palette number for a
   colour of 5 bits each of red, green and blue. A texture with a palette of its
   own is read through it. 414 of them, taken from the game's memory in five
-  missions, are what this gives to the last texel.
+  missions, are what this gives to the last texel. Nine that the game keeps from
+  mission to mission also keep an earlier world's fit, so the invulnerability's
+  cyan is not the same in every one.
 - **`DATA\*.RAW`** of 16,384 bytes: a level's ground, 128 × 128 heights, 8 units
   apart, half a unit a step: `heights[z / 8][x / 8]`. In four worlds, 45 to 75
   of the things in the level stand on it to within half a unit, and at most 13
   if the axes are swapped or one runs backwards, except in `FLOAT`, whose ground
   is mostly flat.
+- **`.RA2` and `.RA3`**, of the same size: the floor and the ceiling of the caves
+  under it, `value / 2 - 128`, and solid rock where the ceiling is not above the
+  floor. In missions 1, 6 and 7 all 416 things below 0 are between the two, 309
+  of them on the floor to within half a unit (232 of 247 in missions 2 and 12).
+  Where the ceiling is 255 it opens into the ground above, as in the shaft of
+  mission 6. **`.CL1`** has two numbers of 16 bits for each cell, the textures of
+  its floor and, it seems, of its ceiling, by their place in the `.TEX` list (the
+  lower ten bits; the top two are something else).
 - **See-through or solid** is the model's choice: in a `.BIN`, a display list,
   command 13 names a texture (29 several, for an animation), and the faces after
   it are command 15, see-through, or 24 and 14, solid. The effects that the
@@ -173,6 +215,10 @@ In `GAME.POD` and `STARTUP.POD`, in the folders `ART`, `DATA`, `FOG` and
   game's own texels gives the picture of `smooth`, bit for bit, in three views
   each of two missions; the game's data are the same with every setting; a
   level's folder goes before a world's, and that before the rest.
+- `tools/test_own_colours.py HOST`: which textures an `.ACT` belongs to, by the
+  files, in the export's list and in the program's. In mission 6, 140 of the loaded
+  ones tell the two ways apart: 84 are fitted and 56 as saved, and with
+  `OHB_LIFTED=489C10` all 140 are fitted.
 - pcrecomp's `d3d_sdlgpu_selftest.c`: near by, the card's filter and the
   software's agree; a distant chequered board is an even grey when smooth; a
   picture may change or go as soon as the texture is drawn.
@@ -184,7 +230,14 @@ In `GAME.POD` and `STARTUP.POD`, in the folders `ART`, `DATA`, `FOG` and
   every picture, takes a second and a half longer to begin.
   `Make-HD-textures.cmd`'s answers and endings were tried under Wine, with a
   stand-in for Python.
+- The pack on a PC, with an RTX 5070 Ti: two of the card's pictures, compared with
+  the processor's, are within a quarter of a level on average. The run ended at
+  3,564 of 3,888 when the driver lost the card. Of those 3,564, made small again,
+  the middle one is 2.9 levels off its original and the furthest 19, a thin
+  missile. 40 of them, the furthest off and those with letters and faces, were
+  looked at beside the originals: none is spoilt. For going on by itself, the
+  process at work was killed in place of a lost card.
 
-All of that on Mesa's software Vulkan. Of a real card, an RTX 5070 Ti, there are
-pictures with the smooth textures, which look the same; a pack has yet to be seen
-on one.
+The flights were on Mesa's software Vulkan. Of the RTX 5070 Ti there are pictures
+with the smooth textures, which look the same; a pack has yet to be seen on a
+real card.

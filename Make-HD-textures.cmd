@@ -10,7 +10,7 @@ if /i "%~1"=="-Yes" goto go
 echo This takes the textures out of your game and scales them up on your graphics
 echo card, into textures\hd. The first time it downloads about 80 MB with pip: ncnn,
 echo numpy and Pillow, for your user only, and the Real-ESRGAN model.
-echo The pack takes about 1.1 GB of your disk.
+echo The pack takes about 1.2 GB of your disk.
 set "ANSWER="
 set /p "ANSWER=Go on? [Y/n] "
 if /i "%ANSWER:~0,1%"=="n" exit /b 1

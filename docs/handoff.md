@@ -41,8 +41,8 @@ it works, what was checked). It needs pcrecomp `70b5d0b` or later.
 - **What is see-through is the game's decision**, found out as it draws. The
   same rule can be read off the model files, so the export gives an alpha channel
   to those textures (348) and to no other.
-- **The export has better colours than the game**: 250 textures came with 256
-  colours of their own, which the game fits into the level's.
+- **The export has better colours than the game**: 192 textures were drawn with
+  256 colours of their own, which the game fits into the level's.
 - **Found on the way:** the levels' heights are `DATA\*.RAW`, 128 × 128, half a
   unit a step (they had been taken for skies); the ship's shadow is a texture the
   game draws itself, for every frame.
@@ -54,10 +54,21 @@ it works, what was checked). It needs pcrecomp `70b5d0b` or later.
   1 was flown with its 171 textures made so, at 256 and 512. Up close 512 is
   clearly the sharper.
 
+- **On Andrei's PC** the pack was made up to picture 3,564 of 3,888, a quarter of a
+  second each on his RTX 5070 Ti, when the driver lost the card (`vkCreateFence
+  failed -3`, `vkQueueSubmit failed -4`). Nothing says why; 20,000 runs of ncnn on
+  Mesa's Vulkan leak nothing. The tool starts itself again now when that happens.
+  Of the 40 pictures looked at none is spoilt. All of them will take 1.2 GB.
+- **Two hidden photographs** turned up in the look through all the pictures: the
+  game's makers, on the floor of a chamber in the caves of mission 6, garbled by a
+  second conversion of their colours, as ten other textures are. That is the
+  first [repair](replacements.md#repairs), and
+  [docs/textures.md](textures.md#two-hidden-photographs) has the way there.
+
 The smooth textures were drawn by a real card in the same flights: 0.4% to 0.5% of
 the 3D's pixels are more than 8 of 255 levels from the software's Vulkan here.
 
-**Not seen yet:** a pack on a real card, and the pack of all 3,888 pictures.
+**Not seen yet:** a pack on a real card.
 
 ## Agents on Windows and Linux, 22 December 2026
 
@@ -128,12 +139,16 @@ on a real Windows.
 Escapes that skip them). Linux and Windows give the same log, byte for byte, in
 all four, and `BITS=32` on Linux in the first two:
 
-| Script | Frames | End data |
-| --- | ---: | --- |
-| Software, 25 s | 512 | `a2b9f51afe1c4a27` |
-| `--direct3d`, `X` held from second 20 | 740 | `3d20ba2f5acc2e7e` |
-| the same with `--wide` (1280 × 720) | 740 | `7f4286a5a25658de` |
-| Software sweep of the 23 missions, no movies | 33,617 | `0c0fea38ed487bd8` |
+| Script | Frames | End data | with `OHB_LIFTED=489C10` |
+| --- | ---: | --- | --- |
+| Software, 25 s | 512 | `98a8434485632b54` | `a2b9f51afe1c4a27` |
+| `--direct3d`, `X` held from second 20 | 740 | `4c757ef11a0b7ead` | `3d20ba2f5acc2e7e` |
+| the same with `--wide` (1280 × 720) | 740 | `2ad63ed7b2d4f6e1` | `7f4286a5a25658de` |
+| Software sweep of the 23 missions, no movies | 33,617 | `62c2117bd9b851df` | `0c0fea38ed487bd8` |
+
+The last column is what they were until the [repair](replacements.md#repairs) of 58
+textures: their average colours are in the game's data. Every picture of the four is
+the same with it and without.
 
 They are version 3 of the log: the data hash leaves out the one address in the
 game's data that is the runtime's ([traces.md](traces.md)), so a new function
@@ -235,12 +250,13 @@ graphics card.
    that comes back, and leaving. Then the 32-bit program with its new stick.
    When the 64-bit one holds up, `Setup.cmd` can build it, `src/runtime` can go,
    and widescreen on the card can be the view a new player starts with.
-2. **The HD pack on Andrei's PC**: `Make-HD-textures.cmd` in his checkout, then a
-   look at it in flight in several worlds, with `smooth` beside it. It asks
-   before it downloads, and takes 1.1 GB on the disk. How long the card needs is
-   not known; the tool says how much is left. What it shows may want changes:
-   whether the ground's tiles still meet, faces and signs that the model has
-   spoilt (a pack may leave names out), what a loading level costs.
+2. **The HD pack on Andrei's PC**: the last 324 pictures, and the 58 repaired
+   ones anew: with the checkout up to date, `Make-HD-textures.cmd` makes just those
+   (`Make HD textures.cmd` in his game folder starts it with its question
+   answered). Then a look at it in flight in several worlds, with `smooth` beside it.
+   What it shows may want changes: whether the ground's tiles still meet, faces
+   and signs that the model has spoilt (a pack may leave names out), what a
+   loading level costs.
 3. **pcrecomp's own main**, merged into `win32hle-d3d-dx3`. On 17 December it
    took our pull requests #283 to #285 and fixed #286 and #288. Seven files
    conflict. With its `disasm32` at `5c61db4`, `tools/catalog.py` finds 9,070

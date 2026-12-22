@@ -18,6 +18,9 @@ import zlib
 SIDE = 64                                # texels, of every texture the graphics card gets
 LEVEL_COLOURS = range(224, 256)          # 16 that a world's palette has of its own, and 16 of the level's sky
 TOO_LARGE, HALVED = 4096, 1024           # src/portable/textures.c
+# These have a palette by their name that is not theirs: they are in the level's colours already, and in its colours
+# they are noise (src/replace/00489C10_texture_size_load.c, which has the same list; tools/test_own_colours.py).
+NOT_THEIR_PALETTE = re.compile(r"(MS|TR)TEAM\d\d|ENCA\d{4}|BACK2|EXP1")
 NAMED = re.compile(rb"[\w\-~!#$%&()'@^`{}]{1,12}\.\w{3}")
 WITHOUT_NAMES = (".RAW", ".ACT", ".MAP", ".SMK", ".WAV", ".MOD", ".CLR", ".LTE", ".CL0", ".CL1", ".CL2",
                  ".RA0", ".RA1", ".RA2", ".RA3", ".RA4", ".RA5")
@@ -108,6 +111,10 @@ class Art:
                     self._seen[file].add(level)
         return sorted(self._seen.get(name + ".RAW") or self.levels)
 
+    def own_palette(self, name):
+        """Whether a texture was drawn with 256 colours of its own."""
+        return name + ".ACT" in self.files and not NOT_THEIR_PALETTE.fullmatch(name)
+
     def fitted(self, name, level):
         """Which of the world's colours the game takes for each value of a texture with a palette of its own."""
         near = self.files[self.worlds[level] + ".MAP"]
@@ -115,7 +122,7 @@ class Art:
 
     def picture(self, name, level, shown=False):
         """(red, green, blue, alpha), a byte a texel, as this level has it. shown: in the colours the game has for it."""
-        data, own = self.files[name + ".RAW"], name + ".ACT" in self.files
+        data, own = self.files[name + ".RAW"], self.own_palette(name)
         colours = pairs(self.files[name + ".ACT"]) if own and not shown else self.palettes[level]
         index = self.fitted(name, level) if own else bytes(range(256))
         if shown:                        # 15 bits a texel on the card, and nothing where it is see-through
@@ -163,7 +170,7 @@ def png(width, height, *channels):
 def pictures(art, names, shown=False):
     """(file, the four channels) of each: one for all levels, and more for a world or a level with other colours for it."""
     for name in names:
-        levels, own = art.levels_of(name), name + ".ACT" in art.files
+        levels, own = art.levels_of(name), art.own_palette(name)
         if not (shown if own else any(i in LEVEL_COLOURS for i in art.files[name + ".RAW"])):
             levels = levels[:1]
         looks = {level: art.picture(name, level, shown) for level in levels}
@@ -183,15 +190,18 @@ def export(art, out, wanted, shown):
     names = [n for n in art.names if not wanted or any(fnmatch(n, w.upper().removesuffix(".RAW").removesuffix(".PNG")) for w in wanted)]
     if not names:
         raise SystemExit("The game has no texture of that name")
-    count = 0
+    count = new = 0
     for file, (red, green, blue, alpha) in pictures(art, names, shown):
         path = out / file
         path.parent.mkdir(parents=True, exist_ok=True)
         solid = all(alpha)
         colours = (red, green, blue) if solid or shown else spread(red, green, blue, alpha)
-        path.write_bytes(png(SIDE, SIDE, *colours, *(() if solid else (alpha,))))
+        data = png(SIDE, SIDE, *colours, *(() if solid else (alpha,)))
         count += 1
-    print(f"{count} pictures of {len(names)} textures in {out}")
+        if not path.is_file() or path.read_bytes() != data:      # the others keep their date: tools/upscale.py goes by it
+            path.write_bytes(data)
+            new += 1
+    print(f"{count} pictures of {len(names)} textures in {out}, {new} of them new or changed")
 
 
 def check(art, pack):
