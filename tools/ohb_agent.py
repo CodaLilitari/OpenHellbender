@@ -119,11 +119,21 @@ def size_text(size):
     return f"{w}x{h}"
 
 
+def texture_pack(name):
+    """"game", "smooth", or a texture pack's folder: a path, or a name in textures/."""
+    if name in ("game", "smooth"):
+        return name
+    for folder in (Path(__file__).resolve().parents[1] / "textures" / name, Path(name)):
+        if folder.is_dir():
+            return str(folder.resolve())
+    raise ValueError(f"There is no texture pack {name!r}")
+
+
 class Game:
     """One private game. Use it in a with block, or close() it."""
 
     def __init__(self, host, game, mode="software", start="new", ini=None, *, size=None, gpu=False,
-                 antialias=None, stick=True, movies=False, span_drawer=None, span_replay=None, extra=()):
+                 antialias=None, textures=None, stick=True, movies=False, span_drawer=None, span_replay=None, extra=()):
         if mode not in MODES or start not in STARTS:
             raise ValueError(f"The mode is one of {MODES}, the start one of {STARTS}")
         if span_drawer not in (None, "native", "lifted"):
@@ -134,6 +144,8 @@ class Game:
             raise ValueError("The software picture is always the game's own 640x480: use d3d or wide")
         if antialias not in (None, 1, 2, 4, 8):
             raise ValueError("antialias is 1, 2, 4 or 8")
+        if textures and not gpu:
+            raise ValueError("textures is for the graphics card: gpu=True")
         if mode == "wide" and not size:
             size = "960x540"
         self.mode, self.start, self.size = mode, start, size_text(size) if size else None
@@ -157,6 +169,8 @@ class Game:
                 args += ["--hires", self.size, "--gpu" if gpu else "--no-gpu"]
                 if antialias:
                     args += ["--antialias", str(antialias)]
+                if textures:
+                    args += ["--textures", texture_pack(textures)]
             if not stick or span_replay:
                 args.append("--no-pad")
             if start == "new":

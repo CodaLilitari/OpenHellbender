@@ -208,15 +208,15 @@ and both meet in one buffer.
 | Switch | Calls | From | What it is |
 |---|---|---|---|
 | `0x4261B0` | `0x4038B0` | `0x48A150` (display list command 13) | a texture for the polygons that follow (`0x4039F0` loads it) |
-| `0x4261D0` | `0x403D20` | `0x48A5D0` | a texture too (`0x4039F0` loads it); how it differs from `0x4038B0` is open |
+| `0x4261D0` | `0x403D20` | `0x48A5D0` | a texture that is loaded again each time, also when it has a slot: the ship's shadow, which the game has just drawn (`0x4304DB`, the only caller) |
 | `0x4261F0` | `0x403EF0` | `0x437F90`, the polygon scan | the polygon itself, into the execute buffer |
 | `0x426220` | `0x404380` | `0x49FFB0`, clearing the screen | a colour-fill `Blt` of the back buffer |
 | `0x426240` | `0x404440` | `0x4A00DA`, filling the view | a quad over the view in one colour |
 | `0x426260` | `0x403E60` | `0x486BB0` | whether Direct3D draws: 640 × 480, the full screen and `useDirect3D` set `[0x502268]` |
 
-Still open: what the two texture switches choose between, and the sky (it is
-not drawn in this mode; a mission with a bright sky will show whether the
-fill's colour stands in for it).
+The sky is drawn in this mode by `0x44FB10`, a ceiling of 9 × 9 quads with the
+level's sky texture (`SKY.RAW`, in slot 60 of mission 1's textures). Towards the
+horizon the fog takes it into the fill's colour.
 
 ## Recorded and drawn again (item 8c)
 
@@ -306,7 +306,8 @@ nothing is read back from the card for the game.
   go. The target keeps its pixels from frame to frame, as the software's does.
 - **The shading is `d3d_raster.c`'s**, line by line in SPIR-V
   (`sdlgpu/draw.frag`): the colour key and the filter work on single texels, so
-  a keyed edge looks as it does in software. Blending and depth are the card's.
+  a keyed edge looks as it does in software, unless the [textures](textures.md)
+  are smooth, as they are in a window. Blending and depth are the card's.
 - **8 bits a channel**, where the game's target has 5 and 6, and up to 8
   samples a pixel along the edges of the triangles.
 - **The CPU's drawing** goes up as a picture of 640 × 480 with holes, and each
@@ -472,11 +473,11 @@ runtime that turns each `Execute` into GPU draws (SDL3's GPU API) builds on:
 - **Hor+ widescreen**: done, above — widened game projection/clipping paired
   with the layer's uniform height-scaled Hor+ target and plain cockpit side
   panels.
-- **HD textures**: each texture passes through `Lock`, `Unlock` and `Load` as
-  16-bit pixels the game converted from a named 64 × 64 file; the layer can
-  recognise it (by its contents) and use an HD picture in its place. The card
-  reads single texels of the 64 × 64 ones, so distant ground shimmers as it did
-  in 1996: bigger ones want mipmaps and the card's own filter.
+- **HD textures**: done ([textures.md](textures.md)) — each texture passes
+  through `Load` as 16-bit pixels the game converted from a 64 × 64 file whose
+  name it keeps, so a picture of any size can stand in for it, by that name. With
+  mipmaps and the card's own filter the distance no longer shimmers as it did in
+  1996.
 - **Recording and comparing** (worklist items 6 and 8): an `Execute` call is
   a complete, documented record of a batch.
 

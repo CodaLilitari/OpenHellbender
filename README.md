@@ -34,8 +34,9 @@ HD texture packs, in-game menus, and new netcode. The
   [polygon path](docs/polygons.md) and [textured span drawer](docs/spans.md).
   Four of these also participate in the eleven coordinated widescreen
   hooks. See [the handoff](docs/handoff.md) for the next steps.
-- **Phase 3, modernising, has begun:** higher resolutions and widescreen, on
-  the graphics card, in a 64-bit program on SDL3 for Linux and Windows, whose
+- **Phase 3, modernising, has begun:** higher resolutions, widescreen and
+  texture packs, on the graphics card, in a 64-bit program on SDL3 for Linux and
+  Windows, whose
   replays match each other byte for byte. The Windows one is new: it has flown
   the replays on a PC, on its graphics card too, and is still to be played
   there, so the 32-bit program is still there beside it.
@@ -213,12 +214,17 @@ Every option, the in-game controls and the scripted test options are in
   full-width 3D in HUD-only/chase views. `F10 > 3D view` chooses them without
   options, and the picture follows the window's size then. A graphics card with
   Vulkan draws them, with smoothed edges; without one the processor does
-  ([usage](docs/usage.md#on-the-graphics-card)). HD texture packs come next.
+  ([usage](docs/usage.md#on-the-graphics-card)).
+- **[HD texture packs](docs/textures.md)** (64-bit, on the graphics card): a
+  folder of PNG files with the names of the game's textures, chosen in `F10 > 3D
+  view > Textures` while you fly. `tools/textures.py` takes the game's own 3,751
+  out as PNG files to paint over or scale up. Without a pack the game's textures
+  are smoothed with mipmaps, so the distance no longer sparkles.
 - **[Claude, Codex or a script can play](docs/agent.md)** (64-bit, Windows and
   Linux): an MCP server and a Python interface step a private, hidden game,
   with the stick, the weapons and the menus, read the ship, the mission and what
   is around, and see the picture. `Setup-64bit.cmd` leaves a bundle that the
-  Claude app installs with a double-click.
+  Claude app installs.
 - **Settings that stick (64-bit):** options changed in the game are written
   back into `system\HELLBEND.INI` in place, as on Windows.
 - **The game's Windows 95 dialogs, drawn (64-bit):** opt-in `win32hle` Win95 compositor drawing
@@ -280,7 +286,7 @@ original executable. Details in [docs/roadmap.md](docs/roadmap.md).
 | 0. Survey | fingerprint the executable, document the formats, compare the demo with retail | started: the retail executable is fingerprinted |
 | 1. Map | name the recomp's functions and the game's data in the [symbol map](symbols/hellbender_retail.csv) | started: the joystick code, the renderer ([survey](docs/renderer.md)) |
 | 2. Replace | readable C checked against the lifted implementation ([ledger](docs/replacements.md)) | started: 30 functions, the camera, the polygon path and the textured span drawer |
-| 3. Modernise | SDL3 platform layer; a renderer on the GPU with a classic and an enhanced mode, higher resolutions and HD texture packs; in-game menus in place of the Win95 dialogs; internet play through a lobby beside DirectPlay | started: SDL3, higher resolutions and widescreen on the graphics card |
+| 3. Modernise | SDL3 platform layer; a renderer on the GPU with a classic and an enhanced mode, higher resolutions and HD texture packs; in-game menus in place of the Win95 dialogs; internet play through a lobby beside DirectPlay | started: SDL3; higher resolutions, widescreen and HD texture packs on the graphics card |
 | 4. Standalone | a 64-bit program without the original executable, on more platforms | planned; the host is 64-bit already |
 
 ## Credits

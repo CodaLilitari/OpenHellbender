@@ -16,7 +16,10 @@ flies a private copy that is thrown away afterwards.
 
 Set up the [64-bit program](../README.md) first. `Setup-64bit.cmd` then leaves
 `OpenHellbender for Claude.mcpb` in the folder. Double-click it and press
-Install in the Claude app. By hand, on either system:
+Install in the Claude app. Where Windows has no program for such a file (it
+shows it as an "MCPB File" with a blank icon), the way in is the app's own
+`Settings > Desktop app > Manage` beside Extensions, `Advanced settings`,
+`Install Extension...`. To make the bundle by hand, on either system:
 
 ```sh
 python3 -B tools/make_mcpb.py        # py -3 -B tools\make_mcpb.py on Windows
@@ -63,7 +66,7 @@ own game, never to the desktop.
 
 | Tool | |
 | --- | --- |
-| `ohb_start` | A new private game, paused after 6 seconds of its time, in flight. `mode` is `wide` (16:9, the default), `d3d` (4:3) or `software` (the original 640 × 480); `width` and `antialias` are for the first two, which the graphics card draws if there is one. `start` is `new`, `demo`, `menu` or `dialog`, and `mission` (1 to 23) where a new game begins. |
+| `ohb_start` | A new private game, paused after 6 seconds of its time, in flight. `mode` is `wide` (16:9, the default), `d3d` (4:3) or `software` (the original 640 × 480); `width`, `antialias` and `textures` (`smooth`, `game` or a [texture pack](textures.md)) are for the first two, which the graphics card draws if there is one. `start` is `new`, `demo`, `menu` or `dialog`, and `mission` (1 to 23) where a new game begins. |
 | `ohb_step` | Go on for `milliseconds` (or fewer `frames`) with these controls, then pause and return the state. `turn` and `pitch` are the stick, `buttons` are held, `tap` presses for a tenth of a second, `text` is typed, `click` is a place in a menu or dialog. `view` adds the picture. |
 | `ohb_state` | The state at this pause. |
 | `ohb_view` | The picture, or a `crop` of it, or made smaller with `width`. `enhanced=false` is the game's own 640 × 480. |
@@ -128,7 +131,9 @@ with Game("build-linux/hellbender", "game", mode="wide", size="1280x720", gpu=Tr
     width, height, source, rgb = game.image(crop=(400, 200, 320, 200))
 ```
 
-`game.read((address, size), ...)` gives the game's own bytes.
+`game.read((address, size), ...)` gives the game's own bytes. `Game(...,
+textures="my pack")` flies with a [texture pack](textures.md): the same steps
+with and without one give two pictures to lay side by side.
 
 ## How it works
 

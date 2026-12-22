@@ -45,6 +45,7 @@
 #include "widescreen.h"
 int ohb_use_lifted(uint32_t va);   /* src/replace/replace.c */
 #include "wide_panel.h"
+#include "textures.h"
 #ifdef RECOMP_TRACE
 #include "recomp_trace.h"   /* the build with -DHELLBENDER_TRACE=ON */
 #include "profile.h"
@@ -84,6 +85,7 @@ static int g_hires_w, g_hires_h;
  * and the window's renderer is on it; g_card_on: it draws. */
 static int g_gpu = -1, g_card, g_card_on;
 static int g_antialias;               /* --antialias N, else [display] antialias */
+static const char *g_textures;        /* --textures NAME, else [display] textures */
 /* --hires window, and the settings': the picture is as large as the window's,
  * or [display] lines high, and in the wide view as wide as the window is. */
 static int g_follow;
@@ -471,6 +473,7 @@ static void on_primary(void) {
         d3d_record_frame();
         if (g_wide_active) ohb_wide_on_flip();
         follow_window();
+        if (g_card) textures_frame();
     }
 }
 
@@ -748,6 +751,7 @@ enum {
     F10_VIEW_WIDE,
     F10_GPU = 751,
     F10_ANTIALIAS = 760,              /* and so many samples */
+    F10_TEXTURES = 800,               /* the game's, smooth, and the packs */
     F10_LINES = 10000                 /* and so many lines */
 };
 
@@ -777,7 +781,10 @@ static const struct { int samples; const char *label; } k_f10_antialias[] = {
     { 1, "Off" }, { 2, "2 samples" }, { 4, "4 samples" }, { 8, "8 samples" }
 };
 static hle_menu_item_t g_f10_mouse[9];
-static hle_menu_item_t g_f10_view[13];
+static hle_menu_item_t g_f10_view[14];
+enum { F10_PACKS = 12 };                                 /* as many as the menu lists */
+static char g_f10_pack[2 + F10_PACKS][TEXTURES_NAME] = { "game", "smooth" };
+static hle_menu_item_t g_f10_textures[3 + F10_PACKS];
 static hle_menu_item_t g_f10_antialias[4];
 static hle_menu_item_t g_f10_root[9];
 
@@ -843,6 +850,15 @@ static void on_f10_chosen(int id) {
         fprintf(stderr, "[config] 3D view: %s (takes effect on restart)\n", g_cfg_saved.view);
         return;
     }
+    if (id >= F10_TEXTURES && id < F10_TEXTURES + 2 + F10_PACKS) {
+        const char *name = g_f10_pack[id - F10_TEXTURES];
+        textures_use(name);
+        snprintf(g_cfg.textures, sizeof g_cfg.textures, "%s", name);
+        snprintf(g_cfg_saved.textures, sizeof g_cfg_saved.textures, "%s", name);
+        g_textures = NULL;
+        hb_config_save(&g_cfg_saved);
+        return;
+    }
     if (id >= F10_LINES || id == F10_GPU || (id > F10_ANTIALIAS && id <= F10_ANTIALIAS + 8)) {   /* at the next frame */
         if (id >= F10_LINES) g_cfg_saved.lines = g_cfg.lines = id - F10_LINES, g_follow = g_direct3d;
         else if (id == F10_GPU) g_cfg_saved.gpu = !g_card_on, g_card_on = !g_card_on;
@@ -898,6 +914,13 @@ static void open_f10_menu(void) {
                                                 g_cfg_saved.antialias == k_f10_antialias[k].samples, NULL, 0 };
     g_f10_view[11] = (hle_menu_item_t){ "Drawn by the graphics card", NULL, g_card ? F10_GPU : 0, g_card_on, NULL, 0 };
     g_f10_view[12] = (hle_menu_item_t){ "Antialiasing", NULL, 0, 0, g_f10_antialias, 4 };
+    int packs = textures_packs(g_f10_pack + 2, F10_PACKS), rows = 0;
+    for (int k = 0; k < 2 + packs; k++) {
+        if (k == 2) g_f10_textures[rows++] = (hle_menu_item_t){ NULL, NULL, 0, 0, NULL, 0 };
+        g_f10_textures[rows++] = (hle_menu_item_t){ k == 0 ? "The game's own" : k == 1 ? "Smooth" : g_f10_pack[k], NULL, g_card_on ? F10_TEXTURES + k : 0,
+                                                    !strcmp(g_textures ? g_textures : g_cfg.textures, g_f10_pack[k]), NULL, 0 };
+    }
+    g_f10_view[13] = (hle_menu_item_t){ "Textures", NULL, 0, 0, g_f10_textures, rows };
     /* The game asks for its controls once, as it starts: a mouse turned on after that flies the next run. */
     g_f10_mouse[0] = (hle_menu_item_t){ pad_active() ? "Fly with the mouse" : "Fly with the mouse (next run)",
                                         NULL, F10_MOUSE_FLY, g_mouse_on, NULL, 0 };
@@ -913,7 +936,7 @@ static void open_f10_menu(void) {
     g_f10_root[1] = (hle_menu_item_t){ "Sidebars",           NULL,       0,              0, g_f10_bars,  2 };
     g_f10_root[2] = (hle_menu_item_t){ "Fullscreen",         "F11 / F4", F10_FULLSCREEN, fs != 0, NULL, 0 };
     g_f10_root[3] = (hle_menu_item_t){ "Resolution (next run)", NULL,    0,              0, g_f10_res,   4 };
-    g_f10_root[4] = (hle_menu_item_t){ "3D view",            NULL,       0,              0, g_f10_view, 13 };
+    g_f10_root[4] = (hle_menu_item_t){ "3D view",            NULL,       0,              0, g_f10_view, 14 };
     g_f10_root[5] = (hle_menu_item_t){ "Gamepad as joystick", NULL,      F10_PAD_TOGGLE, pad_enabled(), NULL, 0 };
     g_f10_root[6] = (hle_menu_item_t){ "Mouse",              NULL,       0,              0, g_f10_mouse, 9 };
     g_f10_root[7] = (hle_menu_item_t){ NULL,                 NULL,       0,              0, NULL, 0 };
@@ -1347,6 +1370,7 @@ static void usage(void) {
            "                  [--d3d-record F FILE (frame F's Direct3D batches, frame-log numbering)]\n"
            "                  [--hires WxH|window (with --direct3d: the batches at that size)] [--hires-shot S out.ppm]\n"
            "                  [--gpu|--no-gpu (--hires and --wide on the graphics card)] [--antialias 1|2|4|8]\n"
+           "                  [--textures game|smooth|PACK (there; PACK: a folder in textures, or a path)]\n"
            "                  [--wide (with --direct3d: Hor+ widescreen; defaults to 1280x720 without --hires)]\n"
            "                  [--replay [--replay-step MS] [--frame-log FILE] [--trace-dword ADDR]\n"
            "                            [--state-dump F FILE]]\n");
@@ -1441,6 +1465,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--wide")) g_wide = g_view_given = 1;
         else if (!strcmp(argv[i], "--gpu")) g_gpu = 1;
         else if (!strcmp(argv[i], "--no-gpu")) g_gpu = 0;
+        else if (!strcmp(argv[i], "--textures") && i + 1 < argc) g_textures = argv[++i];
         else if (!strcmp(argv[i], "--antialias") && i + 1 < argc) {
             g_antialias = atoi(argv[++i]);
             if (g_antialias != 1 && g_antialias != 2 && g_antialias != 4 && g_antialias != 8) {
@@ -1654,6 +1679,13 @@ int main(int argc, char **argv) {
         return 0;
     }
     if (!replay_open_outputs()) return 1;
+    /* The texture packs are beside the settings; --textures' own path is from here. */
+    char packs[PATH_MAX], pack[PATH_MAX];
+    snprintf(packs, sizeof packs, "%s", hb_config_path());
+    char *slash = strrchr(packs, '/'), *back = strrchr(packs, '\\');
+    if (back && (!slash || back > slash)) slash = back;
+    snprintf(slash ? slash + 1 : packs, 16, "textures");
+    if (g_textures && strpbrk(g_textures, "/\\") && realpath(g_textures, pack)) g_textures = pack;
     if (chdir(game_full) != 0) { fprintf(stderr, "cannot enter %s\n", game_full); return 1; }
 
     /* Redbook CDDA: explicit --cue or auto-detect *.cue in game folder; else .MOD fallback. */
@@ -1692,6 +1724,11 @@ int main(int argc, char **argv) {
         g_card_on = g_card && (g_gpu > 0 || g_cfg.gpu);
         if (g_card && !g_card_on) hle_d3d_enhanced_gpu(0);                  /* there, for F10's menu */
     }
+    const char *textures = g_textures ? g_textures : g_cfg.textures;
+    if (g_card) {
+        textures_init(packs, replay_on() || g_headless);
+        if (!textures_use(textures)) g_textures = "smooth";
+    } else if (g_textures && strcmp(textures, "game")) fprintf(stderr, "[textures] --textures is for the graphics card (--gpu)\n");
     if (hle_screen_open("Hellbender", g_cfg.fullscreen, g_headless) != 0)
         return stopped("No window could be opened (%s).", SDL_GetError());
     if ((g_hires_w || g_follow) && !g_direct3d) fprintf(stderr, "[hires] --hires draws the Direct3D batches: add --direct3d\n");

@@ -2,6 +2,27 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
+## Texture packs, 22 December 2026
+
+The game's textures can have bigger pictures in their place, and are smooth
+without them ([docs/textures.md](textures.md): how to choose and make a pack, how
+it works, what was checked). It needs pcrecomp `70b5d0b` or later.
+
+- **A pack goes by file names**, not by the pictures' contents as this file had
+  planned: the game keeps the name of every texture it loads.
+- **What is see-through is the game's decision**, found out as it draws. The
+  same rule can be read off the model files, so the export gives an alpha channel
+  to those textures (348) and to no other.
+- **The export has better colours than the game**: 250 textures came with 256
+  colours of their own, which the game fits into the level's.
+- **Found on the way:** the levels' heights are `DATA\*.RAW`, 128 × 128, half a
+  unit a step (they had been taken for skies); the ship's shadow is a texture the
+  game draws itself, for every frame.
+
+**Not seen yet:** any of it on a real card, and a pack scaled up by a good tool.
+The pictures so far are 8 times the game's by plain resampling, which shows that
+it works and little more.
+
 ## Agents on Windows and Linux, 22 December 2026
 
 Claude, Codex or a Python script can play the 64-bit program on both systems
@@ -178,11 +199,10 @@ graphics card.
    that comes back, and leaving. Then the 32-bit program with its new stick.
    When the 64-bit one holds up, `Setup.cmd` can build it, `src/runtime` can go,
    and widescreen on the card can be the view a new player starts with.
-2. **HD textures** on the card: a texture recognised by its contents as it is
-   loaded, and a bigger picture of the player's own in its place, with mipmaps
-   ([the seam](direct3d.md#what-it-means-for-phase-3)). The 64 × 64 ones shimmer
-   in the distance as they are. The [agent](agent.md) can fly to a wall and
-   take the same picture with a pack and without.
+2. **A first good pack**, for Andrei's own copy: the export through an upscaler
+   on his PC, then a look at it in flight, with `smooth` beside it. What it shows
+   may want changes: how large is enough, whether the ground's tiles still meet,
+   what a loading level costs.
 3. **The cockpit and the text scaled more evenly.** Each of the game's pixels
    covers whole pixels of the window, so at 1080 lines (2.25 to one) some are
    two wide and some three. At 1440 (3) every one is the same, and at 2160 (4.5)

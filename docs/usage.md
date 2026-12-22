@@ -75,7 +75,8 @@ count for that run only.
   unless set (as many as the window has, whatever its size becomes) or a
   number from 480 to 4320; `gpu`, 1 for the [graphics
   card](#on-the-graphics-card); `antialias`, 1, 2, 4 or 8 samples a pixel
-  there, 4 unless set.
+  there, 4 unless set; `textures`, `smooth` unless set, `game`, or a [texture
+  pack](textures.md)'s name.
 - **Gamepad and mouse**: `[pad] pad`, and `[hellbender]` as above.
 
 Double-clicked, or started from its shortcut, the 64-bit Windows program has
@@ -181,6 +182,8 @@ way ([how](direct3d.md#on-the-graphics-card)).
   on two cores mission 1 flies at about 15 to 25 frames a second.
 - On Linux it needs SDL 3.4. Where the system's is older, CMake says so, and
   `CMAKE_ARGS=-DOHB_SDL=build ./build-linux.sh` builds one in.
+- `--textures NAME`: how the textures look there, and [packs of bigger
+  ones](textures.md).
 - `--headless` runs leave the card alone unless `--gpu` is there.
 - For tests: `HLE_GPU_ANY=1` in the environment takes a Vulkan that is itself
   software (Mesa's lavapipe), which is slower than the runtime's own drawing,
