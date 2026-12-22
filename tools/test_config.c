@@ -19,22 +19,23 @@ int main(void) {
     assert(hb_config_load(&cfg));
     assert(cfg.width == 800 && cfg.height == 600 && !cfg.pad_enabled);
     assert(!cfg.mouse && cfg.mouse_speed == 100 && !strcmp(cfg.view, "classic") && !cfg.lines && cfg.gpu && cfg.antialias == 4);
+    assert(!strcmp(cfg.textures, "smooth"));
     cfg.pad_enabled = cfg.fullscreen = cfg.mouse_look = 1;
     cfg.mouse_speed = 200, cfg.lines = 1080, cfg.gpu = 0, cfg.antialias = 2;
-    strcpy(cfg.view, "wide");
+    strcpy(cfg.view, "wide"), strcpy(cfg.textures, "My Pack 2");     /* a folder's name: as it is */
     assert(hb_config_save(&cfg));
     for (int i = 0; i < 2; i++) {
         hb_config_defaults(&cfg);
         assert(hb_config_load(&cfg));
         assert(cfg.fullscreen && cfg.pad_enabled && cfg.width == 800 && cfg.height == 600);
         assert(!cfg.mouse && cfg.mouse_look && cfg.mouse_speed == 200 && !strcmp(cfg.view, "wide") && cfg.lines == 1080);
-        assert(!cfg.gpu && cfg.antialias == 2);
+        assert(!cfg.gpu && cfg.antialias == 2 && !strcmp(cfg.textures, "My Pack 2"));
         assert(hb_config_save(&cfg));
     }
-    cfg.lines = 0;                                       /* as many as the window: "window" in the file */
+    cfg.lines = 0, strcpy(cfg.textures, "GAME");         /* as many as the window: "window" in the file */
     assert(hb_config_save(&cfg));
     cfg.lines = 1;
-    assert(hb_config_load(&cfg) && !cfg.lines);
+    assert(hb_config_load(&cfg) && !cfg.lines && !strcmp(cfg.textures, "game"));
     char text[1024] = {0};
     f = fopen(file, "r");
     assert(f && fread(text, 1, sizeof text - 1, f) > 0 && feof(f));

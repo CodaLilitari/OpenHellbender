@@ -89,7 +89,7 @@ if(NOT MSVC)
   include(cmake/sdl3.cmake)
   set(HLE ${PCRECOMP}/runtime/win32hle)
   # The toolkit's last change this host needs, found by a line it added.
-  file(STRINGS "${HLE}/win32hle.h" OHB_TOOLKIT REGEX "hle_d3d_layer_hook" LIMIT_COUNT 1)
+  file(STRINGS "${HLE}/win32hle.h" OHB_TOOLKIT REGEX "hle_d3d_texture_picture" LIMIT_COUNT 1)
   if(NOT OHB_TOOLKIT)
     message(FATAL_ERROR "the pcrecomp at ${PCRECOMP} is too old. Update it: git -C ${PCRECOMP} pull, on branch win32hle-d3d-dx3")
   endif()
@@ -105,6 +105,7 @@ if(NOT MSVC)
     src/portable/d3d_log.c
     src/portable/d3d_record.c
     src/portable/wide_panel.c
+    src/portable/textures.c
     src/portable/config.c
     src/portable/pad.c
     src/portable/filedlg.c

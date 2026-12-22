@@ -16,6 +16,7 @@ typedef struct {
     int  lines;         /* the height Direct3D draws at; 480 is the game's own, 0 the window's */
     int  gpu;           /* it is drawn on the graphics card, when there is one for it */
     int  antialias;     /* samples a pixel there: 1, 2, 4 or 8 */
+    char textures[64];  /* game | smooth | a pack's folder in textures/ */
     int  pad_enabled;   /* [pad] pad: 1 or 0 */
     int  mouse;         /* [hellbender] mouse: it flies the ship (pad.c) */
     int  mouse_look, mouse_invert, mouse_speed;
