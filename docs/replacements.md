@@ -276,7 +276,16 @@ When something is done, the original goes on for the rest of that frame with a p
 the stack has left there. It comes to the direction and the distance on the display, which are right again in the next
 frame. Ours takes the place of what was done, and the comparison puts that place there for the original.
 
-**Checked:** !!!
+**Checked:**
+
+- Every call of `0x426CF0` (all that lies about, once a frame), `0x426F80`, `0x471DF0`, `0x471770` and `0x471BA0` in all 23 missions, 40 seconds
+  in each and as long again in 19 of them, with all kinds of things to pick up on the way, a guardian as the objective or another
+  one, done or not, times that run out and beacons: 168,888 calls, and not one byte otherwise. (A beacon keeps the time at which
+  it was dropped, and the two runs of a call read the clock one after the other. Once that made a difference, so the test now
+  puts the clock back between them.)
+- All 60 lines of `gifts.c` have run in such a comparison, and 130 of the 168 of `goals.c`. 34 of the others make the list when a mission
+  begins, which is compared with the original's memory instead ([objectives.md](objectives.md#what-was-checked)); four are for a beacon that
+  lies beside what one is to do, and for the last guardian of all.
 
 ## Repairs
 
