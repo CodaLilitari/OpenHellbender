@@ -16,7 +16,7 @@ it does, how to build it, how it is made, and what was checked.
   gives the shape of a function faster, and the truth decides where it is vague.
 - **The quickest check of a new piece** is [both, one after the
   other](replacements.md#both-one-after-the-other): `tools/test_both.py`, which takes any replacement as it is.
-- **Tests without the game:** CTest's `world`, `battle`, `things`, `goals`, `match`, `display`, `models`, `sound` and `film` (`tools/test_world.c` and so on).
+- **Tests without the game:** CTest's `world`, `battle`, `things`, `goals`, `match`, `net`, `display`, `models`, `sound` and `film` (`tools/test_world.c` and so on).
   **With it:** `tools/test_flight.c` (the ship at random through every world, shooting), `test_campaign.c` (every mission won),
   `test_keep.c` (a flight that is saved, and one that goes on from there),
   `test_world_data.py` (the readers against the original's memory), `test_traces.py` and
@@ -33,7 +33,7 @@ In this order, which is [Andrei's](roadmap.md):
 
 1. **[Multiplayer](multiplayer.md)**, in our own program. The campaign is whole ([standalone.md](standalone.md)), and this is what is missing. In three steps:
    - [x] Several pilots in one world: `engine/flight/match.c`, `engine/battle/others.c`, and `bot.c`, a program that flies one of them. Without the network, and nothing of it can be seen yet.
-   - [ ] The netcode, without sockets: a host who settles each step, the others who fly ahead of it, over a line that is made up in a test.
+   - [x] [The netcode](multiplayer.md#between-the-machines), without sockets: a host who settles each step, and the others who fly ahead of it. `engine/net/session.h` is all that a program needs of it; `tools/test_net.c` is one.
    - [ ] In the program: sockets, a list of games near by, the lobby, the others' ships and names, scores, talk.
 
    Then: internet play without an open port at the host's, which needs a server somewhere that knows both (where it would run is Andrei's decision), and missions flown together.

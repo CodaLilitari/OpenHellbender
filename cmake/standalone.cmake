@@ -22,8 +22,9 @@ target_include_directories(openhellbender PRIVATE src/standalone src/portable
   src/engine/battle src/engine/data src/engine/flight src/engine/math src/engine/sound src/engine/ui src/engine/world)
 target_link_libraries(openhellbender PRIVATE SDL3_ttf::SDL3_ttf SDL3::SDL3)
 if(NOT MSVC)
-  # No fused multiply-adds: the flight is the original's to the last bit.
-  target_compile_options(openhellbender PRIVATE -Wall -Wextra -ffp-contract=off)
+  # The flight is the original's to the last bit, and the same on every machine: no fused
+  # multiply-adds, and a number that grows too large goes round.
+  target_compile_options(openhellbender PRIVATE -Wall -Wextra -ffp-contract=off -fwrapv)
   target_link_libraries(openhellbender PRIVATE m)
 endif()
 if(WIN32 AND NOT MSVC)

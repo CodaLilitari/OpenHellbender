@@ -51,10 +51,42 @@ a rocket, a missile's way or a turret does what it does in a mission, and the re
 
 **A pilot who is a program** (`bot.c`) asks for what a player can ask for, at four levels of skill, and sees no one who is cloaked. He knows no way through caves: in `NETLVL2` he finds only who is in the same one.
 
+## Between the machines
+
+`src/engine/net`. The flight comes out the same everywhere from the same asks, so the machines send each other only those.
+
+**The host settles, and nobody waits.** One of the machines is the host. Sixty times a second he takes what has come in for the next step, and that is what each of them has asked, for good. Who is late has asked for
+what he asked before (`ohb_ask_on`), and what he pressed counts for the step after. The host tells all of them, and flies the step. So a player with a bad line has a bad flight, and the others do not notice.
+
+**The others fly twice.** One flight, the truth, goes only by what is settled. The other one is ahead of it by as many steps as it takes for one's own asks to reach the host in time, and that is what one sees: one's own ship
+turns at once, and the others go on with what they did last. When something else was settled than was thought, the flight ahead is made the truth's again, and flies those
+steps once more, all before the next picture. A ship that was shown elsewhere goes over to where it is within a tenth of a second or so.
+
+**How far ahead** is the host's to say: he counts how many steps too early each one's asks came, at the least, in every half second, and that one's clock goes a little faster or slower until it is one.
+
+**Damage and doubt.** Each packet ends with a sum of its own (FNV-1a), and one that is not right counts as lost. What has to arrive (who is there, a flight, a line of talk) goes as letters, which are sent again until the other side has them (`post.c`).
+All the rest is said again in every packet until it is known to have arrived, so that a lost one costs nothing. Once a second the sum of all that is in the truth is compared with the host's. If they were ever not the same, that machine would ask for the host's flight, and go on from there.
+
+**Coming later** is the same: one gets the flight as it is at that moment, 120 to 330 KB, packed to 17 to 47 (`pack.c`, `ohb_match_keep`), and what is settled from then on. Before that each machine lets eight programs fight for two seconds by itself, and tells the host the sum. With other
+game files, or a program that flies otherwise, it is another one, and he is told so at once.
+
+**The door.** A stranger gets back a number that only the host can have made from his address, never more bytes than he sent, and is let in when he comes with it. So nobody can knock in another's name, and there is nothing to remember of those who only knock.
+
+| Line to the host | One is ahead by | Each step is flown again | Comes in, goes out | The others' ships are off by |
+| --- | --- | --- | --- | --- |
+| in the house | 3 steps, 50 ms | 1 to 2 times | 3 and 2 KB a second | 0.1 units |
+| 90 ms and jitter of 20, 2% lost | 9 to 10 | 6 | 7 and 3 | 0.2 |
+| 180 ms and jitter of 80, 5% lost | 16 to 19 | 10 | 11 to 22 and 5 to 14 | 0.3 to 0.7 |
+
+That is `tools/test_net.c` in the arenas, with three to six machines; the ships are 4 to 5 units in size. A step takes about a tenth of a millisecond.
+
 ## What was checked
 
 - CTest's `match`, in a world made up: shots at rivals and friends, missiles and the cloak, who is counted for what, beginning again, being crushed, the end of a fight.
 - Eight programs fly for two minutes in each of the three arenas and in `MORBOS`, in two flights with different cockpits, and one of them is taken back from its own bytes every second: the same sums of all that is in them throughout.
+- CTest's `net`, and the same with the game's arenas (`test_net GAME.POD STARTUP.POD NETLVL3`): up to nine machines in one program, each with its own clock, frame rate and flight, over lines that hold packets up, lose them,
+  double them and turn them round. They come and go, fall silent, stand still for seconds, get another address in the middle of it. Afterwards all have the same sums, and the flight ahead, taken back, is the truth to the last byte. With damaged packets, and with 60,000 of anything at all from somebody who is in, under the address and
+  undefined behaviour sanitizers: nothing breaks. The Windows program (clang, under Wine) and the one for Linux (GCC) print the same, down to the last sum.
 - One who flies alone flies as before: `tools/test_flight.c` gives the same to the last digit in all 23 worlds, and `tools/test_campaign.c` in all but one, where he now
   feels it when he is crushed between the ground and a ceiling, as in the original (`0x429980`).
 - The recompiled game with these files: its reference flights and its agent's give the same sums ([traces](traces.md)).

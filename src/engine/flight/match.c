@@ -2,6 +2,7 @@
 #include "match.h"
 #include "../math/way.h"
 
+#include <stddef.h>
 #include <string.h>
 
 enum { UNIT = 0x10000, STEP = UNIT / 60, AGAIN = 5 * UNIT, AGAIN_SOONER = 3 * UNIT / 2, SAFE = 2 * UNIT, NEXT_FIGHT = 12 * UNIT, CLEAR = 80 * UNIT };
@@ -201,6 +202,27 @@ void ohb_match_look(OhbFlight *f, int pilot) {
     ohb_as(&s->battle, pilot);
 }
 OhbFrame ohb_match_ship(const OhbFlight *f, int pilot, float part) { return ohb_flight_between(&f->several.last[pilot], &f->several.ship[pilot], part); }
+
+/* ---- the level --------------------------------------------------------- */
+static uint32_t add(uint32_t sum, const void *bytes, size_t size) {
+    const uint8_t *b = (const uint8_t *)bytes;
+    for (size_t i = 0; i < size; i++) sum = (sum ^ b[i]) * 16777619u;
+    return sum;
+}
+uint32_t ohb_match_level(const OhbFlight *f) {
+    const OhbWorld *w = f->world;
+    const OhbActors *a = &f->scene->battle.actors;
+    uint32_t sum = add(2166136261u, &w->terrain, offsetof(OhbTerrain, has_light));
+    sum = add(sum, a->type, (size_t)a->types * sizeof *a->type), sum = add(sum, f->several.size, sizeof f->several.size);
+    for (int i = 0; i < w->quakes.grounds + w->quakes.boxes; i++) {
+        const OhbQuake *q = i < w->quakes.grounds ? &w->quakes.ground[i] : &w->quakes.box[i - w->quakes.grounds];
+        const int32_t is[] = { q->on, q->high, q->low, q->number, q->x, q->z, q->x1, q->z1, q->layer, (int32_t)q->by, q->whom[0], q->whom[1], q->whom[2], q->wait, q->down_first, q->up, q->top, q->down, q->bottom,
+                               q->often, q->at_once, q->both, q->breaks, q->is_switch, q->watches };
+        sum = add(sum, is, sizeof is);
+    }
+    for (int i = 0; i < OHB_PATHS; i++) sum = add(sum, w->path[i].point, (size_t)w->path[i].points * sizeof *w->path[i].point);
+    return sum;
+}
 
 /* ---- who is first ------------------------------------------------------ */
 int32_t ohb_match_score(const OhbFlight *f, int pilot) {
