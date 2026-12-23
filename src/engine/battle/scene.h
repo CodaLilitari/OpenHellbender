@@ -43,6 +43,10 @@ typedef struct {
     OhbFlash   flash[OHB_FLASHES];
     OhbBurst   burst[OHB_BURSTS];
     OhbBody    quarry;
+    OhbGift    gift[OHB_GIFTS];
+    int        gift_shape[OHB_GIFT_KINDS];               /* their models in the world's list, or -1 */
+    OhbGoal    goal[OHB_GOALS];
+    char       music[16];                                /* a guardian's; empty for the level's own */
     uint32_t  *near;
     OhbStand  *was;                                      /* where each of the things was a step ago */
     OhbSight   sight;

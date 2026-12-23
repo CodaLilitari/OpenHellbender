@@ -69,7 +69,7 @@ void ohb_actor_dies(OhbBattle *b, OhbActor *a) {
         if (chance(b) < (was == OHB_STATE_LANDED ? 0x3FFF : 0x1FFF)) a->state = OHB_STATE_FALLS, a->toughness = a->whole * 2;
     if (a->state == OHB_STATE_RUIN && a->toughness <= 0) return;
     if (!t->leaves || t->leaves < chance(b) * 100 / 0x7FFF) return;
-    b->host.leave(b->host.who, a->at, t->what == -1 ? chance(b) * 31 / 0x7FFF : t->what);
+    ohb_gift_left(b, a->at, t->what == -1 ? chance(b) * OHB_GIFT_KINDS / 0x7FFF : t->what);
 }
 
 void ohb_actor_hurt(OhbBattle *b, OhbActor *a, int32_t damage, int32_t weapon, const int32_t at[3]) {
@@ -83,7 +83,7 @@ void ohb_actor_hurt(OhbBattle *b, OhbActor *a, int32_t damage, int32_t weapon, c
         ohb_actor_dies(b, a);
         if (t->friendly) b->wards_lost++;
         if (b->wards_lost >= 3) b->failed = 1;
-        if (b->host.aim_left(b->host.who)) b->host.say_of(b->host.who, t->destroyed);
+        if (ohb_goal_left(b)) b->host.say_of(b->host.who, t->destroyed);
         return;
     }
     ohb_blast(b, at, 60000, OHB_BLAST_AIR, OHB_BLAST_QUIET);                     /* 0x47F170 */

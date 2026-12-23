@@ -142,6 +142,7 @@ typedef struct {
     uint32_t chosen;                                     /* a bit for each weapon whose key went down */
     int next, previous, target;                          /* ... and for these: another weapon, another target, */
     int to_weapons, to_shield;                           /* an eighth of the ship's energy there */
+    int next_goal, beacon;                               /* another of the things to do; and a mark where he is */
 } OhbTriggers;
 
 /* What the battle cannot do itself. */

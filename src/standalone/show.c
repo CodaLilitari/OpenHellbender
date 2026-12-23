@@ -59,11 +59,12 @@ const OhbShow *ohb_shown(OhbShown *s, const OhbFlight *f, const OhbCamera *camer
     s->pictures++;
     if (s->ship >= 0 && f->view != OHB_FROM_SHIP && (b->arms.hull > 0 || b->player.falls) && !b->hidden) guest(s, s->ship, ohb_flight_ship(f, part), 8.0f);
 
+    const int guardians = b->goal[b->now].aim == OHB_GUARDIAN;
     for (int i = 0; i < b->actors.actors; i++) {
         const OhbActor *a = &b->actors.actor[i];
         const OhbActorType *t = ohb_actor_type(&b->actors, a);
         const int ruin = a->state == OHB_STATE_RUIN;
-        const float size = a->toughness > 0 && !t->guardian && !a->hidden ? grown(a, t, camera) : 0.0f;
+        const float size = a->toughness > 0 && !(t->guardian && !guardians) && !a->hidden ? grown(a, t, camera) : 0.0f;
         if (size <= 0.0f) continue;
         OhbFrame where = thing(scene, i, part);
         for (int k = 0; k < 3; k++) where.right[k] *= size, where.up[k] *= size, where.ahead[k] *= size;
@@ -94,6 +95,9 @@ const OhbShow *ohb_shown(OhbShown *s, const OhbFlight *f, const OhbCamera *camer
     for (int i = 0; i < OHB_MINES; i++) if (b->mine[i].on)
         guest(s, s->bolt[OHB_ARM_MINE], ohb_frame(b->mine[i].at, (uint32_t)b->mine[i].angle[0], 0, (uint32_t)b->mine[i].angle[1]), 4.0f);
     for (int i = 0; i < OHB_MINES; i++) if (b->laid[i].on) guest(s, s->bolt[OHB_ARM_MINE], ohb_frame(b->laid[i].at, 0, 0, 0), 4.0f);
+
+    for (int i = 0; i < b->gifts; i++) if (b->gift[i].kind >= 0 && b->gift[i].kind < OHB_GIFT_KINDS)
+        guest(s, scene->gift_shape[b->gift[i].kind], frame(b->gift[i].at, to_eye), units(b->gift[i].size));
 
     for (int i = 0; i < OHB_BLASTS; i++) {               /* 16 pictures in a second, or in a second and a half on the ground (0x4771E0, 0x477590) */
         const OhbBlast *e = &b->blast[i];

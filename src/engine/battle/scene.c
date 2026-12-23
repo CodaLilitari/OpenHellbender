@@ -88,9 +88,19 @@ static int parts_hit(void *who, OhbActor *a, const int32_t at[3], int32_t damage
     }
     return 0;
 }
-static int aim_left(void *who) { (void)who; return 1; }
 static void say_of(void *who, const char *name) { (void)who, (void)name; }              /* E.V.E. does not speak yet */
-static void leave(void *who, const int32_t at[3], int32_t what) { (void)who, (void)at, (void)what; }   /* nothing can be picked up yet */
+static int32_t gift_size(void *who, int32_t kind) {
+    const OhbScene *s = scene(who);
+    const int shape = kind >= 0 && kind < OHB_GIFT_KINDS ? s->gift_shape[kind] : -1;
+    int32_t box[4][3];
+    return shape < 0 ? 0x10000 : ohb_model_box(&s->world->shape[shape].model, box[0], box[1], box[2], box[3]);
+}
+static void begins(void *who, int32_t goal) { ohb_world_objective(scene(who)->world, goal); }
+static void music(void *who, const char *name) {
+    OhbScene *s = scene(who);
+    memset(s->music, 0, sizeof s->music);
+    if (name) strncpy(s->music, name, sizeof s->music - 1);
+}
 static void say(void *who, int32_t number) { (void)who, (void)number; }
 static void show(void *who, const char *text, int32_t seconds) {
     OhbScene *s = scene(who);
@@ -163,16 +173,31 @@ static void stands(OhbScene *s, const OhbActor *a, const OhbActorType *t) {
 static void things(OhbScene *s, int only_look) {
     OhbBattle *b = &s->battle;
     OhbActors *all = &b->actors;
+    const int guardians = b->goal[b->now].aim == OHB_GUARDIAN;   /* they are there only then */
     all->nears = 0, s->solids = 0, b->swarm = 0;
     for (int i = 0; i < all->actors; i++) {
         OhbActor *a = &all->actor[i];
         const OhbActorType *t = &all->type[a->type];
         memcpy(s->was[i].at, a->at, sizeof a->at), memcpy(s->was[i].angle, a->angle, sizeof a->angle);
         a->near = 0;
-        if (a->toughness <= 0 || t->guardian || !ohb_sight_near(&s->sight, b->eye, a->at)) continue;
+        if (a->toughness <= 0 || (t->guardian && !guardians) || !ohb_sight_near(&s->sight, b->eye, a->at)) continue;
         if (!only_look) ohb_actor_step(b, a);
         a->near = 1, s->near[all->nears++] = (uint32_t)i;
         if (!t->kind || t->kind == 9) stands(s, a, t);
+    }
+}
+/* What lies there from the beginning, each two of its sizes over the ground (0x426540). */
+static void gifts(OhbScene *s) {
+    static const char *const names[OHB_GIFT_KINDS] = {   /* 0x502288 */
+        "f6rfl.bin", "powerpla.bin", "f6dc.bin", "f6dom.bin", "f6vip.bin", "powersup.bin", "powershe.bin", "powervis.bin", "powerinv.bin", "f6gmv.bin", "powerzap.bin", "powercan.bin",
+        "f6cru.bin", "f6cls.bin", "f6mirv.bin", "f6mine.bin", "f6dam1.bin", "f6dam2.bin", "f6dam3.bin", "f6eng1.bin", "f6eng2.bin", "f6eng3.bin", "powercan.bin",
+        "f6swep.bin", "f6swep.bin", "f6swep.bin", "f6swep.bin", "f6swep.bin", "f6swep.bin", "f6swep.bin", "f6swep.bin" };
+    OhbBattle *b = &s->battle;
+    for (int i = 0; i < OHB_GIFT_KINDS; i++) s->gift_shape[i] = ohb_world_shape(s->world, names[i]);
+    for (int i = 0; i < s->world->pickups.pickups; i++) {
+        const OhbPickup *p = &s->world->pickups.pickup[i];
+        const int32_t size = gift_size(s, p->kind);
+        s->gift[b->gifts++] = (OhbGift){ { p->at[0], ohb_below(&b->ground, p->at[0], p->at[1], p->at[2]) + size * 2, p->at[2] }, p->kind, size, 0 };
     }
 }
 static void looks(OhbScene *s, const OhbShip *ship) {
@@ -199,15 +224,16 @@ int ohb_scene_begin(OhbScene *s, OhbWorld *w, OhbShip *ship, int32_t difficulty)
     for (int i = 0; i < 2; i++) s->shape[i] = (int *)calloc(types, sizeof(int));
     b->actors.near = s->near;
     if (!b->actors.actor || !b->actors.type || !s->near || !s->was || !s->solid || !s->shape[0] || !s->shape[1]) return 0;
-    b->shot = s->shot, b->missile = s->missile, b->blast = s->blast, b->piece = s->piece, b->puff = s->puff, b->mine = s->mine, b->laid = s->laid, b->flash = s->flash, b->burst = s->burst;
+    b->shot = s->shot, b->missile = s->missile, b->blast = s->blast, b->piece = s->piece, b->puff = s->puff, b->mine = s->mine, b->laid = s->laid, b->flash = s->flash, b->burst = s->burst, b->gift = s->gift, b->goal = s->goal;
     b->quarry = &s->quarry, b->eye = b->ship.at, b->ground = ohb_heights(&w->terrain), b->path = w->path;
     ohb_caves(s->cells, &b->ground);
     b->cells = (const uint8_t *)s->cells, b->route = s->route, s->sight.map = s->map;
     b->pieces = 2, b->alone = 1, b->clouds = w->file.clouds * 0x8000, b->player.easy = !difficulty;
-    b->host = (OhbBattleHost){ s, chance, sound, NULL, light, shaken, trace, struck, moving, lamp, corner, has_parts, parts_hit, aim_left, say_of, leave, say, show,
+    b->host = (OhbBattleHost){ s, chance, sound, NULL, light, shaken, trace, struck, moving, lamp, corner, has_parts, parts_hit, say_of, gift_size, begins, music, say, show,
                                nothing, turbo, nothing, in_sight };
     for (int i = 0; i < w->things.types; i++) type(s, i);
     for (int i = 0; i < w->things.things; i++) actor(s, i);
+    gifts(s), ohb_goals_begin(b, &w->objectives);
     take(s, ship, 0);
     b->arms.hull = OHB_FULL, b->arms.target = -1;
     ohb_player_begin(b);
@@ -246,10 +272,13 @@ void ohb_scene_step(OhbScene *s, OhbShip *ship, const OhbTriggers *t, int32_t se
     if (s->shaken) s->shaken = s->shaken < seconds ? 0 : s->shaken - seconds;
     if (t->to_weapons && b->arms.hull > 0) ohb_energy_moves(b, 0);
     if (t->to_shield && b->arms.hull > 0) ohb_energy_moves(b, 1);
+    if (t->next_goal) ohb_goal_next(b);
     looks(s, ship);
     ohb_weapons_step(b, t);
     ohb_shots_step(b), ohb_blasts_step(b), ohb_missiles_step(b), ohb_pieces_step(b), ohb_flashes_step(b);
-    things(s, 0);
+    things(s, 0), ohb_gifts_step(b);
     ohb_bursts_step(b), ohb_puffs_step(b), ohb_mines_step(b), ohb_laid_step(b);
     ohb_target_step(b, t->target);
+    if (t->beacon) ohb_goal_beacon(b, (int32_t)(s->world->seconds * 1000.0));
+    ohb_goals_step(b);
 }

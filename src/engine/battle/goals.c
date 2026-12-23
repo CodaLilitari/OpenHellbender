@@ -21,6 +21,10 @@ static int32_t standing(const OhbBattle *b, const OhbGoal *g) {
 int ohb_goal_left(const OhbBattle *b) { return b->goal[b->now].aim != OHB_DESTROY || standing(b, &b->goal[b->now]) >= 0; }
 
 /* ---- the list ---------------------------------------------------------- */
+static void text(char *out, size_t room, const char *from) {   /* as much of it as there is room for, behind it zeros */
+    const size_t n = strlen(from);
+    memset(out, 0, room), memcpy(out, from, n < room ? n : room - 1);
+}
 static void insert(OhbBattle *b, int32_t before) {
     if (b->goals >= OHB_GOALS) return;
     memmove(b->goal + before + 1, b->goal + before, (size_t)(b->goals++ - before) * sizeof *b->goal);
@@ -34,12 +38,12 @@ void ohb_goals_begin(OhbBattle *b, const OhbObjectives *file) {
         const OhbObjectiveFile *f = &file->aim[b->goals];
         OhbGoal *g = &b->goal[b->goals];
         g->aim = f->aim, memcpy(g->at, f->at, sizeof g->at), g->optional = f->priority, g->time = f->time;
-        strncpy(g->text, f->text, sizeof g->text - 1), strncpy(g->done_sound, f->done_sound, sizeof g->done_sound - 1);
-        strncpy(g->done_text, f->done_text, sizeof g->done_text - 1), strncpy(g->near_sound, f->near_sound, sizeof g->near_sound - 1);
+        text(g->text, sizeof g->text, f->text), text(g->done_sound, sizeof g->done_sound, f->done_sound);
+        text(g->done_text, sizeof g->done_text, f->done_text), text(g->near_sound, sizeof g->near_sound, f->near_sound);
         int32_t *n = g->number;
         if (f->aim == OHB_DESTROY) *n++ = f->numbers;
         for (i = 0; i < f->numbers && n < g->number + 17; i++) *n++ = f->number[i];
-        if (f->aim == OHB_GUARDIAN) strncpy((char *)&g->number[TUNE], f->music, 15);
+        if (f->aim == OHB_GUARDIAN) text((char *)&g->number[TUNE], 16, f->music);
         const int32_t ground = ohb_below(&b->ground, g->at[0], g->at[1], g->at[2]);
         if (g->at[1] < ground) g->at[1] = ground;
         if (f->aim == OHB_DESTROY && f->numbers) memcpy(g->at, b->actors.actor[f->number[0]].at, sizeof g->at);
