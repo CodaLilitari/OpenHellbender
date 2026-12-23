@@ -37,38 +37,14 @@ int ohb_world_shape(OhbWorld *w, const char *name) {
     return -1;
 }
 
-/* What the player's ship cannot fly through: buildings (kinds 0 and 9), each in
- * its model's box, turned as it stands (0x427BE0). */
-static int solids(OhbWorld *w) {
-    /* The files have a radius too, but the original goes by the models' own. */
+/* The files have a radius for each kind of thing, but the original goes by the models' own. */
+static void radii(OhbWorld *w) {
     for (int i = 0; i < w->things.types; i++) {
         OhbThingType *k = &w->things.type[i];
         const int shape = ohb_world_shape(w, k->model);
-        float low[3], high[3];
-        if (shape >= 0) k->radius = (int32_t)(ohb_model_bounds(&w->shape[shape].model, low, high) * 65536.0f);
+        int32_t low[3], high[3], middle[3], reach[3];
+        if (shape >= 0) k->radius = ohb_model_box(&w->shape[shape].model, low, high, middle, reach);
     }
-    w->solid = (OhbObstacle *)malloc((size_t)(w->things.things + 1) * sizeof *w->solid);
-    if (!w->solid) return 0;
-    for (int i = 0; i < w->things.things; i++) {
-        const OhbThing *t = &w->things.thing[i];
-        const OhbThingType *k = &w->things.type[t->type];
-        const int shape = (k->kind == 0 || k->kind == 9) && t->toughness > 0 && !k->attack[2] ? ohb_world_shape(w, k->model) : -1;
-        float low[3], high[3];
-        if (shape < 0) continue;
-        OhbObstacle *o = &w->solid[w->solids++];
-        o->radius = (int32_t)(ohb_model_bounds(&w->shape[shape].model, low, high) * 65536.0f);
-        const OhbMatrix a = ohb_axes((uint32_t)t->angle[0], (uint32_t)t->angle[1], (uint32_t)t->angle[2]);
-        const OhbVec3 *const row[3] = { &a.x, &a.y, &a.z };
-        for (int n = 0; n < 3; n++) {
-            o->at[n] = t->at[n], o->low[n] = (int32_t)(low[n] * 65536.0f), o->high[n] = (int32_t)(high[n] * 65536.0f);
-            o->axis[0][n] = row[n]->x, o->axis[1][n] = row[n]->y, o->axis[2][n] = row[n]->z;
-        }
-    }
-    return 1;
-}
-OhbSolids ohb_world_solids(const OhbWorld *w) {
-    const OhbSolids s = { ohb_heights(&w->terrain), w->solid, w->solids };
-    return s;
 }
 
 /* ---- what moves the ground */
@@ -103,6 +79,15 @@ void ohb_world_quakes(OhbWorld *w, const int32_t ship[3], int32_t seconds) {
     }
     ohb_quakes_step(&w->quakes, &e, ship, seconds, &host);
 }
+void ohb_world_shot(OhbWorld *w, const int32_t at[3], int32_t weapon) {
+    const OhbQuakeHost host = { w, heard, face, burst };
+    const OhbEarth e = ohb_earth(&w->terrain);
+    int which[2] = { -1, -1 };
+    ohb_quakes_shot(&w->quakes, &e, at, weapon, &host, which);
+    if (which[0] >= 0) changed(w, &w->quakes.box[which[0]], 1);
+    if (which[1] >= 0) changed(w, &w->quakes.ground[which[1]], 0);
+}
+int ohb_world_lamp_shot(OhbWorld *w, const int32_t at[3], const int32_t was[3]) { return ohb_lamps_shot(&w->lamps, &w->terrain, at, was); }
 /* The switches' textures are in the list before anyone needs them. */
 static int quakes(OhbWorld *w) {
     if (!ohb_quakes_load(&w->quakes, w->game, w->file.quakes)) return 0;
@@ -126,12 +111,12 @@ int ohb_world_load(OhbWorld *w, const OhbPod *game, const OhbPod *startup, const
     const OhbHeights h = ohb_heights(&w->terrain);
     for (int i = 0; i < w->things.things; i++) settle(&h, w->things.thing[i].at);
     if (missing) *missing = "room in memory";
-    return quakes(w) && ohb_lamps_load(&w->lamps, game, w->file.lamps, &w->terrain) && ohb_animations_load(&w->animations, game, w->file.animations, &w->terrain) &&
-           solids(w);
+    radii(w);
+    return quakes(w) && ohb_lamps_load(&w->lamps, game, w->file.lamps, &w->terrain) && ohb_animations_load(&w->animations, game, w->file.animations, &w->terrain);
 }
 void ohb_world_free(OhbWorld *w) {
     for (int i = 0; i < w->shapes; i++) ohb_model_free(&w->shape[i].model);
-    free(w->shape), free(w->solid);
+    free(w->shape);
     ohb_quakes_free(&w->quakes), ohb_animations_free(&w->animations), ohb_lamps_free(&w->lamps), ohb_objectives_free(&w->objectives), ohb_things_free(&w->things), ohb_terrain_free(&w->terrain), ohb_palette_free(&w->palette);
     memset(w, 0, sizeof *w);
 }

@@ -17,11 +17,31 @@ typedef struct {
     float    velocity[3];                                /* its own, units a second: rain comes toward it */
 } OhbCamera;
 
-/* Something in it besides the level's own things: the player's ship. */
+/* What is in it besides the level's ground: models, */
 typedef struct {
     int      shape;                                      /* ohb_world_shape's number, asked for before ohb_draw_level */
     OhbFrame where;
+    float    radius;                                     /* none of it is farther from there */
 } OhbGuest;
+/* ... pictures that look to the eye, */
+typedef enum { OHB_OF_BLAST = 0, OHB_OF_FIRE = 16, OHB_OF_PUFF = 32, OHB_OF_SPRITES = 36 } OhbSpriteOf;   /* and the picture's number from 0: 16, 16 and 4 of them */
+typedef struct {
+    int32_t at[3];
+    float half, low, high;                               /* half its width, its lower and its upper edge, units */
+    float alpha;
+    int   picture;
+    float along[3];                                      /* not 0: it is a strip, from there so far */
+} OhbSprite;
+/* ... and what lights up its surroundings for a moment. */
+typedef struct { int32_t at[3]; float bright; } OhbLight;
+enum { OHB_MOST_SPRITES = 1024, OHB_MOST_SPARKS = 6000, OHB_MOST_LIGHTS = 16 };
+typedef struct {
+    const OhbGuest  *guest;
+    const OhbSprite *sprite;
+    const OhbStroke *spark;                              /* from the eye, as the weather's */
+    const OhbLight  *light;                              /* the first of them count */
+    int guests, sprites, sparks, lights;
+} OhbShow;
 
 typedef struct {
     float sight;                                         /* how far one sees: 1 is the original's 64 units */
@@ -42,7 +62,7 @@ int      ohb_draw_level(OhbDraw *d, OhbWorld *world);
 /* Waits until all of a pack's pictures are there; without it they come one after the other. */
 void     ohb_draw_settle(OhbDraw *d);
 /* One picture of it, w x h; the card has it when a later command buffer uses it. */
-SDL_GPUTexture *ohb_draw_picture(OhbDraw *d, const OhbWorld *world, const OhbCamera *camera, const OhbGuest *guest, int guests, int w, int h);
+SDL_GPUTexture *ohb_draw_picture(OhbDraw *d, const OhbWorld *world, const OhbCamera *camera, const OhbShow *show, int w, int h);
 /* The last one, for SDL_DestroySurface. */
 SDL_Surface    *ohb_draw_read(OhbDraw *d);
 

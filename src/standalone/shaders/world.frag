@@ -33,6 +33,7 @@ float lamps() {
         float beam = smoothstep(0.58, 0.82, ahead) * (1.0 - smoothstep(0.75, 1.15, far / where.w));
         sum += way.w * max(beam, 1.0 - smoothstep(4.0, 11.0, far));
     }
+    for (int i = 0; i < 16 && view.glow[i].w > 0.0; i++) sum += view.glow[i].w * (1.0 - smoothstep(4.0, 11.0, distance(v_from, view.glow[i].xyz)));
     return sum;
 }
 

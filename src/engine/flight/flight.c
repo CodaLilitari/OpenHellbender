@@ -9,16 +9,21 @@ enum { UNIT = 0x10000 };
 /* A place on the map: x and z go round at 1024 units. */
 static int32_t round_map(int32_t at) { return (int32_t)((uint32_t)at << 6) >> 6; }
 
-void ohb_flight_begin(OhbFlight *f, OhbWorld *w) {
+static void start(OhbFlight *f) {
+    OhbWorld *w = f->world;
     int32_t at[3] = { 0, 0, 0 }, angle[3] = { 0, 0, 0 };
     const OhbHeights h = ohb_heights(&w->terrain);
-    memset(f, 0, sizeof *f);
-    f->world = w;
     if (w->objectives.aims && w->objectives.aim[0].aim == OHB_START)
         memcpy(at, w->objectives.aim[0].at, sizeof at), memcpy(angle, w->objectives.aim[0].number, sizeof angle);
     at[1] = ohb_below(&h, at[0], at[1], at[2]) + 16 * UNIT;   /* 0x47135D */
     ohb_ship_place(&f->ship, at, angle);
     f->last = f->ship;
+}
+int ohb_flight_begin(OhbFlight *f, OhbWorld *w, OhbScene *s, int32_t difficulty) {
+    memset(f, 0, sizeof *f);
+    f->world = w, f->scene = s;
+    start(f);
+    return ohb_scene_begin(s, w, &f->ship, difficulty);
 }
 
 static void look(void *ctx, const int32_t from[3], const int32_t to[3], uint32_t at, OhbHit *hit) {
@@ -34,14 +39,31 @@ static int squeeze(const OhbHeights *h, int32_t at[3]) {
     if (at[1] - UNIT < below) at[1] = below + UNIT, pushed++;
     return pushed == 2;
 }
-void ohb_flight_step(OhbFlight *f, const OhbControls *c, int32_t seconds) {
-    OhbSolids all = ohb_world_solids(f->world);
+/* Without its hull it falls, or is gone; three seconds later he has another one, where the mission begins. */
+static void lost(OhbFlight *f, int32_t seconds) {
+    OhbScene *s = f->scene;
+    ohb_scene_lost(s, &f->ship, seconds);
+    if (s->battle.player.falls || s->battle.player.gone < 3 * UNIT) return;
+    s->battle.player.gone = 0, s->battle.arms.hull = OHB_FULL;
+    start(f);
+}
+void ohb_flight_step(OhbFlight *f, const OhbControls *c, const OhbTriggers *t, int32_t seconds) {
+    OhbSolids all = ohb_scene_solids(f->scene);
+    OhbControls now = *c;
+    const OhbArms *arms = &f->scene->battle.arms;
+    const int flies = arms->hull > 0;
+    if (now.boost < 9) now.boost = arms->weapon == OHB_ARM_TURBO ? 3 : 1;   /* 9: a word that he typed */
     f->last = f->ship;
-    ohb_ship_step(&f->ship, c, seconds);
-    f->touching = ohb_collide(look, &all, f->ship.at, f->last.at, &f->hit);
+    if (flies) {
+        ohb_ship_step(&f->ship, &now, seconds);
+        f->touching = ohb_collide(look, &all, f->ship.at, f->last.at, &f->hit);
+        ohb_scene_player(f->scene, &f->ship, seconds, t->cloak);
+    } else lost(f, seconds);
     ohb_world_quakes(f->world, f->ship.at, seconds);
-    f->crushed = squeeze(&all.ground, f->ship.at);
+    if (flies) f->crushed = squeeze(&all.ground, f->ship.at);
     ohb_world_step(f->world, f->ship.at, seconds);
+    f->scene->battle.outside = f->view != OHB_FROM_SHIP;
+    ohb_scene_step(f->scene, &f->ship, t, seconds);
 }
 
 static int32_t between(int32_t from, int32_t to, float part) {

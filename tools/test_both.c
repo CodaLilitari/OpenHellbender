@@ -1,0 +1,201 @@
+/*
+ * test_both.c - replacements against the original's functions, in the running
+ * game (HELLBENDER_TEST_BOTH, tools/test_both.py). For each call of a function
+ * that OHB_BOTH names, the original's runs first, with all that it calls; then
+ * the game's memory is put back, ours runs from the same, and every byte of it
+ * has to be what the original's left: its data, its heap, and the stack of who
+ * called, but for the arguments, which are the function's own: OHB_BOTH names it
+ * as 476F90/4 when it has four. The game goes on with ours.
+ *
+ * OHB_WILD=SEED makes sure that there is something to compare: every now and
+ * then the player has another weapon, more or less energy, another target, and
+ * is somewhere else, in front of something. OHB_BOTH_FROM=N leaves the missions
+ * before number N alone, the first being 1.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "../src/replace/replace.h"
+#include "../src/engine/flight/ship.h"
+
+enum { PAGE = 4096, DATA = 0x4EB000, DATA_END = 0x879000, HEAP = 0x40000000, HEAP_ROOM = 0x28000000, STACK = 0x10000, SAID = 40 };
+void __gcov_dump(void);
+void __gcov_reset(void);
+void *replay_heap_used(size_t *size);
+size_t replay_heap_lists(void *keep, int back);
+extern int ohb_all_lifted;
+
+/* The game's memory as it was before the call, and the pages that the original's left otherwise. */
+typedef struct { uint32_t va, pages; uint8_t *was; uint32_t *left; } Part;    /* left: 0, or the number of the copy, from 1 */
+static Part g_part[2];
+static uint8_t (*g_copy)[PAGE];
+static uint32_t g_copies, g_room;
+static struct { uint32_t va, arguments; unsigned long calls, moved, bad; } g_n[32];
+static int g_list, g_said;
+
+static uint8_t *at(uint32_t va) { return (uint8_t *)ADDR(va); }
+static void *need(void *p) {
+    if (!p) fprintf(stderr, "[both] no memory\n"), exit(1);
+    return p;
+}
+static void take(void) {
+    size_t used;
+    if (!replay_heap_used(&used)) used = 0;
+    if (!g_part[0].was) {
+        g_part[0] = (Part){ DATA, (DATA_END - DATA) / PAGE, need(calloc(DATA_END - DATA, 1)), need(calloc((DATA_END - DATA) / PAGE, 4)) };
+        g_part[1] = (Part){ HEAP, 0, need(calloc(HEAP_ROOM, 1)), need(calloc(HEAP_ROOM / PAGE, 4)) };
+    }
+    g_part[1].pages = (uint32_t)((used + PAGE - 1) / PAGE);
+    for (int i = 0; i < 2; i++) for (uint32_t k = 0; k < g_part[i].pages; k++) {
+        const uint8_t *now = at(g_part[i].va + k * PAGE);
+        uint8_t *was = g_part[i].was + (size_t)k * PAGE;
+        if (memcmp(now, was, PAGE)) memcpy(was, now, PAGE);
+    }
+}
+/* What the original's made of it, kept; and all of it back as it was. */
+static void keep_and_put_back(void) {
+    g_copies = 0;
+    for (int i = 0; i < 2; i++) for (uint32_t k = 0; k < g_part[i].pages; k++) {
+        uint8_t *now = at(g_part[i].va + k * PAGE);
+        const uint8_t *was = g_part[i].was + (size_t)k * PAGE;
+        g_part[i].left[k] = 0;
+        if (!memcmp(now, was, PAGE)) continue;
+        if (g_copies == g_room) g_copy = need(realloc(g_copy, (size_t)(g_room = g_room ? g_room * 2 : 256) * PAGE));
+        memcpy(g_copy[g_copies], now, PAGE), g_part[i].left[k] = ++g_copies;
+        memcpy(now, was, PAGE);
+    }
+}
+/* The ship's attitude begins with a number that means nothing: what the stack held where it was reckoned (docs/replacements.md, 0x463AA0). */
+static int may_differ(uint32_t va) { return va == 0x62D5E4u; }
+static unsigned compare(uint32_t who) {
+    unsigned bad = 0;
+    for (int i = 0; i < 2; i++) for (uint32_t k = 0; k < g_part[i].pages; k++) {
+        const uint32_t va = g_part[i].va + k * PAGE;
+        const uint8_t *now = at(va), *was = g_part[i].was + (size_t)k * PAGE, *left = g_part[i].left[k] ? g_copy[g_part[i].left[k] - 1] : was;
+        if (!memcmp(now, left, PAGE)) continue;
+        for (uint32_t b = 0; b < PAGE; b += 4) {
+            uint32_t is, theirs, before;
+            memcpy(&is, now + b, 4), memcpy(&theirs, left + b, 4), memcpy(&before, was + b, 4);
+            if (is == theirs || may_differ(va + b)) continue;
+            if (!bad++) fprintf(stderr, "[both] %06X, call %lu:\n", who, g_n[g_list].calls);
+            if (bad <= 16 && g_said < SAID * 16) g_said++, fprintf(stderr, "    %08X: %08X, the original %08X, before %08X\n", va + b, is, theirs, before);
+        }
+    }
+    return bad;
+}
+
+typedef struct { uint32_t a, c, d, b, si, di, bp, sp; int fp; uint16_t cw; } Registers;
+static Registers registers(void) { return (Registers){ g_eax, g_ecx, g_edx, g_ebx, g_esi, g_edi, g_ebp, g_esp, g_fp_top, g_fpu_cw }; }
+static void set(Registers r) {
+    g_eax = r.a, g_ecx = r.c, g_edx = r.d, g_ebx = r.b, g_esi = r.si, g_edi = r.di, g_ebp = r.bp, g_esp = r.sp, g_fp_top = r.fp, g_fpu_cw = r.cw;
+}
+
+static int listed(uint32_t va) {
+    static int n = -1;
+    if (n < 0) {
+        const char *s = getenv("OHB_BOTH");
+        char *e;
+        for (n = 0; s && *s && n < (int)(sizeof g_n / sizeof *g_n); s = *e == ',' ? e + 1 : e) {
+            g_n[n].va = (uint32_t)strtoul(s, &e, 16);
+            if (e == s) break;
+            if (*e == '/') g_n[n].arguments = (uint32_t)strtoul(e + 1, &e, 10);
+            n++;
+        }
+    }
+    for (int i = 0; i < n; i++) if (g_n[i].va == va) return i;
+    return -1;
+}
+
+static int there(void) {                                 /* in a mission that counts */
+    static uint32_t from = ~0u;
+    if (from == ~0u) from = getenv("OHB_BOTH_FROM") ? (uint32_t)atoi(getenv("OHB_BOTH_FROM")) : 0u;
+    return MEM32(0x611C18u) + 1u >= from;
+}
+
+int ohb_both(uint32_t va, void (*lifted)(void)) {
+    static int inside;
+    static uint8_t stack[STACK], left[STACK];
+    unsigned char lists[1024];
+    const int who = inside || !there() ? -1 : listed(va);
+    if (who < 0 || !recomp_lookup(va)) return 0;
+    if (replay_heap_lists(NULL, 0) > sizeof lists) return 0;
+    inside = 1, g_list = who;
+    const Registers before = registers();
+    const uint32_t above = before.sp + 4u, own = 4u * g_n[who].arguments;
+    g_n[who].calls++;
+    take(), replay_heap_lists(lists, 0), memcpy(stack, at(above), STACK);
+    ohb_all_lifted = 1, lifted(), ohb_all_lifted = 0;
+    const Registers theirs = registers();
+    memcpy(left, at(above), STACK);
+    keep_and_put_back(), replay_heap_lists(lists, 1), memcpy(at(above), stack, STACK), set(before);
+    recomp_lookup(va)();
+    const Registers ours = registers();
+    unsigned bad = compare(va);
+    if (ours.b != theirs.b || ours.si != theirs.si || ours.di != theirs.di || ours.bp != theirs.bp || ours.sp != theirs.sp || ours.fp != theirs.fp)
+        bad++, fprintf(stderr, "[both] %06X, call %lu: the registers\n", va, g_n[who].calls);
+    if (getenv("OHB_BOTH_EAX") && ours.a != theirs.a) bad++, fprintf(stderr, "[both] %06X, call %lu: it answers %08X, the original %08X\n", va, g_n[who].calls, ours.a, theirs.a);
+    if (memcmp(left + own, at(above) + own, STACK - own)) bad++, fprintf(stderr, "[both] %06X, call %lu: the stack above it\n", va, g_n[who].calls);
+    g_n[who].bad += bad != 0, g_n[who].moved += g_copies != 0;
+    const unsigned long n = g_n[who].calls;
+    if (n % 2000 == 0) __gcov_dump(), __gcov_reset();      /* which lines of ours have run, in a build with --coverage */
+    if (n % 500 == 0 || n == 1 || n == 10 || n == 50 || n == 100 || n == 200 || (bad && g_n[who].bad <= 20))
+        fprintf(stderr, "[both] %06X: %lu calls, %lu that did something, %lu BAD\n", va, g_n[who].calls, g_n[who].moved, g_n[who].bad);
+    inside = 0;
+    return 1;
+}
+
+/* ---- something to compare --------------------------------------------- */
+
+static uint64_t g_seed;
+static uint32_t rnd(void) {
+    g_seed ^= g_seed << 13, g_seed ^= g_seed >> 7, g_seed ^= g_seed << 17;
+    return (uint32_t)(g_seed >> 16);
+}
+static int32_t about(int32_t most) { return (int32_t)(rnd() % (2u * (uint32_t)most + 1u)) - most; }
+
+static void elsewhere(void) {
+    const uint32_t things = MEM32(0x50074Cu), n = MEM32(0x781848u);
+    if (!things || !n) return;
+    uint32_t t = 0;
+    for (int i = 0; i < 40; i++) if ((int32_t)MEM32((t = things + 0x194u * (rnd() % n)) + 0x1Cu) > 0) break;
+    static const int32_t near[] = { 0x18000, 0x40000, 0x80000, 0x100000, 0x200000 };
+    const int32_t far = near[rnd() % 5], angle[3] = { about(0x1800), rnd() % 3 ? 0 : about(0x8000), about(0x8000) };
+    OhbShip s;
+    ohb_ship_place(&s, (const int32_t *)ADDR(t), angle);
+    for (int i = 0; i < 3; i++) s.at[i] = (int32_t)MEM32(t + 4u * (uint32_t)i) - (int32_t)((int64_t)s.axis[i][2] * far >> 16);
+    if (rnd() % 3 == 0) for (int i = 0; i < 3; i++) s.at[i] += about(0x20000);
+    if (MEM32(0x5125E4u) != 1u && s.at[1] < 0x20000) s.at[1] = 0x20000 + (int32_t)(rnd() % 0x80000);
+    memcpy((void *)ADDR(0x5B3830u), s.at, sizeof s.at + sizeof s.angle);
+    memcpy((void *)ADDR(0x5B384Cu), s.axis, sizeof s.axis);
+    memcpy((void *)ADDR(0x62D5E8u), s.attitude, sizeof s.attitude);
+}
+static void wild(void) {
+    static const uint8_t weapons[] = { 23, 1, 2, 3, 18, 19, 24, 25, 26, 27, 28, 30, 22, 29 };
+    static const uint32_t energies[] = { 0, 0x4000, 0x8000, 0xC000, 0x10000 };
+    static int on = -1;
+    if (on < 0) {
+        const char *s = getenv("OHB_WILD");
+        on = s && *s, g_seed = (s ? strtoull(s, NULL, 0) : 0) * 88172645463325252ull + 1;
+    }
+    if (!on || !there()) return;
+    static int mortal;                                   /* mostly nothing can happen to him, but now and then he has hardly anything left */
+    if (mortal) mortal--;
+    else MEM32(0x5B39ECu) = 0x10000;
+    if (rnd() % 600 == 0) mortal = 200, MEM32(0x5B39ECu) = 1u + rnd() % 0x2000u;
+    if (rnd() % 12 == 0) {
+        const uint32_t w = weapons[rnd() % (rnd() % 4 ? 12 : 14)];
+        MEM32(0x61BCE0u + 8u * w) = rnd() % 4 ? 1u + rnd() % 40u : 1u, MEM32(0x61BCE4u + 8u * w) = 0, MEM32(0x612220u) = w;
+    }
+    if (rnd() % 20 == 0) MEM32(0x62D678u) = energies[rnd() % 5];
+    if (rnd() % 20 == 0) MEM32(0x62D63Cu) = energies[rnd() % 5];
+    if (rnd() % 16 == 0 && MEM32(0x781848u)) MEM32(0x50E6FCu) = rnd() % 5 ? rnd() % MEM32(0x781848u) : 0xFFFFFFFFu;
+    if (rnd() % 90 == 0) elsewhere();
+    if (rnd() % 300 == 0) for (uint32_t m = 0x61BDE0u; m < 0x61D0A0u; m += 48u) if (MEM32(m)) {   /* back to a mine, or it is an old one */
+        if (rnd() % 2) MEM32(m + 0x28u) = MEM32(m + 0x24u) - 1000u;
+        else memcpy((void *)ADDR(0x5B3830u), (const void *)ADDR(m + 4u), 12), MEM32(m + 0x2Cu) = 1;
+        break;
+    }
+}
+
+void __real_sub_0040E700(void);
+void __wrap_sub_0040E700(void) { wild(), __real_sub_0040E700(); }

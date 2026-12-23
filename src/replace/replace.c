@@ -33,7 +33,14 @@ static int read_list(const char *s, uint32_t set[REPLACED + 1]) {
     return n;
 }
 
+#ifdef OHB_TEST_BOTH
+int ohb_all_lifted;                                      /* while tools/test_both.c runs the original's */
+#endif
+
 int ohb_use_lifted(uint32_t va) {
+#ifdef OHB_TEST_BOTH
+    if (ohb_all_lifted) return 1;
+#endif
     static uint32_t set[REPLACED + 1];
     static int n = -1;
     if (n < 0) n = read_list(getenv("OHB_LIFTED"), set);

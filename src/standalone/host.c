@@ -139,8 +139,15 @@ static int no_save(void *ctx, int i, OhbSave *out) { (void)ctx, (void)i, (void)o
 static int no_objective(void *ctx, int i, OhbObjective *out) { (void)ctx, (void)i, (void)out; return 0; }
 static int now(void *ctx) { return ((OhbHost *)ctx)->mission; }
 static void suggest(void *ctx, char *name, size_t n) { (void)ctx; if (n) name[0] = 0; }
-/* A world to fly in, so far: nobody in it fights, and there is nothing to save. */
-static int has(void *ctx, OhbMenuPart part) { (void)ctx, (void)part; return 0; }
+static int difficulty(void *ctx, int set, const char **shown) {
+    static const char *const names[] = { "Easy", "Normal", "Hard", "Hellbent" };
+    OhbHost *h = (OhbHost *)ctx;
+    if (set >= 0) h->difficulty = SDL_clamp(set, 0, 3);
+    if (shown) *shown = names[h->difficulty];
+    return h->difficulty;
+}
+/* Worlds to fly and shoot in, so far: nobody in them fights back, and there is nothing to save. */
+static int has(void *ctx, OhbMenuPart part) { (void)ctx; return part == OHB_PART_DIFFICULTY; }
 
 /* ---- texture packs */
 int ohb_host_textures(OhbHost *h, const char *name) {
@@ -178,7 +185,7 @@ static int kept(OhbHost *h, Kept out[16]) {
     out[n++] = (Kept){ "artists_colors", &h->set.artists_colours };
     out[n++] = (Kept){ "mouse", &h->input->mouse }, out[n++] = (Kept){ "mouse_speed", &h->input->mouse_speed };
     out[n++] = (Kept){ "mouse_invert", &h->input->mouse_invert }, out[n++] = (Kept){ "pad_invert", &h->input->pad_invert };
-    out[n++] = (Kept){ "level", &h->input->level };
+    out[n++] = (Kept){ "level", &h->input->level }, out[n++] = (Kept){ "difficulty", &h->difficulty };
     return n;
 }
 static void read_settings(OhbHost *h) {
@@ -199,6 +206,7 @@ static void read_settings(OhbHost *h) {
     h->set.sight = SDL_clamp(h->set.sight, 50, 700), h->set.antialias = SDL_clamp(h->set.antialias, 1, 8);
     h->full_screen = h->full_screen != 0, h->sync = h->sync != 0, h->set.artists_colours = h->set.artists_colours != 0;
     h->draw.sight = (float)h->set.sight / 100.0f, h->draw.antialias = h->set.antialias, h->draw.artists_colours = h->set.artists_colours;
+    h->difficulty = SDL_clamp(h->difficulty, 0, 3);
     h->input->mouse = SDL_clamp(h->input->mouse, 0, OHB_MOUSE_WAYS - 1), h->input->mouse_speed = SDL_clamp(h->input->mouse_speed, 25, 300);
     h->input->mouse_invert = h->input->mouse_invert != 0, h->input->pad_invert = h->input->pad_invert != 0, h->input->level = h->input->level != 0;
 }
@@ -217,7 +225,7 @@ void ohb_host_end(OhbHost *h) {
 void ohb_host_begin(OhbHost *h, OhbMenuHost *m, OhbInput *input, const OhbPod *game, const char *folder) {
     h->input = input, h->mission = -1;
     ohb_campaign_load(&h->campaign, game);
-    h->sync = 1, h->set.sight = 400, h->set.antialias = 4;
+    h->sync = 1, h->difficulty = 1, h->set.sight = 400, h->set.antialias = 4;
     SDL_strlcpy(h->set.textures, "auto", sizeof h->set.textures);
     read_settings(h);
     find_packs(h, folder);
@@ -225,5 +233,5 @@ void ohb_host_begin(OhbHost *h, OhbMenuHost *m, OhbInput *input, const OhbPod *g
     memset(m, 0, sizeof *m);
     m->ctx = h, m->version = "OpenHellbender, its own program";
     m->page = page, m->setting = setting, m->set = set, m->bind = bind, m->save = no_save, m->mission = mission, m->objective = no_objective;
-    m->now = now, m->suggest = suggest, m->has = has;
+    m->now = now, m->suggest = suggest, m->difficulty = difficulty, m->has = has;
 }

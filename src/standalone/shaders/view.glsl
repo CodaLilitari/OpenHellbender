@@ -9,4 +9,5 @@ struct View {
     vec4  flash;                                         /* x: how much of all light the lightning gives now; y: 1 for fog by depth, as in 1996,
                                                           * and not by distance; z, w: the picture's size in pixels */
     vec4  above[16];                                     /* the sky above the clouds, from the horizon up */
+    vec4  glow[16];                                      /* what lights up its surroundings just now, shots and explosions: where from the eye, and how much */
 };

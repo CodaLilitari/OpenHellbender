@@ -102,6 +102,40 @@ At 24 seconds the ship stands on its pad, and the throttle opens at 25. Exit cod
 | `0x410B80` | What a shot at the ground or a box sets off: doors, switches | [quakes_shot](../src/replace/00410B80_quakes_shot.c) | [Quake checks](#quakes) |
 | `0x410C60` | What an objective sets off | [quakes_objective](../src/replace/00410C60_quakes_objective.c) | [Quake checks](#quakes) |
 | `0x463AA0` | Fly the player's ship for a step | [ship_step](../src/replace/00463AA0_ship_step.c) | [World checks](#the-world) |
+| `0x401240` | Sparks about a way | [burst](../src/replace/00401240_burst.c) | [Battle checks](#the-battle) |
+| `0x401590` | Sparks of two colours all round it; the way and the speed it does not use | [burst_missile](../src/replace/00401590_burst_missile.c) | [Battle checks](#the-battle) |
+| `0x4017D0` | Sparks all round it | [burst_round](../src/replace/004017D0_burst_round.c) | [Battle checks](#the-battle) |
+| `0x401ED0` | Sparks, once a frame | [bursts_step](../src/replace/00401ED0_bursts_step.c) | [Battle checks](#the-battle) |
+| `0x40CB00` | It has nothing left | [thing_dies](../src/replace/0040CB00_thing_dies.c) | [Battle checks](#the-battle) |
+| `0x40D2B0` | So much of a weapon hits it there | [thing_hurt](../src/replace/0040D2B0_thing_hurt.c) | [Battle checks](#the-battle) |
+| `0x40D650` | He flies into one of the things | [player_meets](../src/replace/0040D650_player_meets.c) | [Battle checks](#the-battle) |
+| `0x40D850` | What flew from the one to the other has hit it | [thing_pushed](../src/replace/0040D850_thing_pushed.c) | [Battle checks](#the-battle) |
+| `0x424EC0` | Whom the others are after | [quarry_step](../src/replace/00424EC0_quarry_step.c) | [Battle checks](#the-battle) |
+| `0x426E90` | What the player begins with, and after his ship was lost | [player_begin](../src/replace/00426E90_player_begin.c) | [Battle checks](#the-battle) |
+| `0x4649F0` | The player's ship, once a frame: his keys, its flight, what it meets, what he gets back | [player_step](../src/replace/004649F0_player_step.c) | [Battle checks](#the-battle) |
+| `0x4653A0` | So much harm for the player | [player_hurt](../src/replace/004653A0_player_hurt.c) | [Battle checks](#the-battle) |
+| `0x465650` | Whether that was close enough to hurt him | [player_at](../src/replace/00465650_player_at.c) | [Battle checks](#the-battle) |
+| `0x465910` | More or less energy for the weapons, and what of it was too much | [weapon_energy_add](../src/replace/00465910_weapon_energy_add.c) | [Battle checks](#the-battle) |
+| `0x4659F0` | More or less energy, and what of it was too much | [ship_energy_add](../src/replace/004659F0_ship_energy_add.c) | [Battle checks](#the-battle) |
+| `0x465A70` | An eighth of the ship's energy goes to its shield | [energy_to_shield](../src/replace/00465A70_energy_to_shield.c) | [Battle checks](#the-battle) |
+| `0x465BA0` | An eighth of the ship's energy goes to its weapons | [energy_to_weapons](../src/replace/00465BA0_energy_to_weapons.c) | [Battle checks](#the-battle) |
+| `0x476780` | A new bolt | [bolt](../src/replace/00476780_bolt.c) | [Battle checks](#the-battle) |
+| `0x476AC0` | Bolts, once a frame, and what they hit | [bolts_step](../src/replace/00476AC0_bolts_step.c) | [Battle checks](#the-battle) |
+| `0x476F90` | An explosion | [blast](../src/replace/00476F90_blast.c) | [Battle checks](#the-battle) |
+| `0x4777C0` | Explosions, once a frame | [blasts_step](../src/replace/004777C0_blasts_step.c) | [Battle checks](#the-battle) |
+| `0x477890` | A new missile | [missile](../src/replace/00477890_missile.c) | [Battle checks](#the-battle) |
+| `0x4779B0` | Missiles, once a frame, and what they hit | [missiles_step](../src/replace/004779B0_missiles_step.c) | [Battle checks](#the-battle) |
+| `0x479480` | Missiles' smoke, once a frame | [puffs_step](../src/replace/00479480_puffs_step.c) | [Battle checks](#the-battle) |
+| `0x479670` | Mines, once a frame | [mines_step](../src/replace/00479670_mines_step.c) | [Battle checks](#the-battle) |
+| `0x47B700` | The missiles' target, once a frame | [target_step](../src/replace/0047B700_target_step.c) | [Battle checks](#the-battle) |
+| `0x47BBD0` | Whether a weapon can go after what is chosen as its target | [target_fits](../src/replace/0047BBD0_target_fits.c) | [Battle checks](#the-battle) |
+| `0x47D3B0` | All things within so much of a place are hit | [things_about](../src/replace/0047D3B0_things_about.c) | [Battle checks](#the-battle) |
+| `0x47D520` | One shot of the player's weapon | [fire](../src/replace/0047D520_fire.c) | [Battle checks](#the-battle) |
+| `0x47DAE0` | The weapons' keys, once a frame | [weapons_step](../src/replace/0047DAE0_weapons_step.c) | [Battle checks](#the-battle) |
+| `0x47E860` | Something thrown by an explosion | [piece](../src/replace/0047E860_piece.c) | [Battle checks](#the-battle) |
+| `0x47ED50` | The pieces that explosions threw, once a frame | [pieces_step](../src/replace/0047ED50_pieces_step.c) | [Battle checks](#the-battle) |
+| `0x47EED0` | A flash | [flash](../src/replace/0047EED0_flash.c) | [Battle checks](#the-battle) |
+| `0x47F3F0` | An explosion, and ten more about it | [blast_cloud](../src/replace/0047F3F0_blast_cloud.c) | [Battle checks](#the-battle) |
 
 ### The world
 
@@ -134,6 +168,53 @@ missions begins, the original's functions and these move its 1,849 quakes, from 
 three times for 1,500 steps of random length, with 18,244 random shots, objectives and places of
 the ship among them. After each of the 103,500 steps the map, the quakes and the sounds that they
 had begun were the same.
+
+### The battle
+
+These are the engine's `src/engine/battle`: the player's weapons, bolts, missiles and mines,
+explosions with their pieces, sparks and smoke, what they do to the things that they hit, and what the player
+loses and gets back. [Our own program](standalone.md#the-battle) shoots with it too. The
+lists' records are laid out as the original's are, to the byte, so a replacement steps the game's own memory in
+place; the single numbers (`battle_guest.h` lists them) are copied in, and put back before and after
+whatever the original's code does in between. In a game with others, whose shots go to the others as
+well, all of them hand over to the original's code.
+
+What the original draws at once, in the middle of a step, is drawn there still: the engine only says what
+is to be seen. The functions of the 23 missions that are not among these are what nothing in them
+calls: mortars' shells (`0x47E480`) and one kind of glow.
+
+#### Both, one after the other
+
+`tools/test_both.py` compares a replacement with the original's function in the running game, on a build
+with `-DHELLBENDER_TEST_BOTH=ON`. For each call the original's runs first, with all that it
+calls; then the game's data, its heap and the stack above are put back, and ours runs from the
+same memory. Every byte has to be the same afterwards. The game goes on, so a flight is thousands of such
+comparisons, at about 45 frames a second.
+
+```sh
+cmake -S . -B build-both -G Ninja -DHELLBENDER_TEST_BOTH=ON ...      # else as for the recompiled game
+python3 tools/test_both.py build-both/hellbender /path/to/hellbender 476AC0,4779B0,4653A0/1 1 23 40
+```
+
+It flies about at random in each mission and shoots, and so that there is something to compare, it gives
+the ship another weapon, other energies, another target, or puts it in front of one of the things
+every now and then. The build counts too which lines of the engine have run (`gcov`), so what no
+comparison has seen yet can be looked up.
+
+**Checked:**
+
+- The 15 of these that the original's code still calls in a game alone, in all 23 missions, 40 seconds in each:
+  413,263 calls, 272,486 of which did something, and not one byte otherwise. They are the ones of each
+  frame (`0x401ED0`, `0x424EC0`, `0x4649F0`, `0x476AC0`, `0x4777C0`, `0x4779B0`, `0x479480`, `0x479670`, `0x47B700`,
+  `0x47DAE0`, `0x47ED50`), a hit from one of the things (`0x4653A0`), a new ship (`0x426E90`) and the two energy
+  keys. The rest are called by these.
+- 769 of the 787 lines of `src/engine/battle` have run in such a comparison. The 18 others are for a thing
+  that can only be hit at certain corners of its model, which no mission has, and for the flashes of
+  a fighter that burns as it falls.
+- The scripts of [the hand-off](handoff.md#the-64-bit-program-on-windows-21-and-22-december-2026) end with the data that they had, on
+  Linux and Windows, and every picture of the sweep of the 23 missions is the same. Its log differs in 9,873 of
+  33,617 frames, where the padding at `0x62D5E4` has something else in it ([above](#the-world)): in the memory of
+  three such frames, one in each of the first three missions, nothing else did.
 
 ## Repairs
 

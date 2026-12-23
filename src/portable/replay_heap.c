@@ -136,6 +136,15 @@ int replay_heap_holds(uint32_t va, uint32_t n) {
     return 0;
 }
 
+#ifdef OHB_TEST_BOTH                                     /* tools/test_both.c: what the game's own thread has, and to go back to how it was */
+void *replay_heap_used(size_t *size) { return *size = g_base ? (size_t)(g_ar[0].top - g_base) : 0, g_base; }
+size_t replay_heap_lists(void *keep, int back) {
+    if (keep && back) memcpy(&g_ar[0], keep, sizeof g_ar[0]);
+    else if (keep) memcpy(keep, &g_ar[0], sizeof g_ar[0]);
+    return sizeof g_ar[0];
+}
+#endif
+
 uint32_t __real_hle_scratch(uint32_t n);
 uint32_t __real_hle_scratch_copy(const void *src, uint32_t n);
 uint32_t __real_hle_scratch_mark(void);

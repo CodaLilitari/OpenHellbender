@@ -1,0 +1,239 @@
+/* scene.c - see scene.h */
+#include "scene.h"
+#include "../math/angle.h"
+#include "../math/way.h"
+
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+enum { FAR = 0x500000 };                                 /* 80 units: what is farther away stands still, and nothing hits it (0x42F710) */
+
+/* ---- what the battle asks for ------------------------------------------ */
+static OhbScene *scene(void *who) { return (OhbScene *)who; }
+static int32_t chance(void *who) {                       /* the C library's that the original was made with */
+    OhbScene *s = scene(who);
+    s->chance = s->chance * 214013u + 2531011u;
+    return (int32_t)(s->chance >> 16 & 0x7FFF);
+}
+static int sound(void *who, const char *name, OhbSoundOf of, const int32_t at[3]) {
+    OhbScene *s = scene(who);
+    if (s->noises == OHB_NOISES) return -1;
+    OhbNoise *n = &s->noise[s->noises];
+    memset(n, 0, sizeof *n);
+    strncpy(n->name, name, sizeof n->name - 1), n->of = of, n->here = !at;
+    if (at) memcpy(n->at, at, sizeof n->at);
+    return s->noises++;
+}
+static void light(void *who, const int32_t at[3], int32_t reach, int32_t bright) {
+    OhbScene *s = scene(who);
+    if (s->glows == OHB_GLOWS) return;
+    OhbGlow *g = &s->glow[s->glows++];
+    memcpy(g->at, at, sizeof g->at), g->reach = reach, g->bright = bright;
+}
+static void shaken(void *who) { scene(who)->shaken = 0x2000; }
+static void trace(void *who, const int32_t from[3], const int32_t to[3], uint32_t look_at, OhbHit *hit) {
+    const OhbSolids all = ohb_scene_solids(scene(who));
+    ohb_trace(&all, from, to, look_at, hit);
+}
+static void struck(void *who, const int32_t at[3], int32_t weapon) { ohb_world_shot(scene(who)->world, at, weapon); }
+static int moving(void *who, const int32_t at[3]) { return ohb_quakes_moving(&scene(who)->world->quakes, at); }
+static int lamp(void *who, const int32_t at[3], const int32_t was[3]) { return ohb_world_lamp_shot(scene(who)->world, at, was); }
+static const OhbModel *model(void *who, const OhbActorType *t) {
+    const OhbScene *s = scene(who);
+    const int shape = s->shape[0][t - s->battle.actors.type];
+    return shape < 0 ? NULL : &s->world->shape[shape].model;
+}
+static void corner(void *who, const OhbActorType *t, int32_t n, int32_t out[3]) {
+    const OhbModel *m = model(who, t);
+    out[0] = out[1] = out[2] = 0;
+    if (m) ohb_model_point(m, n, scene(who)->world->seconds, out);
+}
+static int has_parts(void *who, const OhbActorType *t) { const OhbModel *m = model(who, t); return m && m->angle; }
+/* The first part that a place is in feels it; those that hang on it go with it when it does not last (0x46E4F0). */
+static void part_goes(OhbScene *s, const OhbModel *m, OhbActor *a, int part, int depth) {
+    a->part[part] = 0;
+    ohb_blast(&s->battle, a->at, 0x10000, OHB_BLAST_AIR, OHB_BLAST_PIECES);
+    for (int i = 0; i < m->parts && i < 35 && depth < 35; i++) if (m->part[i].parent == part && i != part && a->part[i] > 0) part_goes(s, m, a, i, depth + 1);
+}
+static int32_t left(const OhbModel *m, const OhbActor *a) {   /* 0x46E4A0 */
+    int32_t sum = 0;
+    for (int i = 0; i < m->parts && i < 35; i++) sum += a->part[i];
+    return m->part[0].leg ? sum : a->part[0];
+}
+static int parts_hit(void *who, OhbActor *a, const int32_t at[3], int32_t damage) {
+    OhbScene *s = scene(who);
+    const OhbModel *m = model(who, ohb_actor_type(&s->battle.actors, a));
+    float local[3];
+    if (!m) return 0;
+    for (int i = 0; i < 3; i++) {
+        local[i] = 0;
+        for (int k = 0; k < 3; k++) local[i] += (float)ohb_less(at[k], a->at[k]) / 65536.0f * (float)a->axis[k][i] / 65536.0f;
+    }
+    for (int p = 0; p < m->parts && p < 35; p++) {
+        if (a->part[p] <= 0) continue;
+        const OhbPose pose = ohb_model_pose(m, p, s->world->seconds);
+        int in = 1;
+        for (int i = 0; i < 3 && in; i++) {
+            float along = 0;
+            for (int k = 0; k < 3; k++) along += (local[k] - pose.at[k]) * pose.axis[i][k];
+            in = along > m->part[p].low[i] && along < m->part[p].high[i];
+        }
+        if (!in) continue;
+        if (!m->part[0].leg) a->part[0] = a->part[0] < damage ? 0 : a->part[0] - damage;
+        if (m->part[p].leg) {
+            a->part[p] -= damage;
+            if (a->part[p] < 0) part_goes(s, m, a, p, 0);
+        }
+        a->toughness = left(m, a);
+        return 1;
+    }
+    return 0;
+}
+static int aim_left(void *who) { (void)who; return 1; }
+static void say_of(void *who, const char *name) { (void)who, (void)name; }              /* E.V.E. does not speak yet */
+static void leave(void *who, const int32_t at[3], int32_t what) { (void)who, (void)at, (void)what; }   /* nothing can be picked up yet */
+static void say(void *who, int32_t number) { (void)who, (void)number; }
+static void show(void *who, const char *text, int32_t seconds) {
+    OhbScene *s = scene(who);
+    memset(s->shown, 0, sizeof s->shown), strncpy(s->shown, text, sizeof s->shown - 1), s->shown_for = seconds;
+}
+static void nothing(void *who) { (void)who; }
+static void turbo(void *who, int on) {
+    OhbScene *s = scene(who);
+    if (on && !s->turbo) sound(who, "blast7.wav", OHB_SOUND_NEAR, NULL);
+    if (!on && s->turbo) sound(who, "shut-dn7.wav", OHB_SOUND_NEAR, NULL);
+    s->turbo = on;
+}
+
+/* As wide as a wide picture, whatever this one's shape is. */
+static int in_sight(void *who, const int32_t at[3]) {
+    const OhbBattle *b = &scene(who)->battle;
+    double to[3] = { 0, 0, 0 };
+    for (int i = 0; i < 3; i++) for (int k = 0; k < 3; k++) to[i] += (double)(k == 1 ? at[k] - b->eye[k] : ohb_less(at[k], b->eye[k])) * b->ship.axis[k][i];
+    return to[2] > 0 && fabs(to[0]) <= to[2] * 16 / 9 && fabs(to[1]) <= to[2];
+}
+
+/* ---- the things -------------------------------------------------------- */
+static void type(OhbScene *s, int n) {
+    const OhbThingType *from = &s->world->things.type[n];
+    OhbActorType *t = (OhbActorType *)&s->battle.actors.type[n];
+    t->kind = from->kind, t->radius = from->radius;
+    memcpy(t->origin, from->origin, sizeof t->origin), memcpy(t->name, from->model, sizeof t->name), memcpy(t->ruin, from->ruin, sizeof t->ruin);
+    memcpy(t->a, from->a, sizeof t->a), memcpy(t->said, from->said, sizeof t->said), memcpy(t->c, from->c, sizeof t->c);
+    t->b[0] = from->a[4], t->b[1] = from->b[0], t->b[2] = from->b[1], t->leaves = from->b[2], t->what = from->b[3];
+    t->spots = from->hit[0];
+    for (int i = 0; i < 8; i++) t->spot[i] = i < 3 ? from->hit[1 + 2 * i] : i == 3 ? from->hit[15] : 0, t->spot_size[i] = from->hit[2 + 2 * i];
+    memcpy(t->attack, from->attack, sizeof from->attack), memcpy(t->second_weapon, from->second_weapon, sizeof t->second_weapon);
+    memcpy(t->sound, from->sound, sizeof t->sound), t->path = from->path;
+    t->cannon = from->damage[0], t->laser = from->damage[1], t->missile = from->damage[2], t->friendly = from->friendly;
+    memcpy(t->escaped, from->escaped, sizeof t->escaped), memcpy(t->destroyed, from->destroyed, sizeof t->destroyed);
+    s->shape[0][n] = ohb_world_shape(s->world, from->model), s->shape[1][n] = ohb_world_shape(s->world, from->ruin);
+    if (s->shape[0][n] >= 0) t->size = ohb_model_box(&s->world->shape[s->shape[0][n]].model, t->low, t->high, t->middle, t->reach);
+    if (s->shape[1][n] >= 0) t->ruin_size = ohb_model_box(&s->world->shape[s->shape[1][n]].model, t->ruin_low, t->ruin_high, t->ruin_middle, t->ruin_reach);
+    if (t->kind == 6) memcpy(t->reach, t->high, sizeof t->reach);
+    else if (t->kind < 0 || t->kind > 42 || !(0x63E07C07201ull >> t->kind & 1)) t->reach[0] = t->reach[1] = t->reach[2] = t->size;
+}
+static void actor(OhbScene *s, int n) {
+    const OhbThing *from = &s->world->things.thing[n];
+    OhbActor *a = &s->battle.actors.actor[n];
+    memcpy(a->at, from->at, sizeof a->at), memcpy(a->angle, from->angle, sizeof a->angle);
+    a->type = from->type, a->toughness = from->toughness;
+    if (s->difficulty >= 2) a->toughness = s->difficulty == 2 ? a->toughness * 3 / 2 : a->toughness * 2;
+    const OhbModel *m = model(s, ohb_actor_type(&s->battle.actors, a));
+    if (m && m->angle) {                                 /* what its parts have, or the first of them */
+        for (int i = 0; i < m->parts && i < 35; i++) a->part[i] = m->part[i].toughness;
+        a->toughness = left(m, a);
+    }
+    a->whole = a->toughness;
+    ohb_ship_axes(a->axis, a->angle);
+}
+/* Those near enough to do anything: not those in the caves for one who is not, nor the other way round. */
+static void who_is_near(OhbScene *s) {
+    OhbActors *all = &s->battle.actors;
+    all->nears = 0, s->solids = 0;
+    for (int i = 0; i < all->actors; i++) {
+        OhbActor *a = &all->actor[i];
+        const OhbActorType *t = &all->type[a->type];
+        const int32_t x = ohb_less(a->at[0], s->battle.eye[0]), z = ohb_less(a->at[2], s->battle.eye[2]);
+        a->near = a->toughness > 0 && !t->attack[2] && (a->at[1] < 0) == (s->battle.eye[1] < 0) && x <= FAR && x >= -FAR && z <= FAR && z >= -FAR;
+        if (!a->near) continue;
+        s->near[all->nears++] = (uint32_t)i;
+        if (t->kind && t->kind != 9) continue;
+        OhbObstacle *o = &s->solid[s->solids++];
+        const int ruin = a->state == OHB_STATE_RUIN;
+        memcpy(o->at, a->at, sizeof o->at), memcpy(o->axis, a->axis, sizeof o->axis);
+        memcpy(o->low, ruin ? t->ruin_low : t->low, sizeof o->low), memcpy(o->high, ruin ? t->ruin_high : t->high, sizeof o->high), o->radius = ruin ? t->ruin_size : t->size;
+    }
+}
+OhbSolids ohb_scene_solids(const OhbScene *s) { return (OhbSolids){ ohb_heights(&s->world->terrain), s->solid, s->solids }; }
+
+/* ---- its steps --------------------------------------------------------- */
+static void take(OhbScene *s, OhbShip *ship, int32_t seconds) {
+    OhbBattle *b = &s->battle;
+    memcpy(b->ship.at, ship->at, sizeof ship->at), memcpy(b->ship.angle, ship->angle, sizeof ship->angle), memcpy(b->ship.axis, ship->axis, sizeof ship->axis);
+    memcpy(b->velocity, ship->velocity, sizeof b->velocity);
+    b->ahead = ship->speed[2], b->player.rate = ship->rate, b->seconds = seconds;
+}
+int ohb_scene_begin(OhbScene *s, OhbWorld *w, OhbShip *ship, int32_t difficulty) {
+    memset(s, 0, sizeof *s);
+    const size_t types = (size_t)w->things.types + 1, things = (size_t)w->things.things + 1;
+    OhbBattle *b = &s->battle;
+    s->world = w, s->difficulty = difficulty, s->chance = 1;
+    b->actors = (OhbActors){ (OhbActor *)calloc(things, sizeof(OhbActor)), (const OhbActorType *)calloc(types, sizeof(OhbActorType)), w->things.things, w->things.types,
+                             NULL, 0, 0, 1 };
+    s->near = (uint32_t *)calloc(things, sizeof *s->near), s->solid = (OhbObstacle *)calloc(things, sizeof *s->solid);
+    for (int i = 0; i < 2; i++) s->shape[i] = (int *)calloc(types, sizeof(int));
+    b->actors.near = s->near;
+    if (!b->actors.actor || !b->actors.type || !s->near || !s->solid || !s->shape[0] || !s->shape[1]) return 0;
+    b->shot = s->shot, b->missile = s->missile, b->blast = s->blast, b->piece = s->piece, b->puff = s->puff, b->mine = s->mine, b->flash = s->flash, b->burst = s->burst;
+    b->quarry = &s->quarry, b->eye = b->ship.at, b->ground = ohb_heights(&w->terrain);
+    b->pieces = 2, b->alone = 1, b->clouds = w->file.clouds * 0x8000, b->player.easy = !difficulty;
+    b->host = (OhbBattleHost){ s, chance, sound, NULL, light, shaken, trace, struck, moving, lamp, corner, has_parts, parts_hit, aim_left, say_of, leave, say, show,
+                               nothing, turbo, nothing, in_sight };
+    for (int i = 0; i < w->things.types; i++) type(s, i);
+    for (int i = 0; i < w->things.things; i++) actor(s, i);
+    take(s, ship, 0);
+    b->arms.hull = OHB_FULL, b->arms.target = -1;
+    ohb_player_begin(b);
+    s->quarry = b->ship;
+    who_is_near(s);
+    return 1;
+}
+void ohb_scene_end(OhbScene *s) {
+    free(s->battle.actors.actor), free((void *)s->battle.actors.type), free(s->near), free(s->solid), free(s->shape[0]), free(s->shape[1]);
+    memset(s, 0, sizeof *s);
+}
+void ohb_scene_player(OhbScene *s, OhbShip *ship, int32_t seconds, int cloak) {
+    OhbBattle *b = &s->battle;
+    s->noises = s->glows = 0;
+    take(s, ship, seconds);
+    if (b->player.struck) b->player.struck = b->player.struck < seconds ? 0 : b->player.struck - seconds;
+    const int32_t outside = b->outside;
+    b->outside = outside && (s->steps++ & 1);            /* our steps are shorter than its frames were: as many sparks behind the ship as there */
+    ohb_player_step(b, cloak);
+    b->outside = outside;
+    memcpy(ship->at, b->ship.at, sizeof ship->at);
+    ohb_quarry(b);
+}
+void ohb_scene_lost(OhbScene *s, OhbShip *ship, int32_t seconds) {
+    OhbBattle *b = &s->battle;
+    s->noises = s->glows = 0;
+    take(s, ship, seconds);
+    if (!b->player.falls) b->player.gone += seconds;
+    else ohb_player_falls(b), ohb_ship_place(ship, b->ship.at, b->ship.angle);
+    memset(ship->speed, 0, sizeof ship->speed), memset(ship->velocity, 0, sizeof ship->velocity), memset(ship->rate, 0, sizeof ship->rate);
+}
+void ohb_scene_step(OhbScene *s, OhbShip *ship, const OhbTriggers *t, int32_t seconds) {
+    OhbBattle *b = &s->battle;
+    take(s, ship, seconds);
+    if (s->shown_for) s->shown_for = s->shown_for < seconds ? 0 : s->shown_for - seconds;
+    if (s->shaken) s->shaken = s->shaken < seconds ? 0 : s->shaken - seconds;
+    if (t->to_weapons && b->arms.hull > 0) ohb_energy_moves(b, 0);
+    if (t->to_shield && b->arms.hull > 0) ohb_energy_moves(b, 1);
+    ohb_weapons_step(b, t);
+    ohb_shots_step(b), ohb_blasts_step(b), ohb_missiles_step(b), ohb_pieces_step(b), ohb_flashes_step(b);
+    who_is_near(s);
+    ohb_bursts_step(b), ohb_puffs_step(b), ohb_mines_step(b);
+    ohb_target_step(b, t->target);
+}

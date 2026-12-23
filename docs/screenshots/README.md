@@ -43,6 +43,9 @@ The ship is in the same place in both, within 0.03 of the game's units.
 - **`own-chimera.jpg`**: the same start in [the program that needs no
   `HELLBEND.EXE`](../standalone.md), on 23 December 2026: `--level JURASIC3 --size 1600x900 --view
   behind --sight 4 --antialias 8`, with the game's own textures.
+- **`own-hoth.jpg`**: the same program on the same day over the city of mission 19, 1.1 seconds after a
+  rocket has left: `--level HOTH --size 1600x900 --view behind --start 462.52,93.50,-433.09,98.3 --run 1.3
+  --hold sledgehammer@50:50 --hold fire@200:2000 --display`.
 
 ## Menus
 

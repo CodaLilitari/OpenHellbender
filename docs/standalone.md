@@ -2,9 +2,9 @@
 
 `openhellbender` flies through the worlds of Hellbender without `HELLBEND.EXE`: it reads
 your copy's files and does the rest itself, on the graphics card. It is the [fourth phase
-of the plan](roadmap.md#phase-4-standalone-started), and it is at the first of its milestones: all
-23 worlds are there to fly through, and nobody in them fights yet. To play the game, take
-the recompiled one ([usage.md](usage.md)).
+of the plan](roadmap.md#phase-4-standalone-started), and it has reached the first of its milestones and
+is on the way to the second: all 23 worlds are there to fly through and to shoot in, and nobody there
+shoots back yet. To play the game, take the recompiled one ([usage.md](usage.md)).
 
 <table>
 <tr>
@@ -13,8 +13,13 @@ the recompiled one ([usage.md](usage.md)).
 </tr>
 </table>
 
-The start of mission 14, in 1996 and here. The two specks are fighters, who are not in our program
-yet; the base was always there, in the fog. ([How the pictures were taken](screenshots/README.md#openhellbenders-own-program))
+The start of mission 14, in 1996 and here. The two specks are fighters, who do not fly in our program
+yet; the base was always there, in the fog.
+
+<img src="screenshots/own-hoth.jpg" alt="The player's ship from behind, over the black and blue towers of a city in the snow: an explosion on a roof ahead, pieces flying off it, and the next rocket on its way. In the corners are the ship's hull, shield and energy, and what is left of its rockets" width="100%">
+
+A gun on a roof in the city of mission 19, and the rocket that it was hit by. ([How the pictures were
+taken](screenshots/README.md#openhellbenders-own-program))
 
 ## What it does now
 
@@ -23,6 +28,13 @@ yet; the base was always there, in the fog. ([How the pictures were taken](scree
   textures that move, and ground that does: waves, lifts, gates.
 - **The ship flies as the original's**, to the last bit of its numbers, and stops at walls
   as it did. From the ship, or from behind it (`O`).
+- **All its weapons**, which do what they did: how fast a bolt is, what it takes from what it
+  hits, whom a missile goes after and how sharply it turns. What has nothing left blows up, with the
+  original's pictures, pieces and sparks, and lights up what is near. Doors and switches open to a shot. The
+  turbo, the cloak, the energy that goes to the weapons or the shield (`,` and `.`), the missiles'
+  next target (`V`).
+- **The ship can be lost**: when its hull is gone it falls, or is gone at once, and three seconds
+  later there is another where the mission begins. Four levels of difficulty, in **New game**.
 - **Keys, mouse and controller**, as in the recompiled game: the arrows, `X` and `Z` for the
   throttle, the mouse toward its mark. All in **Settings**.
 - **It sees farther**: four times as far as in 1996 at first, up to seven times. Any size of
@@ -31,8 +43,9 @@ yet; the base was always there, in the fog. ([How the pictures were taken](scree
 - **[Texture packs](textures.md)**, the recompiled game's: `hd` is on by itself if it is there. The level
   begins with the game's textures, and the pack's take their places as they are read.
 
-**Missing**, in the order it is likely to come: weapons (which open the doors), what one picks up,
-enemies, the cockpit, sound, objectives, saves, films, multiplayer.
+**Missing**, in the order it is likely to come: what the things of a mission do, so that they move
+and shoot; what one picks up; objectives, winning and losing; the cockpit (there is a small display of our own);
+sound; saves, films, multiplayer.
 
 ## Build and run
 
@@ -65,8 +78,10 @@ beside either. The card needs Vulkan. What is set in the menus stays in
 **Without a window**, for tests and pictures: `--shot FILE.png` draws one picture and ends.
 `--run SECONDS` flies first, in steps of a 60th of a second, with `--hold NAME@FROM:FOR` for
 what is held, in milliseconds (the names are `engine/data/controls.c`'s: `faster`, `left`,
-`nose_up`). `--view ship` or `behind`; `--at X,Y,Z --look PITCH,BANK,HEADING --tall 0.75` takes
-the picture from anywhere else. On a machine without a screen, `SDL_VIDEODRIVER=offscreen`.
+`fire`, `viper`). `--start X,Y,Z,HEADING` begins the flight somewhere else, `--difficulty 0` to `3`
+is this flight's, and `--display` draws the display too. `--view ship` or `behind`; `--at X,Y,Z --look
+PITCH,BANK,HEADING --tall 0.75` takes the picture from anywhere else. On a machine without a
+screen, `SDL_VIDEODRIVER=offscreen`.
 
 ## How it is made
 
@@ -80,8 +95,10 @@ and `src/standalone` flies with the same file.
 | `engine/data` | the files: `.POD`, `.LVL`, heights, palettes, textures, models, what stands where, objectives |
 | `engine/world` | a level as it is flown through: heights, [collisions](#what-stops-the-ship), faces for the card, lamps, animations, weather |
 | `engine/flight` | the ship's flight, and the view from it |
-| `engine/ui` | the menus |
+| `engine/battle` | [what is shot, and what becomes of it](#the-battle) |
+| `engine/ui` | the menus, and the display in flight |
 | `standalone/draw.c`, `pictures.c` | the picture, through SDL3's GPU interface (`shaders/`, SPIR-V), and its textures |
+| `standalone/show.c` | what is in the picture besides the world: the ship, the things, shots, explosions |
 | `standalone/input.c`, `host.c`, `main.c` | keys, mouse, controller; settings; the window and its loop |
 
 **A picture.** The map is 128 × 128 cells of 8 units and goes round at its edges. Each 16 × 16
@@ -118,6 +135,25 @@ The world counts how often each patch of 16 × 16 cells has changed, and `draw.c
 again when it is in sight and its count is not the one that it knows. The collisions look at the
 same heights, so there is nothing to tell them.
 
+### The battle
+
+`engine/battle` is bolts, missiles, mines, explosions with their pieces, sparks and smoke, the weapons and
+the energy they take, what a thing loses when it is hit, and what the player does. Its lists have
+the original's records, to the byte, so the same code steps the original's own memory in the
+recompiled game ([how that is compared](replacements.md#the-battle)). What it cannot do itself, it asks
+of a host: a number by chance, a sound, a light, what is in a shot's way.
+
+`scene.c` is the host for our own program. It has the memory for the lists, makes the level's things out of
+its files, says which of them are near (80 units, as in 1996: what is farther stands still and cannot be
+hit), and keeps a list of what was heard and lit in a step. A step goes in the original's order: the ship,
+the ground that moves, the weapons' keys, bolts, explosions, missiles, pieces, then who is near, sparks,
+smoke, mines.
+
+**Drawn** they are the original's too: `blast1.raw` to `blast16.raw` in the air, `bigex1.raw` to `bigex16.raw`
+standing on the ground, sparks in two of the palette's ramps, a missile's smoke with `puff4.raw`, all from
+`STARTUP.POD`, or from a texture pack. The original's light of a shot is one lamp more for a frame. Ours is
+a list of up to 16 for each picture, the nearest, and each pixel adds them up.
+
 ### Light
 
 A face has the sun's light by the way it looks, or only what is everywhere where the level's files
@@ -139,7 +175,13 @@ a list of the lamps that reach each cell, with the edge as soft as the original'
 - **What moves:** 1,849 quakes in all 23 missions, for 103,500 steps with random shots among them: the
   same map, quakes and sounds as the original's after each ([replacements.md](replacements.md#quakes)).
 - **Eleven hours of flight at random** through all worlds (`tools/test_flight.c`): the ship was never
-  inside anything.
+  inside anything at the speeds that the game has. At nine times its speed, a word that one types, it was
+  once.
+- **The battle**: every call of 15 of the original's functions made twice, by its code and by ours, from the
+  same memory, in all 23 missions, with random weapons, places and targets: the same memory after each.
+  They call the others ([replacements.md](replacements.md#the-battle)). The things' beginnings, 1,758 kinds and 7,542 things, against the
+  original's memory in all levels: models' boxes and middles are the same to the bit, but for the 57 models
+  of moving parts, which are within 1/600 of a unit. Without game files, CTest's `battle`.
 - **The pictures**, beside the original's from the same place, at the start of all 23
   missions and in a lit cave: see the [comparison](#beside-the-original).
 

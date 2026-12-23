@@ -27,6 +27,7 @@ typedef struct {
     float   way[3];                                      /* where it looks */
     int     blinks;
     int32_t since;                                       /* how long it has been as it is */
+    int32_t left;                                        /* how many more shots it takes */
     OhbLampState state;
 } OhbLamp;
 
@@ -38,6 +39,8 @@ void ohb_lamps_free(OhbLamps *l);
 /* As in the original, those farther than 10 cells away stand still. */
 void ohb_lamps_step(OhbLamps *l, const int32_t eye[3], int32_t seconds);
 /* The texture word of a lamp's face. */
+/* A shot has come from one place to another, and met something there: 1 when a lamp is broken by it (0x48C800). */
+int  ohb_lamps_shot(OhbLamps *l, OhbTerrain *t, const int32_t at[3], const int32_t was[3]);
 uint16_t *ohb_lamp_face(OhbTerrain *t, const OhbLamp *lamp);
 /* The light of all of them at a place, 0 to 0xFFFF (0x48B550, which looks at ten at the most). */
 int32_t ohb_lamps_light(const OhbLamps *l, const int32_t at[3]);

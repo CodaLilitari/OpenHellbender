@@ -39,6 +39,7 @@ void ohb_input_fly(OhbInput *in, int on);
 void ohb_input_step(OhbInput *in, int32_t seconds, OhbControls *out);
 /* 1 once for each time this control went down (not for the turning ones). */
 int  ohb_input_pressed(OhbInput *in, int control);
+int  ohb_input_held(const OhbInput *in, int control);    /* ... and as long as it is down */
 
 int  ohb_scan_code(SDL_Scancode key);                    /* a PC keyboard's, or 0 */
 

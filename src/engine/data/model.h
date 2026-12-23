@@ -26,7 +26,13 @@ typedef struct {
     uint8_t dark, bright;                                /* ... colours of the palette, by the light that falls on it */
 } OhbMaterial;
 
-typedef struct { int first, corners, parent; int32_t toughness; float low[3], high[3]; } OhbModelPart;
+typedef struct {
+    int first, corners, parent;
+    int first_point, points;
+    int32_t toughness;
+    int leg;                                             /* it can be shot off by itself */
+    float low[3], high[3];
+} OhbModelPart;
 
 /* How a part lies at a frame, as rows of its axes, and where its middle is. */
 typedef struct { float axis[3][3], at[3]; } OhbPose;
@@ -44,6 +50,9 @@ typedef struct {
     int32_t (*angle)[3], (*middle)[3];
     int32_t whole_angle[3], whole_middle[3];
     float   scale;                                       /* its numbers times this are units */
+    int32_t (*point)[3];                                 /* its points as they stand in the file: a .BIN's guns, and where it can be hit, go by their numbers */
+    int     points;
+    int32_t divisor;                                     /* ... and what they are to be divided by */
     /* A changing .BIN's: every corner's place for each frame, frames x corners. */
     float (*shape)[3];
 } OhbModel;
@@ -54,8 +63,11 @@ void ohb_model_free(OhbModel *m);
 
 /* A part's pose, seconds after the model's first frame, in between two frames. */
 OhbPose ohb_model_pose(const OhbModel *m, int part, double seconds);
-/* The box about all of it as it is at first, and its radius as the original
- * has it: to the farthest of the box's corners, or in a .TXT to the high one. */
-float ohb_model_bounds(const OhbModel *m, float low[3], float high[3]);
+/* A point of a .BIN, or the middle of a .TXT's part, by its number (0x406AC0). */
+void ohb_model_point(const OhbModel *m, int n, double seconds, int32_t out[3]);
+/* The box about all of it as it is at first, the middle of its points, how far
+ * it goes to either side, and its radius as the original has it: to the
+ * farthest of the box's corners, or in a .TXT to the high one. 16.16 (0x473EE0, 0x46D760). */
+int32_t ohb_model_box(const OhbModel *m, int32_t low[3], int32_t high[3], int32_t middle[3], int32_t reach[3]);
 
 #endif

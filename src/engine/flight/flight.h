@@ -7,12 +7,13 @@
 
 #include "angle.h"
 #include "ship.h"
-#include "../world/world.h"
+#include "../battle/scene.h"
 
 typedef enum { OHB_FROM_SHIP, OHB_FROM_BEHIND, OHB_VIEWS } OhbViewFrom;
 
 typedef struct {
     OhbWorld *world;
+    OhbScene *scene;                                     /* what is shot at in it, the caller's */
     OhbShip   ship, last;                                /* now, and a step ago */
     int       touching;                                  /* something was in the way in the last step */
     OhbHit    hit;                                       /* ... and what, when it still is */
@@ -21,9 +22,9 @@ typedef struct {
 } OhbFlight;
 
 /* At the mission's start. */
-void ohb_flight_begin(OhbFlight *f, OhbWorld *w);
+int  ohb_flight_begin(OhbFlight *f, OhbWorld *w, OhbScene *s, int32_t difficulty);   /* 0 without memory. The scene is made anew: ohb_scene_end on it afterwards */
 /* A step of at most a quarter of a second, 16.16. */
-void ohb_flight_step(OhbFlight *f, const OhbControls *c, int32_t seconds);
+void ohb_flight_step(OhbFlight *f, const OhbControls *c, const OhbTriggers *t, int32_t seconds);
 
 /* Where the ship is so much of the way from the last step to this one (0 to 1),
  * for pictures that come more often than steps; and the eye. */
