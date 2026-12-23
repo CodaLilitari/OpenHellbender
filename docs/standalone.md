@@ -175,10 +175,11 @@ a list of the lamps that reach each cell, with the edge as soft as the original'
 - **What moves:** 1,849 quakes in all 23 missions, for 103,500 steps with random shots among them: the
   same map, quakes and sounds as the original's after each ([replacements.md](replacements.md#quakes)).
 - **Eleven hours of flight at random** through all worlds (`tools/test_flight.c`): the ship was never
-  inside anything.
-- **The battle**: every call of 34 of the original's functions made twice, by its code and by ours, from the
-  same memory, in all 23 missions, with random weapons, places and targets: the same memory after each
-  ([replacements.md](replacements.md#the-battle)). The things' beginnings, 1,758 kinds and 7,542 things, against the
+  inside anything at the speeds that the game has. At nine times its speed, a word that one types, it was
+  once.
+- **The battle**: every call of 15 of the original's functions made twice, by its code and by ours, from the
+  same memory, in all 23 missions, with random weapons, places and targets: the same memory after each.
+  They call the others ([replacements.md](replacements.md#the-battle)). The things' beginnings, 1,758 kinds and 7,542 things, against the
   original's memory in all levels: models' boxes and middles are the same to the bit, but for the 57 models
   of moving parts, which are within 1/600 of a unit. Without game files, CTest's `battle`.
 - **The pictures**, beside the original's from the same place, at the start of all 23

@@ -201,7 +201,20 @@ the ship another weapon, other energies, another target, or puts it in front of 
 every now and then. The build counts too which lines of the engine have run (`gcov`), so what no
 comparison has seen yet can be looked up.
 
-**Checked:** @@@
+**Checked:**
+
+- The 15 of these that the original's code still calls in a game alone, in all 23 missions, 40 seconds in each:
+  413,263 calls, 272,486 of which did something, and not one byte otherwise. They are the ones of each
+  frame (`0x401ED0`, `0x424EC0`, `0x4649F0`, `0x476AC0`, `0x4777C0`, `0x4779B0`, `0x479480`, `0x479670`, `0x47B700`,
+  `0x47DAE0`, `0x47ED50`), a hit from one of the things (`0x4653A0`), a new ship (`0x426E90`) and the two energy
+  keys. The rest are called by these.
+- 769 of the 787 lines of `src/engine/battle` have run in such a comparison. The 18 others are for a thing
+  that can only be hit at certain corners of its model, which no mission has, and for the flashes of
+  a fighter that burns as it falls.
+- The scripts of [the hand-off](handoff.md#the-64-bit-program-on-windows-21-and-22-december-2026) end with the data that they had, on
+  Linux and Windows, and every picture of the sweep of the 23 missions is the same. Its log differs in 9,873 of
+  33,617 frames, where the padding at `0x62D5E4` has something else in it ([above](#the-world)): in the memory of
+  three such frames, one in each of the first three missions, nothing else did.
 
 ## Repairs
 
