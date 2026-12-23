@@ -39,6 +39,7 @@ void ohb_flight_step(OhbFlight *f, const OhbControls *c, int32_t seconds) {
     f->last = f->ship;
     ohb_ship_step(&f->ship, c, seconds);
     f->touching = ohb_collide(look, &all, f->ship.at, f->last.at, &f->hit);
+    ohb_world_quakes(f->world, f->ship.at, seconds);
     f->crushed = squeeze(&all.ground, f->ship.at);
     ohb_world_step(f->world, f->ship.at, seconds);
 }

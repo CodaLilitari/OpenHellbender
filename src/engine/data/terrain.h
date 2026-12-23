@@ -47,7 +47,7 @@ typedef struct {
     OhbCave   cave[OHB_CELLS][OHB_CELLS];
     OhbBlock    cave_box[OHB_CELLS][OHB_CELLS];
     int       has_light;                                 /* 0 without the .LTE file: the original works the light out then */
-    int       textures;
+    int       textures, listed;                          /* all of them, and those of the level's .TEX file, which come first */
     char    (*texture)[16];                              /* their names, "MORBOS00.RAW" */
 } OhbTerrain;
 
@@ -55,5 +55,7 @@ typedef struct {
  * or too short. For ohb_terrain_free either way. */
 int  ohb_terrain_load(OhbTerrain *t, const OhbPod *game, const OhbLevelFile *level, const char **missing);
 void ohb_terrain_free(OhbTerrain *t);
+/* A texture's number in the list, where it goes when it is not there yet; -1 without memory. */
+int  ohb_terrain_texture(OhbTerrain *t, const char *name);
 
 #endif

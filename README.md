@@ -76,7 +76,7 @@ are in the place of the Windows 95 windows:
 - **Phase 2, replacing the lifted code, has begun.** Replays on a virtual
   clock repeat exactly, traces record each frame's picture and the game's
   data, and a replaced function must give the same trace as the lifted one
-  ([ledger](docs/replacements.md)). Thirty-nine game functions now have
+  ([ledger](docs/replacements.md)). Forty-two game functions now have
   handwritten implementations, including the [camera](docs/projection.md),
   [polygon path](docs/polygons.md) and [textured span drawer](docs/spans.md).
   Four of these also participate in the eleven coordinated widescreen

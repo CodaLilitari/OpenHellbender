@@ -71,6 +71,46 @@ OhbSolids ohb_world_solids(const OhbWorld *w) {
     return s;
 }
 
+/* ---- what moves the ground */
+/* A corner of the map belongs to the four cells about it. */
+static void changed(OhbWorld *w, const OhbQuake *q, int box) {
+    const int across = (q->x1 - q->x) & (OHB_CELLS - 1), along = (q->z1 - q->z) & (OHB_CELLS - 1);
+    uint32_t seen[OHB_PATCHES] = { 0 };
+    for (int z = box ? 0 : -1; z <= along; z++) for (int x = box ? 0 : -1; x <= across; x++) {
+        const int pz = ((q->z + z) & (OHB_CELLS - 1)) / OHB_PATCH, px = ((q->x + x) & (OHB_CELLS - 1)) / OHB_PATCH;
+        if (!(seen[pz] >> px & 1)) seen[pz] |= 1u << px, w->changes[pz][px]++;
+    }
+}
+static void heard(void *who, const char *name, const int32_t at[3]) { (void)who, (void)name, (void)at; }   /* no sound yet */
+static void burst(void *who, const int32_t at[3]) { (void)who, (void)at; }
+/* A switch shows by its sides whether what it watches has moved (0x412A50). */
+static void face(void *who, OhbQuake *q, int on) {
+    OhbWorld *w = (OhbWorld *)who;
+    if (on < 0 || q->lit == on) return;
+    q->lit = on;
+    const int t = q->is_switch ? ohb_terrain_texture(&w->terrain, q->face[on]) : -1;
+    OhbBlock *b = &(q->layer == 1 ? w->terrain.box : w->terrain.cave_box)[q->z & (OHB_CELLS - 1)][q->x & (OHB_CELLS - 1)];
+    for (int i = 0; i < 4 && t >= 0; i++) b->texture[i] = (uint16_t)t;
+    changed(w, q, 1);
+}
+void ohb_world_quakes(OhbWorld *w, const int32_t ship[3], int32_t seconds) {
+    const OhbQuakeHost host = { w, heard, face, burst };
+    const OhbEarth e = ohb_earth(&w->terrain);
+    for (int i = 0; i < w->quakes.grounds + w->quakes.boxes; i++) {
+        const int box = i >= w->quakes.grounds;
+        const OhbQuake *q = box ? &w->quakes.box[i - w->quakes.grounds] : &w->quakes.ground[i];
+        if (q->on && (q->high || q->low) && (q->state == OHB_QUAKE_UP || q->state == OHB_QUAKE_DOWN)) changed(w, q, box);
+    }
+    ohb_quakes_step(&w->quakes, &e, ship, seconds, &host);
+}
+/* The switches' textures are in the list before anyone needs them. */
+static int quakes(OhbWorld *w) {
+    if (!ohb_quakes_load(&w->quakes, w->game, w->file.quakes)) return 0;
+    for (int i = 0; i < w->quakes.boxes; i++) for (int k = 0; k < 2 && w->quakes.box[i].is_switch; k++)
+        if (ohb_terrain_texture(&w->terrain, w->quakes.box[i].face[k]) < 0) return 0;
+    return 1;
+}
+
 int ohb_world_load(OhbWorld *w, const OhbPod *game, const OhbPod *startup, const char *level, const char **missing) {
     memset(w, 0, sizeof *w);
     w->game = game, w->startup = startup;
@@ -86,13 +126,13 @@ int ohb_world_load(OhbWorld *w, const OhbPod *game, const OhbPod *startup, const
     const OhbHeights h = ohb_heights(&w->terrain);
     for (int i = 0; i < w->things.things; i++) settle(&h, w->things.thing[i].at);
     if (missing) *missing = "room in memory";
-    return ohb_lamps_load(&w->lamps, game, w->file.lamps, &w->terrain) && ohb_animations_load(&w->animations, game, w->file.animations, &w->terrain) &&
+    return quakes(w) && ohb_lamps_load(&w->lamps, game, w->file.lamps, &w->terrain) && ohb_animations_load(&w->animations, game, w->file.animations, &w->terrain) &&
            solids(w);
 }
 void ohb_world_free(OhbWorld *w) {
     for (int i = 0; i < w->shapes; i++) ohb_model_free(&w->shape[i].model);
     free(w->shape), free(w->solid);
-    ohb_animations_free(&w->animations), ohb_lamps_free(&w->lamps), ohb_objectives_free(&w->objectives), ohb_things_free(&w->things), ohb_terrain_free(&w->terrain), ohb_palette_free(&w->palette);
+    ohb_quakes_free(&w->quakes), ohb_animations_free(&w->animations), ohb_lamps_free(&w->lamps), ohb_objectives_free(&w->objectives), ohb_things_free(&w->things), ohb_terrain_free(&w->terrain), ohb_palette_free(&w->palette);
     memset(w, 0, sizeof *w);
 }
 void ohb_world_step(OhbWorld *w, const int32_t eye[3], int32_t step) {

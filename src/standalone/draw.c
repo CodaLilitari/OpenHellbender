@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { CHUNK = 16, CHUNKS = OHB_CELLS / CHUNK, CHUNK_FACES = CHUNK * CHUNK * OHB_CELL_FACES };
+enum { CHUNK = OHB_PATCH, CHUNKS = OHB_PATCHES, CHUNK_FACES = CHUNK * CHUNK * OHB_CELL_FACES };
 #define COLOURS SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM
 #define DEPTHS  SDL_GPU_TEXTUREFORMAT_D32_FLOAT
 
@@ -20,7 +20,7 @@ typedef struct {
 /* struct Part of shaders/thing.vert. */
 typedef struct { float right[4], up[4], ahead[4], at[4], sun[4]; } Part;
 
-typedef struct { SDL_GPUBuffer *corners; Uint32 faces; } Chunk;
+typedef struct { SDL_GPUBuffer *corners; Uint32 faces, room, change; } Chunk;   /* as it was after so many changes */
 typedef struct { char name[16]; int dark, bright; } Layer;   /* a texture, or a ramp of colours */
 enum { RAMP = -1 };
 
@@ -43,9 +43,11 @@ struct OhbDraw {
     int numbers;
     int *frame_layer;                                    /* the animations' pictures, one animation after the other */
     int (*lamp_layer)[3];                                /* each kind of lamp's: on, off, broken */
+    int16_t (*first_lamp)[OHB_CELLS], *next_lamp;        /* those of each cell, or -1 */
     uint8_t *lamp_state;                                 /* each lamp's, as the card has it */
     SDL_GPUBuffer *models, *parts, *strokes;
-    SDL_GPUTransferBuffer *parts_up, *strokes_up;
+    SDL_GPUTransferBuffer *parts_up, *strokes_up, *chunk_up;
+    OhbFace *face;                                       /* room for a chunk's */
     Uint32 *model_at;                                    /* each shape's first corner in it */
     Uint32 parts_size;
     int *type_shape;                                     /* each kind of thing's model */
@@ -169,7 +171,9 @@ OhbDraw *ohb_draw_open(SDL_GPUDevice *dev, const OhbDrawOptions *options) {
     const Uint32 room = sizeof(OhbStroke) * OHB_WEATHER_STROKES;
     d->strokes = SDL_CreateGPUBuffer(dev, &(SDL_GPUBufferCreateInfo){ SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ, room, 0 });
     d->strokes_up = SDL_CreateGPUTransferBuffer(dev, &(SDL_GPUTransferBufferCreateInfo){ SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, room, 0 });
-    if (d->world && d->sky && d->thing && d->stroke && d->clamped && d->tiled && d->around && d->strokes && d->strokes_up) return d;
+    d->face = (OhbFace *)malloc(sizeof *d->face * CHUNK_FACES);
+    d->chunk_up = SDL_CreateGPUTransferBuffer(dev, &(SDL_GPUTransferBufferCreateInfo){ SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, sizeof *d->face * CHUNK_FACES, 0 });
+    if (d->world && d->sky && d->thing && d->stroke && d->clamped && d->tiled && d->around && d->strokes && d->strokes_up && d->face && d->chunk_up) return d;
     ohb_draw_close(d);
     return NULL;
 }
@@ -187,8 +191,8 @@ static void let_go(OhbDraw *d) {
     SDL_ReleaseGPUBuffer(d->dev, d->layers), SDL_ReleaseGPUBuffer(d->dev, d->lamps), SDL_ReleaseGPUBuffer(d->dev, d->near);
     SDL_ReleaseGPUTexture(d->dev, d->art), SDL_ReleaseGPUTexture(d->dev, d->clouds);
     d->layers = d->lamps = d->near = NULL, d->art = d->clouds = NULL;
-    free(d->number), free(d->frame_layer), free(d->lamp_layer), free(d->lamp_state);
-    d->number = NULL, d->numbers = 0, d->frame_layer = NULL, d->lamp_layer = NULL, d->lamp_state = NULL;
+    free(d->number), free(d->frame_layer), free(d->lamp_layer), free(d->lamp_state), free(d->first_lamp), free(d->next_lamp);
+    d->first_lamp = NULL, d->next_lamp = NULL, d->number = NULL, d->numbers = 0, d->frame_layer = NULL, d->lamp_layer = NULL, d->lamp_state = NULL;
     SDL_ReleaseGPUBuffer(d->dev, d->models);
     free(d->layer), free(d->model_at), free(d->type_shape);
     d->type_shape = NULL, d->layer = NULL, d->layers_used = 0, d->models = NULL, d->model_at = NULL;
@@ -206,17 +210,43 @@ static int layer(OhbDraw *d, const char *name, int dark, int bright) {
     SDL_strlcpy(l->name, name, sizeof l->name), l->dark = dark, l->bright = bright;
     return d->layers_used++;
 }
-static int chunk(OhbDraw *d, const OhbWorld *w, int cx, int cz) {
-    OhbFace *f = (OhbFace *)malloc(sizeof *f * CHUNK_FACES);
-    int n = 0;
-    if (!f) return 0;
-    for (int z = cz * CHUNK; z < (cz + 1) * CHUNK; z++)
-        for (int x = cx * CHUNK; x < (cx + 1) * CHUNK; x++) n += ohb_cell_faces(&w->terrain, &w->file, x, z, f + n);
+/* What a lamp's record calls the layer that this face is in. */
+static int layer_of(const OhbCorner *c) {
+    const int inside = c->flags & OHB_INSIDE;
+    return c->side == OHB_GROUND ? (inside ? OHB_HIT_FLOOR : OHB_HIT_GROUND) : c->side == OHB_CEILING ? OHB_HIT_CEILING : inside ? OHB_HIT_CAVE_BOX : OHB_HIT_BOX;
+}
+/* A cell's faces. Those of lamps have a texture number each, so that one can go out alone. */
+static int cell(const OhbDraw *d, const OhbWorld *w, int x, int z, OhbFace *f) {
+    const int n = ohb_cell_faces(&w->terrain, &w->file, x, z, f);
+    for (int l = d->first_lamp[z][x]; l >= 0; l = d->next_lamp[l]) {
+        const OhbLamp *o = &w->lamps.lamp[l];
+        for (int i = 0; i < n; i++) {
+            const int in = layer_of(&f[i].corner[0]), box = in == OHB_HIT_BOX || in == OHB_HIT_CAVE_BOX;
+            if (in == o->layer && (!box || f[i].corner[0].side == o->side))
+                for (int k = 0; k < 4; k++) f[i].corner[k].texture = (uint16_t)(w->terrain.textures + l);
+        }
+    }
+    return n;
+}
+/* A chunk's faces to the card, in a copy pass of the caller's; again when something in it has moved. */
+static int chunk(OhbDraw *d, SDL_GPUCopyPass *pass, const OhbWorld *w, int cx, int cz) {
     Chunk *c = &d->chunk[cz][cx];
-    c->faces = (Uint32)n;
-    if (n) c->corners = buffer(d, NULL, SDL_GPU_BUFFERUSAGE_VERTEX, f, sizeof *f * (size_t)n);
-    free(f);
-    return !n || c->corners;
+    Uint32 n = 0;
+    for (int z = cz * CHUNK; z < (cz + 1) * CHUNK; z++)
+        for (int x = cx * CHUNK; x < (cx + 1) * CHUNK; x++) n += (Uint32)cell(d, w, x, z, d->face + n);
+    c->change = w->changes[cz][cx], c->faces = n;
+    if (!n) return 1;
+    if (n > c->room) {                                   /* boxes that rise have faces that were not there */
+        SDL_ReleaseGPUBuffer(d->dev, c->corners);
+        c->room = SDL_min(n + (c->room ? 64 : 0), CHUNK_FACES);
+        c->corners = SDL_CreateGPUBuffer(d->dev, &(SDL_GPUBufferCreateInfo){ SDL_GPU_BUFFERUSAGE_VERTEX, (Uint32)sizeof *d->face * c->room, 0 });
+    }
+    void *p = c->corners ? SDL_MapGPUTransferBuffer(d->dev, d->chunk_up, true) : NULL;
+    if (!p) return c->room = 0;
+    memcpy(p, d->face, sizeof *d->face * n);
+    SDL_UnmapGPUTransferBuffer(d->dev, d->chunk_up);
+    SDL_UploadToGPUBuffer(pass, &(SDL_GPUTransferBufferLocation){ d->chunk_up, 0 }, &(SDL_GPUBufferRegion){ c->corners, 0, (Uint32)sizeof *d->face * n }, true);
+    return 1;
 }
 /* Every model's corners in one buffer, their materials by their number among all. */
 static int models(OhbDraw *d, OhbWorld *w, uint32_t *number, int first, int most) {
@@ -290,15 +320,6 @@ static int lamps_near(OhbDraw *d, const OhbLamps *l) {
     free(near);
     return d->near != NULL;
 }
-/* Each lamp's face has a texture number of its own while the chunks are made, so that one can go out alone. */
-static void own_faces(OhbWorld *w, uint16_t *was, int on) {
-    for (int k = 0; k < w->lamps.lamps; k++) {
-        const int i = on ? k : w->lamps.lamps - 1 - k;
-        uint16_t *face = ohb_lamp_face(&w->terrain, &w->lamps.lamp[i]);
-        if (on) was[i] = *face, *face = (uint16_t)((*face & ~0xFFF) | (w->terrain.textures + i));
-        else *face = was[i];
-    }
-}
 
 /* What each number stands for now; to the card when that has changed. */
 static int numbers_now(OhbDraw *d, const OhbWorld *w, int changed) {
@@ -337,8 +358,14 @@ int ohb_draw_level(OhbDraw *d, OhbWorld *w) {
     d->frame_layer = (int *)calloc((size_t)n + 1, sizeof *d->frame_layer);
     d->lamp_layer = (int (*)[3])calloc((size_t)w->lamps.kinds + 1, sizeof *d->lamp_layer);
     d->lamp_state = (uint8_t *)calloc((size_t)w->lamps.lamps + 1, 1);
-    uint16_t *was = (uint16_t *)calloc((size_t)w->lamps.lamps + 1, sizeof *was);
-    if (!d->number || !d->frame_layer || !d->lamp_layer || !d->lamp_state || !was) { free(was); return 0; }
+    d->first_lamp = (int16_t (*)[OHB_CELLS])malloc(sizeof *d->first_lamp * OHB_CELLS);
+    d->next_lamp = (int16_t *)malloc(sizeof *d->next_lamp * ((size_t)w->lamps.lamps + 1));
+    if (!d->number || !d->frame_layer || !d->lamp_layer || !d->lamp_state || !d->first_lamp || !d->next_lamp) return 0;
+    memset(d->first_lamp, -1, sizeof *d->first_lamp * OHB_CELLS);
+    for (int i = 0; i < w->lamps.lamps; i++) {
+        int16_t *first = &d->first_lamp[w->lamps.lamp[i].z][w->lamps.lamp[i].x];
+        d->next_lamp[i] = *first, *first = (int16_t)i;
+    }
     for (int i = 0; i < w->terrain.textures; i++) d->number[i] = (uint32_t)SDL_max(layer(d, w->terrain.texture[i], 0, 0), 0);
     n = 0;
     for (int i = 0; i < w->animations.animations; i++)
@@ -347,7 +374,7 @@ int ohb_draw_level(OhbDraw *d, OhbWorld *w) {
     ok = models(d, w, d->number, first, d->numbers) && numbers_now(d, w, 1) && lamps_near(d, &w->lamps);
     n = d->layers_used ? d->layers_used : 1;
     uint32_t *texels = (uint32_t *)calloc((size_t)n * EACH, sizeof *texels);
-    if (!texels) { free(was); return 0; }
+    if (!texels) return 0;
     for (int i = 0; i < d->layers_used; i++) {
         const Layer *l = &d->layer[i];
         uint32_t *t = texels + (size_t)i * EACH;
@@ -362,10 +389,12 @@ int ohb_draw_level(OhbDraw *d, OhbWorld *w) {
     ohb_texture_load(texels, w->game, w->startup, &w->palette, w->file.sky, d->options.artists_colours);
     d->clouds = pictures(d, texels, OHB_TEXELS, 1, SDL_GPU_TEXTURETYPE_2D);
     free(texels);
-    own_faces(w, was, 1);
-    for (int z = 0; z < CHUNKS && ok; z++) for (int x = 0; x < CHUNKS && ok; x++) ok = chunk(d, w, x, z);
-    own_faces(w, was, 0);
-    free(was);
+    SDL_GPUCommandBuffer *c = ok ? SDL_AcquireGPUCommandBuffer(d->dev) : NULL;
+    if (!c) return 0;
+    SDL_GPUCopyPass *pass = SDL_BeginGPUCopyPass(c);
+    for (int z = 0; z < CHUNKS && ok; z++) for (int x = 0; x < CHUNKS && ok; x++) ok = chunk(d, pass, w, x, z);
+    SDL_EndGPUCopyPass(pass);
+    SDL_SubmitGPUCommandBuffer(c);
     return ok && d->art && d->layers && d->clouds;
 }
 
@@ -416,6 +445,19 @@ static int in_sight(const OhbCamera *c, const OhbView *v, int cx, int cz, float 
     if (fabsf(c->from.ahead[1]) > 0.5f) return 1;             /* looking down or up: not worth it */
     /* A chunk is as high as the world, 256 units, and its middle is within 91 of its corners. */
     return x * c->from.ahead[0] + z * c->from.ahead[2] > -(91.0f + 256.0f * fabsf(c->from.ahead[1]));
+}
+
+/* What has moved since a chunk was made, and can be seen. */
+static int moved(OhbDraw *d, SDL_GPUCommandBuffer *c, const OhbWorld *w, const OhbCamera *camera, const OhbView *v, float reach) {
+    SDL_GPUCopyPass *pass = NULL;
+    int ok = 1;
+    for (int z = 0; z < CHUNKS; z++) for (int x = 0; x < CHUNKS; x++) {
+        if (d->chunk[z][x].change == w->changes[z][x] || !in_sight(camera, v, x, z, reach)) continue;
+        if (!pass) pass = SDL_BeginGPUCopyPass(c);
+        ok &= chunk(d, pass, w, x, z);
+    }
+    if (pass) SDL_EndGPUCopyPass(pass);
+    return ok;
 }
 
 /* The parts to the card, in a copy pass of their own. */
@@ -541,6 +583,7 @@ SDL_GPUTexture *ohb_draw_picture(OhbDraw *d, const OhbWorld *w, const OhbCamera 
     if (!c) return NULL;
     /* How far away the fog has taken everything; by depth, that is farther at the picture's sides. */
     const float reach = (v.reach[0] + v.reach[1]) * (v.flash[1] > 0 ? sqrtf(1 + v.right[3] * v.right[3] + v.up[3] * v.up[3]) : 1.0f);
+    moved(d, c, w, camera, &v, reach);
     const int runs = things(d, w, camera, guest, guests, reach, &run, &parts);
     if (parts && !lay_out(d, c, parts)) parts = 0;
     const int lines = strokes(d, c, w, camera);
@@ -621,7 +664,8 @@ void ohb_draw_close(OhbDraw *d) {
     SDL_ReleaseGPUGraphicsPipeline(d->dev, d->world), SDL_ReleaseGPUGraphicsPipeline(d->dev, d->sky), SDL_ReleaseGPUGraphicsPipeline(d->dev, d->thing);
     SDL_ReleaseGPUGraphicsPipeline(d->dev, d->stroke), SDL_ReleaseGPUBuffer(d->dev, d->strokes), SDL_ReleaseGPUTransferBuffer(d->dev, d->strokes_up);
     SDL_ReleaseGPUBuffer(d->dev, d->parts), SDL_ReleaseGPUTransferBuffer(d->dev, d->parts_up);
-    free(d->part);
+    SDL_ReleaseGPUTransferBuffer(d->dev, d->chunk_up);
+    free(d->part), free(d->face);
     SDL_ReleaseGPUSampler(d->dev, d->clamped), SDL_ReleaseGPUSampler(d->dev, d->tiled);
     SDL_ReleaseGPUBuffer(d->dev, d->around);
     SDL_ReleaseGPUTexture(d->dev, d->many), SDL_ReleaseGPUTexture(d->dev, d->depth), SDL_ReleaseGPUTexture(d->dev, d->picture);

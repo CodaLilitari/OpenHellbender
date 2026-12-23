@@ -11,10 +11,12 @@
 #include "lamps.h"
 #include "model.h"
 #include "objectives.h"
+#include "quakes.h"
 #include "things.h"
 #include "weather.h"
 
 typedef struct { char name[32]; OhbModel model; } OhbShape;
+enum { OHB_PATCH = 16, OHB_PATCHES = OHB_CELLS / OHB_PATCH };   /* cells a side; and how many of them the map has */
 
 typedef struct {
     const OhbPod *game, *startup;                        /* GAME.POD and STARTUP.POD, the caller's */
@@ -25,6 +27,8 @@ typedef struct {
     OhbObjectives objectives;
     OhbLamps     lamps;
     OhbAnimations animations;
+    OhbQuakes    quakes;
+    uint32_t     changes[OHB_PATCHES][OHB_PATCHES];      /* how often the ground, a box or a cave in this patch has changed */
     OhbShape    *shape;                                  /* the models of all of them, each once */
     int          shapes;
     OhbObstacle *solid;                                  /* the buildings among the things */
@@ -39,7 +43,9 @@ int  ohb_world_load(OhbWorld *w, const OhbPod *game, const OhbPod *startup, cons
 void ohb_world_free(OhbWorld *w);
 /* A model by its name; loaded when it is not there yet. -1 when there is none. */
 int  ohb_world_shape(OhbWorld *w, const char *name);
-/* A step of so long (16.16), seen from there: lamps far from the eye do not blink. */
+/* Ground, caves and boxes that move, for a step of so long (16.16); what flies gives way to them after it. */
+void ohb_world_quakes(OhbWorld *w, const int32_t ship[3], int32_t seconds);
+/* Everything else, seen from there: lamps far from the eye do not blink. */
 void ohb_world_step(OhbWorld *w, const int32_t eye[3], int32_t seconds);
 /* All there is to run into. */
 OhbSolids ohb_world_solids(const OhbWorld *w);

@@ -16,8 +16,9 @@ it does, how to build it, how it is made, and what was checked.
   gives the shape of a function faster, and the truth decides where it is vague.
 - **Tests without the game:** CTest's `world` (`tools/test_world.c`). **With it:**
   `tools/test_flight.c` (the ship at random through every world), `test_world_data.py`
-  (the readers against the original's memory), `test_traces.py` (collisions against the
-  original's code, on a build with `-DHELLBENDER_TEST_TRACES=ON`).
+  (the readers against the original's memory), `test_traces.py` and `test_quakes.py`
+  (collisions, and ground that moves, against the original's code, on a build with
+  `-DHELLBENDER_TEST_TRACES=ON` or `-DHELLBENDER_TEST_QUAKES=ON`).
 - **After a change to a shader:** `sh src/standalone/shaders/spv.sh`, with glslang 15.1.0;
   what it makes is committed.
 
@@ -27,10 +28,9 @@ it does, how to build it, how it is made, and what was checked.
 
 In this order, which is [Andrei's](roadmap.md):
 
-1. **The rest of the worlds**, one pull request each: quakes, which are doors, lifts and
-   ground that moves (`DATA\*.QKE`, loader `0x40F970`, step `0x4122A0`); what one picks
-   up (`DATA\*.PUP`, `0x426540`, `0x426CF0`); texture packs, whose files `src/portable/textures.c`
-   already reads.
+1. **The rest of the worlds**, one pull request each: texture packs, whose files
+   `src/portable/textures.c` already reads; what one picks up (`DATA\*.PUP`, `0x426540`,
+   `0x426CF0`).
 2. **[Mission 1 from start to finish](roadmap.md#phase-4-standalone-started)**: things that move and
    fight, weapons, the cockpit, sound, objectives.
 3. **Play both on Andrei's PC**, with him there. `Build OpenHellbender 64-bit.cmd` in his

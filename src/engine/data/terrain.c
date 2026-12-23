@@ -38,8 +38,19 @@ static int texture_names(OhbTerrain *t, const OhbPod *game, const char *list, co
     if (count > 0 && count <= 0x1000 && (t->texture = calloc((size_t)count, sizeof *t->texture)) != NULL)
         for (; t->textures < count && ohb_line(&l, t->texture[t->textures], sizeof *t->texture); t->textures++)
             for (char *c = t->texture[t->textures]; *c; c++) *c = (char)toupper((unsigned char)*c);
+    t->listed = t->textures;
     free(text);
     return 1;
+}
+int ohb_terrain_texture(OhbTerrain *t, const char *name) {
+    char capitals[16] = "";
+    for (int i = 0; i < 15 && name[i]; i++) capitals[i] = (char)toupper((unsigned char)name[i]);
+    for (int i = 0; i < t->textures; i++) if (!strcmp(t->texture[i], capitals)) return i;
+    void *more = t->textures <= OHB_TEXTURE(0xFFFF) ? realloc(t->texture, (size_t)(t->textures + 1) * sizeof *t->texture) : NULL;
+    if (!more) return -1;
+    t->texture = more;
+    memcpy(t->texture[t->textures], capitals, sizeof capitals);
+    return t->textures++;
 }
 
 int ohb_terrain_load(OhbTerrain *t, const OhbPod *game, const OhbLevelFile *level, const char **missing) {
