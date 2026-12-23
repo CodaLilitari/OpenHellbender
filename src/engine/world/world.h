@@ -5,8 +5,10 @@
 #ifndef OHB_WORLD_H
 #define OHB_WORLD_H
 
+#include "animations.h"
 #include "art.h"
 #include "collide.h"
+#include "lamps.h"
 #include "model.h"
 #include "objectives.h"
 #include "things.h"
@@ -20,6 +22,8 @@ typedef struct {
     OhbPalette   palette;
     OhbThings    things;                                 /* each one standing on the ground, not in it */
     OhbObjectives objectives;
+    OhbLamps     lamps;
+    OhbAnimations animations;
     OhbShape    *shape;                                  /* the models of all of them, each once */
     int          shapes;
     OhbObstacle *solid;                                  /* the buildings among the things */
@@ -34,7 +38,8 @@ int  ohb_world_load(OhbWorld *w, const OhbPod *game, const OhbPod *startup, cons
 void ohb_world_free(OhbWorld *w);
 /* A model by its name; loaded when it is not there yet. -1 when there is none. */
 int  ohb_world_shape(OhbWorld *w, const char *name);
-void ohb_world_step(OhbWorld *w, double seconds);
+/* A step of so long (16.16), seen from there: lamps far from the eye do not blink. */
+void ohb_world_step(OhbWorld *w, const int32_t eye[3], int32_t seconds);
 /* All there is to run into. */
 OhbSolids ohb_world_solids(const OhbWorld *w);
 

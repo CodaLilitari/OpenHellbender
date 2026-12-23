@@ -54,6 +54,9 @@ int ohb_trace_meets(const int32_t from[3], const int32_t to[3], const int32_t at
 /* The cells a trace looks at, in its order, x and z of each: 1, 2 or 4 of them. No way may be longer than one. */
 int ohb_trace_cells(const int32_t from[3], const int32_t to[3], int cell[4][2]);
 
+/* The way one of a cell's two triangles looks, 65535 for 1: the ground's, the caves' floor's or their ceiling's. */
+void ohb_normal(const OhbHeights *h, int layer, int cell_x, int cell_z, int half, int32_t out[3]);
+
 /* A place behind what was hit goes back out of it, along its normal. */
 void ohb_slide(int32_t to[3], const OhbHit *hit);
 

@@ -79,15 +79,18 @@ int ohb_world_load(OhbWorld *w, const OhbPod *game, const OhbPod *startup, const
     const OhbHeights h = ohb_heights(&w->terrain);
     for (int i = 0; i < w->things.things; i++) settle(&h, w->things.thing[i].at);
     if (missing) *missing = "room in memory";
-    return solids(w);
+    return ohb_lamps_load(&w->lamps, game, w->file.lamps, &w->terrain) && ohb_animations_load(&w->animations, game, w->file.animations, &w->terrain) &&
+           solids(w);
 }
 void ohb_world_free(OhbWorld *w) {
     for (int i = 0; i < w->shapes; i++) ohb_model_free(&w->shape[i].model);
     free(w->shape), free(w->solid);
-    ohb_objectives_free(&w->objectives), ohb_things_free(&w->things), ohb_terrain_free(&w->terrain), ohb_palette_free(&w->palette);
+    ohb_animations_free(&w->animations), ohb_lamps_free(&w->lamps), ohb_objectives_free(&w->objectives), ohb_things_free(&w->things), ohb_terrain_free(&w->terrain), ohb_palette_free(&w->palette);
     memset(w, 0, sizeof *w);
 }
-void ohb_world_step(OhbWorld *w, double seconds) {
+void ohb_world_step(OhbWorld *w, const int32_t eye[3], int32_t step) {
+    const double seconds = (double)step / 65536.0;
     w->seconds += seconds;
     for (int i = 0; i < 2; i++) w->drift[i] = fmod(w->drift[i] + w->file.wind[i] / 16777216.0 * seconds, 1.0);
+    ohb_lamps_step(&w->lamps, eye, step);
 }

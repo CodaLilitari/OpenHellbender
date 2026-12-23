@@ -43,6 +43,10 @@ static void normal_of(const OhbHeights *h, int layer, int cx, int cz, int half, 
     #undef AT
     if (layer == OHB_HIT_CEILING) unit(out, -x, -CELL, -z, sure); else unit(out, x, CELL, z, sure);
 }
+void ohb_normal(const OhbHeights *h, int layer, int cx, int cz, int half, int32_t out[3]) {
+    int sure = 1;
+    normal_of(h, layer, cx, cz, half, out, &sure);
+}
 static int on_triangle(int cx, int cz, int half, const int32_t at[3]) {          /* 0x428E30 */
     if (cell(at[0]) != cx || cell(at[2]) != cz) return 0;
     const int32_t fx = (at[0] & (CELL - 1)) >> 3, fz = (at[2] & (CELL - 1)) >> 3;

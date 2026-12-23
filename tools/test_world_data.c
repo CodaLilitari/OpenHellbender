@@ -164,6 +164,29 @@ static void objectives(const OhbObjectives *o) {
     }
 }
 
+static void lamps(const OhbLamps *l) {                  /* the original has one for each way it shines */
+    int n = 0;
+    static const int way[3] = { OHB_SHINES_AHEAD, OHB_SHINES_NEAR, OHB_SHINES_AROUND };
+    for (int i = 0; i < l->lamps; i++) for (int w = 0; w < 3; w++) {
+        const OhbLamp *o = &l->lamp[i];
+        const OhbLampKind *k = &l->kind[o->kind];
+        if (!(k->shines & way[w])) continue;
+        const uint32_t p = 0x5C13A0 + 80 * (uint32_t)n++;
+        number("lamp's way of shining", way[w], dword(p));
+        for (uint32_t a = 0; a < 3; a++) {
+            number("lamp's place", (int32_t)((uint32_t)(o->at[a] - dword(p + 4 + 4 * a)) << 6), 0);
+            nearly("lamp's direction", k->name[0], o->way[a] * 65535.0f / 65536.0f, dword(p + 24 + 4 * a), 1);
+        }
+        /* One that is off at first has a kind from a table that only knows the textures of those that are on. */
+        if (o->state != OHB_LAMP_ON) continue;
+        number("lamp's reach", way[w] == OHB_SHINES_NEAR ? 0x80000 : k->reach * 8, dword(p + 16)), number("lamp's brightness", k->bright, dword(p + 20));
+        number("lamp's state", o->blinks ? 2 : 1, dword(p + 44)), number("lamp's kind", o->kind, dword(p + 56));
+        number("lamp's z", o->z, dword(p + 60)), number("lamp's x", o->x, dword(p + 64)), number("lamp's layer", o->layer, dword(p + 68));
+        number("lamp's side", o->side, dword(p + 72)), number("lamp's toughness", k->toughness, dword(p + 76));
+    }
+    number("lamps", n, dword(0x5CAFE0));
+}
+
 int main(int argc, char **argv) {
     static OhbWorld world;
     OhbPod game;
@@ -175,7 +198,7 @@ int main(int argc, char **argv) {
     g_memory = file(path, &g_size);
     if (g_size < 0x784000 - FROM) { fprintf(stderr, "%s is too short\n", path); return 2; }
     if (!ohb_world_load(&world, &game, NULL, argv[2], &missing)) { fprintf(stderr, "%s: no .%s\n", argv[2], missing); return 1; }
-    level(&world.file), terrain(&world.terrain), things(&world, argv[3]), objectives(&world.objectives);
+    level(&world.file), terrain(&world.terrain), things(&world, argv[3]), objectives(&world.objectives), lamps(&world.lamps);
     printf("%s: %d checked, %d wrong\n", argv[2], g_checked, g_wrong);
     ohb_world_free(&world), ohb_pod_close(&game);
     free(g_memory);

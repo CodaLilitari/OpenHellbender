@@ -31,11 +31,19 @@ struct OhbDraw {
     SDL_GPUGraphicsPipeline *world, *sky, *thing;
     SDL_GPUSampler *clamped, *tiled;
     SDL_GPUBuffer *around, *layers;                      /* the order of a face's corners; each texture number's layer */
+    SDL_GPUBuffer *lamps, *near;                         /* world.frag's */
     SDL_GPUTexture *art, *clouds, *many, *depth, *picture;
     int w, h;
     Chunk chunk[CHUNKS][CHUNKS];
     Layer *layer;                                        /* what each of the art's layers is */
     int layers_used;
+    /* The texture numbers, as the card has them: the terrain's, one for each
+     * lamp's face, and the models' materials. */
+    uint32_t *number;
+    int numbers;
+    int *frame_layer;                                    /* the animations' pictures, one animation after the other */
+    int (*lamp_layer)[3];                                /* each kind of lamp's: on, off, broken */
+    uint8_t *lamp_state;                                 /* each lamp's, as the card has it */
     SDL_GPUBuffer *models, *parts;
     SDL_GPUTransferBuffer *parts_up;
     Uint32 *model_at;                                    /* each shape's first corner in it */
@@ -142,9 +150,9 @@ OhbDraw *ohb_draw_open(SDL_GPUDevice *dev, const OhbDrawOptions *options) {
         { 2, 0, SDL_GPU_VERTEXELEMENTFORMAT_SHORT4, offsetof(OhbModelCorner, normal) },
         { 3, 1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(OhbModelCorner, at) }
     };
-    d->world = pipeline(d, SHADER(spv_world_vert, VERTEX, 0, 1), SHADER(spv_world_frag, FRAGMENT, 1, 0), corner, 3, sizeof(OhbCorner), 1, 1);
+    d->world = pipeline(d, SHADER(spv_world_vert, VERTEX, 0, 1), SHADER(spv_world_frag, FRAGMENT, 1, 2), corner, 3, sizeof(OhbCorner), 1, 1);
     d->sky = pipeline(d, SHADER(spv_sky_vert, VERTEX, 0, 0), SHADER(spv_sky_frag, FRAGMENT, 1, 0), NULL, 0, 0, 0, 0);
-    d->thing = pipeline(d, SHADER(spv_thing_vert, VERTEX, 0, 2), SHADER(spv_world_frag, FRAGMENT, 1, 0), model, 4, sizeof(OhbModelCorner), 2, 1);
+    d->thing = pipeline(d, SHADER(spv_thing_vert, VERTEX, 0, 2), SHADER(spv_world_frag, FRAGMENT, 1, 2), model, 4, sizeof(OhbModelCorner), 2, 1);
     d->clamped = sampler(d, SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE), d->tiled = sampler(d, SDL_GPU_SAMPLERADDRESSMODE_REPEAT);
     uint16_t *order = (uint16_t *)malloc((size_t)CHUNK_FACES * 6 * sizeof *order);
     static const uint8_t two[6] = { 0, 1, 2, 0, 2, 3 };
@@ -166,9 +174,11 @@ int ohb_draw_options(OhbDraw *d, const OhbDrawOptions *o) {
 static void let_go(OhbDraw *d) {
     for (int z = 0; z < CHUNKS; z++) for (int x = 0; x < CHUNKS; x++) SDL_ReleaseGPUBuffer(d->dev, d->chunk[z][x].corners);
     memset(d->chunk, 0, sizeof d->chunk);
-    SDL_ReleaseGPUBuffer(d->dev, d->layers);
+    SDL_ReleaseGPUBuffer(d->dev, d->layers), SDL_ReleaseGPUBuffer(d->dev, d->lamps), SDL_ReleaseGPUBuffer(d->dev, d->near);
     SDL_ReleaseGPUTexture(d->dev, d->art), SDL_ReleaseGPUTexture(d->dev, d->clouds);
-    d->layers = NULL, d->art = d->clouds = NULL;
+    d->layers = d->lamps = d->near = NULL, d->art = d->clouds = NULL;
+    free(d->number), free(d->frame_layer), free(d->lamp_layer), free(d->lamp_state);
+    d->number = NULL, d->numbers = 0, d->frame_layer = NULL, d->lamp_layer = NULL, d->lamp_state = NULL;
     SDL_ReleaseGPUBuffer(d->dev, d->models);
     free(d->layer), free(d->model_at), free(d->type_shape);
     d->type_shape = NULL, d->layer = NULL, d->layers_used = 0, d->models = NULL, d->model_at = NULL;
@@ -225,25 +235,109 @@ static int models(OhbDraw *d, OhbWorld *w, uint32_t *number, int first, int most
     return d->models != NULL;
 }
 
+/* ---- the lamps */
+typedef struct { float at[3], reach, way[3], bright; } Lamp;   /* struct Lamps of shaders/world.frag */
+
+static int lamps_now(OhbDraw *d, const OhbWorld *w) {
+    const OhbLamps *l = &w->lamps;
+    Lamp *all = (Lamp *)calloc((size_t)l->lamps + 1, sizeof *all);
+    if (!all) return 0;
+    for (int i = 0; i < l->lamps; i++) {
+        const OhbLamp *o = &l->lamp[i];
+        for (int a = 0; a < 3; a++) all[i].at[a] = (float)o->at[a] / 65536.0f, all[i].way[a] = o->way[a];
+        all[i].reach = (float)l->kind[o->kind].reach / 8192.0f;
+        all[i].bright = o->state == OHB_LAMP_ON ? (float)l->kind[o->kind].bright / 65536.0f : 0.0f;
+    }
+    d->lamps = buffer(d, d->lamps, SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ, all, sizeof *all * ((size_t)l->lamps + 1));
+    free(all);
+    return d->lamps != NULL;
+}
+static int apart(int a, int b) {                         /* cells, the short way round the map */
+    const int d = abs(a - b);
+    return SDL_min(d, OHB_CELLS - d);
+}
+/* For each cell, the lamps that reach it. */
+static int lamps_near(OhbDraw *d, const OhbLamps *l) {
+    enum { ALL = OHB_CELLS * OHB_CELLS, MOST = 255 };
+    uint32_t *near = NULL;
+    size_t n = ALL;
+    for (int fill = 0; fill < 2; fill++) {
+        if (fill && !(near = (uint32_t *)calloc(n + 1, sizeof *near))) return 0;
+        n = ALL;
+        for (int z = 0; z < OHB_CELLS; z++) for (int x = 0; x < OHB_CELLS; x++) {
+            const size_t first = n;
+            for (int i = 0; i < l->lamps && n - first < MOST; i++) {
+                const OhbLamp *o = &l->lamp[i];
+                const float reach = (float)l->kind[o->kind].reach / 65536.0f * 1.15f + 1.0f;   /* its light ends there (world.frag) */
+                if ((float)apart(x, o->x) > reach || (float)apart(z, o->z) > reach) continue;
+                if (fill) near[n] = (uint32_t)i;
+                n++;
+            }
+            if (fill) near[z * OHB_CELLS + x] = (uint32_t)first << 8 | (uint32_t)(n - first);
+        }
+    }
+    d->near = buffer(d, NULL, SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ, near, sizeof *near * (n + 1));
+    free(near);
+    return d->near != NULL;
+}
+/* Each lamp's face has a texture number of its own while the chunks are made, so that one can go out alone. */
+static void own_faces(OhbWorld *w, uint16_t *was, int on) {
+    for (int k = 0; k < w->lamps.lamps; k++) {
+        const int i = on ? k : w->lamps.lamps - 1 - k;
+        uint16_t *face = ohb_lamp_face(&w->terrain, &w->lamps.lamp[i]);
+        if (on) was[i] = *face, *face = (uint16_t)((*face & ~0xFFF) | (w->terrain.textures + i));
+        else *face = was[i];
+    }
+}
+
+/* What each number stands for now; to the card when that has changed. */
+static int numbers_now(OhbDraw *d, const OhbWorld *w, int changed) {
+    const int *frame = d->frame_layer;
+    for (int i = 0; i < w->animations.animations; i++) {
+        const OhbAnimation *a = &w->animations.animation[i];
+        const int is = a->frames ? frame[ohb_animation_frame(a, w->seconds)] : -1;
+        frame += a->frames;
+        if (a->texture < 0 || is < 0 || d->number[a->texture] == (uint32_t)is) continue;
+        d->number[a->texture] = (uint32_t)is, changed = 1;
+    }
+    int lit = changed;
+    for (int i = 0; i < w->lamps.lamps; i++) {
+        const OhbLamp *o = &w->lamps.lamp[i];
+        if (!changed && d->lamp_state[i] == o->state) continue;
+        d->lamp_state[i] = (uint8_t)o->state, lit = 1;
+        d->number[w->terrain.textures + i] = (uint32_t)SDL_max(d->lamp_layer[o->kind][o->state], 0);
+    }
+    if (lit) d->layers = buffer(d, d->layers, SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ, d->number, sizeof *d->number * ((size_t)d->numbers + 1));
+    return !lit || (d->layers && lamps_now(d, w));
+}
+
 int ohb_draw_level(OhbDraw *d, OhbWorld *w) {
     enum { EACH = OHB_TEXELS * OHB_TEXELS };
-    int ok = 1, n = w->terrain.textures;
+    const int first = w->terrain.textures + w->lamps.lamps;
+    int ok = 1, n = 0;
     let_go(d);
-    /* What each number stands for: the ground's textures, then the models' materials. */
     d->type_shape = (int *)calloc((size_t)w->things.types + 1, sizeof *d->type_shape);
     if (!d->type_shape) return 0;
     for (int i = 0; i < w->things.types; i++)
         d->type_shape[i] = ohb_world_shape(w, w->things.type[i].model), ohb_world_shape(w, w->things.type[i].ruin);
-    for (int i = 0; i < w->shapes; i++) n += w->shape[i].model.materials;
-    uint32_t *number = (uint32_t *)calloc((size_t)n + 1, sizeof *number), *texels = NULL;
-    if (!number) return 0;
-    for (int i = 0; i < w->terrain.textures; i++) { int l = layer(d, w->terrain.texture[i], 0, 0); number[i] = l < 0 ? 0 : (uint32_t)l; }
-    ok = models(d, w, number, w->terrain.textures, n);
-    d->layers = buffer(d, NULL, SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ, number, sizeof *number * ((size_t)n + 1));
-    free(number);
+    d->numbers = first;
+    for (int i = 0; i < w->shapes; i++) d->numbers += w->shape[i].model.materials;
+    for (int i = 0; i < w->animations.animations; i++) n += w->animations.animation[i].frames;
+    d->number = (uint32_t *)calloc((size_t)d->numbers + 1, sizeof *d->number);
+    d->frame_layer = (int *)calloc((size_t)n + 1, sizeof *d->frame_layer);
+    d->lamp_layer = (int (*)[3])calloc((size_t)w->lamps.kinds + 1, sizeof *d->lamp_layer);
+    d->lamp_state = (uint8_t *)calloc((size_t)w->lamps.lamps + 1, 1);
+    uint16_t *was = (uint16_t *)calloc((size_t)w->lamps.lamps + 1, sizeof *was);
+    if (!d->number || !d->frame_layer || !d->lamp_layer || !d->lamp_state || !was) { free(was); return 0; }
+    for (int i = 0; i < w->terrain.textures; i++) d->number[i] = (uint32_t)SDL_max(layer(d, w->terrain.texture[i], 0, 0), 0);
+    n = 0;
+    for (int i = 0; i < w->animations.animations; i++)
+        for (int k = 0; k < w->animations.animation[i].frames; k++) d->frame_layer[n++] = layer(d, w->animations.animation[i].frame[k], 0, 0);
+    for (int i = 0; i < w->lamps.kinds; i++) for (int k = 0; k < 3; k++) d->lamp_layer[i][k] = layer(d, w->lamps.kind[i].name[k], 0, 0);
+    ok = models(d, w, d->number, first, d->numbers) && numbers_now(d, w, 1) && lamps_near(d, &w->lamps);
     n = d->layers_used ? d->layers_used : 1;
-    texels = (uint32_t *)calloc((size_t)n * EACH, sizeof *texels);
-    if (!texels) return 0;
+    uint32_t *texels = (uint32_t *)calloc((size_t)n * EACH, sizeof *texels);
+    if (!texels) { free(was); return 0; }
     for (int i = 0; i < d->layers_used; i++) {
         const Layer *l = &d->layer[i];
         uint32_t *t = texels + (size_t)i * EACH;
@@ -258,7 +352,10 @@ int ohb_draw_level(OhbDraw *d, OhbWorld *w) {
     ohb_texture_load(texels, w->game, w->startup, &w->palette, w->file.sky, d->options.artists_colours);
     d->clouds = pictures(d, texels, OHB_TEXELS, 1, SDL_GPU_TEXTURETYPE_2D);
     free(texels);
+    own_faces(w, was, 1);
     for (int z = 0; z < CHUNKS && ok; z++) for (int x = 0; x < CHUNKS && ok; x++) ok = chunk(d, w, x, z);
+    own_faces(w, was, 0);
+    free(was);
     return ok && d->art && d->layers && d->clouds;
 }
 
@@ -413,7 +510,7 @@ SDL_GPUTexture *ohb_draw_picture(OhbDraw *d, const OhbWorld *w, const OhbCamera 
     OhbView v;
     Run *run = NULL;
     int parts = 0;
-    if (!d->art || !targets(d, pw, ph)) return NULL;
+    if (!d->art || !targets(d, pw, ph) || !numbers_now(d, w, 0)) return NULL;
     look(d, w, camera, &v);
     SDL_GPUCommandBuffer *c = SDL_AcquireGPUCommandBuffer(d->dev);
     if (!c) return NULL;
@@ -434,6 +531,7 @@ SDL_GPUTexture *ohb_draw_picture(OhbDraw *d, const OhbWorld *w, const OhbCamera 
     SDL_BindGPUGraphicsPipeline(p, d->world);
     SDL_BindGPUFragmentSamplers(p, 0, &(SDL_GPUTextureSamplerBinding){ d->art, d->clamped }, 1);
     SDL_BindGPUVertexStorageBuffers(p, 0, &d->layers, 1);
+    SDL_BindGPUFragmentStorageBuffers(p, 0, (SDL_GPUBuffer *const[]){ d->lamps, d->near }, 2);
     SDL_BindGPUIndexBuffer(p, &(SDL_GPUBufferBinding){ d->around, 0 }, SDL_GPU_INDEXELEMENTSIZE_16BIT);
     for (int cz = 0; cz < CHUNKS; cz++) for (int cx = 0; cx < CHUNKS; cx++) {
         const Chunk *k = &d->chunk[cz][cx];
@@ -445,6 +543,7 @@ SDL_GPUTexture *ohb_draw_picture(OhbDraw *d, const OhbWorld *w, const OhbCamera 
         SDL_BindGPUGraphicsPipeline(p, d->thing);
         SDL_BindGPUFragmentSamplers(p, 0, &(SDL_GPUTextureSamplerBinding){ d->art, d->clamped }, 1);
         SDL_BindGPUVertexStorageBuffers(p, 0, (SDL_GPUBuffer *const[]){ d->layers, d->parts }, 2);
+        SDL_BindGPUFragmentStorageBuffers(p, 0, (SDL_GPUBuffer *const[]){ d->lamps, d->near }, 2);
         for (int i = 0; i < runs; i++) {
             const OhbModel *m = &w->shape[run[i].shape].model;
             const OhbModelPart *k = &m->part[run[i].part];

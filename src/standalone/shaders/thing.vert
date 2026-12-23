@@ -25,10 +25,9 @@ void main() {
     n = p.right.xyz * n.x + p.up.xyz * n.y + p.ahead.xyz * n.z;
     /* The original's 0x48A6A0: what is everywhere, and the rest by the way the face looks. */
     float light = max(mix(p.sun.w, 1.0, clamp(-dot(n, p.sun.xyz), 0.0, 1.0)), view.flash.x);
+    /* A face without a texture has a ramp of colours for it. */
     uint l = layer[a_normal.w];
-    v_uvw = vec3(a_uv, float(l & 0x7FFFFFFFu));
+    v_uvw = l >> 31 != 0u ? vec3(0.0, 0.0, -1.0 - float(l & 0x7FFFFFFFu)) : vec3(a_uv, float(l));
     v_light = light;
-    /* A face without a texture has a ramp of colours for it, from dark to bright. */
-    if (l >> 31 != 0u) v_uvw.xy = vec2(clamp(light, 0.0, 1.0) * 63.0 / 64.0 + 0.5 / 64.0, 0.5), v_light = 1.0;
     gl_Position = view.clip * vec4(v_from, 1.0);
 }

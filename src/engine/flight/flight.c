@@ -40,7 +40,7 @@ void ohb_flight_step(OhbFlight *f, const OhbControls *c, int32_t seconds) {
     ohb_ship_step(&f->ship, c, seconds);
     f->touching = ohb_collide(look, &all, f->ship.at, f->last.at, &f->hit);
     f->crushed = squeeze(&all.ground, f->ship.at);
-    ohb_world_step(f->world, (double)seconds / 65536.0);
+    ohb_world_step(f->world, f->ship.at, seconds);
 }
 
 static int32_t between(int32_t from, int32_t to, float part) {
