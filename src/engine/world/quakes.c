@@ -1,6 +1,7 @@
 /* quakes.c - see quakes.h */
 #include "quakes.h"
 #include "../data/lines.h"
+#include "../math/way.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -292,4 +293,16 @@ static void step_box(OhbQuakes *all, OhbQuake *q, const OhbEarth *e, int32_t ste
 void ohb_quakes_step(OhbQuakes *q, const OhbEarth *e, const int32_t ship[3], int32_t seconds, const OhbQuakeHost *host) {
     for (int i = 0; i < q->grounds; i++) if (q->ground[i].on) step_ground(q, &q->ground[i], e, ship, seconds, host);
     for (int i = 0; i < q->boxes; i++) if (q->box[i].on) step_box(q, &q->box[i], e, seconds, host);
+}
+
+static int32_t edge_of(int32_t cell) { return ohb_signed32((uint32_t)(cell & M) << 25) >> 6; }   /* 0x4288E0 */
+int ohb_quakes_moving(const OhbQuakes *q, const int32_t at[3]) {
+    for (int box = 0; box < 2; box++) for (int i = 0; i < (box ? q->boxes : q->grounds); i++) {
+        const OhbQuake *k = box ? &q->box[i] : &q->ground[i];
+        if (!k->on || k->state == OHB_QUAKE_STILL || k->high * 256 < at[1] || k->low * 256 > at[1]) continue;
+        if (box ? k->x == (int32_t)((uint32_t)at[0] >> 19 & M) && k->z == (int32_t)((uint32_t)at[2] >> 19 & M)
+                : ohb_less(at[0], edge_of(k->x - 1)) >= 0 && ohb_less(at[0], edge_of(k->x1 + 1)) <= 0 &&
+                  ohb_less(at[2], edge_of(k->z - 1)) >= 0 && ohb_less(at[2], edge_of(k->z1 + 1)) <= 0) return 1;
+    }
+    return 0;
 }

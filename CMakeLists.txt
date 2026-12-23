@@ -18,6 +18,8 @@ set(OHB_GEOMETRY_SOURCES src/engine/math/projection.c
 # What else of the engine the replacements in src/replace use.
 set(OHB_WORLD_SOURCES src/engine/data/pod.c src/engine/data/art.c src/engine/data/lines.c
     src/engine/world/ground.c src/engine/world/collide.c src/engine/world/quakes.c
+    src/engine/battle/blasts.c src/engine/battle/shots.c src/engine/battle/weapons.c src/engine/battle/actors.c
+    src/engine/battle/player.c
     src/engine/flight/ship.c src/engine/math/angle.c src/engine/math/trig.c)
 option(HELLBENDER_GEOMETRY_ONLY "Build portable geometry and tests without a game install" OFF)
 if(HELLBENDER_GEOMETRY_ONLY)
@@ -174,6 +176,14 @@ if(NOT MSVC)
   if(HELLBENDER_TEST_QUAKES)
     list(APPEND WRITTEN_SOURCES tools/test_quake_live.c)
     target_link_options(hellbender PRIVATE -Wl,--wrap=sub_004122A0)
+  endif()
+  option(HELLBENDER_TEST_BOTH "Run replacements and the original's functions from the same memory, and compare what they leave" OFF)
+  if(HELLBENDER_TEST_BOTH)
+    list(APPEND WRITTEN_SOURCES tools/test_both.c)
+    target_compile_definitions(hellbender PRIVATE OHB_TEST_BOTH)
+    target_link_options(hellbender PRIVATE -Wl,--wrap=sub_0040E700 --coverage)
+    file(GLOB OHB_SHOWN "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/battle/*.c")   # which lines of these have run: gcov
+    set_source_files_properties(${OHB_SHOWN} PROPERTIES COMPILE_OPTIONS --coverage)
   endif()
   option(HELLBENDER_TEST_SPANS "Compare each software mode 5 span with the local lift" OFF)
   if(HELLBENDER_TEST_SPANS)

@@ -29,6 +29,12 @@ void recomp_trace_enter(uint32_t va);
 /* To the lifted body: an entry into the middle of the function (an alias
  * stub sets g_alias_entry), or OHB_LIFTED=XXXXXXXX[,...] to compare. */
 int ohb_use_lifted(uint32_t va);
-#define OR_LIFTED(va, lifted) do { if (g_alias_entry || ohb_use_lifted(va)) { lifted(); return; } } while (0)
+#ifdef OHB_TEST_BOTH                                     /* both of them, and what they left compared (tools/test_both.c) */
+int ohb_both(uint32_t va, void (*lifted)(void));
+#define OR_BOTH(va, lifted) do { if (ohb_both(va, lifted)) return; } while (0)
+#else
+#define OR_BOTH(va, lifted) do { } while (0)
+#endif
+#define OR_LIFTED(va, lifted) do { if (g_alias_entry || ohb_use_lifted(va)) { lifted(); return; } OR_BOTH(va, lifted); } while (0)
 
 #endif

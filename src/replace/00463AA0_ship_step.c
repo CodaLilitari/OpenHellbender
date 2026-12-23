@@ -28,6 +28,7 @@ void sub_00463AA0(void) {
         sub_00463AA0_lifted();
         return;
     }
+    OR_BOTH(0x00463AA0u, sub_00463AA0_lifted);
     ENTER(0x00463AA0u);
     const int32_t seconds = word(0x59D14Cu);
     if (!seconds) RETURN_VOID();

@@ -72,5 +72,7 @@ void ohb_quakes_step(OhbQuakes *q, const OhbEarth *e, const int32_t ship[3], int
 void ohb_quakes_shot(OhbQuakes *q, const OhbEarth *e, const int32_t at[3], int32_t weapon, const OhbQuakeHost *host, int which[2]);
 /* The objective with this number is done (0x410C60). */
 void ohb_quakes_objective(OhbQuakes *q, int32_t number);
+/* 1 when one of them is on its way at a place: ground a cell round it, too (0x412310, 0x4123F0). */
+int  ohb_quakes_moving(const OhbQuakes *q, const int32_t at[3]);
 
 #endif
