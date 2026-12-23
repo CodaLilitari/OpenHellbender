@@ -41,7 +41,7 @@ taken](screenshots/README.md#openhellbenders-own-program))
   through the caves in a swarm, drive about on their roads. All [26 kinds](things.md) of the 23 missions, the
   guardians among them.
 - **There is [something to do](objectives.md)**: each mission's objectives in their order, with an arrow and the distance at the top
-  of the picture and a mark where it is. `Tab` goes to the next and `Shift+Tab` to the one before, `M` keeps the words there, and `B`
+  of the picture and a mark where it is. `Tab` goes to the next and `Shift+Tab` to the one before, `N` keeps the words there, and `B`
   drops a beacon. What is destroyed leaves weapons, repairs and energy to pick up.
 - **A mission is won, failed or lost**, and a menu says so, with what was done of the list. After a victory one
   flies on into the next mission with the arms that are left; after the other two one can try again.
