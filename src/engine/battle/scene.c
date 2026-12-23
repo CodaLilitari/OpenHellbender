@@ -9,13 +9,24 @@
 
 /* ---- what the battle asks for ------------------------------------------ */
 static OhbScene *scene(void *who) { return (OhbScene *)who; }
+/* It is about him whose cockpit this is; or, of several who fly, about all of them. */
+static int his(const OhbScene *s) { return !s->battle.pilot || s->battle.me < 0 || s->battle.me == s->local; }
 static int32_t chance(void *who) {                       /* the C library's that the original was made with */
     OhbScene *s = scene(who);
     s->chance = s->chance * 214013u + 2531011u;
     return (int32_t)(s->chance >> 16 & 0x7FFF);
 }
+static int32_t flicker(void *who) {
+    OhbScene *s = scene(who);
+    s->flicker = s->flicker * 214013u + 2531011u;
+    return (int32_t)(s->flicker >> 16 & 0x7FFF);
+}
 static int sound(void *who, const char *name, OhbSoundOf of, const int32_t at[3]) {
     OhbScene *s = scene(who);
+    if (!at && !his(s)) {                                /* in another one's cockpit: his guns are heard from there, and what his ship does; the rest is his alone */
+        if (of != OHB_SOUND_FIRED && of != OHB_SOUND_NEAR) return -1;
+        at = s->battle.ship.at, of = of == OHB_SOUND_FIRED ? OHB_SOUND_THEIRS : of;
+    }
     if (s->noises == OHB_NOISES) return -1;
     OhbNoise *n = &s->noise[s->noises];
     memset(n, 0, sizeof *n);
@@ -29,7 +40,11 @@ static void light(void *who, const int32_t at[3], int32_t reach, int32_t bright)
     OhbGlow *g = &s->glow[s->glows++];
     memcpy(g->at, at, sizeof g->at), g->reach = reach, g->bright = bright;
 }
-static void shaken(void *who) { scene(who)->shaken = 0x2000, scene(who)->shield = 0x4000; }
+static void shaken(void *who) {
+    OhbScene *s = scene(who);
+    if (s->battle.pilot) s->battle.pilot[s->battle.me].shield = 0x4000;
+    if (his(s)) s->shaken = 0x2000, s->shield = 0x4000;
+}
 static void trace(void *who, const int32_t from[3], const int32_t to[3], uint32_t look_at, OhbHit *hit) {
     const OhbSolids all = ohb_scene_solids(scene(who));
     ohb_trace(&all, from, to, look_at, hit);
@@ -89,7 +104,7 @@ static int parts_hit(void *who, OhbActor *a, const int32_t at[3], int32_t damage
     return 0;
 }
 static void speaks(OhbScene *s, int32_t number, const char *file) {
-    if (s->says == OHB_SAYS) return;
+    if (s->says == OHB_SAYS || !his(s)) return;
     OhbSaid *a = &s->said[s->says++];
     memset(a, 0, sizeof *a), a->number = number, strncpy(a->file, file, sizeof a->file - 1);
 }
@@ -109,14 +124,20 @@ static void music(void *who, const char *name) {
 static void say(void *who, int32_t number) { speaks(scene(who), number, ""); }
 static void show(void *who, const char *text, int32_t seconds) {
     OhbScene *s = scene(who);
+    if (!his(s)) return;
     memset(s->shown, 0, sizeof s->shown), strncpy(s->shown, text, sizeof s->shown - 1), s->shown_for = seconds;
 }
 static void nothing(void *who) { (void)who; }
 static void turbo(void *who, int on) {
     OhbScene *s = scene(who);
-    if (on && !s->turbo) sound(who, "blast7.wav", OHB_SOUND_NEAR, NULL);
-    if (!on && s->turbo) sound(who, "shut-dn7.wav", OHB_SOUND_NEAR, NULL);
-    s->turbo = on;
+    int32_t *burns = s->battle.pilot ? &s->battle.pilot[s->battle.me].turbo : &s->turbo;
+    if (on && !*burns) sound(who, "blast7.wav", OHB_SOUND_NEAR, NULL);
+    if (!on && *burns) sound(who, "shut-dn7.wav", OHB_SOUND_NEAR, NULL);
+    *burns = on;
+}
+static void lost(void *who, int32_t pilot, int32_t by) {
+    OhbScene *s = scene(who);
+    if (s->losses < OHB_LOSSES) s->loss[s->losses++] = (OhbLoss){ pilot, by };
 }
 
 /* As wide as a wide picture, whatever this one's shape is. */
@@ -175,6 +196,12 @@ static void stands(OhbScene *s, const OhbActor *a, const OhbActorType *t) {
     memcpy(o->low, ruin ? t->ruin_low : t->low, sizeof o->low), memcpy(o->high, ruin ? t->ruin_high : t->high, sizeof o->high), o->radius = ruin ? t->ruin_size : t->size;
 }
 /* All of them, one after the other: those near enough do something, and only then are they there for the others and for shots (0x406650). */
+static int in_reach(const OhbScene *s, const OhbActor *a) {
+    const OhbBattle *b = &s->battle;
+    if (!b->pilot) return ohb_sight_near(&s->sight, b->eye, a->at);
+    for (int32_t i = 0; i < OHB_PILOTS; i++) if (ohb_flies(b, i) && ohb_sight_near(&s->sights[i], b->pilot[i].ship.at, a->at)) return 1;
+    return 0;
+}
 static void things(OhbScene *s, int only_look) {
     OhbBattle *b = &s->battle;
     OhbActors *all = &b->actors;
@@ -185,11 +212,13 @@ static void things(OhbScene *s, int only_look) {
         const OhbActorType *t = &all->type[a->type];
         memcpy(s->was[i].at, a->at, sizeof a->at), memcpy(s->was[i].angle, a->angle, sizeof a->angle);
         a->near = 0;
-        if (a->toughness <= 0 || (t->guardian && !guardians) || !ohb_sight_near(&s->sight, b->eye, a->at)) continue;
+        if (a->toughness <= 0 || (t->guardian && !guardians) || !in_reach(s, a)) continue;
+        if (!only_look && b->pilot) ohb_as(b, ohb_nearest(b, a->at, -1));   /* he is the one that it has to do with */
         if (!only_look) ohb_actor_step(b, a);
         a->near = 1, s->near[all->nears++] = (uint32_t)i;
         if (!t->kind || t->kind == 9) stands(s, a, t);
     }
+    ohb_as(b, -1);
 }
 void ohb_scene_again(OhbScene *s) {
     OhbActors *all = &s->battle.actors;
@@ -219,16 +248,19 @@ static void gifts(OhbScene *s) {
 }
 static void looks(OhbScene *s, const OhbShip *ship) {
     const int32_t ahead[3] = { ship->axis[0][2], ship->axis[1][2], ship->axis[2][2] };
-    ohb_sight_ahead(&s->sight, &s->battle.ground, s->battle.eye, ahead), ohb_sight_about(&s->sight, &s->battle.ground, s->battle.eye, ship->at);
+    OhbSight *of = s->battle.pilot ? &s->sights[s->battle.me] : &s->sight;
+    if (s->battle.pilot) of->map = his(s) ? s->map : NULL;
+    ohb_sight_ahead(of, &s->battle.ground, s->battle.eye, ahead), ohb_sight_about(of, &s->battle.ground, s->battle.eye, ship->at);
 }
 OhbSolids ohb_scene_solids(const OhbScene *s) { return (OhbSolids){ ohb_heights(&s->world->terrain), s->solid, s->solids }; }
 
 /* It takes a five hundredth of the ship's energy in a second, and goes out with the last of it (0x499EC0). */
 static void headlight(OhbScene *s, int key) {
     const int32_t takes = (int32_t)((int64_t)0x80 * s->battle.seconds >> 16);
-    if (key) s->headlight = !s->headlight;
-    if (s->headlight && takes * 4 >= s->battle.arms.energy) s->headlight = 0;
-    if (s->headlight) ohb_ship_energy(&s->battle, -takes);
+    int32_t *on = s->battle.pilot ? &s->battle.pilot[s->battle.me].headlight : &s->headlight;
+    if (key) *on = !*on;
+    if (*on && takes * 4 >= s->battle.arms.energy) *on = 0;
+    if (*on) ohb_ship_energy(&s->battle, -takes);
 }
 
 /* ---- its steps --------------------------------------------------------- */
@@ -250,13 +282,14 @@ int ohb_scene_begin(OhbScene *s, OhbWorld *w, OhbShip *ship, int32_t difficulty,
     for (int i = 0; i < 2; i++) s->shape[i] = (int *)calloc(types, sizeof(int));
     b->actors.near = s->near;
     if (!b->actors.actor || !b->actors.type || !s->near || !s->was || !s->solid || !s->shape[0] || !s->shape[1]) return 0;
+    b->shots = OHB_SHOTS, b->ours = OHB_SHOTS / 2, b->missiles = OHB_MISSILES, b->by = -1;
     b->shot = s->shot, b->missile = s->missile, b->blast = s->blast, b->piece = s->piece, b->puff = s->puff, b->mine = s->mine, b->laid = s->laid, b->flash = s->flash, b->burst = s->burst, b->gift = s->gift, b->goal = s->goal;
     b->quarry = &s->quarry, b->eye = b->ship.at, b->ground = ohb_heights(&w->terrain), b->path = w->path;
     ohb_caves(s->cells, &b->ground);
     b->cells = (const uint8_t *)s->cells, b->route = s->route, s->sight.map = s->map;
     b->pieces = 2, b->alone = 1, b->clouds = w->file.clouds * 0x8000, b->player.easy = !difficulty;
     b->host = (OhbBattleHost){ s, chance, sound, NULL, light, shaken, trace, struck, moving, lamp, corner, has_parts, parts_hit, say_of, gift_size, begins, music, say, show,
-                               nothing, turbo, nothing, in_sight };
+                               nothing, turbo, nothing, in_sight, NULL, lost };
     for (int i = 0; i < w->things.types; i++) type(s, i);
     for (int i = 0; i < w->things.things; i++) actor(s, i);
     gifts(s), ohb_goals_begin(b, &w->objectives);
@@ -272,9 +305,14 @@ void ohb_scene_end(OhbScene *s) {
     free(s->battle.actors.actor), free((void *)s->battle.actors.type), free(s->near), free(s->was), free(s->solid), free(s->shape[0]), free(s->shape[1]);
     memset(s, 0, sizeof *s);
 }
-void ohb_scene_player(OhbScene *s, OhbShip *ship, int32_t seconds, int cloak) {
+void ohb_scene_begins(OhbScene *s, int32_t seconds) {
+    s->noises = s->says = s->world->hears = s->glows = s->losses = 0;
+    if (s->shown_for) s->shown_for = s->shown_for < seconds ? 0 : s->shown_for - seconds;
+    if (s->shaken) s->shaken = s->shaken < seconds ? 0 : s->shaken - seconds;
+    if (s->shield) s->shield = s->shield < seconds ? 0 : s->shield - seconds;
+}
+void ohb_scene_moved(OhbScene *s, OhbShip *ship, int32_t seconds, int cloak) {
     OhbBattle *b = &s->battle;
-    s->noises = s->says = s->world->hears = s->glows = 0;
     take(s, ship, seconds);
     if (b->player.struck) b->player.struck = b->player.struck < seconds ? 0 : b->player.struck - seconds;
     const int32_t outside = b->outside;
@@ -284,20 +322,18 @@ void ohb_scene_player(OhbScene *s, OhbShip *ship, int32_t seconds, int cloak) {
     memcpy(ship->at, b->ship.at, sizeof ship->at);
     ohb_quarry(b);
 }
+void ohb_scene_player(OhbScene *s, OhbShip *ship, int32_t seconds, int cloak) { ohb_scene_begins(s, seconds), ohb_scene_moved(s, ship, seconds, cloak); }
 void ohb_scene_lost(OhbScene *s, OhbShip *ship, int32_t seconds) {
     OhbBattle *b = &s->battle;
-    s->noises = s->says = s->world->hears = s->glows = 0;
+    if (!b->pilot) ohb_scene_begins(s, seconds);
     take(s, ship, seconds);
     if (!b->player.falls) b->player.gone += seconds;
     else ohb_player_falls(b), ohb_ship_place(ship, b->ship.at, b->ship.angle);
     memset(ship->speed, 0, sizeof ship->speed), memset(ship->velocity, 0, sizeof ship->velocity), memset(ship->rate, 0, sizeof ship->rate);
 }
-void ohb_scene_step(OhbScene *s, OhbShip *ship, const OhbTriggers *t, int32_t seconds) {
+void ohb_scene_asks(OhbScene *s, OhbShip *ship, const OhbTriggers *t, int32_t seconds) {
     OhbBattle *b = &s->battle;
     take(s, ship, seconds);
-    if (s->shown_for) s->shown_for = s->shown_for < seconds ? 0 : s->shown_for - seconds;
-    if (s->shaken) s->shaken = s->shaken < seconds ? 0 : s->shaken - seconds;
-    if (s->shield) s->shield = s->shield < seconds ? 0 : s->shield - seconds;
     headlight(s, t->headlight);
     if (t->to_weapons && b->arms.hull > 0) ohb_energy_moves(b, 0);
     if (t->to_shield && b->arms.hull > 0) ohb_energy_moves(b, 1);
@@ -305,13 +341,33 @@ void ohb_scene_step(OhbScene *s, OhbShip *ship, const OhbTriggers *t, int32_t se
     if (t->previous_goal) ohb_goal_previous(b);
     looks(s, ship);
     ohb_weapons_step(b, t);
+}
+void ohb_scene_all(OhbScene *s, int32_t seconds) {
+    OhbBattle *b = &s->battle;
+    b->seconds = seconds;
     ohb_shots_step(b), ohb_blasts_step(b), ohb_missiles_step(b), ohb_pieces_step(b), ohb_flashes_step(b);
     things(s, 0), ohb_gifts_step(b);
     ohb_bursts_step(b), ohb_puffs_step(b), ohb_mines_step(b), ohb_laid_step(b);
+}
+void ohb_scene_sees(OhbScene *s, const OhbTriggers *t) {
+    OhbBattle *b = &s->battle;
     ohb_target_step(b, t->target);
-    const int hunted = ohb_missile_after(b, 0) != NULL;
+    if (!his(s)) return;
+    const int hunted = (b->pilot ? ohb_missile_after_pilot(b, b->me) : ohb_missile_after(b, 0)) != NULL;
     if (hunted && !s->hunted) show(s, "Enemy Missile Lock", 0x20000);
     s->hunted = hunted;
-    if (t->beacon) ohb_goal_beacon(b, (int32_t)(s->world->seconds * 1000.0));
-    ohb_goals_step(b);
+}
+void ohb_scene_step(OhbScene *s, OhbShip *ship, const OhbTriggers *t, int32_t seconds) {
+    ohb_scene_asks(s, ship, t, seconds), ohb_scene_all(s, seconds), ohb_scene_sees(s, t);
+    if (t->beacon) ohb_goal_beacon(&s->battle, (int32_t)(s->world->seconds * 1000.0));
+    ohb_goals_step(&s->battle);
+}
+void ohb_scene_several(OhbScene *s, OhbSides sides, uint32_t chance) {
+    OhbBattle *b = &s->battle;
+    s->chance = s->flicker = chance;
+    memset(s->pilot, 0, sizeof s->pilot);
+    for (int i = 0; i < OHB_PILOTS; i++) s->pilot[i].arms.target = -1;
+    b->pilot = s->pilot, b->me = b->by = -1, b->sides = sides, b->alone = 0;
+    b->shots = OHB_ALL_SHOTS, b->ours = OHB_ALL_SHOTS * 3 / 4, b->missiles = OHB_ALL_MISSILES;
+    b->host.flicker = flicker;
 }

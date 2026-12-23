@@ -21,6 +21,12 @@ typedef struct { char name[32]; OhbModel model; } OhbShape;
 typedef struct { char name[16]; int32_t at[3]; } OhbHeard;
 enum { OHB_HEARD = 32 };
 enum { OHB_PATCH = 16, OHB_PATCHES = OHB_CELLS / OHB_PATCH };   /* cells a side; and how many of them the map has */
+typedef struct {
+    int x, z;                                            /* which one it is */
+    OhbGround ground[OHB_PATCH][OHB_PATCH];
+    OhbCave   cave[OHB_PATCH][OHB_PATCH];
+    OhbBlock  box[OHB_PATCH][OHB_PATCH], cave_box[OHB_PATCH][OHB_PATCH];
+} OhbPatch;
 
 typedef struct {
     const OhbPod *game, *startup;                        /* GAME.POD and STARTUP.POD, the caller's */
@@ -35,6 +41,8 @@ typedef struct {
     OhbAnimations animations;
     OhbQuakes    quakes;
     uint32_t     changes[OHB_PATCHES][OHB_PATCHES];      /* how often the ground, a box or a cave in this patch has changed */
+    OhbPatch    *first;                                  /* the patches where something can move, as they were when the level began */
+    int          firsts;
     OhbShape    *shape;                                  /* the models of all of them, each once */
     int          shapes;
     double       seconds;                                /* since the flight began */
@@ -50,13 +58,18 @@ void ohb_world_free(OhbWorld *w);
 /* A model by its name; loaded when it is not there yet. -1 when there is none. */
 int  ohb_world_shape(OhbWorld *w, const char *name);
 /* Ground, caves and boxes that move, for a step of so long (16.16); what flies gives way to them after it. */
-void ohb_world_quakes(OhbWorld *w, const int32_t ship[3], int32_t seconds);
-/* Everything else, seen from there: lamps far from the eye do not blink. */
+void ohb_world_quakes(OhbWorld *w, const int32_t (*ship)[3], int ships, int32_t seconds);
+/* Everything else, seen from there: lamps far from the eye do not blink. With eye NULL all of them do, and there is no weather. */
 void ohb_world_step(OhbWorld *w, const int32_t eye[3], int32_t seconds);
+void ohb_world_weather(OhbWorld *w, const int32_t eye[3], int32_t seconds);           /* ... which is a part of it */
 /* A weapon has hit the ground or a box there: what waits for that begins (0x410B80). */
 void ohb_world_shot(OhbWorld *w, const int32_t at[3], int32_t weapon);
 /* One of the things to do is done, by its number: what waits for that begins (0x410C60). */
 void ohb_world_objective(OhbWorld *w, int32_t number);
+int  ohb_world_firsts(OhbWorld *w);                      /* once its quakes are there (ohb_world_load does it): 0 without memory */
+/* A patch as it is now, or as it was: put back, it has changed when it was another one. */
+void ohb_world_patch(const OhbWorld *w, int x, int z, OhbPatch *out);
+void ohb_world_patch_back(OhbWorld *w, const OhbPatch *p);
 /* 1 when a shot that came from one place to another broke a lamp there (0x48C800). */
 int  ohb_world_lamp_shot(OhbWorld *w, const int32_t at[3], const int32_t was[3]);
 

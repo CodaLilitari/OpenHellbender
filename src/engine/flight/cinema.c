@@ -26,7 +26,7 @@ static int arrives(OhbCinema *c, OhbFlight *f, int32_t seconds) {
     c->eye.heading = c->clock, c->eye.at[1] -= 16 * seconds;
     if (c->eye.at[1] < f->ship.at[1] + 2 * UNIT) return 0;
     f->last = f->ship;
-    ohb_world_quakes(f->world, f->ship.at, seconds), ohb_world_step(f->world, f->ship.at, seconds);
+    ohb_world_quakes(f->world, (const int32_t (*)[3])&f->ship.at, 1, seconds), ohb_world_step(f->world, f->ship.at, seconds);
     return 1;
 }
 static int leaves(OhbCinema *c, OhbFlight *f, int32_t seconds) {

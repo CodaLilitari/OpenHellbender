@@ -35,14 +35,15 @@ static int charges(OhbBattle *b, int32_t more, const char *text, int32_t said_be
     return 1;
 }
 int ohb_gift_taken(OhbBattle *b, OhbGift *g) {
-    static const struct { int8_t weapon, says; int32_t more; } arms[] = {
-        [OHB_GIFT_RAPID_FIRE] = { OHB_ARM_RAPID_FIRE, 16, 100 }, [OHB_GIFT_DISPERSION] = { OHB_ARM_DISPERSION, 14, 100 }, [OHB_GIFT_DEAD_ON] = { OHB_ARM_DEAD_ON, 17, 20 },
-        [OHB_GIFT_VIPER] = { OHB_ARM_VIPER, 19, 20 }, [OHB_GIFT_BION_FURY] = { OHB_ARM_VIPER, 19, 20 }, [OHB_GIFT_GUIDED_MIRV] = { OHB_ARM_GUIDED_MIRV, 22, 1 },
-        [OHB_GIFT_CRUISE] = { OHB_ARM_CRUISE, 18, 5 }, [OHB_GIFT_CLUSTER] = { OHB_ARM_CLUSTER, 20, 10 }, [OHB_GIFT_MIRV] = { OHB_ARM_MIRV, 21, 1 }, [OHB_GIFT_MINES] = { OHB_ARM_MINE, 23, 5 } };
+    static const struct { int8_t weapon, says; int32_t more, against; } arms[] = {   /* against: with others, who want some too */
+        [OHB_GIFT_RAPID_FIRE] = { OHB_ARM_RAPID_FIRE, 16, 100, 100 }, [OHB_GIFT_DISPERSION] = { OHB_ARM_DISPERSION, 14, 100, 100 }, [OHB_GIFT_DEAD_ON] = { OHB_ARM_DEAD_ON, 17, 20, 6 },
+        [OHB_GIFT_VIPER] = { OHB_ARM_VIPER, 19, 20, 4 }, [OHB_GIFT_BION_FURY] = { OHB_ARM_VIPER, 19, 20, 4 }, [OHB_GIFT_GUIDED_MIRV] = { OHB_ARM_GUIDED_MIRV, 22, 1, 1 },
+        [OHB_GIFT_CRUISE] = { OHB_ARM_CRUISE, 18, 5, 2 }, [OHB_GIFT_CLUSTER] = { OHB_ARM_CLUSTER, 20, 10, 2 }, [OHB_GIFT_MIRV] = { OHB_ARM_MIRV, 21, 1, 1 }, [OHB_GIFT_MINES] = { OHB_ARM_MINE, 23, 5, 5 } };
+    const int against = b->pilot && b->sides != OHB_TOGETHER;
     enum { NEARLY = 60000 };
     int taken = 1;
     if (g->kind >= 0 && g->kind < (int32_t)(sizeof arms / sizeof *arms) && arms[g->kind].weapon) {
-        b->arms.ammunition[arms[g->kind].weapon][0] += arms[g->kind].more, say(b, arms[g->kind].says);
+        b->arms.ammunition[arms[g->kind].weapon][0] += against ? arms[g->kind].against : arms[g->kind].more, say(b, arms[g->kind].says);
     } else switch (g->kind) {
     case OHB_GIFT_CLOAK: show(b, "Cloaking Device"); break;
     case OHB_GIFT_TURBO: b->arms.ammunition[OHB_ARM_TURBO][0] = 0xFFFF, show(b, "Afterburner Fuel"), rings(b); break;
@@ -68,16 +69,32 @@ int ohb_gift_taken(OhbBattle *b, OhbGift *g) {
     if (taken) g->taken_for = 0, g->kind = (int32_t)((uint32_t)g->kind | 0x80000000u);
     return taken;
 }
+/* He is near enough to one: it is his, and when it was a message, that one is got. */
+static void picks_up(OhbBattle *b, int i) {
+    OhbGift *g = &b->gift[i];
+    const int message = g->kind == OHB_GIFT_MESSAGE;
+    if (!ohb_gift_taken(b, g)) return;
+    for (int k = 0; message && k < OHB_GOALS; k++) if (b->goal[k].aim == OHB_MESSAGE && b->goal[k].number[0] == i) { b->goal[k].done = 1; break; }
+}
+/* Several who fly: whoever is near enough first gets it. Where they are against each other it is there again after two minutes. */
+static void for_several(OhbBattle *b, int i) {
+    OhbGift *g = &b->gift[i];
+    if (g->kind < 0) {
+        if (b->sides == OHB_TOGETHER || (g->taken_for += b->seconds) <= 0x780000) return;
+        g->kind = (int32_t)((uint32_t)g->kind & 0x7FFFFFFFu);
+        ohb_flash(b, g->at, g->size);
+    }
+    for (int32_t p = 0; p < OHB_PILOTS && g->kind >= 0; p++) {
+        if (!ohb_flies(b, p) || !ohb_within(g->at, b->pilot[p].ship.at, g->size)) continue;
+        ohb_as(b, p), picks_up(b, i), ohb_as(b, -1);
+    }
+}
 void ohb_gifts_step(OhbBattle *b) {
     for (int i = 0; i < b->gifts; i++) {
         OhbGift *g = &b->gift[i];
+        if (b->pilot) { for_several(b, i); continue; }
         if (g->kind < 0) continue;
-        if (!ohb_within(g->at, b->ship.at, g->size)) {
-            if (b->host.seen) b->host.seen(b->host.who, OHB_SEEN_GIFT, g);
-            continue;
-        }
-        const int message = g->kind == OHB_GIFT_MESSAGE;
-        if (!ohb_gift_taken(b, g) || !message) continue;
-        for (int k = 0; k < OHB_GOALS; k++) if (b->goal[k].aim == OHB_MESSAGE && b->goal[k].number[0] == i) { b->goal[k].done = 1; break; }
+        if (ohb_within(g->at, b->ship.at, g->size)) picks_up(b, i);
+        else if (b->host.seen) b->host.seen(b->host.who, OHB_SEEN_GIFT, g);
     }
 }

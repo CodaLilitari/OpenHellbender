@@ -10,7 +10,7 @@ void sub_004122A0(void) {
     ENTER(0x004122A0u);
     quakes_take(&g);
     const OhbQuakeHost host = quake_host(&g);
-    ohb_quakes_step(&g.all, &g.earth, (const int32_t *)ADDR(0x5B3830u), (int32_t)MEM32(0x59D14Cu), &host);
+    ohb_quakes_step(&g.all, &g.earth, (const int32_t (*)[3])ADDR(0x5B3830u), 1, (int32_t)MEM32(0x59D14Cu), &host);
     quakes_put(&g);
     RETURN_VOID();
 }

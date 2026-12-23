@@ -21,7 +21,8 @@ const OhbWeapon ohb_weapon[OHB_WEAPONS] = {
     [OHB_ARM_GUIDED_MIRV] = { 0x400000, 0x10000, 0, 1, "missl-4.wav" }, [OHB_ARM_MINE] = { 0x400000, 0x10000, 0, 1, "mines-x8.wav" },
     [OHB_ARM_CLOAK] = { 0, 0, 0, 1, "cloak-b.wav" }, [OHB_ARM_SUPER] = { 0x300000, 0x10000, 0, 1, "missile.wav" }
 };
-enum { RIGHT, UP, AHEAD, ME = 0 };
+enum { RIGHT, UP, AHEAD };
+#define ME (-b->me)                                      /* whose shots they are */
 
 static int32_t chance(const OhbBattle *b) { return b->host.chance(b->host.who); }
 static void go(int32_t at[3], const OhbBody *p, int along, int sign, int part, int of) {   /* by so much of an axis */
@@ -261,6 +262,7 @@ int ohb_target_fits(const OhbBattle *b, int32_t weapon) {
     if (target == -1) return 1;
     if (weapon == OHB_ARM_TURBO) weapon = b->arms.weapon_before;
     if (weapon != OHB_ARM_VIPER && weapon != OHB_ARM_CRUISE && weapon != OHB_ARM_CLUSTER && weapon != OHB_ARM_SUPER) return 0;
+    if (target >= OHB_RIVAL) return ohb_against(b, b->me, target - OHB_RIVAL) && ohb_flies(b, target - OHB_RIVAL) && !b->pilot[target - OHB_RIVAL].hidden;
     const OhbActor *a = &b->actors.actor[target];
     const OhbActorType *t = ohb_actor_type(&b->actors, a);
     if (!a->near || a->hidden || t->friendly || a->state == OHB_STATE_RUIN || a->state == OHB_STATE_FALLS || t->kind == 33 || !b->host.in_sight(b->host.who, a->at)) return 0;
@@ -275,7 +277,19 @@ static int32_t another(OhbBattle *b, int32_t from) {
     }
     return -1;
 }
+/* Of several who are against each other: the nearest, till he asks for another one. */
+static void rival(OhbBattle *b, int asked) {
+    int32_t now = b->arms.target >= OHB_RIVAL ? b->arms.target - OHB_RIVAL : -1;
+    for (int32_t i = 1, from = now; asked && i <= OHB_PILOTS; i++) {
+        b->arms.target = OHB_RIVAL + (from + i) % OHB_PILOTS;
+        if (ohb_target_fits(b, b->arms.weapon)) { now = b->arms.target - OHB_RIVAL; break; }
+    }
+    if (now < 0) now = ohb_nearest(b, b->ship.at, b->me);
+    b->arms.target = now < 0 ? -1 : OHB_RIVAL + now;
+    if (now >= 0 && !ohb_target_fits(b, b->arms.weapon)) b->arms.target = -1;
+}
 void ohb_target_step(OhbBattle *b, int asked) {
+    if (b->pilot && b->sides != OHB_TOGETHER) { rival(b, asked); return; }
     int32_t now = b->arms.target;
     if (asked) now = another(b, now);
     if (now == -1) now = another(b, -1);

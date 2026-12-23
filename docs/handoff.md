@@ -16,7 +16,7 @@ it does, how to build it, how it is made, and what was checked.
   gives the shape of a function faster, and the truth decides where it is vague.
 - **The quickest check of a new piece** is [both, one after the
   other](replacements.md#both-one-after-the-other): `tools/test_both.py`, which takes any replacement as it is.
-- **Tests without the game:** CTest's `world`, `battle`, `things`, `goals`, `display`, `models`, `sound` and `film` (`tools/test_world.c` and so on).
+- **Tests without the game:** CTest's `world`, `battle`, `things`, `goals`, `match`, `display`, `models`, `sound` and `film` (`tools/test_world.c` and so on).
   **With it:** `tools/test_flight.c` (the ship at random through every world, shooting), `test_campaign.c` (every mission won),
   `test_keep.c` (a flight that is saved, and one that goes on from there),
   `test_world_data.py` (the readers against the original's memory), `test_traces.py` and
@@ -31,12 +31,12 @@ it does, how to build it, how it is made, and what was checked.
 
 In this order, which is [Andrei's](roadmap.md):
 
-1. **[The campaign](roadmap.md#phase-4-standalone-started)**. Mission 1 is there from start to finish, and so are the others: the weapons
-   ([how](standalone.md#the-battle)), what the things do ([things.md](things.md)), what there is to do and to pick up
-   ([objectives.md](objectives.md)), sound ([sound.md](sound.md)), the cockpit ([cockpit.md](cockpit.md)), the films and the scenes
-   between the missions ([films.md](films.md)). Saved games are there as well ([saves.md](saves.md)), so the campaign is whole.
-   What could follow: to read the original's own `data\*.hel` (a header of 0x70 bytes, then the blocks of the list at `0x675C90`, `0x675C84` of them, and what `0x41E890`
-   writes: since our records are its to the byte, most of it only has to find its place).
+1. **[Multiplayer](multiplayer.md)**, in our own program. The campaign is whole ([standalone.md](standalone.md)), and this is what is missing. In three steps:
+   - [x] Several pilots in one world: `engine/flight/match.c`, `engine/battle/others.c`, and `bot.c`, a program that flies one of them. Without the network, and nothing of it can be seen yet.
+   - [ ] The netcode, without sockets: a host who settles each step, the others who fly ahead of it, over a line that is made up in a test.
+   - [ ] In the program: sockets, a list of games near by, the lobby, the others' ships and names, scores, talk.
+
+   Then: internet play without an open port at the host's, which needs a server somewhere that knows both (where it would run is Andrei's decision), and missions flown together.
 2. **Play both on Andrei's PC**, with him there. `Build OpenHellbender 64-bit.cmd` in his
    game folder updates both checkouts, builds the recompiled game, and flies the three
    scripts, and the third twice more on the card, all hidden. Look at: the start and
@@ -51,7 +51,8 @@ In this order, which is [Andrei's](roadmap.md):
    changes: whether the ground's tiles still meet, faces and signs that the model
    has spoilt (a pack may leave names out), what a loading level costs. `Make HD
    textures.cmd` in his game folder brings the pack up to date after a new export.
-4. **Netcode**, on the standalone program.
+4. **The original's saved games** in our own program: `data\*.hel` is a header of 0x70 bytes, then the blocks of the list at `0x675C90`, `0x675C84` of them, and what `0x41E890`
+   writes. Since our records are its to the byte, most of it only has to find its place.
 5. **pcrecomp's own main**, merged into `win32hle-d3d-dx3`. On 17 December it
    took our pull requests #283 to #285 and fixed #286 and #288. Seven files
    conflict. With its `disasm32` at `5c61db4`, `tools/catalog.py` finds 9,070
