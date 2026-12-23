@@ -15,9 +15,11 @@
  *   --hold NAME@MS:MS    with this control held from then on, for so long
  *   --start X,Y,Z,HEADING --objective 5      from there, and as if what comes before it were done
  *   --view ship|behind   seen from there
+ *   --wav FILE.wav       what one hears of it
  *   --sight 4 --antialias 4 --textures hd    for this run, not the settings'; a pack's name or
  *                                            folder, or smooth for the game's own
  */
+#include "audio.h"
 #include "display.h"
 #include "draw.h"
 #include "emblem.h"
@@ -34,7 +36,7 @@ enum { STEPS = 60, HOLDS = 32 };                         /* the flight's steps i
 static const int32_t STEP = 0x10000 / STEPS;
 
 typedef struct {
-    const char *game, *level, *shot, *textures;
+    const char *game, *level, *shot, *textures, *wav;
     int    w, h, elsewhere, antialias, view, difficulty, display, placed, objective;
     float  sight, tall, run, at[3], look[3], start[4];
     struct { int control; float from, to; } hold[HOLDS];
@@ -50,6 +52,7 @@ typedef struct {
     SDL_Renderer  *renderer;
     SDL_Texture   *seen;                                 /* the last picture, as the renderer knows it */
     OhbDraw       *draw;
+    OhbAudio      *audio;                                /* or NULL: there is no sound */
     OhbHost       host;
     OhbMenuHost   answers;
     OhbMenu       menu;
@@ -120,6 +123,7 @@ static int options(Args *a, int argc, char **argv) {
         if (IS("--game")) a->game = s;
         else if (IS("--level")) a->level = s;
         else if (IS("--shot")) a->shot = s;
+        else if (IS("--wav")) a->wav = s;
         else if (IS("--size")) ok = SDL_sscanf(s, "%dx%d", &a->w, &a->h) == 2 && a->w >= 64 && a->h >= 64 && a->w <= 16384 && a->h <= 16384;
         else if (IS("--sight")) a->sight = (float)SDL_atof(s);
         else if (IS("--antialias")) a->antialias = SDL_atoi(s);
@@ -172,7 +176,7 @@ static int take_off(App *a, const char *level, const OhbArms *arms) {   /* arms:
     a->args.objective = 0;
     ohb_shown_begin(&a->shown, &a->world);
     for (int i = 0; i < OHB_LEVELS; i++) if (!SDL_strcasecmp(a->host.campaign.level[i].level, level)) a->host.mission = i;
-    if (ohb_draw_level(a->draw, &a->world)) return 1;
+    if (ohb_draw_level(a->draw, &a->world)) { ohb_audio_level(a->audio, &a->world); return 1; }
     SDL_Log("%s: %s", level, SDL_GetError());
     land(a);
     return 0;
@@ -206,10 +210,13 @@ static OhbTriggers triggers(uint64_t held, uint64_t pressed, int back) {   /* ba
     return t;
 }
 
+/* What he is to do is written out for him. */
+static void tell(App *a) { a->goal_since = a->world.seconds, ohb_audio_play(a->audio, "text-2.wav", 0); }
 /* One of the flight's steps, and whether the mission is over with it. */
 static OhbEnd step(App *a, const OhbControls *c, const OhbTriggers *t) {
     ohb_flight_step(&a->flight, c, t, STEP);
-    if (a->goal != a->scene.battle.now) a->goal = a->scene.battle.now, a->goal_since = a->world.seconds;
+    if (a->goal != a->scene.battle.now) a->goal = a->scene.battle.now, tell(a);
+    ohb_audio_step(a->audio, &a->flight);
     return ohb_flight_end(&a->flight);
 }
 
@@ -235,7 +242,7 @@ static OhbDisplay display(const App *a, float part, float width, float height) {
     OhbDisplay d = { .hull = (float)arms->hull / 65536.0f, .shield = (float)arms->shield / 65536.0f, .energy = (float)arms->energy / 65536.0f,
                      .weapons = (float)arms->weapon_energy / 65536.0f, .turbo = (float)arms->ammunition[OHB_ARM_TURBO][0] / 65536.0f,
                      .weapon = "Super weapon", .left = arms->ammunition[arms->weapon][0], .line = a->scene.shown_for ? a->scene.shown : NULL,
-                     .lost = arms->hull <= 0, .hit = (float)a->scene.shaken / 8192.0f };
+                     .said = a->host.words ? ohb_audio_words(a->audio) : NULL, .lost = arms->hull <= 0, .hit = (float)a->scene.shaken / 8192.0f };
     for (size_t i = 0; i < SDL_arraysize(name); i++) if (name[i].arm == arms->weapon) d.weapon = ohb_controls[name[i].control].label;
     if (arms->weapon == OHB_ARM_TURBO) d.left = -1;
     if (b->hit && b->hit->toughness > 0) d.target = ohb_actor_type(&b->actors, b->hit)->said, d.target_left = (float)b->hit->toughness / (float)SDL_max(b->hit->whole, 1);
@@ -246,7 +253,7 @@ static OhbDisplay display(const App *a, float part, float width, float height) {
         const float since = (float)(a->world.seconds - a->goal_since);
         float scale;
         d.goal = words, d.goal_far = b->distance, d.goal_way = (float)(int16_t)(b->bearing - 0x8000) * 9.587379924e-05f, d.goal_time = g->time > 0 ? g->time / 65536 : -1;
-        d.goal_text = g->text, d.goal_text_seen = a->tells ? 1.0f : SDL_clamp(9.0f - since, 0.0f, 1.0f);
+        d.goal_text = g->text, d.goal_text_typed = since / 2, d.goal_text_seen = a->tells ? 1.0f : SDL_clamp(9.0f - since, 0.0f, 1.0f);
         d.goal_in_view = in_picture(&c, b->there, width, height, d.goal_at, &scale);
     }
     if (arms->target >= 0) {
@@ -270,6 +277,7 @@ static int without_window(App *a) {
     if (!take_off(a, g->level ? g->level : a->host.campaign.level[0].level, NULL)) return 1;
     OhbControls c = { { 0 }, 0, 0, 0, 0, 0, a->input.level, 1 };
     uint64_t was = 0;
+    const char *said = NULL;
     int n = 0;
     for (; (float)n < g->run * STEPS; n++) {
         uint64_t held = 0;
@@ -279,6 +287,7 @@ static int without_window(App *a) {
         const OhbTriggers t = triggers(held, held & ~was, 0);
         was = held;
         const OhbEnd end = step(a, &c, &t);
+        if (ohb_audio_words(a->audio) != said && (said = ohb_audio_words(a->audio))) SDL_Log("step %d: E.V.E.: %s", n, said);
         if (end == OHB_FLIES_ON) continue;
         SDL_Log("step %d: %s", n, end == OHB_HAS_WON ? "won" : end == OHB_HAS_FAILED ? "failed" : "lost");
         break;
@@ -303,13 +312,16 @@ static int without_window(App *a) {
 }
 
 /* ---- the menus */
-static void open_menu(App *a, OhbMenuKind kind) {
+static void open_menu(App *a, OhbMenuKind kind) {        /* once it is over, and in the title, only a tune is heard */
     ohb_menu_open(&a->menu, &a->answers, kind);
+    ohb_audio_pause(a->audio, kind == OHB_MENU_PAUSE || kind == OHB_MENU_SETTINGS);
+    if (kind == OHB_MENU_TITLE) ohb_audio_title(a->audio); else if (kind != OHB_MENU_PAUSE && kind != OHB_MENU_SETTINGS) ohb_audio_over(a->audio);
     a->opened = SDL_GetTicksNS();
     ohb_input_fly(&a->input, 0);
 }
 static void fly_on(App *a) {
     ohb_menu_close(&a->menu);
+    ohb_audio_pause(a->audio, 0);
     ohb_input_fly(&a->input, 1);
     a->last = 0;
 }
@@ -418,6 +430,7 @@ static void event(App *a, const SDL_Event *e) {
         else { if (!menu) open_menu(a, OHB_MENU_PAUSE); ohb_menu_go(&a->menu, OHB_DO_QUIT); }
         return;
     }
+    if (e->type == SDL_EVENT_WINDOW_FOCUS_LOST || e->type == SDL_EVENT_WINDOW_FOCUS_GAINED) ohb_audio_away(a->audio, e->type == SDL_EVENT_WINDOW_FOCUS_LOST);
     if (e->type == SDL_EVENT_WINDOW_FOCUS_LOST && !menu) { open_menu(a, OHB_MENU_PAUSE); return; }   /* the ship does not fly on alone */
     if (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat &&
         (e->key.scancode == SDL_SCANCODE_F11 || (e->key.scancode == SDL_SCANCODE_RETURN && (e->key.mod & SDL_KMOD_ALT)))) {
@@ -480,7 +493,9 @@ static void show(App *a, float part) {
     SDL_GetRenderOutputSize(a->renderer, &w, &h);
     if (w < 1 || h < 1) { SDL_Delay(20); return; }       /* the window is put away */
     if (a->flying) {
+        const OhbFrame ear = ohb_flight_eye(&a->flight, part);
         SDL_GPUTexture *p = picture(a, part, w, h);
+        ohb_audio_hear(a->audio, &ear);
         t = p ? for_renderer(a, p, w, h) : NULL;
     }
     SDL_SetRenderDrawColor(a->renderer, 0, 0, 0, 255);
@@ -535,6 +550,11 @@ static int with_window(App *a) {
         const int typing = ohb_menu_typing(&a->menu);
         if (typing != a->typing) (a->typing = typing) ? SDL_StartTextInput(a->window) : SDL_StopTextInput(a->window);
         if (a->host.changed && !settings_changed(a)) return 1;
+        if (a->host.heard) {
+            ohb_audio_set(a->audio, (float)a->host.sounds / 10.0f, (float)a->host.music / 10.0f, a->host.speaks);
+            if (a->host.heard > 1) ohb_audio_play(a->audio, "laser3.wav", 1);   /* so loud */
+            a->host.heard = 0;
+        }
         do_as_chosen(a);
         const Uint64 now = SDL_GetTicksNS();
         if (a->flying && !ohb_menu_is_open(&a->menu)) {
@@ -552,7 +572,10 @@ static int with_window(App *a) {
                 a->late = 0, open_menu(a, end == OHB_HAS_WON ? OHB_MENU_WON : end == OHB_HAS_FAILED ? OHB_MENU_FAILED : OHB_MENU_LOST);
                 break;
             }
-            if (ohb_input_pressed(&a->input, OHB_NAV_COMPUTER)) a->tells = !a->tells;
+            if (ohb_input_pressed(&a->input, OHB_NAV_COMPUTER)) {
+                a->tells = !a->tells, ohb_audio_play(a->audio, a->tells ? "scrn2u.wav" : "scrn2d.wav", 0);
+                if (a->tells) tell(a);
+            }
             if (ohb_input_pressed(&a->input, OHB_CHANGE_VIEW)) a->flight.view = (OhbViewFrom)((a->flight.view + 1) % OHB_VIEWS);
         }
         a->last = now;
@@ -583,9 +606,12 @@ int main(int argc, char **argv) {
     if (a.args.antialias > 0) a.host.draw.antialias = a.args.antialias;
     if (a.args.textures && !ohb_host_textures(&a.host, a.args.textures)) SDL_Log("no texture pack %s in %s", a.args.textures, a.host.packs_in);
     a.flight.view = (OhbViewFrom)a.args.view;
+    if (window || a.args.wav) a.audio = ohb_audio_open(&a.game, &a.startup, a.folder, window ? NULL : a.args.wav);
+    ohb_audio_set(a.audio, (float)a.host.sounds / 10.0f, (float)a.host.music / 10.0f, a.host.speaks);
     a.card = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, NULL);
     if (!a.card) SDL_Log("No graphics card: %s", SDL_GetError());
     else if (open_draw(&a)) failed = window ? with_window(&a) : without_window(&a);
+    ohb_audio_close(a.audio);
     if (a.seen) SDL_DestroyTexture(a.seen);
     ohb_draw_close(a.draw);
     ui_sdl_close();

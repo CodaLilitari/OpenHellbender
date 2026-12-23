@@ -4,8 +4,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { PAGE_PICTURE, PAGE_CONTROLS, PAGE_KEYS, PAGES };
-enum { FULL_SCREEN = 1, SYNC, SIGHT, EDGES, TEXTURES, COLOURS, MOUSE, MOUSE_SPEED, MOUSE_INVERT, PAD_INVERT, LEVEL, KEYS_AS_USUAL, KEYS = 100 };
+enum { PAGE_PICTURE, PAGE_SOUND, PAGE_CONTROLS, PAGE_KEYS, PAGES };
+enum { FULL_SCREEN = 1, SYNC, SIGHT, EDGES, TEXTURES, COLOURS, MOUSE, MOUSE_SPEED, MOUSE_INVERT, PAD_INVERT, LEVEL, KEYS_AS_USUAL, SOUNDS, MUSIC, SPEAKS, WORDS, KEYS = 100 };
 
 static const struct { float times; const char *name; } k_sight[] = {
     { 1.0f, "As in 1996" }, { 2.0f, "Twice as far" }, { 4.0f, "Four times as far" }, { 7.0f, "All the way" }
@@ -27,13 +27,17 @@ static const char *key_name(int code) {
 
 /* ---- what the menus ask */
 static const char *page(void *ctx, int i) {
-    static const char *const names[PAGES] = { "Picture", "Controls", "Keys" };
+    static const char *const names[PAGES] = { "Picture", "Sound", "Controls", "Keys" };
     (void)ctx;
     return i >= 0 && i < PAGES ? names[i] : NULL;
 }
 static void choice(OhbSetting *s, int id, const char *label, const char *help, int value, int count, const char *shown) {
     s->kind = OHB_SET_CHOICE, s->id = id, s->label = label, s->help = help, s->value = value, s->count = count;
     SDL_strlcpy(s->shown, shown, sizeof s->shown);
+}
+static void loudness(OhbSetting *s, int id, const char *label, const char *help, int value) {
+    s->kind = OHB_SET_LEVEL, s->id = id, s->label = label, s->help = help, s->value = value, s->count = 10;
+    if (value) SDL_snprintf(s->shown, sizeof s->shown, "%d%%", value * 10); else SDL_strlcpy(s->shown, "Off", sizeof s->shown);
 }
 static int setting(void *ctx, int which, int i, OhbSetting *s) {
     OhbHost *h = (OhbHost *)ctx;
@@ -62,6 +66,13 @@ static int setting(void *ctx, int which, int i, OhbSetting *s) {
         case 4: choice(s, COLOURS, "Colors", "192 textures were drawn in more colors than the original could show. It fitted them into the level's 256.",
                        h->draw.artists_colours, 2, h->draw.artists_colours ? "As they were drawn" : "As in 1996"); return 1;
         case 5: choice(s, SYNC, "Wait for the screen", "Pictures only when the screen is ready for one, so that none is torn.", h->sync, 2, k_yes[h->sync]); return 1;
+        default: return 0;
+    }
+    if (which == PAGE_SOUND) switch (i) {
+        case 0: loudness(s, SOUNDS, "Sounds", "Weapons, explosions, doors, the weather, and E.V.E.", h->sounds); return 1;
+        case 1: loudness(s, MUSIC, "Music", "Each world has its tune, and each guardian.", h->music); return 1;
+        case 2: choice(s, SPEAKS, "E.V.E. speaks", "The ship's voice.", h->speaks, 2, k_yes[h->speaks]); return 1;
+        case 3: choice(s, WORDS, "E.V.E. in words", "What she says, to read.", h->words, 2, k_yes[h->words]); return 1;
         default: return 0;
     }
     if (which == PAGE_CONTROLS) switch (i) {
@@ -109,6 +120,10 @@ static void set(void *ctx, int id, int v) {
         SDL_strlcpy(h->set.textures, h->textures, sizeof h->set.textures);
         break;
     case COLOURS: h->set.artists_colours = h->draw.artists_colours = v != 0; break;
+    case SOUNDS: h->sounds = SDL_clamp(v, 0, 10), h->heard = 2; return;
+    case MUSIC: h->music = SDL_clamp(v, 0, 10), h->heard = 1; return;
+    case SPEAKS: h->speaks = v != 0, h->heard = 1; return;
+    case WORDS: h->words = v != 0; return;
     case MOUSE: in->mouse = SDL_clamp(v, 0, OHB_MOUSE_WAYS - 1); return;
     case MOUSE_SPEED: in->mouse_speed = 25 + 25 * SDL_clamp(v, 0, 11); return;
     case MOUSE_INVERT: in->mouse_invert = v != 0; return;
@@ -160,7 +175,7 @@ static int difficulty(void *ctx, int set, const char **shown) {
     if (shown) *shown = names[h->difficulty];
     return h->difficulty;
 }
-/* Worlds to fly and shoot in, so far: nobody in them fights back, and there is nothing to save. */
+/* What the program has not got yet is not in the menus: saves, multiplayer, the demo. */
 static int has(void *ctx, OhbMenuPart part) { (void)ctx; return part == OHB_PART_DIFFICULTY; }
 
 /* ---- texture packs */
@@ -192,7 +207,8 @@ static void find_packs(OhbHost *h, const char *game) {
 
 /* ---- openhellbender.ini: a name, =, a number on each line; the textures' is a name */
 typedef struct { const char *name; int *value; } Kept;
-static int kept(OhbHost *h, Kept out[16]) {
+enum { KEPT = 24 };
+static int kept(OhbHost *h, Kept out[KEPT]) {
     int n = 0;
     out[n++] = (Kept){ "full_screen", &h->full_screen }, out[n++] = (Kept){ "sync", &h->sync };
     out[n++] = (Kept){ "sight_percent", &h->set.sight }, out[n++] = (Kept){ "antialias", &h->set.antialias };
@@ -200,10 +216,11 @@ static int kept(OhbHost *h, Kept out[16]) {
     out[n++] = (Kept){ "mouse", &h->input->mouse }, out[n++] = (Kept){ "mouse_speed", &h->input->mouse_speed };
     out[n++] = (Kept){ "mouse_invert", &h->input->mouse_invert }, out[n++] = (Kept){ "pad_invert", &h->input->pad_invert };
     out[n++] = (Kept){ "level", &h->input->level }, out[n++] = (Kept){ "difficulty", &h->difficulty };
+    out[n++] = (Kept){ "sounds", &h->sounds }, out[n++] = (Kept){ "music", &h->music }, out[n++] = (Kept){ "eve_speaks", &h->speaks }, out[n++] = (Kept){ "eve_words", &h->words };
     return n;
 }
 static void read_settings(OhbHost *h) {
-    Kept k[16];
+    Kept k[KEPT];
     const int n = kept(h, k);
     char *text = h->file[0] ? (char *)SDL_LoadFile(h->file, NULL) : NULL, *save = NULL;
     for (char *line = text ? SDL_strtok_r(text, "\r\n", &save) : NULL; line; line = SDL_strtok_r(NULL, "\r\n", &save)) {
@@ -221,11 +238,12 @@ static void read_settings(OhbHost *h) {
     h->full_screen = h->full_screen != 0, h->sync = h->sync != 0, h->set.artists_colours = h->set.artists_colours != 0;
     h->draw.sight = (float)h->set.sight / 100.0f, h->draw.antialias = h->set.antialias, h->draw.artists_colours = h->set.artists_colours;
     h->difficulty = SDL_clamp(h->difficulty, 0, 3);
+    h->sounds = SDL_clamp(h->sounds, 0, 10), h->music = SDL_clamp(h->music, 0, 10), h->speaks = h->speaks != 0, h->words = h->words != 0;
     h->input->mouse = SDL_clamp(h->input->mouse, 0, OHB_MOUSE_WAYS - 1), h->input->mouse_speed = SDL_clamp(h->input->mouse_speed, 25, 300);
     h->input->mouse_invert = h->input->mouse_invert != 0, h->input->pad_invert = h->input->pad_invert != 0, h->input->level = h->input->level != 0;
 }
 void ohb_host_end(OhbHost *h) {
-    Kept k[16];
+    Kept k[KEPT];
     const int n = kept(h, k);
     SDL_IOStream *f = h->file[0] ? SDL_IOFromFile(h->file, "w") : NULL;
     for (int i = 0; f && i < n; i++) SDL_IOprintf(f, "%s=%d\n", k[i].name, *k[i].value);
@@ -240,6 +258,7 @@ void ohb_host_begin(OhbHost *h, OhbMenuHost *m, OhbInput *input, const OhbPod *g
     h->input = input, h->mission = -1;
     ohb_campaign_load(&h->campaign, game);
     h->sync = 1, h->difficulty = 1, h->set.sight = 400, h->set.antialias = 4;
+    h->sounds = 10, h->music = 6, h->speaks = h->words = 1;
     SDL_strlcpy(h->set.textures, "auto", sizeof h->set.textures);
     read_settings(h);
     find_packs(h, folder);

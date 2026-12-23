@@ -11,8 +11,9 @@
 #include "../world/caves.h"
 #include "../world/world.h"
 
-enum { OHB_NOISES = 64, OHB_GLOWS = 256 };
+enum { OHB_NOISES = 64, OHB_GLOWS = 256, OHB_SAYS = 8 };
 typedef struct { char name[24]; OhbSoundOf of; int32_t at[3]; int here; } OhbNoise;   /* here: in the cockpit, and at does not count */
+typedef struct { int32_t number; char file[20]; } OhbSaid;                           /* one of E.V.E.'s sentences, by its number or, where that is -1, by its file */
 typedef struct { int32_t at[3], reach, bright; } OhbGlow;                            /* what shines for this step alone */
 typedef struct { int32_t at[3], angle[3]; } OhbStand;
 
@@ -27,11 +28,14 @@ typedef struct {
     int      solids;
     OhbNoise noise[OHB_NOISES];                          /* the last step's */
     int      noises;
+    OhbSaid  said[OHB_SAYS];                             /* what she wants to say since then */
+    int      says;
     OhbGlow  glow[OHB_GLOWS];
     int      glows;
     char     shown[64];                                  /* a line for the display, and for how long */
     int32_t  shown_for;
     int      turbo;                                      /* it burns */
+    int      hunted;                                     /* a missile is after him */
     int32_t  shaken;                                     /* how long the picture shows that he was hit */
 
     OhbShot    shot[OHB_SHOTS];

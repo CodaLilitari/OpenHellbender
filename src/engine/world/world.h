@@ -18,6 +18,8 @@
 #include "weather.h"
 
 typedef struct { char name[32]; OhbModel model; } OhbShape;
+typedef struct { char name[16]; int32_t at[3]; } OhbHeard;
+enum { OHB_HEARD = 32 };
 enum { OHB_PATCH = 16, OHB_PATCHES = OHB_CELLS / OHB_PATCH };   /* cells a side; and how many of them the map has */
 
 typedef struct {
@@ -38,6 +40,8 @@ typedef struct {
     double       seconds;                                /* since the flight began */
     double       drift[2];                               /* the clouds', in pictures of them */
     OhbWeather   weather;
+    OhbHeard     heard[OHB_HEARD];                       /* sounds of doors, lifts and the weather since somebody has set hears to 0 */
+    int          hears;
 } OhbWorld;
 
 /* 0, and what is missing (may be NULL), when a file is not there. For ohb_world_free either way. */

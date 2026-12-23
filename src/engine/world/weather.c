@@ -11,18 +11,24 @@ static uint32_t next(uint32_t *seed) { *seed = *seed * 1664525u + 1013904223u; r
 static float unit(uint32_t *seed) { return (float)(next(seed) & 0xFFFF) / 65536.0f; }
 static int32_t wrap(uint32_t v) { return ohb_signed32(v << 6) >> 6; }
 
-void ohb_weather_step(OhbWeather *w, const OhbLevelFile *level, const int32_t eye[3], int32_t seconds) {
-    if (!(level->weather & OHB_LIGHTNING) || eye[1] < 0) { w->flash = 0; return; }
+int ohb_weather_step(OhbWeather *w, const OhbLevelFile *level, const int32_t eye[3], int32_t seconds) {
+    int sounds = 0;
+    if (!(level->weather & OHB_LIGHTNING) || eye[1] < 0) { w->flash = 0; return 0; }
     w->flash = w->flash > seconds ? w->flash - seconds : 0;
-    if ((w->next -= seconds) > 0) return;
+    if (w->thunder && (w->thunder -= seconds) <= 0) w->thunder = 0, sounds = 2;
+    if ((w->next -= seconds) > 0) return sounds;
     /* Somewhere within 40 units of the ship. */
     const int first = !w->seed;
     const int32_t span = level->lightning[1] > 0 ? level->lightning[1] : ONE;
     if (first) w->seed = 1;
     w->next = level->lightning[0] + (int32_t)((next(&w->seed) << 8 | (next(&w->seed) & 0xFF)) % (uint32_t)span) + 1;
-    if (first) return;
+    if (first) return sounds;
     for (int i = 0; i < 3; i += 2) w->bolt[i] = wrap((uint32_t)eye[i] + next(&w->seed) % (80u * ONE) - 40u * ONE);
     w->bolt[1] = level->clouds * 0x8000, w->flash = FLASH;
+    double far = 0;
+    for (int i = 0; i < 3; i++) { const double d = i == 1 ? w->bolt[i] - eye[i] : wrap((uint32_t)w->bolt[i] - (uint32_t)eye[i]); far += d * d; }
+    w->thunder = (int32_t)(sqrt(far) * 7.3982e-07) * ONE + 1;   /* whole seconds: one for about 20 units, as the original has it */
+    return sounds | 1;
 }
 /* All at once, then flickering out. */
 float ohb_weather_flash(const OhbWeather *w) {

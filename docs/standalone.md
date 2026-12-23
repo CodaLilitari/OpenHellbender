@@ -3,8 +3,8 @@
 `openhellbender` flies through the worlds of Hellbender without `HELLBEND.EXE`: it reads
 your copy's files and does the rest itself, on the graphics card. It is the [fourth phase
 of the plan](roadmap.md#phase-4-standalone-started), and it has reached the first of its milestones and
-is on the way to the second: all 23 missions are there to fly, to fight in and to win, one after the other, but
-without a sound, without the cockpit and without the films. To play the game as it was, take the recompiled one ([usage.md](usage.md)).
+is on the way to the second: all 23 missions are there to fly, to fight in and to win, one after the other, with their sounds and their music, but
+without the cockpit and without the films. To play the game as it was, take the recompiled one ([usage.md](usage.md)).
 
 <table>
 <tr>
@@ -43,6 +43,9 @@ taken](screenshots/README.md#openhellbenders-own-program))
   flies on into the next mission with the arms that are left; after the other two one can try again.
 - **The ship can be lost**: when its hull is gone it falls, or is gone at once, and then the mission is
   over. Four levels of difficulty, in **New game**.
+- **[One hears it](sound.md)**: weapons, explosions, doors and whoever flies past, from where they are; thunder, some time
+  after the lightning; the warning of a missile; the tune of each world, and of each guardian. E.V.E. says what she
+  said, and it can be read too. **Settings > Sound** has how loud all of that is.
 - **Keys, mouse and controller**, as in the recompiled game: the arrows, `X` and `Z` for the
   throttle, the mouse toward its mark. All in **Settings**.
 - **It sees farther**: four times as far as in 1996 at first, up to seven times. Any size of
@@ -51,7 +54,7 @@ taken](screenshots/README.md#openhellbenders-own-program))
 - **[Texture packs](textures.md)**, the recompiled game's: `hd` is on by itself if it is there. The level
   begins with the game's textures, and the pack's take their places as they are read.
 
-**Missing**, in the order it is likely to come: sound; the cockpit (there is a small display of our own);
+**Missing**, in the order it is likely to come: the cockpit (there is a small display of our own);
 saves, films, multiplayer.
 
 ## Build and run
@@ -72,7 +75,8 @@ build-standalone-windows\openhellbender.exe --game C:\Games\Hellbender
 ```
 
 The game's folder is the one with `GAME.POD` and `STARTUP.POD`, or with a `system` folder that
-has them. Without `--game` it looks in the current folder, in its own, and in one called `game`
+has them. When `HELLBEND.EXE` lies there too, [E.V.E.'s words](sound.md#in-our-own-program) are read out of it; nothing of it runs.
+Without `--game` it looks in the current folder, in its own, and in one called `game`
 beside either. The card needs Vulkan. What is set in the menus stays in
 `openhellbender.ini`, beside the program.
 
@@ -87,7 +91,7 @@ beside either. The card needs Vulkan. What is set in the menus stays in
 what is held, in milliseconds (the names are `engine/data/controls.c`'s: `faster`, `left`,
 `fire`, `viper`). `--start X,Y,Z,HEADING` begins the flight somewhere else, `--objective 5` as if
 what comes before that one in the list were done, `--difficulty 0` to `3`
-is this flight's, and `--display` draws the display too. `--view ship` or `behind`; `--at X,Y,Z --look
+is this flight's, `--display` draws the display too, and `--wav FILE.wav` writes what one would hear. `--view ship` or `behind`; `--at X,Y,Z --look
 PITCH,BANK,HEADING --tall 0.75` takes the picture from anywhere else. On a machine without a
 screen, `SDL_VIDEODRIVER=offscreen`.
 
@@ -104,9 +108,11 @@ and `src/standalone` flies with the same file.
 | `engine/world` | a level as it is flown through: heights, caves, [collisions](#what-stops-the-ship), faces for the card, lamps, animations, weather |
 | `engine/flight` | the ship's flight, and the view from it |
 | `engine/battle` | [what is shot, what becomes of it](#the-battle), [what the things do](#the-things), and [what there is to do](#the-mission) |
+| `engine/sound` | [the mixer, the tunes, E.V.E.'s sentences](sound.md) |
 | `engine/ui` | the menus, and the display in flight |
 | `standalone/draw.c`, `pictures.c` | the picture, through SDL3's GPU interface (`shaders/`, SPIR-V), and its textures |
 | `standalone/show.c` | what is in the picture besides the world: the ship, the things, shots, explosions |
+| `standalone/audio.c` | what is heard of a step, and the device |
 | `standalone/input.c`, `host.c`, `main.c` | keys, mouse, controller; settings; the window and its loop |
 
 **A picture.** The map is 128 × 128 cells of 8 units and goes round at its edges. Each 16 × 16
@@ -177,8 +183,7 @@ there from afar.
 
 [objectives.md](objectives.md) has the kinds of objective and what one can pick up; `goals.c` and `gifts.c` do it in the original's
 way. After each step `ohb_flight_end` says whether the mission is over, and `main.c` opens the menu for it. Into the next mission go
-the arms (`ohb_player_goes_on`), and a mission that is flown again begins with a new pilot's, as in 1996. The music that a guardian
-has, and what E.V.E. says, are asked of the host already; there is nobody to play them yet.
+the arms (`ohb_player_goes_on`), and a mission that is flown again begins with a new pilot's, as in 1996.
 
 ### Light
 
@@ -215,6 +220,8 @@ a list of the lamps that reach each cell, with the edge as soft as the original'
   ([replacements.md](replacements.md#objectives-and-pickups)), and the lists that ours begins with against the original's memory in all
   levels ([objectives.md](objectives.md#what-was-checked)). `tools/test_campaign.c` does all 23 missions, one after the other, objective by
   objective: each can be won. Without game files, CTest's `goals`.
+- **What one hears**: a tune's notes against a record of the original, to the bit, and where 102,612 sounds are and how loud, in all 23
+  missions ([sound.md](sound.md#what-was-checked)). Without game files, CTest's `sound`.
 - **The pictures**, beside the original's from the same place, at the start of all 23
   missions and in a lit cave: see the [comparison](#beside-the-original).
 
