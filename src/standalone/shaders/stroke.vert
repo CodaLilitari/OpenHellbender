@@ -26,9 +26,9 @@ void main() {
     bool second = gl_VertexIndex == 1 || gl_VertexIndex == 2 || gl_VertexIndex == 4;
     float side = gl_VertexIndex == 2 || gl_VertexIndex >= 4 ? 1.0 : -1.0;
     vec4 end = second ? b : a;
-    float wide = s.from.w * size.y / (view.up.w * end.w) * 0.5, half_width = max(wide, 0.7);
-    /* Thinner than a pixel is fainter instead. */
-    if (s.from.w > 0.0) v_colour.a *= clamp(wide / 0.7, 0.35, 1.0);
+    float wide = s.from.w * size.y / (view.up.w * end.w) * 0.5, most = size.y * 0.006, half_width = clamp(wide, 0.7, max(most, 0.7));
+    /* Thinner than a pixel is fainter instead, and so is what passes right before the eye. */
+    if (s.from.w > 0.0) v_colour.a *= clamp(wide / 0.7, 0.35, 1.0) * clamp(most / wide, 0.2, 1.0);
     vec2 at = (second ? pb : pa) + (way * (second ? 1.0 : -1.0) + vec2(-way.y, way.x) * side) * (half_width + 0.5);
     v_at = vec4((second ? 1.0 : -1.0) * (half_length + half_width + 0.5), side * (half_width + 0.5), half_length, half_width);
     gl_Position = vec4(at / size * end.w, end.z, end.w);
