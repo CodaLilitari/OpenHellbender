@@ -23,7 +23,7 @@ if %errorlevel% neq 0 goto failed
 if %errorlevel% neq 0 goto failed
 echo.
 echo Done. The game shows them from its next start on, unless you have chosen others
-echo in F10, 3D view, Textures. Its classic view, in software, has no use for them.
+echo in Settings, Picture, Textures. Its original view, in software, has no use for them.
 if /i not "%~1"=="-Yes" pause
 exit /b 0
 :failed

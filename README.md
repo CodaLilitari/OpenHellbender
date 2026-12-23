@@ -13,7 +13,8 @@ of the game's `HELLBEND.EXE`: every function of the game, lifted to C by the
 with no Wine), or a 32-bit one through Windows' own DLLs. OpenHellbender keeps
 that game running while its code is replaced, piece by piece, with readable C, and
 modernised: SDL3, a renderer on the graphics card with higher resolutions and
-HD texture packs, in-game menus, and new netcode. The
+HD texture packs, in-game menus, and new netcode. Next to it grows a program of its
+own that will not need the original executable at all. The
 [roadmap](docs/roadmap.md) has the plan.
 
 ## Then and now
@@ -44,8 +45,8 @@ program's widescreen, on the graphics card, with 8 samples of antialiasing and
 the [HD textures](docs/textures.md#an-hd-pack-in-one-step) that it makes out of your
 own copy.
 
-**New menus** are being made to take the place of the Windows 95 dialogs. They
-are not in the program yet, and what they list in these pictures is made up:
+**[New menus](docs/usage.md#menus)**, for the keyboard, the mouse and a controller,
+are in the place of the Windows 95 windows:
 
 <table>
 <tr>
@@ -56,7 +57,7 @@ are not in the program yet, and what they list in these pictures is made up:
 <table>
 <tr>
 <td width="50%"><img src="docs/screenshots/menu-title.png" alt="The new title: Continue, New game, Load game, Multiplayer, Demo, Settings and Quit beside the game's emblem"></td>
-<td width="50%"><img src="docs/screenshots/menu-pause.png" alt="The new pause: Resume, Save, Load, Settings and Leave beside the mission's objectives"></td>
+<td width="50%"><img src="docs/screenshots/menu-pause.png" alt="The new pause: Resume, Save, Load, Settings, Leave and Quit beside the mission's objectives, over the blurred flight"></td>
 </tr>
 </table>
 
@@ -84,11 +85,13 @@ are not in the program yet, and what they list in these pictures is made up:
   makers, which the original garbles. See [the handoff](docs/handoff.md) for the
   next steps.
 - **Phase 3, modernising, has begun:** higher resolutions, widescreen and
-  texture packs, on the graphics card, in a 64-bit program on SDL3 for Linux and
-  Windows, whose
+  texture packs, on the graphics card, and [new menus](docs/usage.md#menus), in a
+  64-bit program on SDL3 for Linux and Windows, whose
   replays match each other byte for byte. The Windows one is new: it has flown
   the replays on a PC, on its graphics card too, and is still to be played
   there, so the 32-bit program is still there beside it.
+- **Next: OpenHellbender's own program**, which reads your copy's files and needs no
+  `HELLBEND.EXE` ([phase 4](docs/roadmap.md#phase-4-standalone-next)).
 - **Upstream:** fixes the faithful recomp needs also go to
   [sp00nznet/hellbender](https://github.com/sp00nznet/hellbender) and
   [sp00nznet/pcrecomp](https://github.com/sp00nznet/pcrecomp) as pull requests.
@@ -156,8 +159,8 @@ Windows options and custom sections. Its header gives the build command.
 1. Clone or download this repository into a folder with ~2 GB free.
 2. Double-click one of these, or both (they share the game and the lift):
    - **`Setup-64bit.cmd`**: the 64-bit program. It starts in widescreen, at your
-     window's resolution, if you have a graphics card with Vulkan; `F10 > 3D view`
-     has the other views. It needs
+     window's resolution, if you have a graphics card with Vulkan; **Settings >
+     Picture** has the other views. It needs
      no Visual Studio: its compiler is zig, a Python package (about 150 MB
      with CMake and Ninja, for your user only).
    - **`Setup.cmd`**: the 32-bit program, through Windows' own DLLs, compiled
@@ -244,7 +247,7 @@ Every option, the in-game controls and the scripted test options are in
 - **Shared presenter & scaling:** resizable window at any
   size with sharp, smooth, CRT, nearest, or integer scaling (`--scale`),
   blur or black sidebars (`--bars`), borderless fullscreen via F11,
-  Alt+Enter, or the game's own F4, an F10 in-game settings overlay, and
+  Alt+Enter, or the game's own F4, settings in the game on F10, and
   persistent `hellbender-recomp.ini` ([where](docs/usage.md#settings)).
   In the 64-bit program, toggling fullscreen or cycling
   filters saves the changed setting and keeps unrelated command-line
@@ -262,13 +265,13 @@ Every option, the in-game controls and the scripted test options are in
   `1280x720`, or a wider `--hires WxH` such as `1920x1080`, `1280x800`, or
   `1680x720`) widens the 3D view horizontally with identical vertical FOV,
   keeping the 640-wide cockpit centred with plain metallic side panels and
-  full-width 3D in HUD-only/chase views. `F10 > 3D view` chooses them without
+  full-width 3D in HUD-only/chase views. **Settings > Picture** chooses them without
   options, and the picture follows the window's size then. A graphics card with
   Vulkan draws them, with smoothed edges; without one the processor does
   ([usage](docs/usage.md#on-the-graphics-card)).
 - **[HD texture packs](docs/textures.md)** (64-bit, on the graphics card): a
-  folder of PNG files with the names of the game's textures, chosen in `F10 > 3D
-  view > Textures` while you fly. `Make-HD-textures.cmd` makes one from your own
+  folder of PNG files with the names of the game's textures, chosen in
+  **Settings > Picture** while you fly. `Make-HD-textures.cmd` makes one from your own
   game's, scaled up eight times by Real-ESRGAN on your graphics card, and
   `tools/textures.py` takes all 3,751 out as PNG files to paint over. Without a
   pack the game's textures are smoothed with mipmaps, so the distance no longer
@@ -278,27 +281,28 @@ Every option, the in-game controls and the scripted test options are in
   with the stick, the weapons and the menus, read the ship, the mission and what
   is around, and see the picture. `Setup-64bit.cmd` leaves a bundle that the
   Claude app installs.
+- **[Menus of its own](docs/usage.md#menus)** (64-bit), for the keyboard, the mouse
+  and a controller: the title, a new game from any of the 23 missions, the saves, a
+  pause in which the flight stands still, and every setting of the game's and the
+  program's, the keys and the controller's buttons among them.
 - **Settings that stick (64-bit):** options changed in the game are written
   back into `system\HELLBEND.INI` in place, as on Windows.
-- **The game's Windows 95 dialogs, drawn (64-bit):** opt-in `win32hle` Win95 compositor drawing
+- **The game's Windows 95 dialogs, drawn (64-bit):** for multiplayer, and for the
+  rest too with `--menus original`: a `win32hle` Win95 compositor drawing
   Quick Configuration (`265`, with full background artwork, owner-draw
   metallic buttons, and owner-draw combos), New Game (`502`), the
   `Game | View | Options | Help` menu bar, the 4-tab `Options -> Settings...`
   `PropertySheetA`, multiplayer setup/lobby/ship-selection dialogs, an
   interactive Save/Open file dialog, and the game's message boxes.
 - **Gamepad support:** SDL3's gamepads with hotplug (64-bit) or XInput
-  (32-bit) drive the game's own joystick
-  code so its analog flight model and button settings apply:
-  - Left stick: pitch and yaw.
-  - A or RT: fire. B: next weapon.
-  - RB and LB: throttle up and down.
-  - Right stick: roll.
-  - Y: Enter. Start: Esc.
+  (32-bit) drive the game's own joystick code, so its analog flight model applies.
+  In the 64-bit program they work in the menus too, and each button can hold any of
+  the game's controls ([usage](docs/usage.md#flying)).
 - **Mouse flying:** in flight the pointer becomes a cross held in
   the window and the ship turns toward it; left button fire, right button
   next weapon, wheel throttle, middle button back to the crosshair; the
-  arrows keep flying the ship alongside. `F10 > Mouse` for its
-  settings ([usage](docs/usage.md)).
+  arrows keep flying the ship alongside. **Settings > Controls** has its
+  settings ([usage](docs/usage.md#flying)).
 - **Movies & CD audio:** automatic `system\Story` discovery when
   `HELLBEND.INI`'s `[CD-ROM] CDROMPath` is empty or points to a missing
   drive (through the game's `SMACKW32.DLL` in the 32-bit program and a
@@ -339,8 +343,8 @@ original executable. Details in [docs/roadmap.md](docs/roadmap.md).
 | 0. Survey | fingerprint the executable, document the formats, compare the demo with retail | started: the retail executable is fingerprinted |
 | 1. Map | name the recomp's functions and the game's data in the [symbol map](symbols/hellbender_retail.csv) | started: the joystick code, the renderer ([survey](docs/renderer.md)) |
 | 2. Replace | readable C checked against the lifted implementation ([ledger](docs/replacements.md)) | started: 30 functions, the camera, the polygon path and the textured span drawer |
-| 3. Modernise | SDL3 platform layer; a renderer on the GPU with a classic and an enhanced mode, higher resolutions and HD texture packs; in-game menus in place of the Win95 dialogs; internet play through a lobby beside DirectPlay | started: SDL3; higher resolutions, widescreen and HD texture packs on the graphics card |
-| 4. Standalone | a 64-bit program without the original executable, on more platforms | planned; the host is 64-bit already |
+| 3. Modernise | SDL3 platform layer; a renderer on the GPU with a classic and an enhanced mode, higher resolutions and HD texture packs; in-game menus in place of the Win95 dialogs; internet play through a lobby beside DirectPlay | started: SDL3; higher resolutions, widescreen and HD texture packs on the graphics card; the menus. Internet play comes after phase 4 |
+| 4. Standalone | a 64-bit program without the original executable, on more platforms | next: flying through the 23 worlds |
 
 ## Credits
 

@@ -40,7 +40,8 @@ The ship is in the same place in both, within 0.03 of the game's units.
 
 - **`menu-settings-1996.png`** is the original's settings dialog over its title, as
   the 64-bit program draws it.
-- **`menu-title.png`, `menu-pause.png`, `menu-settings.png`** are the new menus on 22
-  December 2026, drawn by their own code before they were connected to the game. The
-  save, the mission's objectives and the settings' values are made up. The emblem
-  is cut out of the game's own title picture as the menu opens.
+- **`menu-title.png`, `menu-pause.png`, `menu-settings.png`** are
+  [the new menus](../usage.md#menus) of the 64-bit program on 23 December 2026, in
+  full screen at 1920 × 1080, in one flight: mission 12, saved, paused and left. The
+  view behind the pause is drawn as above, with 4 samples. The emblem is cut out of
+  the game's own title picture when the program starts.

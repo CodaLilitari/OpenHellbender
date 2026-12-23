@@ -120,3 +120,17 @@ Four hooks, `0x429F00`, `0x42A690`, `0x42A8C0` and `0x437F90`, are also full rep
 | `0x484F00` | `line_draw_unclipped`: routes out-of-bounds CPU-2D 3D lines (e.g. rain streaks via `0x459A40`) through `0x4871C0` (`line_draw_clipped`) in `--wide` mode | [`00484F00_line_draw.c`](../src/replace/00484F00_line_draw.c) | same `--wide` off / `OHB_LIFTED=1` exact trace check |
 
 Shared widescreen configuration and host/guest state live in [`widescreen.h`](../src/replace/widescreen.h) and [`widescreen.c`](../src/replace/widescreen.c).
+
+## Menu hooks
+
+[The new menus](usage.md#menus) reach the game in five places. Each hook calls what the host has put into `ohb_menu_hooks` ([`menu_hooks.h`](../src/replace/menu_hooks.h)), and then, but for the fourth, the lifted function. Where the host puts nothing there, as in the 32-bit program, in a replay, in every `--headless` run and with `--menus original`, the game goes on as it was.
+
+| Address | Name | Hook | What it is for |
+| --- | --- | --- | --- |
+| `0x454B40` | `title_command`: a pass of the title's loop | [`00454B40_title_command.c`](../src/replace/00454B40_title_command.c) | the title's menu is open here; a choice becomes the command the game looks for, `[app + 0x128]` |
+| `0x471DF0` | `objectives_update`: a frame's last step, once it has been shown | [`00471DF0_objectives_update.c`](../src/replace/00471DF0_objectives_update.c) | a paused flight stands still here, between two frames. A flight that is left ends as a demo does, by Escape without the question |
+| `0x483210` | `campaign_fly`: one mission after another | [`00483210_campaign_fly.c`](../src/replace/00483210_campaign_fly.c) | a new game begins at any mission; and the menus hear when a campaign is over |
+| `0x49A2E0` | `retry_ask`: Retry Mission (Y/N) | [`0049A2E0_retry_ask.c`](../src/replace/0049A2E0_retry_ask.c) | asked in the menus instead |
+| `0x46F160` | `clock_read`: the game's clock | [`0046F160_clock_read.c`](../src/replace/0046F160_clock_read.c) | the time a flight has stood still does not count, so it goes on from where it was |
+
+Checked by the reference flights, which have the same logs with these hooks in the build ([handoff](handoff.md#new-menus-23-december-2026)), and by hand in windows.

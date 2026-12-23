@@ -7,9 +7,18 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **[New menus](docs/usage.md#menus)** (64-bit), for the keyboard, the mouse and a
+  controller, in the place of the Windows 95 windows: the title, a new game from
+  any of the 23 missions with its briefing, the saves, the settings with a line on
+  what each does, and a pause that shows what the mission wants now and in which
+  the flight, its clock and its sound stand still. `F10` opens the settings
+  anywhere. The game's own windows are still there (**Settings > Game > Menus**, or
+  `--menus original`), and multiplayer goes on in them.
+- **Keys and controller buttons are chosen in the game**, and a controller's buttons
+  can hold any of the game's 51 controls (`[pad]` in `hellbender-recomp.ini`).
 - **Screenshots in the README**: the same moments of flight as in 1996 and
-  enhanced (`tools/readme_screenshots.py` takes them), and a first look at the new
-  menus. They are in `docs/screenshots`, outside the project's license.
+  enhanced (`tools/readme_screenshots.py` takes them), and the menus. They are in
+  `docs/screenshots`, outside the project's license.
 - **[HD texture packs](docs/textures.md)** on the graphics card (64-bit): a
   folder of PNG files named like the game's textures, of any size, chosen in
   `F10 > 3D view > Textures` while the game runs, or with `[display] textures`
@@ -27,10 +36,15 @@ All notable changes to this project are documented here. The format follows
   has them unless `textures=game` asks for the way of 1996.
 
 ### Changed
+- **The game starts at its title** and not at the Quick Configuration window, and
+  **pauses by itself** when another window comes to the front.
+- **A controller has more to do from the start**: X chooses the missile's target, Y
+  cloaks, the left trigger is the afterburner, the D-pad changes the view, the
+  objective and where the energy goes, and Start pauses. Y was Enter, and Start Esc.
 - **A first start is in widescreen, on the graphics card** (64-bit), at the window's
   resolution, and with the HD pack if there is one. Where no card can draw it, it is
-  the game's own software view as before. What you choose in `F10 > 3D view` stays.
-  The window's title says that `F10` has the settings.
+  the game's own software view as before. What you choose in **Settings > Picture**
+  stays.
 - **The cockpit and its text are even at 1080 lines** on the graphics card, and
   at every other height that is no multiple of 480: each of the game's pixels
   covers just the area it scales to. `Nearest` in `F12` keeps them whole.
@@ -72,6 +86,18 @@ All notable changes to this project are documented here. The format follows
   older logs; their picture hashes still hold.
 
 ### Fixed
+- **A disc's music goes on.** Each mission's track was played once, and then it was
+  quiet: the game asks Windows for a notice at the end of it, with its window's
+  handle cut to 16 bits, and the notice went nowhere. The music's volume works for
+  the disc now as well.
+- **The mouse's right button and wheel, and a controller's B, LB and RB, do what
+  these pages said**: the next weapon and the throttle. The game has a list of its
+  own for the buttons of a joystick, and by it they had been the afterburner and the
+  weapons.
+- **The number pad flies**: rolling, looking around, turning.
+- **Full screen in flight no longer sends the ship into a turn**: the pointer goes
+  back to the crosshair when the window changes. On Linux with X11 the mouse's
+  middle button does that again, too.
 - **[Two hidden photographs](docs/textures.md#two-hidden-photographs) can be seen.**
   In the caves under mission 6 lie pictures of the game's makers at Terminal
   Reality and at Microsoft. The original converted their colours twice, which left
