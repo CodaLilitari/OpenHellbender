@@ -112,6 +112,13 @@ int ohb_saves_write(OhbSaves *s, const OhbSaved *what, SDL_Surface *picture, con
     return ok;
 }
 
+int ohb_saves_forget(const OhbSaves *s, int i) {
+    char path[1200];
+    if (i < 0 || i >= s->saves) return 0;
+    SDL_snprintf(path, sizeof path, "%s%s", s->folder, s->save[i].file);
+    return SDL_RemovePath(path);
+}
+
 /* ---- what is in one */
 static void *piece(const OhbSaves *s, int i, Sint64 from, Sint64 size) {
     SDL_IOStream *f = i >= 0 && i < s->saves && size > 0 ? open_save(s, s->save[i].file) : NULL;

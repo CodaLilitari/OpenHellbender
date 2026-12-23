@@ -11,6 +11,7 @@ spark, doors on their way, lamps, the weather, and what chance will bring. The r
 | `F9` | back to it, without a question |
 | "Automatic" | written as a new campaign begins and after each mission that is won: the next one, with the arms that he has |
 | **Continue**, in the title | the newest of all of them |
+| `Del` (`X` on a controller), in a list of them | deletes one, after a question |
 
 They are in the folder `saves` beside the program, or, where nothing can be written there, in the one that the system has for such things
 (`%APPDATA%\OpenHellbender`, `~/.local/share/OpenHellbender`), as `openhellbender.ini` is.

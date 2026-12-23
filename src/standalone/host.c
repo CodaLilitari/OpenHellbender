@@ -26,6 +26,9 @@ static const char *key_name(int code) {
     return "none";
 }
 
+/* What nothing here answers to: the gauges have their names on them always, he looks ahead when he does not look elsewhere, and there is nobody to talk to yet. */
+static int idle(int control) { return control == OHB_LABELS || control == OHB_LOOK_AHEAD || control == OHB_END_GAME || (control >= OHB_TALK && control <= OHB_TAUNT_7); }
+
 /* ---- what the menus ask */
 static const char *page(void *ctx, int i) {
     static const char *const names[PAGES] = { "Picture", "Sound", "Controls", "Keys" };
@@ -98,9 +101,12 @@ static int setting(void *ctx, int which, int i, OhbSetting *s) {
     if (which == PAGE_KEYS) {
         for (int g = 0; g < OHB_CONTROL_GROUPS; g++) {
             const OhbControlGroup *k = &ohb_control_groups[g];
+            int any = 0;
+            for (int n = 0; k->control[n] >= 0; n++) any |= !idle(k->control[n]);
+            if (!any) continue;
             if (!i--) { s->kind = OHB_SET_HEADING, s->id = 0, s->label = k->heading; return 1; }
             for (int n = 0; k->control[n] >= 0; n++) {
-                if (i--) continue;
+                if (idle(k->control[n]) || i--) continue;
                 const OhbControl *c = &ohb_controls[k->control[n]];
                 s->kind = OHB_SET_KEY, s->id = KEYS + k->control[n], s->label = c->label, s->help = c->help;
                 SDL_strlcpy(s->shown, key_name(in->key[k->control[n]]), sizeof s->shown);
@@ -181,6 +187,11 @@ static int save(void *ctx, int i, OhbSave *out) {
 void ohb_host_look(OhbHost *h) {
     if (h->home[0]) ohb_saves_find(&h->saves, h->saves.folder);
     SDL_zeroa(h->pictured);
+}
+static void forget(void *ctx, int i) {
+    OhbHost *h = (OhbHost *)ctx;
+    if (!ohb_saves_forget(&h->saves, i)) SDL_Log("a save that cannot be deleted: %s", SDL_GetError());
+    ohb_host_look(h);
 }
 /* What there is to do, without the points between where nothing is done. */
 static int objective(void *ctx, int n, OhbObjective *out) {
@@ -315,6 +326,6 @@ void ohb_host_begin(OhbHost *h, OhbMenuHost *m, OhbInput *input, const OhbPod *g
     if (!ohb_host_textures(h, h->set.textures)) ohb_host_textures(h, "auto");
     memset(m, 0, sizeof *m);
     m->ctx = h, m->version = "OpenHellbender, its own program";
-    m->page = page, m->setting = setting, m->set = set, m->bind = bind, m->save = save, m->mission = mission, m->objective = objective, m->count = counted;
+    m->page = page, m->setting = setting, m->set = set, m->bind = bind, m->save = save, m->mission = mission, m->objective = objective, m->count = counted, m->forget = forget;
     m->now = now, m->difficulty = difficulty, m->has = has;
 }

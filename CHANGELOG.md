@@ -15,7 +15,7 @@ All notable changes to this project are documented here. The format follows
   stars, lamps and moving textures are there. `-DOHB_STANDALONE=ON`, or `tools/build_windows.py --standalone`.
 - **[Weapons](docs/standalone.md#the-battle)** in our own program: all of the original's, with what
   they do to what they hit, its explosions, sparks and smoke, targets for the missiles, turbo,
-  cloak, shield, hull and energy, a small display, and four levels of difficulty. What shines
+  cloak, headlight, shield, hull and energy, a small display, and four levels of difficulty. What shines
   lights up what is near.
 - **[Enemies](docs/things.md)** in our own program that do what they did: fighters, guns, mines, what
   lies in wait, what comes through the caves, what drives along the roads: all 26 kinds of the 23 missions.

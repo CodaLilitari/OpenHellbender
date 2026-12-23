@@ -223,6 +223,14 @@ static void looks(OhbScene *s, const OhbShip *ship) {
 }
 OhbSolids ohb_scene_solids(const OhbScene *s) { return (OhbSolids){ ohb_heights(&s->world->terrain), s->solid, s->solids }; }
 
+/* It takes a five hundredth of the ship's energy in a second, and goes out with the last of it (0x499EC0). */
+static void headlight(OhbScene *s, int key) {
+    const int32_t takes = (int32_t)((int64_t)0x80 * s->battle.seconds >> 16);
+    if (key) s->headlight = !s->headlight;
+    if (s->headlight && takes * 4 >= s->battle.arms.energy) s->headlight = 0;
+    if (s->headlight) ohb_ship_energy(&s->battle, -takes);
+}
+
 /* ---- its steps --------------------------------------------------------- */
 static void take(OhbScene *s, OhbShip *ship, int32_t seconds) {
     OhbBattle *b = &s->battle;
@@ -290,6 +298,7 @@ void ohb_scene_step(OhbScene *s, OhbShip *ship, const OhbTriggers *t, int32_t se
     if (s->shown_for) s->shown_for = s->shown_for < seconds ? 0 : s->shown_for - seconds;
     if (s->shaken) s->shaken = s->shaken < seconds ? 0 : s->shaken - seconds;
     if (s->shield) s->shield = s->shield < seconds ? 0 : s->shield - seconds;
+    headlight(s, t->headlight);
     if (t->to_weapons && b->arms.hull > 0) ohb_energy_moves(b, 0);
     if (t->to_shield && b->arms.hull > 0) ohb_energy_moves(b, 1);
     if (t->next_goal) ohb_goal_next(b);

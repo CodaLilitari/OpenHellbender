@@ -37,7 +37,7 @@ taken](screenshots/README.md#openhellbenders-own-program))
   hits, whom a missile goes after and how sharply it turns. What has nothing left blows up, with the
   original's pictures, pieces and sparks, and lights up what is near. Doors and switches open to a shot. The
   turbo, the cloak, the energy that goes to the weapons or the shield (`,` and `.`), the missiles'
-  next target (`V`).
+  next target (`V`), the headlight for the caves (`L`).
 - **Who is against him does what he did**: fighters attack, break away when he gets behind them, and fall burning
   out of the sky; guns turn to where he will be; others lie in wait, lay mines in his way, ram him, come
   through the caves in a swarm, drive about on their roads. All [26 kinds](things.md) of the 23 missions, the

@@ -180,8 +180,16 @@ static int h_objective(void *ctx, int index, OhbObjective *out) {
     }
     return 0;
 }
+static void h_forget(void *ctx, int index) {
+    char folder[PATH_MAX], path[PATH_MAX + 80];
+    (void)ctx;
+    if (index < 0 || index >= g_saves || !hle_host_path("C:\\data", folder, sizeof folder)) return;
+    snprintf(path, sizeof path, "%s/%s", folder, g_save[index].file);
+    fprintf(stderr, "[menu] delete %s%s\n", path, SDL_RemovePath(path) ? "" : ": it cannot be");
+    hle_path_changed(), saves_look();
+}
 static const OhbMenuHost g_host = { NULL, "OpenHellbender", h_page, h_setting, h_save, h_mission, h_objective, h_now, h_set, h_bind,
-                                    NULL, h_difficulty };
+                                    NULL, h_difficulty, NULL, NULL, h_forget };
 
 /* ---- the layer over the window ---- */
 static int alone(void) {                                 /* a flight that may stand still */

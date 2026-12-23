@@ -6,7 +6,7 @@
 #include <string.h>
 
 enum { S_TITLE, S_PAUSE, S_LOST, S_WON, S_NEW, S_LOAD, S_SAVE, S_SETTINGS, S_ASK };
-enum { ASK_LEAVE, ASK_QUIT, ASK_LOAD, ASK_REPLACE };     /* what S_ASK asks: at[].what, and at[].page the save */
+enum { ASK_LEAVE, ASK_QUIT, ASK_LOAD, ASK_REPLACE, ASK_FORGET };   /* what S_ASK asks: at[].what, and at[].page the save */
 enum { K_SIGN = 16, K_SAVE, K_NAME, K_SPACE, K_CHOICE = OHB_SET_CHOICE, K_LEVEL = OHB_SET_LEVEL, K_KEY = OHB_SET_KEY,
        K_BUTTON = OHB_SET_BUTTON, K_HEADING = OHB_SET_HEADING };
 enum { R_NONE, R_RESUME, R_CONTINUE, R_NEW, R_SAVE, R_LOAD, R_MULTIPLAYER, R_DEMO, R_SETTINGS, R_LEAVE, R_QUIT, R_RETRY, R_NEXT,
@@ -21,6 +21,7 @@ static const struct { OhbDo todo; const char *ask, *why, *yes, *yes_help, *no, *
     { OHB_DO_QUIT, "Quit Hellbender?", SINCE, "Quit", "Leave Hellbender.", "Fly on", "Nothing is lost." },
     { OHB_DO_LOAD, "Load \"%s\"?", SINCE, "Load", NULL /* what it is */, "Fly on", "Nothing is lost." },
     { OHB_DO_SAVE, "Replace \"%s\"?", "The old one cannot be brought back.", "Replace", "The old one is gone then.", "Keep it", "Back to the list." },
+    { OHB_DO_NOTHING, "Delete \"%s\"?", "It cannot be brought back.", "Delete", NULL, "Keep it", "Back to the list." },
 };
 
 /* ---- what is on the screen --------------------------------------------------- */
@@ -274,7 +275,14 @@ static void choose(OhbMenu *m, int i) {
         m->naming = m->fresh = 1;
         build(m);
         break;
-    case R_YES:         done(m, k_ask[TOP->what].todo, TOP->page); break;
+    case R_YES:
+        if (TOP->what == ASK_FORGET) {                   /* and on with the list, while there is one */
+            OhbSave left;
+            h->forget(h->ctx, TOP->page);
+            back(m);
+            if (TOP->screen == S_LOAD && !h->save(h->ctx, 0, &left)) back(m);
+        } else done(m, k_ask[TOP->what].todo, TOP->page);
+        break;
     case R_NO:          back(m); if (m->depth && TOP->screen == S_PAUSE) done(m, OHB_DO_RESUME, 0); break;
     default:
         if (r->id < R_SAVES || r->id >= R_THEIRS) break;
@@ -284,6 +292,9 @@ static void choose(OhbMenu *m, int i) {
         } else if (m->kind == OHB_MENU_PAUSE) go(m, S_ASK, ASK_LOAD, r->id - R_SAVES);
         else done(m, OHB_DO_LOAD, r->id - R_SAVES);
     }
+}
+static int forgets(const OhbMenu *m, int i) {            /* a save, and one can do away with it */
+    return i >= 0 && i < m->rows && m->host->forget && m->row[i].kind == K_SAVE && m->row[i].id >= R_SAVES;
 }
 static void turn_page(OhbMenu *m, int by) {
     if (TOP->screen != S_SETTINGS || !m->tabs) return;
@@ -339,7 +350,10 @@ void ohb_menu_key(OhbMenu *m, OhbKey key, OhbWith with) {
         break;
     }
     case OHB_KEY_CHOOSE:    if (f < 0) move_to(m, 1, 0); else choose(m, f); break;
-    case OHB_KEY_ERASE:     if (kind == K_KEY && !m->row[f].off) m->host->bind(m->host->ctx, m->row[f].id - R_THEIRS, 0, -1), build(m); break;
+    case OHB_KEY_ERASE:
+        if (kind == K_KEY && !m->row[f].off) m->host->bind(m->host->ctx, m->row[f].id - R_THEIRS, 0, -1), build(m);
+        else if (forgets(m, f)) go(m, S_ASK, ASK_FORGET, m->row[f].id - R_SAVES);
+        break;
     case OHB_KEY_BACK:      back(m); break;
     case OHB_KEY_LEAVE:     if (m->kind == OHB_MENU_TITLE || m->kind >= OHB_MENU_LOST) back(m); else done(m, OHB_DO_RESUME, 0); break;
     }
@@ -587,7 +601,7 @@ static void draw_hints(OhbMenu *m, const Page *p) {
     if (TOP->screen == S_SETTINGS && m->binding < 0) {
         if (f >= 0 && m->row[f].kind == K_KEY) right = hint(p, right, y, k[4], NULL, "Clear", 0) - 24 * u;
         else (void)hint(p, right, y, k[2], k[3], "Next page", 0);
-    }
+    } else if (!m->naming && forgets(m, f)) (void)hint(p, right, y, k[4], NULL, "Delete", 0);
 }
 
 void ohb_menu_skip(const OhbCanvas *c, OhbWith with, float alpha) {

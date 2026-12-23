@@ -100,7 +100,7 @@ static void battle(Keeper *k, OhbScene *s) {
     PART("destroyed", b->destroyed), PART("wards lost", b->wards_lost), PART("failed", b->failed), PART("won", b->won), PART("all done", b->all_done);
     PART("there", b->there), PART("distance", b->distance), PART("bearing", b->bearing), PART("close", b->close);
     PART("steps", s->steps), PART("difficulty", s->difficulty), PART("chance", s->chance), PART("shown", s->shown), PART("shown for", s->shown_for);
-    PART("turbo", s->turbo), PART("hunted", s->hunted), PART("shaken", s->shaken), PART("shield", s->shield), PART("music", s->music);
+    PART("headlight", s->headlight), PART("turbo", s->turbo), PART("hunted", s->hunted), PART("shaken", s->shaken), PART("shield", s->shield), PART("music", s->music);
     PART("map", s->map), PART("route", s->route);
     if (!k->in || k->bad) return;
     player.rate = b->player.rate, b->player = player;

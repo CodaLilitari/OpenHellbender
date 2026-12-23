@@ -81,6 +81,7 @@ typedef struct {
     int  (*has)(void *ctx, OhbMenuPart part);
     /* What he has destroyed in the mission that is over, in a line; NULL where that is not known. */
     void (*count)(void *ctx, char *out, size_t size);
+    void (*forget)(void *ctx, int index);                /* does away with a save; NULL: that is not to be had here */
 } OhbMenuHost;
 
 typedef enum { OHB_KEY_UP, OHB_KEY_DOWN, OHB_KEY_LEFT, OHB_KEY_RIGHT, OHB_KEY_PAGE_UP, OHB_KEY_PAGE_DOWN, OHB_KEY_FIRST,

@@ -669,3 +669,7 @@ address,name,kind,confidence,comment
 004651C0,ship_draw,func,confirmed,"the player's ship from outside, every other frame while it is struck; then shield_draw"
 00464FB0,shield_draw,func,confirmed,"from outside, for a quarter of a second after a hit: sheild0.raw to sheild3.raw, two units wide, turned to the eye"
 0050CC60,shield_shown,data,confirmed,"how long the shield has been seen, 16.16 seconds, or -1; player_hurt sets it to 0"
+00512624,headlight,data,confirmed,"1 while it is on; its key turns it over in 0x499EC0"
+00499EC0,headlight_step,func,confirmed,"the headlight's key, and what it takes of the ship's energy: 0x80 of 65536 a second; out when four steps' worth is not left"
+0048A9E0,lamp_beam,func,confirmed,"(place, reach in cells, brightness, way) a lamp for this frame that shines ahead, 45 degrees to each side, and a cell about it; the headlight: 6 cells, 0.75"
+00511388,lamps_now,data,confirmed,"how many lamps there are in this frame, 44 bytes each at 0x5CAFF0"

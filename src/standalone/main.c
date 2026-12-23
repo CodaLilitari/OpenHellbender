@@ -239,7 +239,8 @@ static OhbTriggers triggers(uint64_t held, uint64_t pressed, int back) {   /* ba
                       .next = (int)(pressed >> OHB_NEXT_WEAPON & 1), .previous = (int)(pressed >> OHB_PREVIOUS_WEAPON & 1),
                       .target = (int)(pressed >> OHB_MISSILE_TARGET & 1), .to_weapons = (int)(pressed >> OHB_TO_WEAPONS & 1),
                       .to_shield = (int)(pressed >> OHB_TO_SHIELDS & 1),
-                      .next_goal = !back && (pressed >> OHB_NEXT_OBJECTIVE & 1), .previous_goal = back && (pressed >> OHB_NEXT_OBJECTIVE & 1), .beacon = (int)(pressed >> OHB_DROP_BEACON & 1) };
+                      .next_goal = !back && (pressed >> OHB_NEXT_OBJECTIVE & 1), .previous_goal = back && (pressed >> OHB_NEXT_OBJECTIVE & 1), .beacon = (int)(pressed >> OHB_DROP_BEACON & 1),
+                      .headlight = (int)(pressed >> OHB_HEADLIGHT & 1) };
     for (size_t i = 0; i < SDL_arraysize(arm); i++) if (pressed >> arm[i][0] & 1) t.chosen |= 1u << arm[i][1];
     return t;
 }

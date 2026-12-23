@@ -23,12 +23,12 @@ static void step(OhbFlight *f, Hands *h, int s) {
         h->c.faster = RND(4) != 0, h->c.slower = !h->c.faster;
         h->c.turn = RND(3) ? 0 : (int32_t)RND(2 * OHB_FULL) - OHB_FULL, h->c.nose_up = RND(3) ? 0 : (int32_t)RND(2 * OHB_FULL) - OHB_FULL;
     }
-    if (!(s % 20)) h->t = (OhbTriggers){ .fire = RND(3) != 0, .turbo = !RND(8), .cloak = !RND(12), .chosen = RND(3) ? 0 : 1u << RND(31), .next = !RND(12), .next_goal = !RND(9), .beacon = !RND(20) };
+    if (!(s % 20)) h->t = (OhbTriggers){ .fire = RND(3) != 0, .turbo = !RND(8), .cloak = !RND(12), .chosen = RND(3) ? 0 : 1u << RND(31), .next = !RND(12), .next_goal = !RND(9), .beacon = !RND(20), .headlight = !RND(6) };
     int32_t (*left)[2] = f->scene->battle.arms.ammunition;
     if (!RND(400)) for (int k = 0; k < 32; k++) if (left[k][0] >= 0) left[k][0] = 10;
     for (int k = 0; k < OHB_TURN_KEYS; k++) h->c.held[k] = ohb_key_way(h->c.held[k], h->held >> k & 1, OHB_FULL / 60);
     ohb_flight_step(f, &h->c, &h->t, OHB_FULL / 60);
-    h->t.chosen = 0, h->t.next = h->t.next_goal = h->t.beacon = 0;
+    h->t.chosen = 0, h->t.next = h->t.next_goal = h->t.beacon = h->t.headlight = 0;
     if (ohb_flight_end(f) != OHB_FLIES_ON) f->scene->battle.won = f->scene->battle.all_done = 0, ohb_flight_again(f);
 }
 static uint8_t *kept(const OhbFlight *f, size_t *size) {
