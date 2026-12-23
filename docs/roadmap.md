@@ -51,11 +51,11 @@ A 64-bit program that needs no `HELLBEND.EXE`, reading the player's own game fil
 
 The camera, the polygon path and the textured span drawer went this way first, then the menus, the heights of the ground, the collisions and the ship's flight. [standalone.md](standalone.md) has what the program does and how it is made.
 
-**How far it is.** The game's own code is 2,331 functions, 590,789 bytes (`0x401000` to `0x4ABA10`); the rest of the executable is the C library and MFC. Two flights through all 23 missions, one in software and one in Direct3D, entered 800 of them, 287,630 bytes, so a campaign needs about half. The 39 replacements so far are 21,165 bytes, 3.6% of all and 7.4% of what those flights ran. Drawing does not have to be repeated byte for byte, since the graphics card has its own way of it, and neither does loading: the readers in `src/engine/data` are compared with the original's memory instead.
+**How far it is.** The game's own code is 2,331 functions, 590,789 bytes (`0x401000` to `0x4ABA10`); the rest of the executable is the C library and MFC. Two flights through all 23 missions, one in software and one in Direct3D, entered 800 of them, 287,630 bytes, so a campaign needs about half. The 42 replacements so far stand for 27,779 bytes, 4.7% of all and 9.2% of what those flights ran. Drawing does not have to be repeated byte for byte, since the graphics card has its own way of it, and neither does loading: the readers in `src/engine/data` are compared with the original's memory instead.
 
 **Milestones:**
 
-1. **Fly through any of the 23 worlds**: the terrain, the sky, what stands in them, and the ship with the game's own flight model, from the player's files, on the graphics card. Done on 23 December; doors and moving ground, what one picks up, and [texture packs](textures.md) are still to come.
+1. **Fly through any of the 23 worlds**: the terrain, the sky, what stands in them, and the ship with the game's own flight model, from the player's files, on the graphics card. Done on 23 December, with doors and ground that moves; what one picks up and [texture packs](textures.md) are still to come.
 2. **Mission 1 from start to finish**: enemies, weapons, objectives, E.V.E., sound, winning and losing.
 3. **The campaign**: all 23 missions, films, saves.
 4. **Multiplayer**, with the [netcode](#phase-3-modernise-started).

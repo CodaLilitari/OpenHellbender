@@ -20,7 +20,7 @@ yet; the base was always there, in the fog. ([How the pictures were taken](scree
 
 - **All 23 missions' worlds**, from **New game > Begin at**: ground, boxes, caves, buildings,
   sky, fog, stars, rain, snow and lightning, lamps that light the caves and blink,
-  textures that move.
+  textures that move, and ground that does: waves, lifts, gates.
 - **The ship flies as the original's**, to the last bit of its numbers, and stops at walls
   as it did. From the ship, or from behind it (`O`).
 - **Keys, mouse and controller**, as in the recompiled game: the arrows, `X` and `Z` for the
@@ -29,9 +29,8 @@ yet; the base was always there, in the fog. ([How the pictures were taken](scree
   window, full screen (`Alt+Enter` or `F11`), smooth edges with up to 8 samples, and
   light worked out for each pixel.
 
-**Missing**, in the order it is likely to come: doors and ground that moves, what one picks
-up, texture packs, enemies, weapons, the cockpit, sound, objectives, saves, films,
-multiplayer.
+**Missing**, in the order it is likely to come: texture packs, what one picks up, weapons (which
+open the doors), enemies, the cockpit, sound, objectives, saves, films, multiplayer.
 
 ## Build and run
 
@@ -102,6 +101,19 @@ was, eight ways to where its corners want to be, and it slides along what they h
 answers a stack's leftovers have a say when a way goes along a plane (level flight over level
 ground, say). There ours finds nothing, and in the recompiled game the original's code answers.
 
+### What moves
+
+`engine/world/quakes.c` is the original's `0x4122A0`: ground, caves and boxes that rise and fall, in
+a file of their own for each level (`DATA\*.QKE`). A ground quake moves a rectangle of the map's
+corners between two heights, each corner on its own way: waves on water are hundreds of them, one for
+each corner. A box quake moves one cell's box: a door, a lift, a gate. Some go for ever; others
+wait for a shot, for an objective, or for another quake with a number, so that a switch opens
+a door and shows by its colour whether it is open.
+
+The world counts how often each patch of 16 × 16 cells has changed, and `draw.c` makes a patch's faces
+again when it is in sight and its count is not the one that it knows. The collisions look at the
+same heights, so there is nothing to tell them.
+
 ### Light
 
 A face has the sun's light by the way it looks, or only what is everywhere where the level's files
@@ -120,6 +132,8 @@ a list of the lamps that reach each cell, with the edge as soft as the original'
   reference flights with the same data, and so do 120 random steps in two missions.
 - **The collisions:** 5.2 million random ways in all 23 missions, 286,000 of which hit something: the
   original's 14 numbers every time (`tools/test_traces.py`). 7% were ones where its stack answers.
+- **What moves:** 1,849 quakes in all 23 missions, for 103,500 steps with random shots among them: the
+  same map, quakes and sounds as the original's after each ([replacements.md](replacements.md#quakes)).
 - **Eleven hours of flight at random** through all worlds (`tools/test_flight.c`): the ship was never
   inside anything.
 - **The pictures**, beside the original's from the same place, at the start of all 23

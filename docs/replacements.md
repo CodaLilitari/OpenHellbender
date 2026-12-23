@@ -98,6 +98,9 @@ At 24 seconds the ship stands on its pad, and the throttle opens at 25. Exit cod
 | `0x4279B0` | The first thing between two places: ground, boxes, caves, buildings | [trace](../src/replace/004279B0_trace.c) | [World checks](#the-world) |
 | `0x4277C0` | Slide along what was hit | [slide](../src/replace/004277C0_slide.c) | [World checks](#the-world) |
 | `0x427280` | Move the ship's cube where nothing is in its way | [ship_collide](../src/replace/00427280_ship_collide.c) | [World checks](#the-world) |
+| `0x4122A0` | Ground, caves and boxes that move: [quakes](#quakes) | [quakes_step](../src/replace/004122A0_quakes_step.c) | [Quake checks](#quakes) |
+| `0x410B80` | What a shot at the ground or a box sets off: doors, switches | [quakes_shot](../src/replace/00410B80_quakes_shot.c) | [Quake checks](#quakes) |
+| `0x410C60` | What an objective sets off | [quakes_objective](../src/replace/00410C60_quakes_objective.c) | [Quake checks](#quakes) |
 | `0x463AA0` | Fly the player's ship for a step | [ship_step](../src/replace/00463AA0_ship_step.c) | [World checks](#the-world) |
 
 ### The world
@@ -117,6 +120,20 @@ its stack, unwritten, and which therefore shows what ran before. 60 random steps
 missions gave the same data in every frame with these nine as with the originals. And for `trace`,
 5.2 million random ways in all 23 missions had the same answer, all 14 numbers of it
 (`tools/test_traces.py`, on a build with `-DHELLBENDER_TEST_TRACES=ON`).
+
+### Quakes
+
+The original's word for ground, caves and boxes that rise and fall: doors, lifts, switches, waves.
+The engine's `src/engine/world/quakes.c` is all of it, and [our own program](standalone.md#what-moves)
+uses it too. The three replacements hand it the original's records, and put back what has
+changed; the sounds, a switch's textures and the explosion of a box that breaks are the
+original's calls still.
+
+Checked by `tools/test_quakes.py`, on a build with `-DHELLBENDER_TEST_QUAKES=ON`: as each of the 23
+missions begins, the original's functions and these move its 1,849 quakes, from the same memory,
+three times for 1,500 steps of random length, with 18,244 random shots, objectives and places of
+the ship among them. After each of the 103,500 steps the map, the quakes and the sounds that they
+had begun were the same.
 
 ## Repairs
 

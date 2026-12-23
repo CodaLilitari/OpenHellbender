@@ -14,6 +14,8 @@ All notable changes to this project are documented here. The format follows
   as in 1996 or seven, with light worked out for each pixel. Rain, snow, lightning,
   stars, lamps and moving textures are there; enemies, weapons, the cockpit and sound
   are not. `-DOHB_STANDALONE=ON`, or `tools/build_windows.py --standalone`.
+- **Ground, caves and boxes that move** in our own program: waves, lifts, gates. Doors and
+  switches are there too, and wait for the first shot.
 - **[New menus](docs/usage.md#menus)** (64-bit), for the keyboard, the mouse and a
   controller, in the place of the Windows 95 windows: the title, a new game from
   any of the 23 missions with its briefing, the saves, the settings with a line on
