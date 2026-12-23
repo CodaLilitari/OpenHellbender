@@ -1,10 +1,12 @@
 /*
  * test_world.c - the engine's world (src/engine/world) with a map made up here:
- * heights, what stops a ship and how it slides, lamps, and the ship's flight.
+ * heights, what stops a ship and how it slides, lamps, ground and boxes that
+ * move, and the ship's flight.
  * No game files; ctest runs it (HELLBENDER_GEOMETRY_ONLY).
  */
 #include "collide.h"
 #include "lamps.h"
+#include "quakes.h"
 #include "ship.h"
 
 #include <math.h>
@@ -113,6 +115,76 @@ static void lamps(void) {
     CHECK(lamp.state == OHB_LAMP_ON);
 }
 
+/* A wave; a door that a shot opens; a switch that opens another one, once, and shows it; a box that breaks; one for an objective. */
+#define NAMES(up, down, top, shut) up "\n" down "\n" top "\n" shut "\nNULL\n"
+#define NONE NAMES("NULL", "NULL", "NULL", "NULL")
+static const char k_quakes[] =
+    "-------- Ground Quake Count -------\r\n1\r\n"
+    "------- Ground Quake Entry 1-------\n1\n5120,2560\n50,50,51,50,1\n-1,0,0,0\n0,65536,0,65536,0\n1,1,1,0\n" NONE "!--Additional quake info--\n0\n"
+    "-------- Box Quake Count --------\n5\n"
+    "-------- Box Quake Entry 1 --------\n1\n8960,2560\n60,61,1\n-1,0,0,0\n0,32768,65536,65536,0\n0,0,0,1,1\n" NAMES("UP.WAV", "DOWN.WAV", "OPEN.WAV", "SHUT.WAV")
+    "!--Additional quake info--\n0\n@--Box quake switch info--\n0\nNULL\nNULL\n"
+    "-------- Box Quake Entry 2 --------\n1\n5120,2560\n60,63,1\n-1,0,0,0\n1,65536,0,65536,0\n0,0,0,0,1\n" NONE
+    "!--Additional quake info--\n44\n@--Box quake switch info--\n1\nON.RAW\nOFF.RAW\n"
+    "-------- Box Quake Entry 3 --------\n1\n8960,2560\n60,65,1\n44,0,0,65536\n0,65536,0,65536,0\n2,0,0,0,4\n" NONE
+    "-------- Box Quake Entry 4 --------\n1\n5120,2560\n60,67,1\n3,0,0,0\n0,65536,0,65536,0\n0,0,1,0,1\n" NONE
+    "-------- Box Quake Entry 5 --------\n1\n8960,2560\n60,69,1\n9,0,0,0\n0,65536,0,65536,0\n2,0,0,0,2\n" NONE;
+typedef struct { char said[64]; int lit[8], bursts; const OhbQuake *first; } Heard;
+static void heard(void *who, const char *name, const int32_t at[3]) { (void)at, strncat(((Heard *)who)->said, name, 1); }
+static void faces(void *who, OhbQuake *q, int on) { if (on >= 0) ((Heard *)who)->lit[q - ((Heard *)who)->first] = on + 1; }
+static void burst(void *who, const int32_t at[3]) { (void)at, ((Heard *)who)->bursts++; }
+static void quakes(void) {
+    OhbQuakes q;
+    Heard h = { "", { 0 }, 0, NULL };
+    int which[2];
+    const OhbQuakeHost host = { &h, heard, faces, burst };
+    const OhbEarth e = ohb_earth(&g_t);
+    const int32_t away[3] = { 0, 50 * UNIT, 0 };
+    CHECK(ohb_quakes_read(&q, k_quakes) && q.grounds == 1 && q.boxes == 5);
+    if (q.grounds != 1 || q.boxes != 5) return;
+    h.first = q.box;
+    CHECK(q.box[0].x == 61 && q.box[0].z == 60 && q.box[0].both && q.box[1].is_switch && !strcmp(q.box[1].face[1], "ON.RAW") && q.box[3].breaks);
+    for (int i = 0; i < 5; i++) g_t.box[60][61 + 2 * i].bottom = 10 * 256, g_t.box[60][61 + 2 * i].top = 20 * 256;
+    #define STEPS(n) for (int i = 0; i < (n); i++) ohb_quakes_step(&q, &e, away, UNIT / 64, &host)
+    #define TOP(x) g_t.box[60][x].top
+    STEPS(1 + 32);                                       /* half way up, both corners, and nothing beside them */
+    CHECK(near_to(g_t.ground[50][50].height, 15 * 256, 80) && g_t.ground[50][51].height == g_t.ground[50][50].height && g_t.ground[50][52].height == 10 * 256);
+    STEPS(33);
+    CHECK(near_to(g_t.ground[50][50].height, 20 * 256, 80));
+    STEPS(64);
+    CHECK(near_to(g_t.ground[50][50].height, 10 * 256, 80));
+    CHECK(TOP(61) == 20 * 256 && !h.said[0]);
+    /* The door: up in half a second, a second open, down in one, shut. */
+    ohb_quakes_shot(&q, &e, (const int32_t[3]){ 490 * UNIT, 30 * UNIT, 481 * UNIT }, 0, &host, which);
+    CHECK(which[0] == -1 && which[1] == -1);             /* above it */
+    ohb_quakes_shot(&q, &e, (const int32_t[3]){ 490 * UNIT, 15 * UNIT, 481 * UNIT }, 0, &host, which);
+    CHECK(which[0] == 0 && which[1] == -1 && q.box[0].state == OHB_QUAKE_WAITS);
+    STEPS(1 + 16);                                       /* 15 units in 32 steps, of which the last does what is left */
+    CHECK(near_to(TOP(61), 27 * 256 + 128, 130) && g_t.box[60][61].bottom == TOP(61) - 10 * 256 && !strcmp(h.said, "U"));
+    STEPS(20);
+    CHECK(TOP(61) == 35 * 256 && q.box[0].state == OHB_QUAKE_TOP && !strcmp(h.said, "UO"));
+    STEPS(64 + 64 + 8);
+    CHECK(TOP(61) == 20 * 256 && q.box[0].state == OHB_QUAKE_STILL && q.box[0].on && !strcmp(h.said, "UODS"));
+    /* The switch stays where it is, and a second later the one with its number goes up for good. */
+    ohb_quakes_shot(&q, &e, (const int32_t[3]){ 505 * UNIT, 15 * UNIT, 481 * UNIT }, 5, &host, which);
+    CHECK(which[0] == 1);
+    STEPS(4);
+    CHECK(TOP(63) == 20 * 256 && q.box[2].state == OHB_QUAKE_WAITS && q.box[1].watches == 2 && h.lit[1] == 1);
+    STEPS(64 + 70);
+    CHECK(TOP(65) == 35 * 256 && !q.box[2].on && h.lit[1] == 2 && h.lit[2] == 2);
+    /* Only the third weapon breaks the box. */
+    ohb_quakes_shot(&q, &e, (const int32_t[3]){ 540 * UNIT, 15 * UNIT, 481 * UNIT }, 2, &host, which);
+    CHECK(which[0] == -1 && !h.bursts);
+    ohb_quakes_shot(&q, &e, (const int32_t[3]){ 540 * UNIT, 15 * UNIT, 481 * UNIT }, 3, &host, which);
+    CHECK(which[0] == 3 && h.bursts == 1 && !TOP(67) && !g_t.box[60][67].bottom && !q.box[3].on);
+    ohb_quakes_objective(&q, 8);
+    CHECK(q.box[4].state == OHB_QUAKE_STILL);
+    ohb_quakes_objective(&q, 9);
+    STEPS(70);
+    CHECK(TOP(69) == 35 * 256);
+    ohb_quakes_free(&q);
+}
+
 static void flight(void) {
     OhbShip s;
     OhbControls c = { { 0 }, 0, 0, 0, 1, 0, 1, 1 };
@@ -130,7 +202,7 @@ static void flight(void) {
 
 int main(void) {
     make();
-    heights(), hits(), slides(), lamps(), flight();
+    heights(), hits(), slides(), lamps(), quakes(), flight();
     puts(g_failed ? "world: FAILED" : "world: ok");
     return g_failed;
 }
