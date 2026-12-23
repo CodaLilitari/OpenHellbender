@@ -10,7 +10,8 @@
  * OHB_WILD=SEED makes sure that there is something to compare: every now and
  * then the player has another weapon, more or less energy, another target, and
  * is somewhere else, in front of something, or keeps to it for a while; and the
- * objective is a guardian, where there is one. OHB_BOTH_FROM=N leaves the missions
+ * objective is a guardian, where there is one, and with OHB_WILD_KIND=52 the one he
+ * keeps to is always of that kind. OHB_BOTH_FROM=N leaves the missions
  * before number N alone, the first being 1.
  *
  * Where the original itself takes what nobody has written, there is nothing to
@@ -22,6 +23,7 @@
 #include <string.h>
 #include <sys/mman.h>
 #include "../src/replace/replace.h"
+#include "../src/replace/ground_guest.h"
 #include "../src/engine/battle/doings.h"
 #include "../src/engine/flight/ship.h"
 
@@ -154,13 +156,13 @@ static int there(void) {                                 /* in a mission that co
     return MEM32(0x611C18u) + 1u >= from;
 }
 
-/* Things of kinds 56 and 58 that have come too close to turn, and one of 58 that is not as close as it means to be: where it flies then, or
- * how, the original leaves to what is on the stack (docs/replacements.md, 0x40BB00). */
+/* Things of kinds 56, 58 and 59 that have come too close to turn, and one of 58 that is not as close as it means to be: where it flies then,
+ * or how, the original leaves to what is on the stack (docs/replacements.md, 0x40BB00). */
 static int left_to_chance(uint32_t va) {
     if (va != 0x40BB00u && va != 0x497050u && va != 0x4976D0u) return 0;
     const OhbActor *a = (const OhbActor *)ADDR(MEM32(g_esp + 4u));
     const OhbActorType *t = (const OhbActorType *)ADDR(MEM32(0x500748u) + (uint32_t)sizeof(OhbActorType) * (uint32_t)a->type);
-    if (t->kind != 56 && t->kind != 58) return 0;
+    if (t->kind != 56 && t->kind != 58 && t->kind != 59) return 0;
     if (a->state == 2000 || (a->state == 200 && ohb_doing_too_tight(a, t, t->turn))) return 1;
     return t->kind == 58 && a->state == 2002 && (a->least != a->state || (int32_t)((uint32_t)t->turns_at << 16) <= a->far);
 }
@@ -174,6 +176,11 @@ int ohb_both(uint32_t va, void (*lifted)(void)) {
     if (replay_heap_lists(NULL, 0) > sizeof lists) return 0;
     if (left_to_chance(va)) { g_n[who].chance++; return 0; }
     inside = 1, g_list = who;
+    char what[96] = "";                                  /* which of the things it is */
+    if (va == 0x40BB00u) {
+        const OhbActor *a = (const OhbActor *)ADDR(MEM32(g_esp + 4u));
+        snprintf(what, sizeof what, ", kind %d in state %d, timer %d, point %d, onward %d", MEM32(MEM32(0x500748u) + (uint32_t)sizeof(OhbActorType) * (uint32_t)a->type + 0xCu), a->state, a->timer, a->point, a->onward);
+    }
     const Registers before = registers();
     const uint32_t above = before.sp + 4u, own = 4u * g_n[who].arguments;
     g_n[who].calls++;
@@ -197,6 +204,7 @@ int ohb_both(uint32_t va, void (*lifted)(void)) {
             if (is != was) said++, fprintf(stderr, "    0 esp+%X: %08X, the original %08X, before %08X\n", k + 4u, is, was, then);
         }
     }
+    if (bad && what[0]) fprintf(stderr, "[both] %06X, call %lu%s\n", va, g_n[who].calls, what);
     g_n[who].bad += bad != 0, g_n[who].moved += moved != 0;
     const unsigned long n = g_n[who].calls;
     if (n % 2000 == 0) __gcov_dump(), __gcov_reset();      /* which lines of ours have run, in a build with --coverage */
@@ -217,11 +225,22 @@ static int32_t about(int32_t most) { return (int32_t)(rnd() % (2u * (uint32_t)mo
 
 static uint32_t thing(uint32_t i) { return MEM32(0x50074Cu) + 0x194u * i; }
 static uint32_t kind(uint32_t i) { return MEM32(MEM32(0x500748u) + 0x298u * MEM32(thing(i) + 0x18u) + 0xCu); }
-/* One of those that are left. Half of the time every kind is as likely as another, so that one meets the few of a kind too. */
+/* One of those that are left. Half of the time every kind is as likely as another, so that one meets the few of a kind too. With OHB_WILD_KIND
+ * it is always one of that kind, and it is there again when the last of them has gone. */
+static uint32_t only(void) {
+    static uint32_t one = 1000;
+    if (one == 1000) one = getenv("OHB_WILD_KIND") ? (uint32_t)atoi(getenv("OHB_WILD_KIND")) : 999u;
+    return one;
+}
 static uint32_t somebody(void) {
     const uint32_t n = MEM32(0x781848u);
     uint32_t i = 0, kinds = 0;
     uint8_t there_is[256] = { 0 };
+    if (only() < 999) {
+        uint32_t gone = n;
+        for (uint32_t k = 0, from = rnd() % n; k < n; k++) if (kind(i = (from + k) % n) == only()) { if ((int32_t)MEM32(thing(i) + 0x1Cu) > 0) return i; gone = i; }
+        if (gone < n) { OhbActor *a = (OhbActor *)ADDR(thing(gone)); a->toughness = a->whole, a->state = 0; return gone; }
+    }
     for (int k = 0; k < 40; k++) if ((int32_t)MEM32(thing(i = rnd() % n) + 0x1Cu) > 0) break;
     if (rnd() % 2) return i;
     for (uint32_t k = 0; k < n; k++) if ((int32_t)MEM32(thing(k) + 0x1Cu) > 0 && kind(k) < 256 && !there_is[kind(k)]) there_is[kind(k)] = 1, kinds++;
@@ -234,12 +253,22 @@ static uint32_t somebody(void) {
 static void elsewhere(uint32_t to) {
     const uint32_t t = thing(to);
     static const int32_t near[] = { 0x18000, 0x40000, 0x80000, 0x100000, 0x200000 };
-    const int32_t far = near[rnd() % 5], angle[3] = { about(0x1800), rnd() % 3 ? 0 : about(0x8000), about(0x8000) };
+    const OhbHeights h = guest_heights();
+    const int under = (int32_t)MEM32(t + 4u) < 0;        /* in the caves, where the rock is not far, and he has to have room */
     OhbShip s;
-    ohb_ship_place(&s, (const int32_t *)ADDR(t), angle);
-    for (int i = 0; i < 3; i++) s.at[i] = (int32_t)MEM32(t + 4u * (uint32_t)i) - (int32_t)((int64_t)s.axis[i][2] * far >> 16);
-    if (rnd() % 3 == 0) for (int i = 0; i < 3; i++) s.at[i] += about(0x20000);
-    if (MEM32(0x5125E4u) != 1u && s.at[1] < 0x20000) s.at[1] = 0x20000 + (int32_t)(rnd() % 0x80000);
+    for (int k = 0; k < 20; k++) {
+        const int32_t far = near[rnd() % 5], angle[3] = { under ? about(0x400) : about(0x1800), rnd() % 3 ? 0 : about(0x8000), about(0x8000) };
+        ohb_ship_place(&s, (const int32_t *)ADDR(t), angle);
+        for (int i = 0; i < 3; i++) s.at[i] = (int32_t)MEM32(t + 4u * (uint32_t)i) - (int32_t)((int64_t)s.axis[i][2] * far >> 16);
+        if (rnd() % 3 == 0) for (int i = 0; i < 3; i++) s.at[i] += about(0x20000);
+        if (!under) { if (s.at[1] < 0x20000) s.at[1] = 0x20000 + (int32_t)(rnd() % 0x80000); break; }
+        const int32_t low = ohb_below(&h, s.at[0], s.at[1], s.at[2]) + 0x18000, high = ohb_above(&h, s.at[0], s.at[1], s.at[2]) - 0x18000;
+        if (low > high || low > -0x18000) continue;
+        if (s.at[1] < low) s.at[1] = low;
+        if (s.at[1] > high) s.at[1] = high;
+        if (s.at[1] > -0x18000) s.at[1] = -0x18000;
+        break;
+    }
     memcpy((void *)ADDR(0x5B3830u), s.at, sizeof s.at + sizeof s.angle);
     memcpy((void *)ADDR(0x5B384Cu), s.axis, sizeof s.axis);
     memcpy((void *)ADDR(0x62D5E8u), s.attitude, sizeof s.attitude);
@@ -252,6 +281,7 @@ static void does_something_else(uint32_t i) {
         { 63, 3, { 200, 201, 3000 } }, { 64, 3, { 200, 201, 2000 } }, { 60, 1, { 2007 } } };
     OhbActor *a = (OhbActor *)ADDR(thing(i));
     const OhbActorType *t = (const OhbActorType *)ADDR(MEM32(0x500748u) + (uint32_t)sizeof *t * (uint32_t)a->type);
+    if (!a->state) return;                               /* it has not begun yet, and a fighter notes then how fast its bolts are */
     for (size_t k = 0; k < sizeof can / sizeof *can; k++) if (can[k].kind == t->kind) a->state = can[k].state[rnd() % can[k].states];
     a->timer = (int32_t)(rnd() % 3 ? rnd() % 0x48000u : 0x1E0000u - rnd() % 0x8000u);
     if (rnd() % 4 == 0) a->least = a->toughness + 1;
@@ -281,8 +311,8 @@ static void wild(void) {
     MEM32(0x5125C8u) = MEM32(0x5125CCu) = MEM32(0x512720u) = 0;   /* nothing ends the mission: neither won nor failed */
     static uint32_t with, stays;                         /* now and then he keeps to one of the things for some time */
     static int mortal;                                   /* mostly nothing can happen to him, but now and then he has hardly anything left */
-    if (mortal) mortal--;
-    else MEM32(0x5B39ECu) = 0x10000;
+    if (mortal && (int32_t)MEM32(0x512618u) < 0x10000) mortal--;
+    else MEM32(0x5B39ECu) = 0x10000, mortal = 0;         /* and a second after he has lost his ship he has it again */
     if (rnd() % 600 == 0) mortal = 200, MEM32(0x5B39ECu) = 1u + rnd() % 0x2000u;
     if (rnd() % 12 == 0) {
         const uint32_t w = weapons[rnd() % (rnd() % 4 ? 12 : 14)];
@@ -292,11 +322,13 @@ static void wild(void) {
     if (rnd() % 20 == 0) MEM32(0x62D63Cu) = energies[rnd() % 5];
     if (rnd() % 16 == 0 && MEM32(0x781848u)) MEM32(0x50E6FCu) = rnd() % 5 ? rnd() % MEM32(0x781848u) : 0xFFFFFFFFu;
     if (MEM32(0x50074Cu) && MEM32(0x781848u)) {
-        if (rnd() % 1000 == 0) with = somebody(), stays = 1200;
+        if (rnd() % 1000 == 0 || (!stays && only() < 999)) with = somebody(), stays = 1200;
         if (with >= MEM32(0x781848u) || (int32_t)MEM32(thing(with) + 0x1Cu) <= 0) stays = 0;
         if (stays) {
             if (stays-- % 64 == 0) elsewhere(with);
-            if (rnd() % 150 == 0) does_something_else(with);
+            if (only() < 999) for (uint32_t i = 0; i < MEM32(0x6283ACu); i++)   /* and a guardian is there */
+                if (MEM32(0x62514Cu + 0x100u * i) == 5u && MEM32(0x6251FCu + 0x100u * i) == with) MEM32(0x6283BCu) = i, MEM32(0x6251A8u + 0x100u * i) = 0;
+            if (rnd() % (only() < 999 ? 60 : 150) == 0) does_something_else(with);
         }
         else if (rnd() % 90 == 0) elsewhere(somebody());
     }

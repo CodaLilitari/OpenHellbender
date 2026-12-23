@@ -215,7 +215,8 @@ python3 tools/test_both.py build-both/hellbender /path/to/hellbender 476AC0,4779
 
 It flies about at random in each mission and shoots, and so that there is something to compare, it gives
 the ship another weapon, other energies, another target, or puts it in front of one of the things
-every now and then. The build counts too which lines of the engine have run (`gcov`), so what no
+every now and then, and some of those into a state that takes long to come by itself. With `OHB_WILD_KIND=52` it stays near things of
+that [kind](things.md). The build counts too which lines of the engine have run (`gcov`), so what no
 comparison has seen yet can be looked up.
 
 **Checked:**
@@ -225,8 +226,8 @@ comparison has seen yet can be looked up.
   frame (`0x401ED0`, `0x424EC0`, `0x4649F0`, `0x476AC0`, `0x4777C0`, `0x4779B0`, `0x479480`, `0x479670`, `0x47B700`,
   `0x47DAE0`, `0x47ED50`), a hit from one of the things (`0x4653A0`), a new ship (`0x426E90`) and the two energy
   keys. The rest are called by these.
-- 769 of the 787 lines of `src/engine/battle` have run in such a comparison. The 18 others are for a thing
-  that can only be hit at certain corners of its model, which no mission has, and for the flashes of
+- 800 of the 811 lines of `actors.c`, `blasts.c`, `player.c`, `shots.c` and `weapons.c` have run in such a comparison. The
+  others are for a thing that can only be hit at certain corners of its model, which no mission has, and for the flashes of
   a fighter that burns as it falls.
 - The scripts of [the hand-off](handoff.md#the-64-bit-program-on-windows-21-and-22-december-2026) end with the data that they had, on
   Linux and Windows, and every picture of the sweep of the 23 missions is the same. Its log differs in 9,873 of
@@ -245,10 +246,20 @@ Ours is not what the original does in two places, where it takes numbers from it
 - **Steering** (`0x4944C0`) wants to look at the ground a frame ahead, but works out how fast the thing goes in the world only
   further down. What it finds there is how another thing went, or an address, or no number at all; then it takes the ground's height
   from the map's edge ([found on 21 December](handoff.md#sdl3-and-64-bits-on-linux-21-december-2026)). Ours looks where
-  the thing is. It only matters to one that wants to go lower than the ground lets it.
-- **Kinds 56 and 58**, when they are too close to turn, fly away from a place that is not set. Ours is him.
+  the thing is, and so does the original's in the comparison, which clears those words. It only matters to one that wants to go
+  lower than the ground lets it.
+- **Kinds 56, 58 and 59**, when they are too close to turn, fly away from a place that is not set, or look at one. Ours is
+  him.
 
-**Checked:** @@@
+**Checked:**
+
+- Every call of `0x40BB00`, of `0x475D70` and of `0x495DE0` in all 23 missions, a minute in each, above the ground and in the
+  caves: 1,088,000 calls, 716,774 of which did something, and not one byte otherwise. 625 more were
+  left to chance, as above.
+- 18 more minutes, each of them near things of one of the rarer kinds, the guardians of SHIP and SHIP2 among them
+  (`OHB_WILD_KIND`): 349,000 calls of `0x40BB00`, and again not a byte.
+- 752 of the 755 lines of `doings.c`, `gunners.c`, `pilots.c`, `fighters.c`, `lurkers.c`, `swarm.c` and `walkers.c` have run in such a
+  comparison. Two of the others are for one that travels along a path on the ground, which no mission has.
 
 ## Repairs
 
@@ -257,7 +268,6 @@ A repair is written like a replacement, but it changes what the original does, w
 | Address | Name | Repair | Checked by |
 | --- | --- | --- | --- |
 | `0x489C10` | `texture_size_load`: one size of a texture into the renderer's memory | [`00489C10_texture_size_load.c`](../src/replace/00489C10_texture_size_load.c) gives 58 textures the level's palette for one that is not theirs: [two hidden photographs](textures.md#two-hidden-photographs), the power cans, two more | `tools/test_own_colours.py`. In the game's data only those textures' average colours differ, in their records (`+0x48` from `0x5D29F0`) and in the level's own list of them (from `0x75ACE0`): 1 byte in mission 1, 97 in mission 6. The reference flights' pictures are the same, and their data hashes changed ([handoff](handoff.md)); with `OHB_LIFTED=489C10` they are the old ones |
-
 | `0x4763D0` | `caves_mapped`: which cells of the caves one can fly through | [`004763D0_caves_mapped.c`](../src/replace/004763D0_caves_mapped.c) clears the map at `0x6210D0` for each level. The original clears the one at `0x61D0C0` twice instead, and mixes a level's cells with those of the levels before it, so that [the swarm](things.md#the-swarm-0x4999a0) loses its way. A mission that is the first since the program was started is as it was: the same map, and the same game | Ours without the clearing against the original's memory in all 23 levels, one after the other: the same 16,384 cells in each |
 
 ## Widescreen hooks

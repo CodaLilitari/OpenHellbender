@@ -77,7 +77,7 @@ def main():
             bad += wrong
         print(mission, '; '.join('%s: %d calls, %d that did something, %d BAD, %d left to chance' % ((va,) + n) for va, n in found.items()), flush=True)
         if any(n[2] for n in found.values()):
-            print('\n'.join([l for l in text.splitlines() if '[both]' in l or l.startswith('    0')][:80]))
+            print('\n'.join([l for l in text.splitlines() if ('[both]' in l and not l.endswith('left to chance')) or l.startswith('    0')][:80]))
     never = [va for va in names if not total[va]]
     print('both: %s' % ('FAILED' if bad else 'nobody called ' + ', '.join(never) if never else 'ok'))
     return 1 if bad or never else 0
