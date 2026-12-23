@@ -1,24 +1,33 @@
 /*
  * bot.h - a pilot for a fight of several (match.h) who is a program: for
- * practice, and for the tests. He asks for what a player could ask for, and
- * goes by what flies and stands about him; whoever is cloaked he does not see.
- * In a mission flown together he goes straight for what he is to do next, and
- * so gets no farther than to the first cave.
+ * practice, for company in a mission, and for the tests. He asks for what a
+ * player could ask for, and goes by what flies and stands about him; whoever is
+ * cloaked he does not see. In caves he finds his way (../world/ways.h), and
+ * shoots at what opens a door that is in it.
  */
 #ifndef OHB_BOT_H
 #define OHB_BOT_H
 
 #include "match.h"
+#include "../world/ways.h"
 
 typedef struct {
     uint32_t chance;                                     /* not 0: where his begin */
     int32_t  skill;                                      /* 0 to 3 */
-    int32_t  after, since;                               /* whom he is after, or -1, and for how many steps */
+    int32_t  after, since;                               /* whom he is after, a pilot, or in a mission one of the things; or -1; and for how many steps */
+    int32_t  sees;                                       /* nothing is between them */
     int32_t  veers, veer[2];                             /* so many steps more he flies off that way */
     float    aim[2];                                     /* how far off he aims just now */
+    int32_t  next[3], waits, opens;                      /* where he flies to on his way; that he has to stop before that; and that he has to shoot there */
+    int32_t  close;                                      /* there is little room about him, or on his way */
+    OhbDoor  door;                                       /* what he wants open, and is about to open: */
+    int32_t  tries;                                      /* for so many looks */
+    int32_t  was[3], stuck;                              /* where he was a while ago, and for how long he has hardly moved */
+    int32_t  lost;                                       /* ... and has known no way */
 } OhbBot;
 
 void   ohb_bot_begin(OhbBot *bot, uint32_t chance, int32_t skill);
-OhbAsk ohb_bot_asks(OhbBot *bot, const OhbFlight *f, int pilot);
+/* With: whom he stays with in a mission flown together, a player; or -1: he goes for what there is to do himself. Without ways he flies straight for everything. */
+OhbAsk ohb_bot_asks(OhbBot *bot, OhbWays *ways, const OhbFlight *f, int pilot, int with);
 
 #endif

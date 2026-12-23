@@ -539,7 +539,7 @@ int main(int argc, char **argv) {
     ohb_input_end(&a.input);
     SDL_DestroyWindow(a.window);
     if (a.card) SDL_DestroyGPUDevice(a.card);
-    app_land(&a), ohb_party_end(&a.party);
+    app_land(&a), ohb_party_end(&a.party), ohb_ways_end(a.ways);
     ohb_host_end(&a.host);
     ohb_pod_close(&a.game), ohb_pod_close(&a.startup);
     SDL_Quit();

@@ -66,7 +66,8 @@ typedef struct {
     int           tracks, scores;                        /* whom the arrow points to, or -1: whoever is nearest; and the list stays there */
     int           talks;                                 /* he is typing a line to the others: */
     char          says[OHB_LINE];
-    OhbBot        hand;                                  /* a program's, that flies for him (--autopilot) */
+    OhbBot        hand;                                  /* a program's, that flies for him (--autopilot), */
+    OhbWays      *ways;                                  /* and what it knows of the ways there */
     OhbCinema     cinema;                                /* the game flies by itself, while there is one */
     OhbShown      shown;                                 /* what is seen of it all */
     int           flying, quit;                          /* a world is there */

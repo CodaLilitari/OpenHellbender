@@ -1,6 +1,7 @@
 /* session.c - see session.h */
 #include "session.h"
 #include "pack.h"
+#include "../math/way.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -176,7 +177,7 @@ static uint32_t tries(OhbSession *s, OhbFlight *f) {
     ohb_match_keep(f, OHB_SAME_BYTES, was, size);
     for (int i = 0; i < OHB_PILOTS; i++) ohb_bot_begin(&bot[i], 1996 + (uint32_t)i, 3);
     for (int n = 0; n < 2 * OHB_STEPS; n++) {
-        for (int i = 0; i < OHB_PILOTS; i++) ask[i] = f->scene->pilot[i].here ? ohb_bot_asks(&bot[i], f, i) : ask[i], ask[i].here = (uint8_t)(1 + i);
+        for (int i = 0; i < OHB_PILOTS; i++) ask[i] = f->scene->pilot[i].here ? ohb_bot_asks(&bot[i], NULL, f, i, -1) : ask[i], ask[i].here = (uint8_t)(1 + i);
         ohb_match_step(f, ask);
     }
     sum = sum * 31 + sum_of(s, f);
@@ -188,6 +189,14 @@ static void sums(OhbSession *s) {
     const uint32_t k = s->settled / OHB_STEPS % 8;
     s->sum[k] = sum_of(s, &s->truth), s->sum_of[k] = s->settled;
 }
+/* The nearest to that one of the players who fly, or -1. */
+static int player_by(const OhbSession *s, int pilot) {
+    const OhbSeveral *m = &s->truth.several;
+    int best = -1;
+    for (int i = 0; i < OHB_PILOTS; i++) if (s->seat[i].of == OHB_SEAT_PLAYER && ohb_flies(&s->truth.scene->battle, i) &&
+                                             (best < 0 || ohb_far(m->ship[pilot].at, m->ship[i].at) < ohb_far(m->ship[pilot].at, m->ship[best].at))) best = i;
+    return best;
+}
 static void settle(OhbSession *s, OhbAsk mine) {
     const uint32_t step = s->settled + 1;
     OhbAsk *all = s->sure[step % OHB_PAST];
@@ -196,7 +205,7 @@ static void settle(OhbSession *s, OhbAsk mine) {
         OhbLine *l = &s->line[i];
         memset(&all[i], 0, sizeof all[i]);
         if (i == s->me) all[i] = mine;
-        else if (seat->of == OHB_SEAT_BOT) all[i] = ohb_bot_asks(&s->bot[i], &s->truth, i);
+        else if (seat->of == OHB_SEAT_BOT) all[i] = ohb_bot_asks(&s->bot[i], s->ways, &s->truth, i, player_by(s, i));
         else if (seat->of == OHB_SEAT_PLAYER && l->settled && l->newest) all[i] = his(l, step);
         else continue;
         seat->flies = 1, all[i].here = card(seat);
@@ -790,6 +799,7 @@ void ohb_session_end(OhbSession *s, const char *why) {
         free(l->state), l->state = NULL, l->used = 0;
     }
     free(s->state), free(s->room), s->state = s->room = NULL, s->room_size = 0;
+    ohb_ways_end(s->ways), s->ways = NULL;
     s->phase = OHB_GONE;
 }
 void ohb_session_set(OhbSession *s, const OhbSetUp *set) {
@@ -820,6 +830,7 @@ int ohb_session_start(OhbSession *s) {
     if (!s->host.begin(s->host.ctx, s->set.level, &s->rules, both)) return 0;
     s->fight++, s->phase = OHB_FIGHTS, s->settled = s->have = 0, s->step = 1, s->clock = s->now;
     memset(s->is_sure, 0, sizeof s->is_sure), memset(s->sure, 0, sizeof s->sure), memset(s->sum_of, 0, sizeof s->sum_of);
+    if (!s->ways) s->ways = ohb_ways_new();              /* without memory they fly straight for everything */
     s->fresh = tries(s, &s->truth);
     ohb_match_look(&s->truth, s->me);
     for (int i = 0; i < OHB_PILOTS; i++) {

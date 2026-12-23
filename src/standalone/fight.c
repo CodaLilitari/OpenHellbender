@@ -54,6 +54,7 @@ static void begins(App *a) {
     app_land(a);
     a->party.fresh = 0, a->now = ohb_party_flight(&a->party), a->tracks = -1, a->scores = a->tells = 0, a->host.lobby.gives_up = 0;
     SDL_zeroa(a->tag);
+    ohb_ways_end(a->ways), a->ways = a->args.autopilot ? ohb_ways_new() : NULL;
     if (!app_lay_out(a)) { SDL_Log("%s: %s", a->party.session.set.level, SDL_GetError()), ohb_party_leave(&a->party); return; }
     ohb_audio_level(a->audio, a->now->world);
 }
@@ -63,7 +64,7 @@ static void ends(App *a) { a->talks = 0, app_land(a); }
 static OhbAsk asks(App *a, uint64_t *asked) {
     OhbControls c = { .level = a->input.level, .boost = 1 };
     OhbTriggers t = { 0 };
-    if (a->args.autopilot && ohb_party_fights(&a->party) && me(a) >= 0) return ohb_bot_asks(&a->hand, a->now, me(a));
+    if (a->args.autopilot && ohb_party_fights(&a->party) && me(a) >= 0) return ohb_bot_asks(&a->hand, a->ways, a->now, me(a), -1);
     if (!a->window) t = app_held(a, &c, (float)a->now->several.steps / STEPS);
     else if (!a->away && !a->talks && !ohb_menu_is_open(&a->menu)) t = app_hands(a, &c, asked);
     app_eve(a, &c, &t);

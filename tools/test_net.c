@@ -132,7 +132,7 @@ static void looks(int n) {
     }
     for (int i = ohb_session_due(s, clock_of(m)); i-- > 0;) {
         const OhbFlight *f = ohb_session_flight(s);
-        ohb_session_fly(s, s->me >= 0 && s->phase == OHB_FIGHTS && f->scene->pilot[s->me].here ? ohb_bot_asks(&m->hand, f, s->me) : (OhbAsk){ 0 });
+        ohb_session_fly(s, s->me >= 0 && s->phase == OHB_FIGHTS && f->scene->pilot[s->me].here ? ohb_bot_asks(&m->hand, NULL, f, s->me, -1) : (OhbAsk){ 0 });
     }
     ohb_session_tell(s, clock_of(m));
     for (int i = 0; i < OHB_PILOTS && !s->hosts && s->phase == OHB_FIGHTS; i++) {
@@ -292,7 +292,7 @@ static void states(OhbSides sides) {
     }
     for (int i = 0; i < OHB_PILOTS; i++) ohb_bot_begin(&bot[i], 5 + (uint32_t)i, 3);
     for (int n = 0; n < 600; n++) {
-        for (int i = 0; i < OHB_PILOTS; i++) ask[i] = s[0].pilot[i].here ? ohb_bot_asks(&bot[i], &f[0], i) : (OhbAsk){ 0 }, ask[i].here = (uint8_t)(1 + i);
+        for (int i = 0; i < OHB_PILOTS; i++) ask[i] = s[0].pilot[i].here ? ohb_bot_asks(&bot[i], NULL, &f[0], i, -1) : (OhbAsk){ 0 }, ask[i].here = (uint8_t)(1 + i);
         ohb_match_step(&f[0], ask);
         if (n < 200 || n % 2) continue;
         const size_t size = ohb_match_keep(&f[0], OHB_SAME_FLIGHT, bytes, sizeof bytes);
@@ -395,7 +395,7 @@ int main(int argc, char **argv) {
     /* Packets that were damaged count as lost. */
     g_damage = 50, run(g_seconds), g_damage = 0, run(3), same(flying);
     /* If one of them does not fly the same any more, it is told how the host's flight is. */
-    g_m[5].session.truth.scene->pilot[0].arms.energy ^= 1;
+    g_m[5].session.truth.scene->pilot[0].deaths ^= 1;    /* what does not go away again by itself */
     run(4);
     {
         const OhbSession *a = &g_m[0].session, *b = &g_m[5].session;

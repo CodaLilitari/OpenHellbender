@@ -38,7 +38,7 @@ In this order, which is [Andrei's](roadmap.md):
 1. **[Multiplayer](multiplayer.md)**, in our own program. One can host, join, fight and talk now; [who does what](standalone.md#how-it-is-made) in the code. What is left:
    - **A way in for those whose router does not open one.** It is [asked](multiplayer.md#the-way-in) (NAT-PMP, UPnP), and where it says no it takes a server somewhere that knows both sides and brings them together: where it would run is Andrei's decision.
    - **Bots that find their way through caves**: in `NETLVL2` they fight only who is in the same one, and in the [missions flown together](multiplayer.md#missions-together) there are none yet: they would fly with somebody, and help him.
-     Begun on the branch `ways`, which is not merged: its own handoff says how far it is and what is left.
+     Begun here, on the branch `ways`, and not ready for main: [how far it is and what is left](#bots-that-find-their-way-begun-on-23-december-2026).
 2. **Play both on Andrei's PC**, with him there. Both are built, as above, but before the way out of mission 10 was [mended](replacements.md#repairs). `Build OpenHellbender 64-bit.cmd` in his
    game folder updates both checkouts, builds the recompiled game, and flies the three
    scripts, and the third twice more on the card, all hidden. Look at: the start and
@@ -61,6 +61,41 @@ In this order, which is [Andrei's](roadmap.md):
    functions in the retail executable instead of 9,362, so the catalog, the lift
    and the numbers that quote them all change: a pull request of its own, with
    the replays compared across it.
+
+## Bots that find their way, begun on 23 December 2026
+
+On the branch `ways` only. It builds, CTest's 15 tests pass, and three missions of three minutes ran without a word from the address and undefined behaviour sanitizers. The recompiled game was not built with it.
+
+- **[`src/engine/world/ways.c`](../src/engine/world/ways.c)** knows a level as rooms, below and above the box of each cell, in the caves and on the ground, and which of them a ship of its true size gets through between.
+  It looks once a second, with every door open that a shot opens or that opens by itself, and gives the way from any place to another up to the first door that is shut. For that door it finds the switch, and the place from which both wings can hit it.
+- **[`src/engine/flight/bot.c`](../src/engine/flight/bot.c)** goes by it. In a mission a bot does what there is to do, or stays with a player (`with`) and shoots at what comes near him; in a session it is the player who is nearest.
+  He holds his fire when a friend is before the guns, and asks for another ship when he has known no way for a while.
+- **[`tools/test_bots.c`](../tools/test_bots.c)** flies them through the missions without a window and says how far they get. It is built like `tools/test_campaign.c`. With `ways` it lists where there is no way at the start.
+
+**How far they get**, in twenty minutes at the highest skill:
+
+| | Won | Not won |
+| --- | --- | --- |
+| Four who all go for the objectives | 1, 4, 5, 6, 8, 9, 10, 12, 13, 14, 15, 16, 17, 21, 22 | 2, 3, 7, 11, 18, 19, 20, 23 |
+| One who does, and three who stay with him | 2, 3, 4, 5, 6, 8, 9, 10, 12, 13, 14, 15, 16, 17, 21, 22 | 1, 7, 11, 18, 19, 20, 23 |
+
+A run comes out the same each time, but any change to the bots moves which of 1, 2, 3, 7 and 9 they win. Where they stay:
+
+- **1**: at a switch by the reactor in section 17J (at 68 25 180), which one of them aims at for ever and does not hit. **2**: on the way out of the caves. **3**: before the relay station's message pod.
+- **7**: a third friend is lost after five and a half minutes.
+- **11**: on the way to the Death Ankh, with ship after ship given up. **18**: the docking station with Nyx's support ships. **23**: SHIVA, or the reactor substation before it.
+- **19 and 20**: they lose about twenty ships in the bases under the snow, and the time.
+
+**Left before it can go to main:**
+
+1. The missions above, as far as it is worth it. Giving up ships without end has to stop: a limit in `ohb_bot_asks`, where it asks for another.
+2. Bots in the room before a mission: `bots()` in `src/standalone/lobby.c` takes none there, and the row says nothing of them.
+3. `NETLVL2`, where they have ways now too: not looked at.
+4. Tests: ways and doors on the made-up level, and bots in the made-up mission of `test_net`.
+5. The recompiled game compiles `goals.c`, which has a function more for this: its builds, the short scripts, the sweep and the agent's flights.
+6. The pages that say there are none: [multiplayer.md](multiplayer.md) (twice), standalone.md, the README, the roadmap, the changelog.
+
+A step of a mission with four of them takes 75 to 335 microseconds here, 25 to 235 of that for the bots. A step has 16,667.
 
 ## New menus, 23 December 2026
 

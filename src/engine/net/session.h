@@ -21,7 +21,7 @@
 #include "post.h"
 
 enum { OHB_STEPS = 60 /* in a second */, OHB_PACKET = 1200 /* bytes, at most */, OHB_PAST = 512 /* steps that are remembered */, OHB_AHEAD = 60 /* ... and the most that one flies ahead */,
-       OHB_NAME = 24, OHB_LINE = 120, OHB_FLIGHTS_VERSION = 3 /* another one flies otherwise: they cannot fly together */ };
+       OHB_NAME = 24, OHB_LINE = 120, OHB_FLIGHTS_VERSION = 4 /* another one flies otherwise: they cannot fly together */ };
 
 typedef struct { uint8_t size, is[30]; } OhbAddress;     /* as the program writes them: two are the same when their bytes are */
 
@@ -105,6 +105,7 @@ typedef struct {
     int       again;                                     /* the flight ahead went by something else than what is settled now */
     int       asks_state;                                /* the truth here is another one than the host's: I have asked for his */
     OhbBot    bot[OHB_PILOTS];
+    OhbWays  *ways;                                      /* the host's, for those: through the level's caves */
     OhbOff    off[OHB_PILOTS];
 
     int64_t   clock, now, roster_told;                   /* when the next step is due; what time it is; and when the host has told all who is there */
