@@ -4,7 +4,9 @@ What Direct3D draws on the [graphics card](direct3d.md#on-the-graphics-card)
 (64-bit, `--direct3d` or `--wide`, **Settings > Picture**) can have smoother textures
 than in 1996, and bigger pictures in their place. The game knows nothing of
 it: its own picture, its data and every replay's log are the same with a pack
-and without.
+and without. [OpenHellbender's own program](standalone.md) takes the same packs,
+under **Settings > Picture > Textures** or with `--textures NAME`; it always smooths, so
+that setting has no `game` there.
 
 ## Choosing
 
@@ -20,7 +22,8 @@ game takes the pack [`hd`](#an-hd-pack-in-one-step) if there is one, else
 | a pack's name | Its pictures, and `smooth` for every texture it does not have. |
 
 A pack is a folder of PNG files in `textures`, beside `hellbender-recomp.ini`:
-`textures\my pack\MORBOS01.png`. The menu lists up to twelve. `--textures`
+`textures\my pack\MORBOS01.png`. (Our own program looks beside itself, beside the
+folder it was built in, in the current one, and in the game's.) The menu lists up to twelve. `--textures`
 also takes a path to a folder that is somewhere else.
 
 ## An HD pack in one step

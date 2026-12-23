@@ -134,6 +134,7 @@ if(NOT MSVC)
     src/portable/d3d_log.c
     src/portable/d3d_record.c
     src/portable/wide_panel.c
+    src/portable/pack.c
     src/portable/textures.c
     src/portable/config.c
     src/portable/pad.c

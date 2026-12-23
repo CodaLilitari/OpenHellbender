@@ -15,6 +15,7 @@ enum { R_NONE, R_RESUME, R_CONTINUE, R_NEW, R_SAVE, R_LOAD, R_MULTIPLAYER, R_DEM
 #define TOP (&m->at[m->depth - 1])
 
 #define SINCE "What you did since you last saved is lost."
+#define NO_SAVES "This flight is over then."            /* where nothing can be saved */
 static const struct { OhbDo todo; const char *ask, *why, *yes, *yes_help, *no, *no_help; } k_ask[] = {   /* %s: the save's name */
     { OHB_DO_LEAVE, "Leave this mission?", SINCE, "Leave", "Back to the title.", "Fly on", "Nothing is lost." },
     { OHB_DO_QUIT, "Quit Hellbender?", SINCE, "Quit", "Leave Hellbender.", "Fly on", "Nothing is lost." },
@@ -675,7 +676,7 @@ void ohb_menu_draw(OhbMenu *m, const OhbCanvas *c, double seconds) {
         snprintf(ask, sizeof ask, k_ask[TOP->what].ask, m->asked);
         top = h * 0.30f;
         heading(&p, top, ask);
-        ohb_text(c, OHB_FONT_TEXT, 19 * u, p.l, top + 34 * u, OHB_BONE, k_ask[TOP->what].why);
+        ohb_text(c, OHB_FONT_TEXT, 19 * u, p.l, top + 34 * u, OHB_BONE, has(m, OHB_PART_SAVES) ? k_ask[TOP->what].why : NO_SAVES);
         draw_rows(m, &p, (OhbBox){ p.l, top + 64 * u, 372 * u, 100 * u });
     } else {
         float tall = 0;

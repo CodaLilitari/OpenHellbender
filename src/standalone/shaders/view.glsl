@@ -3,7 +3,7 @@ struct View {
     mat4  clip;                                          /* from places relative to the eye, x right, y up, z ahead */
     vec4  eye;                                           /* x, y, z in 0 to 1024; w: seconds */
     vec4  right, up, ahead;                              /* the eye's own axes; w of the first two: how far the picture's edges are at 1 ahead */
-    vec4  fog;                                           /* its colour; w: how many of the lamps there are */
+    vec4  fog;                                           /* its colour; w: the clouds' picture */
     vec4  reach;                                         /* x: where fog begins, y: how much further it is thick; z, w: the same for the sky */
     vec4  sky;                                           /* x: the clouds' height, y, z: how far they have gone, w: an OhbSky */
     vec4  flash;                                         /* x: how much of all light the lightning gives now; y: 1 for fog by depth, as in 1996,

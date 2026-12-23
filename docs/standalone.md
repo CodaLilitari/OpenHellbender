@@ -28,9 +28,11 @@ yet; the base was always there, in the fog. ([How the pictures were taken](scree
 - **It sees farther**: four times as far as in 1996 at first, up to seven times. Any size of
   window, full screen (`Alt+Enter` or `F11`), smooth edges with up to 8 samples, and
   light worked out for each pixel.
+- **[Texture packs](textures.md)**, the recompiled game's: `hd` is on by itself if it is there. The level
+  begins with the game's textures, and the pack's take their places as they are read.
 
-**Missing**, in the order it is likely to come: texture packs, what one picks up, weapons (which
-open the doors), enemies, the cockpit, sound, objectives, saves, films, multiplayer.
+**Missing**, in the order it is likely to come: weapons (which open the doors), what one picks up,
+enemies, the cockpit, sound, objectives, saves, films, multiplayer.
 
 ## Build and run
 
@@ -58,7 +60,7 @@ beside either. The card needs Vulkan. What is set in the menus stays in
 | --- | --- |
 | `--level NAME` | begin there and not at the title: `MORBOS`, `HOTH2`, `SHIP`, ... |
 | `--size 1920x1080` | the window's size, or the picture's |
-| `--sight 4`, `--antialias 4` | for this run, not the settings' |
+| `--sight 4`, `--antialias 4`, `--textures hd` | for this run, not the settings'; a pack's name or folder, or `smooth` for the game's own textures |
 
 **Without a window**, for tests and pictures: `--shot FILE.png` draws one picture and ends.
 `--run SECONDS` flies first, in steps of a 60th of a second, with `--hold NAME@FROM:FOR` for
@@ -79,14 +81,16 @@ and `src/standalone` flies with the same file.
 | `engine/world` | a level as it is flown through: heights, [collisions](#what-stops-the-ship), faces for the card, lamps, animations, weather |
 | `engine/flight` | the ship's flight, and the view from it |
 | `engine/ui` | the menus |
-| `standalone/draw.c` | the picture, through SDL3's GPU interface (`shaders/`, SPIR-V) |
+| `standalone/draw.c`, `pictures.c` | the picture, through SDL3's GPU interface (`shaders/`, SPIR-V), and its textures |
 | `standalone/input.c`, `host.c`, `main.c` | keys, mouse, controller; settings; the window and its loop |
 
 **A picture.** The map is 128 × 128 cells of 8 units and goes round at its edges. Each 16 × 16
 of them are one buffer of corners, made once, and a corner is 12 bytes; the vertex shader puts
-each cell where it is nearest to the eye. All of a level's textures are one array, and what a
-face has is a number in a table of layers, so an animated texture or a lamp that goes out is
-one changed number. Models are drawn part by part, all of one part at once. The depth is
+each cell where it is nearest to the eye. All of a level's textures are one array, the clouds
+among them, and what a face has is a number in a table of layers, so an animated texture or a
+lamp that goes out is one changed number. With a pack the array has the size of the pack's
+largest picture, up to 1024, or less where all of the level's would not fit into 768 MB; the
+card scales the game's own up into it, and threads read the pack's (`pictures.c`). Models are drawn part by part, all of one part at once. The depth is
 reversed, 1 near and 0 far.
 
 **The steps** are a 60th of a second each, whatever the screen does, and a picture is drawn

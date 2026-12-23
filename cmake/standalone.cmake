@@ -13,7 +13,7 @@ foreach(part data flight math ui world)
   file(GLOB more CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/${part}/*.c")
   list(APPEND OWN_SOURCES ${more})
 endforeach()
-list(APPEND OWN_SOURCES src/portable/ui_sdl.c)
+list(APPEND OWN_SOURCES src/portable/ui_sdl.c src/portable/pack.c)
 ohb_embed(OWN_SOURCES assets/fonts/Michroma-Regular.ttf ohb_font_sign assets/fonts/Barlow-Medium.ttf ohb_font_text)
 
 add_executable(openhellbender ${OWN_SOURCES})

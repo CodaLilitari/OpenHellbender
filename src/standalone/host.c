@@ -5,7 +5,7 @@
 #include <string.h>
 
 enum { PAGE_PICTURE, PAGE_CONTROLS, PAGE_KEYS, PAGES };
-enum { FULL_SCREEN = 1, SYNC, SIGHT, EDGES, COLOURS, MOUSE, MOUSE_SPEED, MOUSE_INVERT, PAD_INVERT, LEVEL, KEYS_AS_USUAL, KEYS = 100 };
+enum { FULL_SCREEN = 1, SYNC, SIGHT, EDGES, TEXTURES, COLOURS, MOUSE, MOUSE_SPEED, MOUSE_INVERT, PAD_INVERT, LEVEL, KEYS_AS_USUAL, KEYS = 100 };
 
 static const struct { float times; const char *name; } k_sight[] = {
     { 1.0f, "As in 1996" }, { 2.0f, "Twice as far" }, { 4.0f, "Four times as far" }, { 7.0f, "All the way" }
@@ -52,9 +52,16 @@ static int setting(void *ctx, int which, int i, OhbSetting *s) {
             choice(s, EDGES, "Smooth edges", "More samples for each pixel along the edges.", k, 4, n[k]);
             return 1;
         }
-        case 3: choice(s, COLOURS, "Colors", "192 textures were drawn in more colors than the original could show. It fitted them into the level's 256.",
+        case 3: {
+            int k = h->packs;
+            while (k && SDL_strcmp(h->pack[k - 1], h->textures)) k--;
+            choice(s, TEXTURES, "Textures", "Packs of larger ones go into the folder \"textures\" beside the program, each in a folder of its own.",
+                   k, h->packs + 1, k ? h->textures : "The game's own");
+            return 1;
+        }
+        case 4: choice(s, COLOURS, "Colors", "192 textures were drawn in more colors than the original could show. It fitted them into the level's 256.",
                        h->draw.artists_colours, 2, h->draw.artists_colours ? "As they were drawn" : "As in 1996"); return 1;
-        case 4: choice(s, SYNC, "Wait for the screen", "Pictures only when the screen is ready for one, so that none is torn.", h->sync, 2, k_yes[h->sync]); return 1;
+        case 5: choice(s, SYNC, "Wait for the screen", "Pictures only when the screen is ready for one, so that none is torn.", h->sync, 2, k_yes[h->sync]); return 1;
         default: return 0;
     }
     if (which == PAGE_CONTROLS) switch (i) {
@@ -95,9 +102,13 @@ static void set(void *ctx, int id, int v) {
     switch (id) {
     case FULL_SCREEN: h->full_screen = v != 0; break;
     case SYNC: h->sync = v != 0; break;
-    case SIGHT: h->draw.sight = k_sight[SDL_clamp(v, 0, 3)].times; break;
-    case EDGES: h->draw.antialias = 1 << SDL_clamp(v, 0, 3); break;
-    case COLOURS: h->draw.artists_colours = v != 0; break;
+    case SIGHT: h->draw.sight = k_sight[SDL_clamp(v, 0, 3)].times, h->set.sight = (int)(h->draw.sight * 100.0f); break;
+    case EDGES: h->set.antialias = h->draw.antialias = 1 << SDL_clamp(v, 0, 3); break;
+    case TEXTURES:
+        ohb_host_textures(h, v > 0 && v <= h->packs ? h->pack[v - 1] : "smooth");
+        SDL_strlcpy(h->set.textures, h->textures, sizeof h->set.textures);
+        break;
+    case COLOURS: h->set.artists_colours = h->draw.artists_colours = v != 0; break;
     case MOUSE: in->mouse = SDL_clamp(v, 0, OHB_MOUSE_WAYS - 1); return;
     case MOUSE_SPEED: in->mouse_speed = 25 + 25 * SDL_clamp(v, 0, 11); return;
     case MOUSE_INVERT: in->mouse_invert = v != 0; return;
@@ -131,13 +142,40 @@ static void suggest(void *ctx, char *name, size_t n) { (void)ctx; if (n) name[0]
 /* A world to fly in, so far: nobody in it fights, and there is nothing to save. */
 static int has(void *ctx, OhbMenuPart part) { (void)ctx, (void)part; return 0; }
 
-/* ---- openhellbender.ini: a name, =, a number on each line */
+/* ---- texture packs */
+int ohb_host_textures(OhbHost *h, const char *name) {
+    SDL_PathInfo info;
+    char folder[OHB_PACK_PATH] = "";
+    const int path = SDL_strchr(name, '/') || SDL_strchr(name, '\\');
+    if (!SDL_strcmp(name, "auto")) {
+        SDL_snprintf(folder, sizeof folder, "%s/hd", h->packs_in);
+        name = h->packs_in[0] && SDL_GetPathInfo(folder, &info) ? "hd" : "smooth";
+    }
+    if (path) SDL_strlcpy(folder, name, sizeof folder);
+    else if (SDL_strcmp(name, "smooth")) SDL_snprintf(folder, sizeof folder, "%s/%s", h->packs_in, name);
+    else folder[0] = 0;
+    if (folder[0] && (!SDL_GetPathInfo(folder, &info) || info.type != SDL_PATHTYPE_DIRECTORY)) return 0;
+    if (!path) SDL_strlcpy(h->textures, name, sizeof h->textures);
+    SDL_strlcpy(h->draw.pack, folder, sizeof h->draw.pack);
+    return 1;
+}
+/* A folder called textures: here, beside the program, beside the folder it was built in, or beside the game's files. */
+static void find_packs(OhbHost *h, const char *game) {
+    const char *base = SDL_GetBasePath();
+    const char *const in[][2] = { { base ? base : "", "textures" }, { base ? base : "", "../textures" }, { "", "textures" }, { game, "/textures" } };
+    for (size_t i = 0; i < SDL_arraysize(in) && !h->packs; i++) {
+        SDL_snprintf(h->packs_in, sizeof h->packs_in, "%s%s", in[i][0], in[i][1]);
+        h->packs = ohb_packs(h->packs_in, h->pack, OHB_HOST_PACKS);
+    }
+}
+
+/* ---- openhellbender.ini: a name, =, a number on each line; the textures' is a name */
 typedef struct { const char *name; int *value; } Kept;
-static int kept(OhbHost *h, Kept out[16], int *sight) {
+static int kept(OhbHost *h, Kept out[16]) {
     int n = 0;
     out[n++] = (Kept){ "full_screen", &h->full_screen }, out[n++] = (Kept){ "sync", &h->sync };
-    out[n++] = (Kept){ "sight_percent", sight }, out[n++] = (Kept){ "antialias", &h->draw.antialias };
-    out[n++] = (Kept){ "artists_colors", &h->draw.artists_colours };
+    out[n++] = (Kept){ "sight_percent", &h->set.sight }, out[n++] = (Kept){ "antialias", &h->set.antialias };
+    out[n++] = (Kept){ "artists_colors", &h->set.artists_colours };
     out[n++] = (Kept){ "mouse", &h->input->mouse }, out[n++] = (Kept){ "mouse_speed", &h->input->mouse_speed };
     out[n++] = (Kept){ "mouse_invert", &h->input->mouse_invert }, out[n++] = (Kept){ "pad_invert", &h->input->pad_invert };
     out[n++] = (Kept){ "level", &h->input->level };
@@ -145,39 +183,45 @@ static int kept(OhbHost *h, Kept out[16], int *sight) {
 }
 static void read_settings(OhbHost *h) {
     Kept k[16];
-    int sight = (int)(h->draw.sight * 100.0f), n = kept(h, k, &sight);
+    const int n = kept(h, k);
     char *text = h->file[0] ? (char *)SDL_LoadFile(h->file, NULL) : NULL, *save = NULL;
     for (char *line = text ? SDL_strtok_r(text, "\r\n", &save) : NULL; line; line = SDL_strtok_r(NULL, "\r\n", &save)) {
         char *is = SDL_strchr(line, '=');
         if (!is) continue;
         *is++ = 0;
         const int v = SDL_atoi(is);
+        if (!SDL_strcmp(line, "textures")) SDL_strlcpy(h->set.textures, is, sizeof h->set.textures);
         for (int i = 0; i < n; i++) if (!SDL_strcmp(line, k[i].name)) *k[i].value = v;
         const int c = !SDL_strncmp(line, "key_", 4) ? ohb_control_named(line + 4) : -1;
         if (c >= 0) h->input->key[c] = (uint8_t)SDL_clamp(v, 0, 127);
     }
     SDL_free(text);
-    h->draw.sight = SDL_clamp((float)sight / 100.0f, 0.5f, 7.0f);
-    h->draw.antialias = SDL_clamp(h->draw.antialias, 1, 8);
-    h->full_screen = h->full_screen != 0, h->sync = h->sync != 0, h->draw.artists_colours = h->draw.artists_colours != 0;
+    h->set.sight = SDL_clamp(h->set.sight, 50, 700), h->set.antialias = SDL_clamp(h->set.antialias, 1, 8);
+    h->full_screen = h->full_screen != 0, h->sync = h->sync != 0, h->set.artists_colours = h->set.artists_colours != 0;
+    h->draw.sight = (float)h->set.sight / 100.0f, h->draw.antialias = h->set.antialias, h->draw.artists_colours = h->set.artists_colours;
     h->input->mouse = SDL_clamp(h->input->mouse, 0, OHB_MOUSE_WAYS - 1), h->input->mouse_speed = SDL_clamp(h->input->mouse_speed, 25, 300);
     h->input->mouse_invert = h->input->mouse_invert != 0, h->input->pad_invert = h->input->pad_invert != 0, h->input->level = h->input->level != 0;
 }
 void ohb_host_end(OhbHost *h) {
     Kept k[16];
-    int sight = (int)(h->draw.sight * 100.0f + 0.5f), n = kept(h, k, &sight);
+    const int n = kept(h, k);
     SDL_IOStream *f = h->file[0] ? SDL_IOFromFile(h->file, "w") : NULL;
     for (int i = 0; f && i < n; i++) SDL_IOprintf(f, "%s=%d\n", k[i].name, *k[i].value);
+    if (f) SDL_IOprintf(f, "textures=%s\n", h->set.textures);
     for (int i = 0; f && i < OHB_CONTROLS; i++)          /* only the keys that were changed */
         if (h->input->key[i] != ohb_controls[i].key) SDL_IOprintf(f, "key_%s=%d\n", ohb_controls[i].name, h->input->key[i]);
     if (f) SDL_CloseIO(f);
     ohb_campaign_free(&h->campaign);
 }
 
-void ohb_host_begin(OhbHost *h, OhbMenuHost *m, OhbInput *input, const OhbPod *game) {
+void ohb_host_begin(OhbHost *h, OhbMenuHost *m, OhbInput *input, const OhbPod *game, const char *folder) {
     h->input = input, h->mission = -1;
     ohb_campaign_load(&h->campaign, game);
+    h->sync = 1, h->set.sight = 400, h->set.antialias = 4;
+    SDL_strlcpy(h->set.textures, "auto", sizeof h->set.textures);
     read_settings(h);
+    find_packs(h, folder);
+    if (!ohb_host_textures(h, h->set.textures)) ohb_host_textures(h, "auto");
     memset(m, 0, sizeof *m);
     m->ctx = h, m->version = "OpenHellbender, its own program";
     m->page = page, m->setting = setting, m->set = set, m->bind = bind, m->save = no_save, m->mission = mission, m->objective = no_objective;

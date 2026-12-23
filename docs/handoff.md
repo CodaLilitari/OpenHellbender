@@ -28,12 +28,11 @@ it does, how to build it, how it is made, and what was checked.
 
 In this order, which is [Andrei's](roadmap.md):
 
-1. **The rest of the worlds**, one pull request each: texture packs, whose files
-   `src/portable/textures.c` already reads; what one picks up (`DATA\*.PUP`, `0x426540`,
-   `0x426CF0`).
-2. **[Mission 1 from start to finish](roadmap.md#phase-4-standalone-started)**: things that move and
-   fight, weapons, the cockpit, sound, objectives.
-3. **Play both on Andrei's PC**, with him there. `Build OpenHellbender 64-bit.cmd` in his
+1. **[Mission 1 from start to finish](roadmap.md#phase-4-standalone-started)**: weapons, which open
+   its doors, what one picks up (`DATA\*.PUP`, `0x426540`, `0x426CF0`), things that move and
+   fight, the cockpit, sound, objectives. The things of mission 1 are of nine kinds: 0, 9,
+   10, 17, 47, 53, 58, 59 and 60; `0x40BB00` is where a kind's function is chosen.
+2. **Play both on Andrei's PC**, with him there. `Build OpenHellbender 64-bit.cmd` in his
    game folder updates both checkouts, builds the recompiled game, and flies the three
    scripts, and the third twice more on the card, all hidden. Look at: the start and
    `hellbender.log` (its `[gpu]` line names the card); the new menus, with a controller if
@@ -42,13 +41,13 @@ In this order, which is [Andrei's](roadmap.md):
    arrows; `F1`, `F4`, `F11`, Alt+Tab, the pause; saving, loading, a setting that comes back,
    and leaving. Then our own program, the same way, and the 32-bit program with its new
    stick. When the 64-bit one holds up, `Setup.cmd` can build it, and `src/runtime` can go.
-4. **The HD pack in flight** there, where it lies ready (**Settings > Picture >
+3. **The HD pack in flight** there, where it lies ready (**Settings > Picture >
    Textures**, `hd`): several worlds, with Smoothed beside it. What it shows may want
    changes: whether the ground's tiles still meet, faces and signs that the model
    has spoilt (a pack may leave names out), what a loading level costs. `Make HD
    textures.cmd` in his game folder brings the pack up to date after a new export.
-5. **Netcode**, on the standalone program.
-6. **pcrecomp's own main**, merged into `win32hle-d3d-dx3`. On 17 December it
+4. **Netcode**, on the standalone program.
+5. **pcrecomp's own main**, merged into `win32hle-d3d-dx3`. On 17 December it
    took our pull requests #283 to #285 and fixed #286 and #288. Seven files
    conflict. With its `disasm32` at `5c61db4`, `tools/catalog.py` finds 9,070
    functions in the retail executable instead of 9,362, so the catalog, the lift
