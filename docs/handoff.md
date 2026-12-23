@@ -272,11 +272,18 @@ all four, and `BITS=32` on Linux in the first two:
 | Software, 25 s | 512 | `98a8434485632b54` | `a2b9f51afe1c4a27` |
 | `--direct3d`, `X` held from second 20 | 740 | `4c757ef11a0b7ead` | `3d20ba2f5acc2e7e` |
 | the same with `--wide` (1280 × 720) | 740 | `2ad63ed7b2d4f6e1` | `7f4286a5a25658de` |
-| Software sweep of the 23 missions, no movies | 33,617 | `62c2117bd9b851df` | `0c0fea38ed487bd8` |
+| Software sweep of the 23 missions, no movies | 33,617 | `6ae4e7e427e6a3f0` | `73d3affea3c8bd8f` |
 
-The last column is what they were until the [repair](replacements.md#repairs) of 58
+The last column is what they are without the [repair](replacements.md#repairs) of 58
 textures: their average colours are in the game's data. Every picture of the four is
 the same with it and without.
+
+The sweep ended with `62c2117bd9b851df` until 23 December, when what the [things](replacements.md#the-things) do became ours. It
+still does, log and all, with the original's code for it and without the repair of the caves' map:
+`OHB_LIFTED=004068F0,00406DC0,004074E0,00407D80,0040BB00,00421240,00475D70,004922A0,00492750,00492940,004944C0,00495DE0,004967B0,004976D0,00497BE0,004763D0`.
+What is different comes from numbers that nobody has put there. With those cleared, the first 20 missions are the
+original's to the byte, except for the padding at `0x62D5E4`. In HOTH3 36 calls are left to chance, and what happens by
+chance goes another way from there on. Of the sweep's other 103,500 calls, compared one by one, not a byte differed.
 
 They are version 3 of the log: the data hash leaves out the one address in the
 game's data that is the runtime's ([traces.md](traces.md)), so a new function
