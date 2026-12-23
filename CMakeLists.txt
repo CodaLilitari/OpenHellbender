@@ -15,6 +15,8 @@ project(hellbender C)
 
 set(OHB_GEOMETRY_SOURCES src/engine/math/projection.c
     src/engine/renderer/polygon.c src/engine/renderer/scan.c src/engine/renderer/span.c)
+# What else of the engine the replacements in src/replace use.
+set(OHB_WORLD_SOURCES src/engine/data/pod.c src/engine/data/art.c src/engine/world/ground.c)
 option(HELLBENDER_GEOMETRY_ONLY "Build portable geometry and tests without a game install" OFF)
 if(HELLBENDER_GEOMETRY_ONLY)
   add_library(ohb_geometry STATIC ${OHB_GEOMETRY_SOURCES})
@@ -75,7 +77,7 @@ include(${PCRECOMP}/cmake/pcrecomp_gen.cmake)
 # docs/replacements.md): the lifted ones they take the place of are renamed
 # sub_XXXXXXXX_lifted, here at configure time as after each lift.
 file(GLOB REPLACE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/replace/*.c")
-list(APPEND REPLACE_SOURCES ${OHB_GEOMETRY_SOURCES})
+list(APPEND REPLACE_SOURCES ${OHB_GEOMETRY_SOURCES} ${OHB_WORLD_SOURCES})
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
   execute_process(COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/replacements.py
@@ -124,7 +126,6 @@ if(NOT MSVC)
     src/engine/ui/ui.c
     src/engine/ui/menu.c
     src/engine/ui/emblem.c
-    src/engine/data/pod.c
     src/engine/data/campaign.c
     src/engine/data/controls.c
   )
@@ -229,7 +230,7 @@ pcrecomp_gen_sources(hellbender)
 include(${PCRECOMP}/cmake/pcrecomp_present.cmake)
 pcrecomp_present(hellbender)
 target_include_directories(hellbender PRIVATE
-  src/runtime src/replace src/recomp/gen ${PCRECOMP}/runtime ${PCRECOMP}/runtime/native32 ${PCRECOMP}/runtime/cdda ${PCRECOMP}/runtime/recomp32)
+  src/runtime src/replace src/engine/data src/recomp/gen ${PCRECOMP}/runtime ${PCRECOMP}/runtime/native32 ${PCRECOMP}/runtime/cdda ${PCRECOMP}/runtime/recomp32)
 target_compile_definitions(hellbender PRIVATE RECOMP_RETADDR=0u _CRT_SECURE_NO_WARNINGS
                                               RECOMP_FLAT_MEMORY RECOMP_LOCAL_REGS)
 # Linked high and not relocatable, so the guest's 0x00400000.. range is free.

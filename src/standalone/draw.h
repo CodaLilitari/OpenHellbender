@@ -28,7 +28,7 @@ typedef struct OhbDraw OhbDraw;
 OhbDraw *ohb_draw_open(SDL_GPUDevice *device, const OhbDrawOptions *options);
 void     ohb_draw_close(OhbDraw *d);
 /* A level's ground and textures to the card, in place of the last one's. */
-int      ohb_draw_level(OhbDraw *d, const OhbWorld *world);
+int      ohb_draw_level(OhbDraw *d, OhbWorld *world);
 /* One picture of it, w x h; the card has it when a later command buffer uses it. */
 SDL_GPUTexture *ohb_draw_picture(OhbDraw *d, const OhbWorld *world, const OhbCamera *camera, int w, int h);
 /* The last one, for SDL_DestroySurface. */

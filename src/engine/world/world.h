@@ -6,13 +6,20 @@
 #define OHB_WORLD_H
 
 #include "art.h"
-#include "terrain.h"
+#include "ground.h"
+#include "model.h"
+#include "things.h"
+
+typedef struct { char name[32]; OhbModel model; } OhbShape;
 
 typedef struct {
     const OhbPod *game, *startup;                        /* GAME.POD and STARTUP.POD, the caller's */
     OhbLevelFile file;
     OhbTerrain   terrain;
     OhbPalette   palette;
+    OhbThings    things;                                 /* each one standing on the ground, not in it */
+    OhbShape    *shape;                                  /* the models of all of them, each once */
+    int          shapes;
     double       seconds;                                /* since the flight began */
     double       drift[2];                               /* the clouds', in pictures of them */
     int          lightning;                              /* it lights everything now */
@@ -21,6 +28,8 @@ typedef struct {
 /* 0, and what is missing (may be NULL), when a file is not there. For ohb_world_free either way. */
 int  ohb_world_load(OhbWorld *w, const OhbPod *game, const OhbPod *startup, const char *level, const char **missing);
 void ohb_world_free(OhbWorld *w);
+/* A model by its name; loaded when it is not there yet. -1 when there is none. */
+int  ohb_world_shape(OhbWorld *w, const char *name);
 void ohb_world_step(OhbWorld *w, double seconds);
 
 #endif

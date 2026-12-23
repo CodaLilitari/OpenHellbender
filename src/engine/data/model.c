@@ -1,0 +1,310 @@
+/* model.c - see model.h */
+#include "model.h"
+#include "lines.h"
+#include "../math/angle.h"
+
+#include <ctype.h>
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+enum { MOST = 1 << 20 };                                 /* of anything in a file: more is damage */
+
+static int32_t dword(const uint8_t *p) {
+    uint32_t v = (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+    return (int32_t)v;
+}
+static uint8_t *file(const OhbPod *game, const char *name, size_t *size) {
+    char path[64] = "MODELS\\";
+    strncat(path, name, 40);
+    return ohb_pod_read(game, path, size);
+}
+static void *more(void *old, int n, size_t each) {       /* room for one after n, doubling */
+    if (n & (n - 1)) return old;
+    return realloc(old, (size_t)(n ? n * 2 : 1) * each);
+}
+static int material(OhbModel *m, const char *texture, int dark, int bright) {
+    OhbMaterial n = { { 0 }, (uint8_t)dark, (uint8_t)bright };
+    for (int i = 0; i < 15 && texture[i]; i++) n.texture[i] = (char)toupper((unsigned char)texture[i]);
+    for (int i = 0; i < m->materials; i++) if (!memcmp(&m->material[i], &n, sizeof n)) return i;
+    OhbMaterial *all = (OhbMaterial *)more(m->material, m->materials, sizeof n);
+    if (!all) return -1;
+    m->material = all, all[m->materials] = n;
+    return m->materials++;
+}
+
+/* A face of 3 or 4 corners, as triangles. */
+typedef struct { int32_t vertex, u, v; } Turn;
+static int face(OhbModel *m, const int32_t (*vertex)[3], int vertices, const int32_t normal[3], const Turn *t, int n, int material, float scale) {
+    if (material < 0 || n < 3) return n < 3;
+    for (int i = 0; i < n; i++) if (t[i].vertex < 0 || t[i].vertex >= vertices) return 0;
+    for (int i = 1; i + 1 < n; i++) {
+        const Turn *const three[3] = { &t[0], &t[i], &t[i + 1] };
+        for (int k = 0; k < 3; k++) {
+            OhbModelCorner *all = (OhbModelCorner *)more(m->corner, m->corners, sizeof *all);
+            if (!all || m->corners >= MOST) return 0;
+            m->corner = all;
+            OhbModelCorner *c = &all[m->corners++];
+            const int32_t *v = vertex[three[k]->vertex];
+            for (int a = 0; a < 3; a++) {
+                int32_t s = normal[a] / 2;
+                c->at[a] = (float)v[a] * scale, c->normal[a] = (int16_t)(s > 32767 ? 32767 : s < -32767 ? -32767 : s);
+            }
+            c->u = (float)three[k]->u / 16777216.0f, c->v = (float)three[k]->v / 16777216.0f;
+            c->material = (uint16_t)material;
+        }
+        /* The files' corners go with the clock, but for one face in two hundred: a face looks where its normal does. */
+        OhbModelCorner *c = &m->corner[m->corners - 3], swap = c[1];
+        float a[3], b[3], turn = 0;
+        for (int k = 0; k < 3; k++) a[k] = c[1].at[k] - c[0].at[k], b[k] = c[2].at[k] - c[0].at[k];
+        for (int k = 0; k < 3; k++) turn += (a[(k + 1) % 3] * b[(k + 2) % 3] - a[(k + 2) % 3] * b[(k + 1) % 3]) * (float)c[0].normal[k];
+        if (turn >= 0) c[1] = c[2], c[2] = swap;
+    }
+    return 1;
+}
+
+/* ---- .BIN: a display list */
+static size_t length(const uint8_t *p, size_t left) {    /* a command's, or 0 */
+    if (left < 4) return 0;
+    size_t n = 0;
+    int32_t op = dword(p), k = left >= 12 ? dword(p + (op == 2 || op == 3 || op == 4 ? 8 : 4)) : 0;
+    if (k < 0 || k > MOST) return 0;
+    switch (op) {
+    case 1: n = 16; break;
+    case 2: case 3: n = 12 + 12 * (size_t)k; break;
+    case 4: n = 12 + 8 * (size_t)k; break;
+    case 5: case 7: case 8: case 15: case 21: case 25: case 33: case 36: case 37: n = 24 + 4 * (size_t)k; break;
+    case 10: case 20: n = 8; break;
+    case 13: n = 24; break;
+    case 14: case 17: case 24: case 30: case 34: n = 24 + 12 * (size_t)k; break;
+    case 23: n = 12; break;
+    default: return 0;                                   /* none of the game's models has another */
+    }
+    return n <= left ? n : 0;
+}
+/* The ramps of colours a face without a texture is lit with (0x50C4E8 and 0x50C528). */
+static void ramp(int colour, int *dark, int *bright) {
+    static const uint8_t from[16] = { 0, 0, 32, 64, 96, 128, 144, 160, 176, 192, 208, 224, 240, 255, 0, 216 };
+    static const uint8_t to[16] = { 31, 15, 63, 95, 127, 143, 159, 175, 191, 207, 223, 239, 240, 255, 0, 216 };
+    if (colour < 0) *dark = *bright = -colour & 255;
+    else *dark = from[colour & 15], *bright = to[colour & 15];
+}
+static int display_list(OhbModel *m, const uint8_t *d, size_t size) {
+    int32_t (*vertex)[3] = NULL;
+    int vertices = 0, now = -1, dark = 0, bright = 31, ok = 1;
+    float scale = 1.0f / 65536.0f;
+    size_t at = 0, n;
+    while (ok && at + 4 <= size && dword(d + at) > 0) {
+        const uint8_t *p = d + at;
+        if (!(n = length(p, size - at))) { ok = 0; break; }
+        const int32_t op = dword(p);
+        if (op == 20 && dword(p + 4) > 0) scale = 1.0f / (float)dword(p + 4);
+        else if (op == 2) {
+            free(vertex);
+            vertices = dword(p + 8);
+            vertex = malloc((size_t)(vertices ? vertices : 1) * sizeof *vertex);
+            ok = vertex && dword(p + 4) == 0;
+            for (int i = 0; ok && i < vertices; i++) for (int a = 0; a < 3; a++) vertex[i][a] = dword(p + 12 + 12 * i + 4 * a);
+        } else if (op == 13) {
+            char name[17] = { 0 };
+            memcpy(name, p + 8, 16);
+            now = material(m, name, 0, 0);
+        } else if (op == 10) ramp(dword(p + 4), &dark, &bright);
+        else if (op == 14 || op == 24 || op == 25) {
+            Turn t[16];
+            const int k = dword(p + 4), solid = op == 25;
+            const int32_t normal[3] = { dword(p + 8), dword(p + 12), dword(p + 16) };
+            ok = k <= 16;
+            for (int i = 0; ok && i < k; i++)
+                if (solid) t[i] = (Turn){ dword(p + 24 + 4 * i), 0, 0 };
+                else t[i] = (Turn){ dword(p + 24 + 12 * i), dword(p + 28 + 12 * i), dword(p + 32 + 12 * i) };
+            ok = ok && face(m, (const int32_t (*)[3])vertex, vertices, normal, t, k, solid ? material(m, "", dark, bright) : now, scale);
+        }
+        at += n;
+    }
+    free(vertex);
+    m->scale = scale;
+    return ok && m->corners;
+}
+static int one_part(OhbModel *m) {
+    m->part = (OhbModelPart *)calloc(1, sizeof *m->part);
+    if (!m->part) return 0;
+    m->parts = 1, m->part[0].corners = m->corners, m->part[0].parent = -1;
+    return 1;
+}
+
+/* Command 32: how many frames, how long each is, and their models' names. */
+static int changing(OhbModel *m, const OhbPod *game, const uint8_t *d, size_t size) {
+    if (size < 280) return 0;
+    const int frames = dword(d + 8);
+    if (frames < 1 || frames > 16) return 0;
+    for (int f = 0; f < frames; f++) {
+        char name[17] = { 0 };
+        size_t n;
+        OhbModel one = { 0 };
+        memcpy(name, d + 24 + 16 * f, 16);
+        uint8_t *b = file(game, name, &n);
+        int ok = b && display_list(&one, b, n) && (f == 0 || one.corners == m->corners);
+        free(b);
+        if (ok && f == 0) {
+            *m = one, memset(&one, 0, sizeof one);
+            m->shape = malloc((size_t)frames * (size_t)m->corners * sizeof *m->shape);
+            ok = m->shape != NULL;
+        }
+        for (int i = 0; ok && i < m->corners; i++)
+            memcpy(m->shape[(size_t)f * (size_t)m->corners + (size_t)i], f ? one.corner[i].at : m->corner[i].at, sizeof *m->shape);
+        ohb_model_free(&one);
+        if (!ok) return 0;
+    }
+    m->frames = frames, m->frame_seconds = (float)dword(d + 12) / 65536.0f;
+    return 1;
+}
+
+/* ---- .TXT: parts that move. A heading stands before everything. */
+static int three(OhbLines *l, int32_t (*out)[3], int n) {
+    for (int i = 0; i < n; i++) if (ohb_numbers(l, out[i], 3) != 3) return 0;
+    return 1;
+}
+static int text(OhbModel *m, const char *s) {
+    OhbLines l = { s };
+    int32_t v[4] = { 0 };
+    int materials[64], count = 0;
+    ohb_line(&l, NULL, 0);
+    if (ohb_numbers(&l, v, 2) != 2 || v[0] < 1 || v[0] > 1024) return 0;
+    m->frames = v[0], m->frame_seconds = (float)v[1] / 65536.0f;
+    ohb_line(&l, NULL, 0);
+    if (ohb_numbers(&l, v, 1) != 1 || (count = v[0]) < 0 || count > 64) return 0;
+    ohb_line(&l, NULL, 0);
+    for (int i = 0; i < count; i++) {
+        char name[24];
+        ohb_line(&l, name, sizeof name);
+        materials[i] = material(m, name, 0, 0);
+    }
+    ohb_line(&l, NULL, 0);
+    if (!three(&l, &m->whole_angle, 1)) return 0;
+    ohb_line(&l, NULL, 0);
+    if (!three(&l, &m->whole_middle, 1)) return 0;
+    ohb_line(&l, NULL, 0);
+    if (ohb_numbers(&l, v, 1) != 1 || v[0] <= 0) return 0;
+    m->scale = 1.0f / (float)v[0];
+    ohb_line(&l, NULL, 0);
+    if (ohb_numbers(&l, v, 1) != 1 || v[0] < 1 || v[0] > 256) return 0;
+    const int parts = v[0];
+    const size_t all = (size_t)parts * (size_t)m->frames;
+    m->part = (OhbModelPart *)calloc((size_t)parts, sizeof *m->part);
+    m->angle = calloc(all, sizeof *m->angle), m->middle = calloc(all, sizeof *m->middle);
+    if (!m->part || !m->angle || !m->middle) return 0;
+    for (int p = 0; p < parts; p++) {
+        OhbModelPart *k = &m->part[p];
+        int32_t low[3], high[3], pivot[3];
+        for (int i = 0; i < 3; i++) ohb_line(&l, NULL, 0);   /* its name with a heading, and one more */
+        if (!three(&l, &pivot, 1)) return 0;
+        ohb_line(&l, NULL, 0);
+        if (!three(&l, m->angle + (size_t)p * (size_t)m->frames, m->frames)) return 0;
+        ohb_line(&l, NULL, 0);
+        if (!three(&l, m->middle + (size_t)p * (size_t)m->frames, m->frames)) return 0;
+        ohb_line(&l, NULL, 0);
+        if (ohb_numbers(&l, v, 3) < 2) return 0;
+        k->parent = v[0], k->toughness = v[1];
+        ohb_line(&l, NULL, 0);
+        if (!three(&l, &low, 1)) return 0;
+        ohb_line(&l, NULL, 0);
+        if (!three(&l, &high, 1)) return 0;
+        for (int a = 0; a < 3; a++) k->low[a] = (float)low[a] * m->scale, k->high[a] = (float)high[a] * m->scale;
+        ohb_line(&l, NULL, 0);
+        if (ohb_numbers(&l, v, 2) != 2 || v[0] < 0 || v[0] > MOST || v[1] < 0 || v[1] > MOST) return 0;
+        const int vertices = v[0], faces = v[1];
+        int32_t (*vertex)[3] = malloc((size_t)(vertices ? vertices : 1) * sizeof *vertex);
+        ohb_line(&l, NULL, 0);
+        int ok = vertex && three(&l, vertex, vertices);
+        ohb_line(&l, NULL, 0);
+        k->first = m->corners;
+        for (int f = 0; ok && f < faces; f++) {          /* a material, then the corners' number, the plane, and three numbers a corner */
+            char line[400], *s = line, *end;
+            int32_t n[5 + 3 * 4];
+            int have = 0;
+            if (ohb_numbers(&l, v, 1) != 1) { ok = 0; break; }
+            ohb_line(&l, line, sizeof line);
+            while (have < 17) {
+                n[have] = (int32_t)strtol(s, &end, 10);
+                if (end == s) break;
+                have++, s = end;
+                while (*s == ' ' || *s == ',') s++;
+            }
+            ok = have >= 5 && n[0] >= 3 && n[0] <= 4 && have >= 5 + 3 * n[0];
+            if (!ok) break;
+            Turn t[4];
+            for (int i = 0; i < n[0]; i++) {
+                int32_t *q = n + 5 + 3 * i;              /* the original keeps the edges of the textures away */
+                for (int a = 1; a < 3; a++) q[a] = q[a] < 0x50000 ? 0x50000 : q[a] > 0xFA0000 ? 0xFA0000 : q[a];
+                t[i] = (Turn){ q[0], q[1], q[2] };
+            }
+            const int what = v[0] >= 0 && v[0] < count ? materials[v[0]] : material(m, "", 0, 31);
+            ok = face(m, (const int32_t (*)[3])vertex, vertices, n + 1, t, n[0], what, m->scale);
+        }
+        free(vertex);
+        if (!ok) return 0;
+        k->corners = m->corners - k->first;
+        m->parts = p + 1;
+    }
+    return m->corners > 0;
+}
+
+int ohb_model_load(OhbModel *m, const OhbPod *game, const char *name) {
+    size_t size;
+    const char *dot = strrchr(name, '.');
+    memset(m, 0, sizeof *m);
+    uint8_t *d = file(game, name, &size);
+    if (!d) return 0;
+    int ok;
+    m->frames = 1;
+    if (dot && toupper((unsigned char)dot[1]) == 'T') ok = text(m, (const char *)d);
+    else ok = (size >= 4 && dword(d) == 32 ? changing(m, game, d, size) : display_list(m, d, size)) && one_part(m);
+    free(d);
+    return ok;
+}
+void ohb_model_free(OhbModel *m) {
+    free(m->corner), free(m->material), free(m->part), free(m->angle), free(m->middle), free(m->shape);
+    memset(m, 0, sizeof *m);
+}
+
+static OhbPose pose(const int32_t angle[3], const float at[3]) {
+    const OhbMatrix a = ohb_axes((uint32_t)angle[0], (uint32_t)angle[1], (uint32_t)angle[2]);
+    const OhbVec3 *const row[3] = { &a.x, &a.y, &a.z };
+    OhbPose p;
+    for (int i = 0; i < 3; i++) {
+        p.axis[i][0] = (float)row[i]->x / 65536.0f, p.axis[i][1] = (float)row[i]->y / 65536.0f, p.axis[i][2] = (float)row[i]->z / 65536.0f;
+        p.at[i] = at[i];
+    }
+    return p;
+}
+static OhbPose within(const OhbPose *outer, const OhbPose *inner) {
+    OhbPose p;
+    for (int a = 0; a < 3; a++) {
+        p.at[a] = outer->at[a];
+        for (int k = 0; k < 3; k++) p.at[a] += inner->at[k] * outer->axis[k][a];
+        for (int i = 0; i < 3; i++) {
+            p.axis[i][a] = 0;
+            for (int k = 0; k < 3; k++) p.axis[i][a] += inner->axis[i][k] * outer->axis[k][a];
+        }
+    }
+    return p;
+}
+OhbPose ohb_model_pose(const OhbModel *m, int part, double seconds) {
+    float at[3] = { 0, 0, 0 };
+    int32_t turn[3] = { 0, 0, 0 };
+    if (!m->angle) return pose(turn, at);
+    double when = m->frame_seconds > 0 ? seconds / m->frame_seconds : 0;
+    const int now = (int)fmod(floor(when), m->frames), next = (now + 1) % m->frames;
+    const float part_of = (float)(when - floor(when));
+    const int32_t (*a)[3] = (const int32_t (*)[3])m->angle + (size_t)part * (size_t)m->frames;
+    const int32_t (*c)[3] = (const int32_t (*)[3])m->middle + (size_t)part * (size_t)m->frames;
+    for (int i = 0; i < 3; i++) {                        /* the shorter way round, as 0x4685D0 */
+        turn[i] = a[now][i] + (int32_t)((float)(int16_t)(uint16_t)(a[next][i] - a[now][i]) * part_of);
+        at[i] = ((float)c[now][i] + (float)(c[next][i] - c[now][i]) * part_of) * m->scale;
+    }
+    OhbPose inner = pose(turn, at), outer;
+    for (int i = 0; i < 3; i++) at[i] = (float)m->whole_middle[i] * m->scale;
+    outer = pose(m->whole_angle, at);
+    return within(&outer, &inner);
+}

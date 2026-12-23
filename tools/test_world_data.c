@@ -4,8 +4,7 @@
  *
  *   test_world_data GAME.POD LEVEL MEMORY       MEMORY.bin is 0x4EB000 and on, MEMORY.things and .types
  */
-#include "level.h"
-#include "terrain.h"
+#include "world.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -85,10 +84,60 @@ static void terrain(const OhbTerrain *t) {
     for (int i = 0; i < t->textures; i++) name("texture", t->texture[i], 0x753CD8 + 24 * (uint32_t)i);
 }
 
+/* The kinds of thing, 0x298 bytes each, and the things, 0x194. */
+static int32_t part(const uint8_t *p, int at) { int32_t v; memcpy(&v, p + at, 4); return v; }
+static void words(const char *what, const char *ours, const uint8_t *game) {
+    g_checked++;
+    if (strcmp(ours, (const char *)game) && ++g_wrong < 40) printf("  %s: %s, the game has %s\n", what, ours, game);
+}
+static void things(const OhbWorld *w, const char *memory) {
+    char path[1024];
+    size_t size, size2;
+    snprintf(path, sizeof path, "%s.types", memory);
+    uint8_t *types = file(path, &size);
+    snprintf(path, sizeof path, "%s.things", memory);
+    uint8_t *all = file(path, &size2);
+    const OhbThings *t = &w->things;
+    number("kinds of thing", t->types, (int64_t)(size / 0x298)), number("things", t->things, (int64_t)(size2 / 0x194));
+    for (int i = 0; i < t->types && (size_t)i < size / 0x298; i++) {
+        const uint8_t *p = types + 0x298 * i;
+        const OhbThingType *k = &t->type[i];
+        static const int a[5] = { 0x64, 0x68, 0x6C, 0x70, 0xDC };
+        static const int hit[17] = { 0x1B4, 0x1B8, 0x1D8, 0x1BC, 0x1DC, 0x1C0, 0x1E0, 0x1C4, 0x1E4, 0x1C4, 0x1E8, 0x1C4, 0x1EC, 0x1C4, 0x1F0, 0x1C4, 0x1F4 };
+        number("kind", k->kind, part(p, 0xC)), number("unknown", k->unknown, part(p, 0x1C)), number("radius", k->radius, part(p, 8));
+        for (int j = 0; j < 3; j++) number("origin", k->origin[j], part(p, 0x10 + 4 * j)), number("damage", k->damage[j], part(p, 0x248 + 4 * j));
+        words("model", k->model, p + 0x44), words("ruin", k->ruin, p + 0x24), words("said", k->said, p + 0xF0);
+        for (int j = 0; j < 5; j++) number("a", k->a[j], part(p, a[j]));
+        for (int j = 0; j < 4; j++) number("b", k->b[j], part(p, 0xE0 + 4 * j)), number("second weapon", k->second_weapon[j], part(p, 0x20C + 4 * j));
+        for (int j = 0; j < 9; j++) number("c", k->c[j], part(p, 0x190 + 4 * j));
+        for (int j = 0; j < 17; j++) if (hit[j] != 0x1C4 || j == 15) number("hit", k->hit[j], part(p, hit[j]));
+        for (int j = 0; j < 3; j++) number("attack", k->attack[j], part(p, 0x1F8 + 4 * j));
+        words("sound", k->sound[0], p + 0x21C), words("sound", k->sound[1], p + 0x230);
+        number("path", k->path, part(p, 0x244)), number("friendly", k->friendly, part(p, 0x254));
+        words("escaped", k->escaped, p + 0x258), words("destroyed", k->destroyed, p + 0x278);
+    }
+    int moved = 0;                                       /* what flies or drives has left its place by now */
+    for (int i = 0; i < t->things && (size_t)i < size2 / 0x194; i++) {
+        const uint8_t *p = all + 0x194 * i;
+        const OhbThing *k = &t->thing[i];
+        number("type", k->type, part(p, 0x18));
+        int same = 1;
+        for (int j = 0; j < 3; j++) same &= k->at[j] == part(p, 4 * j);
+        const int kind = t->type[k->type].kind;
+        g_checked++;
+        if (!same && (kind == 0 || kind == 9 || kind == 47)) {
+            if (++g_wrong < 40)
+                printf("  thing %d, of kind %d: %.3f %.3f %.3f, the game has %.3f %.3f %.3f\n", i, kind, k->at[0] / 65536.0, k->at[1] / 65536.0,
+                       k->at[2] / 65536.0, part(p, 0) / 65536.0, part(p, 4) / 65536.0, part(p, 8) / 65536.0);
+        } else moved += !same;
+    }
+    printf("  %d of %d things have moved\n", moved, t->things);
+    free(types), free(all);
+}
+
 int main(int argc, char **argv) {
-    static OhbTerrain ground;
+    static OhbWorld world;
     OhbPod game;
-    OhbLevelFile file_of;
     const char *missing = "";
     char path[1024];
     if (argc != 4) { fprintf(stderr, "usage: %s GAME.POD LEVEL MEMORY\n", argv[0]); return 2; }
@@ -96,11 +145,10 @@ int main(int argc, char **argv) {
     snprintf(path, sizeof path, "%s.bin", argv[3]);
     g_memory = file(path, &g_size);
     if (g_size < 0x784000 - FROM) { fprintf(stderr, "%s is too short\n", path); return 2; }
-    if (!ohb_level_load(&file_of, &game, argv[2])) { fprintf(stderr, "no level %s\n", argv[2]); return 1; }
-    if (!ohb_terrain_load(&ground, &game, &file_of, &missing)) { fprintf(stderr, "no .%s\n", missing); return 1; }
-    level(&file_of), terrain(&ground);
+    if (!ohb_world_load(&world, &game, NULL, argv[2], &missing)) { fprintf(stderr, "%s: no .%s\n", argv[2], missing); return 1; }
+    level(&world.file), terrain(&world.terrain), things(&world, argv[3]);
     printf("%s: %d checked, %d wrong\n", argv[2], g_checked, g_wrong);
-    ohb_terrain_free(&ground), ohb_pod_close(&game);
+    ohb_world_free(&world), ohb_pod_close(&game);
     free(g_memory);
     return g_wrong != 0;
 }
