@@ -58,7 +58,7 @@ The camera, the polygon path and the textured span drawer went this way first, t
 1. **Fly through any of the 23 worlds**: the terrain, the sky, what stands in them, and the ship with the game's own flight model, from the player's files, on the graphics card. Done on 23 December, with doors, ground that moves and [texture packs](textures.md).
 2. **Mission 1 from start to finish**: weapons, what its things do, what one picks up, objectives, winning and losing, sound and E.V.E., [the cockpit](cockpit.md). Done on 23 December, for all missions.
 3. **The campaign**: all 23 missions, [films](films.md), saves. Done on 23 December: the films and the scenes between the missions, and [saved games](saves.md) of a flight as it is.
-4. **Multiplayer**, with the [netcode](#phase-3-modernise-started). Started on 23 December: [several pilots in one world](multiplayer.md).
+4. **Multiplayer**, with the [netcode](#phase-3-modernise-started). Started on 23 December: [several pilots in one world, and what goes between their machines](multiplayer.md).
 
 ## Alongside
 

@@ -48,5 +48,6 @@ int  ohb_match_ahead(const OhbFlight *f, int one, int other);                   
 size_t ohb_match_keep(OhbFlight *f, OhbKept what, uint8_t *out, size_t room);
 int  ohb_match_keep_back(OhbFlight *f, OhbKept what, const uint8_t *bytes, size_t size);
 uint32_t ohb_match_sum(OhbFlight *f, uint8_t *room, size_t size);                     /* the same for all who are in step; room for ohb_match_keep's bytes */
+uint32_t ohb_match_level(const OhbFlight *f);            /* and one of what the level itself is, before the first step: the same for all who have the same files */
 
 #endif
