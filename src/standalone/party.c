@@ -104,12 +104,12 @@ void ohb_party_end(OhbParty *p) { over(p, ""), ohb_party_looks_away(p); }
 int ohb_party_host(OhbParty *p, const OhbSetUp *set, int port) {
     char why[128];
     over(p, "");
-    if (!(p->udp = ohb_udp_open(port, 0))) {
+    if (!p->time && !(p->udp = ohb_udp_open(port, 0))) {   /* by a clock of its own nobody can come in, and the fight is the same each time */
         SDL_snprintf(why, sizeof why, "%s. Is another game open here?", SDL_GetError()), over(p, why);
         return 0;
     }
     const OhbSessionHost h = wants(p);
-    ohb_session_host(&p->session, &h, set, &p->me, ohb_udp_chance(), now_us(p));
+    ohb_session_host(&p->session, &h, set, &p->me, p->time ? 1996 : ohb_udp_chance(), now_us(p));
     p->on = 1, p->lines = 0;
     return 1;
 }

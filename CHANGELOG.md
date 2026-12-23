@@ -13,6 +13,10 @@ All notable changes to this project are documented here. The format follows
   the picture is its own, on the graphics card (Vulkan), at any size, four times as far
   as in 1996 or seven, with light worked out for each pixel. Rain, snow, lightning,
   stars, lamps and moving textures are there. `-DOHB_STANDALONE=ON`, or `tools/build_windows.py --standalone`.
+- **[Multiplayer](docs/multiplayer.md)** in our own program: up to eight in the three arenas of 1996, each against all or in teams, with
+  bots in the seats that are free. A game in the house is found by itself, any other by its address. The host settles what happens,
+  60 times a second, and nobody waits for anybody: one's own ship answers at once, and every machine flies the same fight, to the last bit. Talk, taunts, names over the ships, a list, and
+  all nine ships of the game's files, one of which nobody could choose in 1996. `--serve` keeps a game open without a window or a graphics card.
 - **[Weapons](docs/standalone.md#the-battle)** in our own program: all of the original's, with what
   they do to what they hit, its explosions, sparks and smoke, targets for the missiles, turbo,
   cloak, headlight, shield, hull and energy, a small display, and four levels of difficulty. What shines

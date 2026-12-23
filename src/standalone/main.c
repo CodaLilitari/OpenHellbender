@@ -375,7 +375,8 @@ static void show(App *a, float part) {
     int w = 0, h = 0;
     SDL_Texture *t = NULL;
     SDL_GetRenderOutputSize(a->renderer, &w, &h);
-    if (w < 1 || h < 1) { SDL_Delay(20); return; }       /* the window is put away */
+    /* The window is put away, or something lies over all of it: some screens would keep a picture waiting for as long as that, and with it all who fly with him. */
+    if (w < 1 || h < 1 || SDL_GetWindowFlags(a->window) & (SDL_WINDOW_OCCLUDED | SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN)) { SDL_Delay(5); return; }
     const int film = films(a), looks = looks_on(a), menu = ohb_menu_is_open(&a->menu);
     if (a->flying && !film) {
         SDL_GPUTexture *p = app_picture(a, part, w, h);

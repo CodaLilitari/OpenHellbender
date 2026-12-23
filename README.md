@@ -97,7 +97,9 @@ are in the place of the Windows 95 windows:
   and to win, with the original's flight, collisions, weapons,
   [enemies](docs/things.md), [objectives](docs/objectives.md), [sound](docs/sound.md), [films](docs/films.md) and [cockpit](docs/cockpit.md), and its own drawing, on Linux
   and Windows, and one sees [four times as far](docs/standalone.md). With [saved games](docs/saves.md)
-  [the campaign is whole](docs/roadmap.md#phase-4-standalone-started); next is multiplayer.
+  [the campaign is whole](docs/roadmap.md#phase-4-standalone-started), and up to eight can
+  [fight each other](docs/multiplayer.md), in the house or over the internet. It has not been
+  tried on a real Windows or between two real machines yet.
 - **Upstream:** fixes the faithful recomp needs also go to
   [sp00nznet/hellbender](https://github.com/sp00nznet/hellbender) and
   [sp00nznet/pcrecomp](https://github.com/sp00nznet/pcrecomp) as pull requests.
@@ -108,6 +110,16 @@ are in the place of the Windows 95 windows:
 
 [docs/standalone.md](docs/standalone.md#build-and-run) has the few lines for Linux and Windows.
 It needs a compiler, CMake, Ninja, git, and your copy's `GAME.POD` and `STARTUP.POD`.
+
+**[Multiplayer](docs/multiplayer.md#playing)** is in its title: host a game, find one in the house or join
+one by its address, with bots in the seats that are free.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/own-fight.jpg" alt="A fight from behind the player's ship: rockets fly between large steel boxes at two ships ahead, with the names Ada and Clio over them, under a violet sky"></td>
+<td width="50%"><img src="docs/screenshots/own-lobby.png" alt="The room before a fight: arena, teams, how it is won and bots on the left; on the right the pilots with the colors of their teams, and the chosen ship as lines of green light"></td>
+</tr>
+</table>
 
 ## Build just the geometry library
 
@@ -356,9 +368,9 @@ original executable. Details in [docs/roadmap.md](docs/roadmap.md).
 | --- | --- | --- |
 | 0. Survey | fingerprint the executable, document the formats, compare the demo with retail | started: the retail executable is fingerprinted |
 | 1. Map | name the recomp's functions and the game's data in the [symbol map](symbols/hellbender_retail.csv) | started: the joystick code, the renderer ([survey](docs/renderer.md)) |
-| 2. Replace | readable C checked against the lifted implementation ([ledger](docs/replacements.md)) | started: 76 functions, among them the camera, the polygon path, the collisions, the ship's flight and the weapons |
-| 3. Modernise | SDL3 platform layer; a renderer on the GPU with a classic and an enhanced mode, higher resolutions and HD texture packs; in-game menus in place of the Win95 dialogs; internet play through a lobby beside DirectPlay | started: SDL3; higher resolutions, widescreen and HD texture packs on the graphics card; the menus. Internet play comes after phase 4 |
-| 4. Standalone | a 64-bit program without the original executable, on more platforms | started: one flies through the 23 worlds and shoots; next is mission 1 from start to finish |
+| 2. Replace | readable C checked against the lifted implementation ([ledger](docs/replacements.md)) | started: 97 functions, among them the camera, the polygon path, the collisions, the ship's flight, the weapons and the enemies |
+| 3. Modernise | SDL3 platform layer; a renderer on the GPU with a classic and an enhanced mode, higher resolutions and HD texture packs; in-game menus in place of the Win95 dialogs; internet play through a lobby beside DirectPlay | started: SDL3; higher resolutions, widescreen and HD texture packs on the graphics card; the menus. Internet play is in phase 4's program |
+| 4. Standalone | a 64-bit program without the original executable, on more platforms | started: the whole campaign, and multiplayer; next is playing it on real machines |
 
 ## Credits
 

@@ -69,6 +69,7 @@ static OhbAsk asks(App *a, uint64_t *asked) {
 void app_with_others(App *a) {
     OhbParty *p = &a->party;
     uint64_t asked = 0;
+    ohb_lobby_tends(&a->host.lobby);
     const int due = p->on ? ohb_party_hears(p) : 0;
     if (ohb_party_fights(p) && (p->fresh || a->now == &a->flight)) begins(a);
     for (int i = 0; i < due && ohb_party_fights(p); i++) ohb_party_flies(p, asks(a, &asked));

@@ -18,7 +18,7 @@ typedef struct {
     OhbSession session;
     int        on;                                       /* there is one, or it is still being looked for */
     int        fresh;                                    /* a fight's worlds have been made anew since somebody set this to 0 */
-    int64_t    time;                                     /* microseconds, for a program that has its own clock; 0: the machine's */
+    int64_t    time;                                     /* microseconds, for a program that has its own clock, and no door; 0: the machine's */
     char       why[128];                                 /* why the last one is over, or could not be */
     const OhbPod *game, *startup;
     OhbUdp    *udp;

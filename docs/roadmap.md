@@ -6,7 +6,7 @@ The plan follows the path that worked for OpenJKDF2 and OpenOutwars: keep the ga
 
 1. **The new menus**, as a piece of their own that both programs can use. Done on 23 December ([usage](usage.md#menus)).
 2. **[OpenHellbender's own program](#phase-4-standalone-started)**, beside the recomp. Its first milestone, flying through any of the 23 worlds without `HELLBEND.EXE`, was reached on 23 December ([standalone.md](standalone.md)), and its second and third, a mission from start to finish and the campaign, the same day.
-3. **[Netcode](#phase-3-modernise-started)**, on that program: [multiplayer.md](multiplayer.md). Until then the game's own LAN play stays as it is.
+3. **[Netcode](#phase-3-modernise-started)**, on that program: [multiplayer.md](multiplayer.md). Up to eight can fight each other in it since the evening of 23 December. The recompiled game keeps its own LAN play.
 
 OpenHellbender starts further along that path than OpenOutwars did. OpenOutwars runs its C inside the original 32-bit program through a hook DLL. Here, sp00nznet's static recompilation already runs every function of `HELLBEND.EXE` as C on Windows and Linux ([bringup.md](bringup.md)), so the game is already ours to change, function by function, and the recomp's own builds are the reference to check each change against.
 
@@ -35,8 +35,8 @@ Each subsystem moves behind a portable platform layer, as in OpenOutwars' Phase 
 
 - **Platform:** SDL3 for the window, the keyboard and raw mouse, controllers and rebinding, and audio; it takes the place of the Win32 the game runs on today (`native32` on Windows, `win32hle` on Linux). Started on 21 December: the host in `src/portable` is a 64-bit program on SDL3, for Linux and Windows alike. The 32-bit Windows host stays until that one has proved itself on real PCs. Keys and controller buttons are set in the new menus.
 - **Renderer:** the game draws its 3D in software into 8-bit pictures no larger than 640×480, or, with a 3D card, through its own Direct3D renderer. That one now runs on the runtime (`--direct3d`, [direct3d.md](direct3d.md)), and it is the road taken onto the graphics card (the SDL3 GPU API, since 22 December; the processor draws where there is no card for it). Its batches are drawn at higher resolutions there, with the 2D the CPU draws between them laid over them. [Texture packs](textures.md) replace its textures, by their file names, with bigger ones. Widescreen widens the game's own projection and view rectangle, so the view grows instead of stretching. A classic mode keeps the software look; an enhanced mode is the new one.
-- **Interface:** in-game menus in place of the Windows 95 dialogs (Quick Configuration, New Game, the Options property sheet, the file dialogs). Done on 23 December, but for multiplayer's windows, which wait for the netcode. The menus know nothing of the recomp (`src/engine/ui`), so the standalone program takes them over as they are.
-- **Network:** internet play through a lobby. It comes after the standalone program (above), which can change how the game stays in sync and hide lag. A DirectPlay-compatible transport beside it would keep the recomp's players together with it.
+- **Interface:** in-game menus in place of the Windows 95 dialogs (Quick Configuration, New Game, the Options property sheet, the file dialogs). Done on 23 December, but for the recompiled game's multiplayer, which has its own windows. The menus know nothing of the recomp (`src/engine/ui`), so the standalone program takes them over as they are.
+- **Network:** internet play through a lobby. It is in the [standalone program](multiplayer.md) since 23 December, which could change how the game stays in sync and hide lag: a host settles every step, and each machine flies ahead of him. Still to come: a way in without an open port at the host's, and missions flown together. A DirectPlay-compatible transport beside it would keep the recomp's players together with it.
 - **Sound:** the 11 kHz mix and the CD music, with room for HD sound packs, as OpenOutwars plans them. The standalone program has [a mixer of its own](sound.md) since 23 December: 48 kHz, the original's places, tunes and voice.
 
 ## Phase 4: standalone (started)
@@ -58,7 +58,8 @@ The camera, the polygon path and the textured span drawer went this way first, t
 1. **Fly through any of the 23 worlds**: the terrain, the sky, what stands in them, and the ship with the game's own flight model, from the player's files, on the graphics card. Done on 23 December, with doors, ground that moves and [texture packs](textures.md).
 2. **Mission 1 from start to finish**: weapons, what its things do, what one picks up, objectives, winning and losing, sound and E.V.E., [the cockpit](cockpit.md). Done on 23 December, for all missions.
 3. **The campaign**: all 23 missions, [films](films.md), saves. Done on 23 December: the films and the scenes between the missions, and [saved games](saves.md) of a flight as it is.
-4. **Multiplayer**, with the [netcode](#phase-3-modernise-started). Started on 23 December: [several pilots in one world, and what goes between their machines](multiplayer.md).
+4. **Multiplayer**, with the [netcode](#phase-3-modernise-started): the three arenas, in the house or over the internet, with bots, teams and a server without a window. Done on 23 December ([multiplayer.md](multiplayer.md)), and not yet tried between two real machines.
+5. **What 1996 did not have**: the campaign with several, and games over the internet that need no open port.
 
 ## Alongside
 

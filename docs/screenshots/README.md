@@ -55,6 +55,9 @@ The ship is in the same place in both, within 0.03 of the game's units.
   --size 960x720 --antialias 8 --view cockpit --tall 1.2587 --sight 1 --run 0.6 --display`.
 - **`own-leaving.jpg`**: the same program on the same day, 0.7 seconds into the scene in which the ship leaves mission 1: `--level MORBOS
   --scene leaves --run 0.7 --size 1280x640 --antialias 8`.
+- **`own-fight.jpg`**: the same program on the same day, 40 seconds into a [fight](../multiplayer.md) with seven bots, and one more that flies the player's ship: `--host Fight
+  --level NETLVL1 --bots 7 --skill 2 --autopilot --size 1600x900 --view behind --antialias 8 --run 40.233 --display`.
+- **`own-lobby.png`**: the room before a fight, in a window of 1280 × 720.
 
 ## Menus
 

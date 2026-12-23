@@ -31,12 +31,10 @@ it does, how to build it, how it is made, and what was checked.
 
 In this order, which is [Andrei's](roadmap.md):
 
-1. **[Multiplayer](multiplayer.md)**, in our own program. The campaign is whole ([standalone.md](standalone.md)), and this is what is missing. In three steps:
-   - [x] Several pilots in one world: `engine/flight/match.c`, `engine/battle/others.c`, and `bot.c`, a program that flies one of them. Without the network, and nothing of it can be seen yet.
-   - [x] [The netcode](multiplayer.md#between-the-machines), without sockets: a host who settles each step, and the others who fly ahead of it. `engine/net/session.h` is all that a program needs of it; `tools/test_net.c` is one.
-   - [ ] In the program: sockets, a list of games near by, the lobby, the others' ships and names, scores, talk.
-
-   Then: internet play without an open port at the host's, which needs a server somewhere that knows both (where it would run is Andrei's decision), and missions flown together.
+1. **[Multiplayer](multiplayer.md)**, in our own program. One can host, join, fight and talk now; [who does what](standalone.md#how-it-is-made) in the code. What is left:
+   - **A way in without an open port at the host's.** Asking the router for one (UPnP, NAT-PMP) needs nobody else, and helps where the router allows it. The rest needs a server somewhere that knows both sides: where it would run is Andrei's decision.
+   - **Missions flown together** (`OHB_TOGETHER`): the ships are there and nobody is against anybody, but `ohb_match_step` does not run the objectives yet, and the original's code for them knows one player.
+   - **Bots that find their way through caves**: in `NETLVL2` they fight only who is in the same one.
 2. **Play both on Andrei's PC**, with him there. `Build OpenHellbender 64-bit.cmd` in his
    game folder updates both checkouts, builds the recompiled game, and flies the three
    scripts, and the third twice more on the card, all hidden. Look at: the start and

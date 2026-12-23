@@ -20,6 +20,7 @@ int app_serve(App *a) {
     while (!a->quit && p->on && (!until || SDL_GetTicks() < until)) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) a->quit |= e.type == SDL_EVENT_QUIT;   /* Ctrl+C too */
+        ohb_lobby_tends(&a->host.lobby);
         for (int due = ohb_party_hears(p); due > 0; due--) ohb_party_flies(p, (OhbAsk){ 0 });
         /* It rests while nobody is there, and begins anew for the first who comes. */
         const int there = players(s);

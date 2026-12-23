@@ -30,6 +30,7 @@ void ohb_lobby_end(OhbLobby *l);
 void ohb_lobby_check(OhbLobby *l);                       /* what was read from the settings may be anything */
 void ohb_lobby_opens(OhbLobby *l);                       /* a game of his own, with all that is set; the party says whether it is there */
 void ohb_lobby_goes(OhbLobby *l, const char *where);     /* to somebody else's */
+void ohb_lobby_tends(OhbLobby *l);                       /* each time round, of his own: the bots that he wants are there, as far as there is room */
 
 /* The menus' side. */
 int  ohb_lobby_row(OhbLobby *l, int page, int i, OhbSetting *out);

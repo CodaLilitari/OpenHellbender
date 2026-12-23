@@ -125,7 +125,7 @@ static int room(const OhbLobby *l, int i, OhbSetting *s) {
         if (!i--) { row(s, OHB_SET_SIGN, BEGIN, "Begin the fight", "Whoever comes later flies right in."); return 1; }
         if (rules(l, i, s)) return 1;
         i -= RULES;
-        if (!i--) { row(s, OHB_SET_SPACE, NOTHING, "", ""); return 1; }
+        if (!teams && !i--) { row(s, OHB_SET_SPACE, NOTHING, "", ""); return 1; }   /* with a team to choose there is no room for it */
     }
     if (!i--) return ship_row(l, s, "All nine fly and shoot alike.");
     if (teams && !i--) return team_row(l, s);
@@ -259,6 +259,7 @@ const char *ohb_lobby_title(OhbLobby *l, int page, const char **under, int *alar
         SDL_snprintf(text, sizeof text, "%s, %s%s", ohb_arena_name(s->set.level), s->set.sides == OHB_BY_TEAMS ? "team against team" : "each against all",
                      page == OHB_LOBBY_FLIGHT ? ". The fight goes on." : s->hosts ? "" : ". The host begins the fight.");
         *under = text;
+        if (page == OHB_LOBBY_ROOM && p->why[0]) *under = p->why, *alarm = 1;
         return s->set.name;
     default: return "";
     }
@@ -277,9 +278,11 @@ static void bots(OhbLobby *l) {
         there++;
     }
 }
+static int his_house(const OhbLobby *l) { const OhbParty *p = l->party; return p->on && !p->finder && p->session.hosts && p->session.phase != OHB_GONE; }
+void ohb_lobby_tends(OhbLobby *l) { if (his_house(l)) bots(l); }
 static void tell_set_up(OhbLobby *l) {
     OhbSession *s = &l->party->session;
-    if (!l->party->on || !s->hosts) return;
+    if (!his_house(l)) return;
     OhbSetUp now = set_up(l);
     SDL_strlcpy(now.name, s->set.name, sizeof now.name);   /* that stays as it was when they found it */
     ohb_session_set(s, &now), bots(l);
@@ -313,7 +316,7 @@ void ohb_lobby_set(OhbLobby *l, int id, int v) {
     case OPEN: ohb_lobby_opens(l); break;
     case GO: ohb_lobby_goes(l, l->address); break;
     case CANCEL: ohb_party_leave(p); break;
-    case BEGIN: if (!ohb_session_start(&p->session)) SDL_strlcpy(p->why, "This arena is not in your game files.", sizeof p->why); break;
+    case BEGIN: p->why[0] = 0; if (!ohb_session_start(&p->session)) SDL_strlcpy(p->why, "This arena is not in your game files.", sizeof p->why); break;
     case TO_ROOM: ohb_session_stop(&p->session); break;
     case SETTINGS: l->where = OHB_GO_SETTINGS; break;
     case FLY: l->where = OHB_GO_FLY; break;
