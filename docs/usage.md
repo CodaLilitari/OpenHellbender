@@ -1,8 +1,7 @@
 # Usage
 
 This is about the recompiled game, which has two programs; most options are shared.
-[OpenHellbender's own](standalone.md), which needs no `HELLBEND.EXE` and has no films and no
-saves yet, has its own page.
+[OpenHellbender's own](standalone.md), which needs no `HELLBEND.EXE`, has its own page.
 
 - **64-bit**, on SDL3 (`src/portable`): `build-linux/hellbender` on Linux and
   `build-windows\hellbender.exe` on Windows. Everything new goes here:
