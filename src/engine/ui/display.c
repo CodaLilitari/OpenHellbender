@@ -84,9 +84,12 @@ void ohb_display_draw(const OhbDisplay *d, const OhbCanvas *c) {
     const float wide = ohb_width(c, OHB_FONT_TEXT, size, d->weapon);
     ohb_text(c, OHB_FONT_TEXT, wide > room ? size * room / wide : size, arms.x + 12 * u, arms.y + 27 * u, OHB_LIT, d->weapon);
     gauge(c, arms.x + 11 * u, arms.y + 42 * u, u, "Turbo", d->turbo, state(d->turbo));
-    if (d->target) {
-        snprintf(text, sizeof text, "%.28s", d->target);
-        ohb_text(c, OHB_FONT_TEXT, 14 * u, arms.x + 12 * u, arms.y + 74 * u, OHB_BONE, text);
-        ohb_gauge(c, (OhbBox){ arms.x + 11 * u, arms.y + 79 * u, 216 * u, 7 * u }, u, part(d->target_left), OHB_EMBER_HOT);
+    if (d->target) {                                     /* what he has hit last, in a panel of its own above: a bunker's words say what it holds */
+        const float line = 17 * u, words = arms.w - 24 * u;
+        const float h = 28 * u + (float)ohb_wrap(c, OHB_FONT_TEXT, 14 * u, 0, 0, words, line, 0, d->target, -1, 3, 0) * line;
+        const OhbBox hit = { arms.x, arms.y - 8 * u - h, arms.w, h };
+        ohb_panel(c, hit, u, 0.82f);
+        ohb_wrap(c, OHB_FONT_TEXT, 14 * u, hit.x + 12 * u, hit.y + 20 * u, words, line, OHB_BONE, d->target, -1, 3, 1);
+        ohb_gauge(c, (OhbBox){ hit.x + 11 * u, hit.y + h - 16 * u, 216 * u, 7 * u }, u, part(d->target_left), OHB_EMBER_HOT);
     }
 }
