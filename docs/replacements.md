@@ -189,6 +189,9 @@ three times for 1,500 steps of random length, with 18,244 random shots, objectiv
 the ship among them. After each of the 103,500 steps the map, the quakes and the sounds that they
 had begun were the same.
 
+What a box in the caves leaves when it is shot to pieces is [mended](#repairs) in ours, and the test does the same to
+the original's map before it compares.
+
 ### The battle
 
 These are the engine's `src/engine/battle`: the player's weapons, bolts, missiles and mines,
@@ -295,6 +298,7 @@ A repair is written like a replacement, but it changes what the original does, w
 | --- | --- | --- | --- |
 | `0x489C10` | `texture_size_load`: one size of a texture into the renderer's memory | [`00489C10_texture_size_load.c`](../src/replace/00489C10_texture_size_load.c) gives 58 textures the level's palette for one that is not theirs: [two hidden photographs](textures.md#two-hidden-photographs), the power cans, two more | `tools/test_own_colours.py`. In the game's data only those textures' average colours differ, in their records (`+0x48` from `0x5D29F0`) and in the level's own list of them (from `0x75ACE0`): 1 byte in mission 1, 97 in mission 6. The reference flights' pictures are the same, and their data hashes changed ([handoff](handoff.md)); with `OHB_LIFTED=489C10` they are the old ones |
 | `0x4763D0` | `caves_mapped`: which cells of the caves one can fly through | [`004763D0_caves_mapped.c`](../src/replace/004763D0_caves_mapped.c) clears the map at `0x6210D0` for each level. The original clears the one at `0x61D0C0` twice instead, and mixes a level's cells with those of the levels before it, so that [the swarm](things.md#the-swarm-0x4999a0) loses its way. A mission that is the first since the program was started is as it was: the same map, and the same game | Ours without the clearing against the original's memory in all 23 levels, one after the other: the same 16,384 cells in each |
+| `0x410AD0` | `box_quake_begin`: a box that is shot to pieces is gone | The engine's `ohb_quakes_shot`, in [`00410B80_quakes_shot.c`](../src/replace/00410B80_quakes_shot.c), leaves the cell as one that never had a box. The original gives both of its heights 0. On the ground that is nothing. In the caves -127.5 is nothing, and 0 is a lid for `0x41C4D0`, just where the caves end: each frame puts the ship back a unit below it. Mission 10 (`KREASH2`) has such a box over its only way out. One got past the lid by rising more than two units in a single frame, with the turbo at 24 frames a second or fewer, without it at 8. That was easy in 1996. At 60 frames a second nobody gets out | A ship flown straight up through the hole, by the engine: at 60 steps a second it stays at -1 with the original's heights, turbo or not, and gets out with ours. At 20 with the turbo and at 7 without it gets out either way |
 
 ## Widescreen hooks
 

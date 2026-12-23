@@ -425,7 +425,7 @@ address,name,kind,confidence,comment
 00410B80,quakes_shot,func,confirmed,"(z, x, y, weapon) a shot has hit there: 0x4107A0 for boxes and 0x4108A0 for the ground. Doors open by it"
 004107A0,box_quakes_shot,func,confirmed,"the first box there that waits for this weapon, or any (-1), or breaks"
 004108A0,ground_quakes_shot,func,confirmed,"the first of the ground's"
-00410AD0,box_quake_begin,func,confirmed,"(which, x, y, z) or bursts, if that is what it does"
+00410AD0,box_quake_begin,func,confirmed,"(which, x, y, z) or bursts, if that is what it does: the cell's box is 0 to 0 then, which in the caves is not nothing but a lid at 0 for 0x41C4D0 (docs/replacements.md)"
 00410C60,quakes_objective,func,confirmed,"(number) what waits for this objective begins"
 00412A50,switch_face,func,confirmed,"(quake, 1 or 0) its four sides show that what it watches has moved, or has not"
 00412750,switch_textures_find,func,confirmed,"(quake) both by name in the level's list, or added to it"

@@ -40,6 +40,13 @@ static uint64_t digest(void) {
     return h;
 }
 
+/* A box that breaks in the caves leaves nothing with ours, and a lid with the original's (quakes.h, breaks). Here it is taken off. */
+static void mend(void) {
+    for (uint32_t i = 0; i < MEM32(BOXES); i++) {
+        const uint32_t p = (uint32_t)BOX_AT + (uint32_t)BOX_SIZE * i, at = 0x6EDFC0u + 18u * ((MEM32(p + 0x10) & 127) * 128 + (MEM32(p + 0xC) & 127));
+        if (MEM32(p + 0xB4) & 2 && !MEM8(p) && MEM8(p + 0x14) != 1 && !MEM32(at)) MEM16(at) = MEM16(at + 2) = (uint16_t)OHB_NO_CAVE_BOX;
+    }
+}
 /* A quake, and a place in it. */
 static uint32_t some_quake(int32_t at[3], int *box) {
     const uint32_t grounds = MEM32(GROUNDS), boxes = MEM32(BOXES), n = rnd() % (grounds + boxes);
@@ -72,6 +79,7 @@ static void step(int ours, int i) {
         const uint32_t p = some_quake(at, &box), whom = MEM32(p + (box ? 0x18 : 0x20)), weapon = rnd() % 3 ? whom : rnd() % 24;
         const uint32_t shot[4] = { (uint32_t)at[2], (uint32_t)at[0], (uint32_t)at[1], weapon };
         call(ours ? sub_00410B80 : sub_00410B80_lifted, shot, 4);
+        if (!ours) mend();
         g_n.shots += (unsigned)ours;
         if (rnd() % 4 == 0) call(ours ? sub_00410C60 : sub_00410C60_lifted, &whom, 1);
     }

@@ -121,14 +121,15 @@ static void lamps(void) {
 static const char k_quakes[] =
     "-------- Ground Quake Count -------\r\n1\r\n"
     "------- Ground Quake Entry 1-------\n1\n5120,2560\n50,50,51,50,1\n-1,0,0,0\n0,65536,0,65536,0\n1,1,1,0\n" NONE "!--Additional quake info--\n0\n"
-    "-------- Box Quake Count --------\n5\n"
+    "-------- Box Quake Count --------\n6\n"
     "-------- Box Quake Entry 1 --------\n1\n8960,2560\n60,61,1\n-1,0,0,0\n0,32768,65536,65536,0\n0,0,0,1,1\n" NAMES("UP.WAV", "DOWN.WAV", "OPEN.WAV", "SHUT.WAV")
     "!--Additional quake info--\n0\n@--Box quake switch info--\n0\nNULL\nNULL\n"
     "-------- Box Quake Entry 2 --------\n1\n5120,2560\n60,63,1\n-1,0,0,0\n1,65536,0,65536,0\n0,0,0,0,1\n" NONE
     "!--Additional quake info--\n44\n@--Box quake switch info--\n1\nON.RAW\nOFF.RAW\n"
     "-------- Box Quake Entry 3 --------\n1\n8960,2560\n60,65,1\n44,0,0,65536\n0,65536,0,65536,0\n2,0,0,0,4\n" NONE
     "-------- Box Quake Entry 4 --------\n1\n5120,2560\n60,67,1\n3,0,0,0\n0,65536,0,65536,0\n0,0,1,0,1\n" NONE
-    "-------- Box Quake Entry 5 --------\n1\n8960,2560\n60,69,1\n9,0,0,0\n0,65536,0,65536,0\n2,0,0,0,2\n" NONE;
+    "-------- Box Quake Entry 5 --------\n1\n8960,2560\n60,69,1\n9,0,0,0\n0,65536,0,65536,0\n2,0,0,0,2\n" NONE
+    "-------- Box Quake Entry 6 --------\n1\n0,0\n60,71,2\n-1,0,0,0\n0,0,0,0,0\n0,0,1,0,1\n" NONE;
 typedef struct { char said[64]; int lit[8], bursts; const OhbQuake *first; } Heard;
 static void heard(void *who, const char *name, const int32_t at[3]) { (void)at, strncat(((Heard *)who)->said, name, 1); }
 static void faces(void *who, OhbQuake *q, int on) { if (on >= 0) ((Heard *)who)->lit[q - ((Heard *)who)->first] = on + 1; }
@@ -140,8 +141,8 @@ static void quakes(void) {
     const OhbQuakeHost host = { &h, heard, faces, burst };
     const OhbEarth e = ohb_earth(&g_t);
     const int32_t away[3] = { 0, 50 * UNIT, 0 };
-    CHECK(ohb_quakes_read(&q, k_quakes) && q.grounds == 1 && q.boxes == 5);
-    if (q.grounds != 1 || q.boxes != 5) return;
+    CHECK(ohb_quakes_read(&q, k_quakes) && q.grounds == 1 && q.boxes == 6);
+    if (q.grounds != 1 || q.boxes != 6) return;
     h.first = q.box;
     CHECK(q.box[0].x == 61 && q.box[0].z == 60 && q.box[0].both && q.box[1].is_switch && !strcmp(q.box[1].face[1], "ON.RAW") && q.box[3].breaks);
     for (int i = 0; i < 5; i++) g_t.box[60][61 + 2 * i].bottom = 10 * 256, g_t.box[60][61 + 2 * i].top = 20 * 256;
@@ -182,6 +183,15 @@ static void quakes(void) {
     ohb_quakes_objective(&q, 9);
     STEPS(70);
     CHECK(TOP(69) == 35 * 256);
+    /* A floor over a cave that breaks, where neither ground nor ceiling is: nothing is above then. */
+    for (int k = 0; k < 4; k++) g_t.ground[60 + (k >> 1)][71 + (k & 1)].height = g_t.cave[60 + (k >> 1)][71 + (k & 1)].ceiling = 0, g_t.cave[60 + (k >> 1)][71 + (k & 1)].floor = -40 * 256;
+    g_t.cave_box[60][71].bottom = -5 * 256, g_t.cave_box[60][71].top = 0;
+    const OhbHeights heights = ohb_heights(&g_t);
+    CHECK(ohb_above(&heights, 572 * UNIT, -10 * UNIT, 484 * UNIT) == -5 * UNIT);
+    STEPS(1);
+    ohb_quakes_shot(&q, &e, (const int32_t[3]){ 572 * UNIT, -5 * UNIT, 484 * UNIT }, 23, &host, which);
+    CHECK(which[0] == 5 && h.bursts == 2 && g_t.cave_box[60][71].bottom == g_t.cave_box[60][71].top);
+    CHECK(ohb_above(&heights, 572 * UNIT, -UNIT, 484 * UNIT) == OHB_OPEN);
     ohb_quakes_free(&q);
 }
 

@@ -121,6 +121,9 @@ All notable changes to this project are documented here. The format follows
   older logs; their picture hashes still hold.
 
 ### Fixed
+- **Mission 10 can be finished.** Its only way out of the caves is a floor that one shoots to pieces. The original left
+  something there that nobody could see, and one got past it only at the frame rates of 1996, 24 a second or fewer, and
+  with the turbo ([repairs](docs/replacements.md#repairs)). In both programs.
 - **The swarm finds its way in later missions.** The original means to clear its map of the caves
   for each level, and clears another one twice instead, so that from the second mission on in one sitting
   what comes through the caves went by a map of all the levels before, and got stuck

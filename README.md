@@ -98,8 +98,8 @@ are in the place of the Windows 95 windows:
   [enemies](docs/things.md), [objectives](docs/objectives.md), [sound](docs/sound.md), [films](docs/films.md) and [cockpit](docs/cockpit.md), and its own drawing, on Linux
   and Windows, and one sees [four times as far](docs/standalone.md). With [saved games](docs/saves.md)
   [the campaign is whole](docs/roadmap.md#phase-4-standalone-started), and up to eight can
-  [fight each other](docs/multiplayer.md) or [fly it together](docs/multiplayer.md#missions-together), in the house or over the internet. It has not been
-  tried on a real Windows or between two real machines yet.
+  [fight each other](docs/multiplayer.md) or [fly it together](docs/multiplayer.md#missions-together), in the house or over the internet. On a real Windows it has been
+  built and has drawn three missions; nobody has played it there yet, or between two real machines.
 - **Upstream:** fixes the faithful recomp needs also go to
   [sp00nznet/hellbender](https://github.com/sp00nznet/hellbender) and
   [sp00nznet/pcrecomp](https://github.com/sp00nznet/pcrecomp) as pull requests.

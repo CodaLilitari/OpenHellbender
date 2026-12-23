@@ -25,7 +25,11 @@ it does, how to build it, how it is made, and what was checked.
 - **After a change to a shader:** `sh src/standalone/shaders/spv.sh`, with glslang 15.1.0;
   what it makes is committed.
 
-**Not seen yet:** a real Windows, a real controller, a real card. **Not heard yet:** any of it, by anyone; the records look right.
+**On Andrei's PC**, 23 December, at `3bdb3fe`, without a window: built there in 80 seconds, missions 1, 6 and 19 drawn on his RTX 5070 Ti with the
+HD pack, each in less than a second and the ship where it is here. The recompiled game's three scripts gave the logs of [the references](#the-64-bit-program-on-windows-21-and-22-december-2026) there, and two flights on the card ended as they should.
+It lies in `OpenHellbender\build-standalone-windows`, with his settings and saves beside the program, so that folder stays. `Build our own OpenHellbender.cmd` in his game folder brings it up to date.
+
+**Not seen yet:** a window there, how smooth it is, a real controller, two real machines. **Not heard yet:** any of it, by anyone; the records look right.
 
 ### Next
 
@@ -34,7 +38,8 @@ In this order, which is [Andrei's](roadmap.md):
 1. **[Multiplayer](multiplayer.md)**, in our own program. One can host, join, fight and talk now; [who does what](standalone.md#how-it-is-made) in the code. What is left:
    - **A way in for those whose router does not open one.** It is [asked](multiplayer.md#the-way-in) (NAT-PMP, UPnP), and where it says no it takes a server somewhere that knows both sides and brings them together: where it would run is Andrei's decision.
    - **Bots that find their way through caves**: in `NETLVL2` they fight only who is in the same one, and in the [missions flown together](multiplayer.md#missions-together) there are none yet: they would fly with somebody, and help him.
-2. **Play both on Andrei's PC**, with him there. `Build OpenHellbender 64-bit.cmd` in his
+     Begun on the branch `ways`, which is not merged: its own handoff says how far it is and what is left.
+2. **Play both on Andrei's PC**, with him there. Both are built, as above, but before the way out of mission 10 was [mended](replacements.md#repairs). `Build OpenHellbender 64-bit.cmd` in his
    game folder updates both checkouts, builds the recompiled game, and flies the three
    scripts, and the third twice more on the card, all hidden. Look at: the start and
    `hellbender.log` (its `[gpu]` line names the card); the new menus, with a controller if
