@@ -14,6 +14,7 @@ typedef struct {
     const char *line;                                    /* a message, or NULL */
     const char *target;                                  /* what the last shot has hit, or NULL; and how much is left of it */
     float target_left;
+    float locked[3];                                     /* where in the picture his missiles' target is, and half its size, in pixels: 0 for none */
     int   lost;                                          /* he has no ship just now */
     float hit;                                           /* 1 as he is hit, 0 some time after it */
 } OhbDisplay;

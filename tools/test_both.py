@@ -6,9 +6,10 @@
 HOST is a program built with -DHELLBENDER_TEST_BOTH=ON (tools/test_both.c), GAME an
 installed copy of the game. It goes to the missions FROM to TO, 1 to 23, each in
 a game of its own, and flies about there for SECONDS, 20 of them, shooting at
-what there is with all weapons. Each call of a function VA (hexadecimal, as in docs/replacements.md) is
-made twice, by the original's and by ours, from the same memory; what they leave
-there has to be the same, byte for byte. VA/N for one with N arguments.
+what there is with all weapons. Each call of a function VA (hexadecimal, as in
+docs/replacements.md) is made twice, by the original's and by ours, from the same
+memory; what they leave there has to be the same, byte for byte. VA/N for one
+with N arguments.
 """
 import os
 import random
@@ -58,6 +59,7 @@ def main():
     names = [va.split('/')[0] for va in a[2].split(',')]
     chance, bad, total = random.Random(seed), 0, {va: 0 for va in names}
     for mission in range(first, last + 1):
+        os.environ['OHB_BOTH_FROM'] = str(mission)
         with start(a, mission) as game:
             keys, held, tapped = ([k for k in some if k in game.keys] for some in (KEYS, HELD, TAPPED))
             over = 0

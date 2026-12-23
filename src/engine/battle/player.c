@@ -42,7 +42,7 @@ void ohb_player_hurt(OhbBattle *b, int32_t damage) {
     p->struck = 0x10000;
     int32_t jolt[3];                                     /* heading, pitch, bank */
     for (int i = 0; i < 3; i++) jolt[i] = (int32_t)((int64_t)(chance(b) * 2 - 0x8000) * 0x2000 / (b->seconds + 1));
-    p->rate[0] += jolt[1], p->rate[1] += jolt[2], p->rate[2] += jolt[0];
+    p->rate[0] = ohb_add(p->rate[0], jolt[1]), p->rate[1] = ohb_add(p->rate[1], jolt[2]), p->rate[2] = ohb_add(p->rate[2], jolt[0]);
 }
 int ohb_player_at(OhbBattle *b, const int32_t at[3], int32_t damage) {
     if (b->player.struck || b->player.gone || b->player.unhurt || !ohb_within(b->ship.at, at, 0x20000)) return 0;

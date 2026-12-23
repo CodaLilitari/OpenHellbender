@@ -3,6 +3,7 @@
 #include "../math/angle.h"
 #include "../math/way.h"
 
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -105,6 +106,14 @@ static void turbo(void *who, int on) {
     s->turbo = on;
 }
 
+/* As wide as a wide picture, whatever this one's shape is. */
+static int in_sight(void *who, const int32_t at[3]) {
+    const OhbBattle *b = &scene(who)->battle;
+    double to[3] = { 0, 0, 0 };
+    for (int i = 0; i < 3; i++) for (int k = 0; k < 3; k++) to[i] += (double)(k == 1 ? at[k] - b->eye[k] : ohb_less(at[k], b->eye[k])) * b->ship.axis[k][i];
+    return to[2] > 0 && fabs(to[0]) <= to[2] * 16 / 9 && fabs(to[1]) <= to[2];
+}
+
 /* ---- the things -------------------------------------------------------- */
 static void type(OhbScene *s, int n) {
     const OhbThingType *from = &s->world->things.type[n];
@@ -181,7 +190,7 @@ int ohb_scene_begin(OhbScene *s, OhbWorld *w, OhbShip *ship, int32_t difficulty)
     b->quarry = &s->quarry, b->eye = b->ship.at, b->ground = ohb_heights(&w->terrain);
     b->pieces = 2, b->alone = 1, b->clouds = w->file.clouds * 0x8000, b->player.easy = !difficulty;
     b->host = (OhbBattleHost){ s, chance, sound, NULL, light, shaken, trace, struck, moving, lamp, corner, has_parts, parts_hit, aim_left, say_of, leave, say, show,
-                               nothing, turbo, nothing };
+                               nothing, turbo, nothing, in_sight };
     for (int i = 0; i < w->things.types; i++) type(s, i);
     for (int i = 0; i < w->things.things; i++) actor(s, i);
     take(s, ship, 0);
@@ -220,8 +229,11 @@ void ohb_scene_step(OhbScene *s, OhbShip *ship, const OhbTriggers *t, int32_t se
     take(s, ship, seconds);
     if (s->shown_for) s->shown_for = s->shown_for < seconds ? 0 : s->shown_for - seconds;
     if (s->shaken) s->shaken = s->shaken < seconds ? 0 : s->shaken - seconds;
+    if (t->to_weapons && b->arms.hull > 0) ohb_energy_moves(b, 0);
+    if (t->to_shield && b->arms.hull > 0) ohb_energy_moves(b, 1);
     ohb_weapons_step(b, t);
     ohb_shots_step(b), ohb_blasts_step(b), ohb_missiles_step(b), ohb_pieces_step(b), ohb_flashes_step(b);
     who_is_near(s);
     ohb_bursts_step(b), ohb_puffs_step(b), ohb_mines_step(b);
+    ohb_target_step(b, t->target);
 }

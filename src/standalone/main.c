@@ -169,7 +169,7 @@ static int take_off(App *a, const char *level) {
     land(a);
     return 0;
 }
-static SDL_GPUTexture *picture(App *a, float part, int w, int h) {
+static OhbCamera camera(const App *a, float part) {
     OhbCamera c = { ohb_flight_eye(&a->flight, part), a->args.tall, { 0 } };
     for (int i = 0; i < 3; i++) c.velocity[i] = a->args.elsewhere ? 0 : (float)a->flight.ship.velocity[i] / 65536.0f;
     if (a->args.elsewhere) {
@@ -178,6 +178,10 @@ static SDL_GPUTexture *picture(App *a, float part, int w, int h) {
         for (int i = 0; i < 3; i++) at[i] = (int32_t)(a->args.at[i] * 65536.0f);
         c.from = ohb_frame(at, (uint32_t)(int32_t)(l[0] * turn), (uint32_t)(int32_t)(l[1] * turn), (uint32_t)(int32_t)(l[2] * turn));
     }
+    return c;
+}
+static SDL_GPUTexture *picture(App *a, float part, int w, int h) {
+    const OhbCamera c = camera(a, part);
     return ohb_draw_picture(a->draw, &a->world, &c, ohb_shown(&a->shown, &a->flight, &c, part, 1.0f / STEPS), w, h);
 }
 /* What the weapons' controls ask for, of those that are held and those that have just gone down. */
@@ -186,25 +190,41 @@ static OhbTriggers triggers(uint64_t held, uint64_t pressed) {
         { OHB_RAPID_FIRE, OHB_ARM_RAPID_FIRE }, { OHB_SLEDGEHAMMER, OHB_ARM_DEAD_ON }, { OHB_SCORCHER, OHB_ARM_CRUISE }, { OHB_VIPER, OHB_ARM_VIPER },
         { OHB_LEGION, OHB_ARM_CLUSTER }, { OHB_INDEPENDENCE, OHB_ARM_MIRV }, { OHB_HELLION, OHB_ARM_GUIDED_MIRV }, { OHB_MINE, OHB_ARM_MINE } };
     OhbTriggers t = { .fire = (int)(held >> OHB_FIRE & 1), .turbo = (int)(held >> OHB_AFTERBURNER & 1), .cloak = (int)(held >> OHB_CLOAK & 1),
-                      .next = (int)(pressed >> OHB_NEXT_WEAPON & 1), .previous = (int)(pressed >> OHB_PREVIOUS_WEAPON & 1) };
+                      .next = (int)(pressed >> OHB_NEXT_WEAPON & 1), .previous = (int)(pressed >> OHB_PREVIOUS_WEAPON & 1),
+                      .target = (int)(pressed >> OHB_MISSILE_TARGET & 1), .to_weapons = (int)(pressed >> OHB_TO_WEAPONS & 1),
+                      .to_shield = (int)(pressed >> OHB_TO_SHIELDS & 1) };
     for (size_t i = 0; i < SDL_arraysize(arm); i++) if (pressed >> arm[i][0] & 1) t.chosen |= 1u << arm[i][1];
     return t;
 }
 
 /* ---- without a window: a flight by the options, and a picture */
 /* What he reads while he flies. */
-static OhbDisplay display(const App *a) {
+static OhbDisplay display(const App *a, float part, float width, float height) {
     static const struct { int arm, control; } name[] = { { OHB_ARM_VALKYRIE, OHB_VALKYRIE }, { OHB_ARM_DISPERSION, OHB_DISPERSION }, { OHB_ARM_SERVO_KINETIC, OHB_SERVO_KINETIC },
         { OHB_ARM_RAPID_FIRE, OHB_RAPID_FIRE }, { OHB_ARM_DEAD_ON, OHB_SLEDGEHAMMER }, { OHB_ARM_CRUISE, OHB_SCORCHER }, { OHB_ARM_VIPER, OHB_VIPER }, { OHB_ARM_CLUSTER, OHB_LEGION },
         { OHB_ARM_MIRV, OHB_INDEPENDENCE }, { OHB_ARM_GUIDED_MIRV, OHB_HELLION }, { OHB_ARM_MINE, OHB_MINE }, { OHB_ARM_TURBO, OHB_AFTERBURNER } };
     const OhbBattle *b = &a->scene.battle;
     const OhbArms *arms = &b->arms;
-    OhbDisplay d = { (float)arms->hull / 65536.0f, (float)arms->shield / 65536.0f, (float)arms->energy / 65536.0f, (float)arms->weapon_energy / 65536.0f,
-                     (float)arms->ammunition[OHB_ARM_TURBO][0] / 65536.0f, "Super weapon", arms->ammunition[arms->weapon][0], a->scene.shown_for ? a->scene.shown : NULL, NULL, 0,
-                     arms->hull <= 0, (float)a->scene.shaken / 8192.0f };
+    OhbDisplay d = { .hull = (float)arms->hull / 65536.0f, .shield = (float)arms->shield / 65536.0f, .energy = (float)arms->energy / 65536.0f,
+                     .weapons = (float)arms->weapon_energy / 65536.0f, .turbo = (float)arms->ammunition[OHB_ARM_TURBO][0] / 65536.0f,
+                     .weapon = "Super weapon", .left = arms->ammunition[arms->weapon][0], .line = a->scene.shown_for ? a->scene.shown : NULL,
+                     .lost = arms->hull <= 0, .hit = (float)a->scene.shaken / 8192.0f };
     for (size_t i = 0; i < SDL_arraysize(name); i++) if (name[i].arm == arms->weapon) d.weapon = ohb_controls[name[i].control].label;
     if (arms->weapon == OHB_ARM_TURBO) d.left = -1;
     if (b->hit && b->hit->toughness > 0) d.target = ohb_actor_type(&b->actors, b->hit)->said, d.target_left = (float)b->hit->toughness / (float)SDL_max(b->hit->whole, 1);
+    if (arms->target >= 0) {
+        const OhbCamera c = camera(a, part);
+        const OhbActor *t = &b->actors.actor[arms->target];
+        const OhbActorType *k = ohb_actor_type(&b->actors, t);
+        float to[3] = { 0, 0, 0 };
+        for (int i = 0; i < 3; i++) {
+            const uint32_t from = (uint32_t)t->at[i] + (uint32_t)k->middle[i] - (uint32_t)c.from.at[i];
+            const float way = (float)(i == 1 ? (int32_t)from : (int32_t)(from << 6) >> 6) / 65536.0f;
+            to[0] += way * c.from.right[i], to[1] += way * c.from.up[i], to[2] += way * c.from.ahead[i];
+        }
+        const float scale = to[2] > 0.1f ? height / 2 / c.tall / to[2] : 0;
+        d.locked[0] = width / 2 + to[0] * scale, d.locked[1] = height / 2 - to[1] * scale, d.locked[2] = (float)k->size / 65536.0f * 0.7f * scale;
+    }
     return d;
 }
 static void say_where(const OhbFlight *f, int steps) {
@@ -238,7 +258,7 @@ static int without_window(App *a) {
         SDL_Renderer *over = s && g->display ? SDL_CreateSoftwareRenderer(s) : NULL;
         const OhbCanvas *canvas = over ? ui_sdl_begin(over, g->w, g->h) : NULL;
         if (canvas) {
-            const OhbDisplay d = display(a);
+            const OhbDisplay d = display(a, 1.0f, (float)g->w, (float)g->h);
             ohb_display_draw(&d, canvas), ui_sdl_end(), SDL_RenderPresent(over);
         }
         if (over) ui_sdl_close(), SDL_DestroyRenderer(over);
@@ -425,7 +445,7 @@ static void show(App *a, float part) {
     if (menu || t) {
         const OhbCanvas *c = ui_sdl_begin(a->renderer, w, h);
         if (c && !menu) {
-            const OhbDisplay d = display(a);
+            const OhbDisplay d = display(a, part, (float)w, (float)h);
             ohb_display_draw(&d, c);
             crosshair(c, &a->input, SDL_GetWindowPixelDensity(a->window));
         }

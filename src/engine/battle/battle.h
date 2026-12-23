@@ -112,7 +112,8 @@ typedef struct {                                         /* ... and how he is */
 typedef struct {
     int fire, turbo, cloak;                              /* held down */
     uint32_t chosen;                                     /* a bit for each weapon whose key went down */
-    int next, previous;                                  /* ... and for these */
+    int next, previous, target;                          /* ... and for these: another weapon, another target, */
+    int to_weapons, to_shield;                           /* an eighth of the ship's energy there */
 } OhbTriggers;
 
 /* What the battle cannot do itself. */
@@ -140,6 +141,7 @@ typedef struct {
     void (*followed)(void *who);                         /* a missile that was after the player is not any more, or there is a new one (0x44ECF0) */
     void (*turbo)(void *who, int on);                    /* it burns, for this step (0x47D6A0); or does not */
     void (*armed)(void *who);                            /* he has chosen another weapon: the display shows it (0x420490) */
+    int  (*in_sight)(void *who, const int32_t at[3]);    /* the player's view has that place in it (0x42F710) */
 } OhbBattleHost;
 
 typedef struct {
@@ -202,8 +204,12 @@ void ohb_mines_step(OhbBattle *b);                       /* 0x479670 */
 /* weapons.c. The weapons' keys, once a step (0x47DAE0); one shot of the one he has (0x47D520); more or less energy for the weapons, and what of it was too much (0x465910). */
 void ohb_weapons_step(OhbBattle *b, const OhbTriggers *t);
 void ohb_fire(OhbBattle *b);
+/* Whether a weapon can go after what is chosen as its target: Viper missiles after what flies, Scorchers after the rest, and others after both or none (0x47BBD0). */
+int  ohb_target_fits(const OhbBattle *b, int32_t weapon);
+void ohb_target_step(OhbBattle *b, int another);         /* once a frame: he has one if he can, and another one when he asks (0x47B700) */
 int32_t ohb_weapon_energy(OhbBattle *b, int32_t more);
 int32_t ohb_ship_energy(OhbBattle *b, int32_t more);     /* 0x4659F0 */
+void ohb_energy_moves(OhbBattle *b, int to_shield);      /* an eighth of the ship's goes to its weapons (0x465BA0), or to its shield (0x465A70) */
 
 /* player.c. What he begins with, and after his ship was lost (0x426E90). */
 void ohb_player_begin(OhbBattle *b);

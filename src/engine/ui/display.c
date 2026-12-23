@@ -27,6 +27,15 @@ void ohb_display_draw(const OhbDisplay *d, const OhbCanvas *c) {
         ohb_text(c, OHB_FONT_TEXT, 22 * u, (c->w - w) / 2, c->h * 0.22f, OHB_LIT, d->line);
     }
     if (d->lost) return;
+    if (d->locked[2] > 0) {                              /* four corners about the target */
+        const float r = d->locked[2] < 12 * u ? 12 * u : d->locked[2] > c->h ? c->h : d->locked[2], long_ = r * 0.4f, thin = 2 * u;
+        const OhbColor lit = ohb_fade(OHB_EMBER_HOT, 0.9f);
+        for (int i = 0; i < 4; i++) {
+            const float sx = i & 1 ? 1.0f : -1.0f, sy = i & 2 ? 1.0f : -1.0f, x = d->locked[0] + sx * r, y = d->locked[1] + sy * r;
+            ohb_rect(c, sx < 0 ? x : x - long_, y - thin / 2, long_, thin, lit);
+            ohb_rect(c, x - thin / 2, sy < 0 ? y : y - long_, thin, long_, lit);
+        }
+    }
     const OhbBox ship = { edge, c->h - edge - 96 * u, 238 * u, 96 * u }, arms = { c->w - edge - 238 * u, c->h - edge - 96 * u, 238 * u, 96 * u };
     ohb_panel(c, ship, u, 0.82f), ohb_panel(c, arms, u, 0.82f);
     gauge(c, ship.x + 11 * u, ship.y + 12 * u, u, "Hull", d->hull, state(d->hull));

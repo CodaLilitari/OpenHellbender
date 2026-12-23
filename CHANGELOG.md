@@ -12,12 +12,16 @@ All notable changes to this project are documented here. The format follows
   and `STARTUP.POD`. The ship flies and stops as the original's does, to the last bit;
   the picture is its own, on the graphics card (Vulkan), at any size, four times as far
   as in 1996 or seven, with light worked out for each pixel. Rain, snow, lightning,
-  stars, lamps and moving textures are there; enemies, weapons, the cockpit and sound
-  are not. `-DOHB_STANDALONE=ON`, or `tools/build_windows.py --standalone`.
+  stars, lamps and moving textures are there; enemies that fight back, the cockpit and
+  sound are not. `-DOHB_STANDALONE=ON`, or `tools/build_windows.py --standalone`.
+- **[Weapons](docs/standalone.md#the-battle)** in our own program: all of the original's, with what
+  they do to what they hit, its explosions, sparks and smoke, targets for the missiles, turbo,
+  cloak, shield, hull and energy, a small display, and four levels of difficulty. What shines
+  lights up what is near.
 - **Texture packs** in our own program, the same as in the recompiled game: `hd` by
   itself if it is there, or **Settings > Picture > Textures**.
 - **Ground, caves and boxes that move** in our own program: waves, lifts, gates. Doors and
-  switches are there too, and wait for the first shot.
+  switches are there too, and a shot opens them.
 - **[New menus](docs/usage.md#menus)** (64-bit), for the keyboard, the mouse and a
   controller, in the place of the Windows 95 windows: the title, a new game from
   any of the 23 missions with its briefing, the saves, the settings with a line on

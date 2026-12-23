@@ -47,6 +47,16 @@ int32_t ohb_ship_energy(OhbBattle *b, int32_t more) {
     b->arms.energy += more;
     return within(&b->arms.energy);
 }
+static int32_t shield(OhbBattle *b, int32_t more) {        /* 0x465980 */
+    const int32_t was = b->arms.shield;
+    if (was + more < 6554 && was > 6554) b->host.say(b->host.who, 80);
+    b->arms.shield += more;
+    return within(&b->arms.shield);
+}
+void ohb_energy_moves(OhbBattle *b, int to_shield) {
+    const int32_t more = ohb_ship_energy(b, -0x2000) + 0x2000;   /* what there is of it */
+    ohb_ship_energy(b, to_shield ? shield(b, more) : ohb_weapon_energy(b, more));
+}
 /* How many bolts there is energy for. */
 static int bolts(const OhbBattle *b) { return b->arms.weapon_energy <= 0 ? 1 : b->arms.weapon_energy <= 0x8000 ? 2 : 4; }
 
@@ -239,4 +249,36 @@ void ohb_weapons_step(OhbBattle *b, const OhbTriggers *t) {
     if (t->previous) now = beside(a, now, -1);
     a->weapon = now;
     if ((t->chosen || t->next || t->previous) && now != OHB_ARM_TURBO && first != OHB_ARM_TURBO) b->host.armed(b->host.who);
+}
+
+int ohb_target_fits(const OhbBattle *b, int32_t weapon) {
+    static const uint8_t kinds[65] = {                   /* 1: on the ground (0x40DC5C), 2: it flies (0x40DCFC) */
+        1, 1, 2, 1, 2, 1, 1, 2, 2, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 1, 1, 1, 1, 1, 1, 2, 2, 1, 2, 2, 1, 1,
+        2, 1, 1, 2, 1, 1, 2, 2, 2, 1, 1, 2, 2, 1, 2, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 2,
+        2
+    };
+    const int32_t target = b->arms.target;
+    if (target == -1) return 1;
+    if (weapon == OHB_ARM_TURBO) weapon = b->arms.weapon_before;
+    if (weapon != OHB_ARM_VIPER && weapon != OHB_ARM_CRUISE && weapon != OHB_ARM_CLUSTER && weapon != OHB_ARM_SUPER) return 0;
+    const OhbActor *a = &b->actors.actor[target];
+    const OhbActorType *t = ohb_actor_type(&b->actors, a);
+    if (!a->near || a->hidden || t->friendly || a->state == OHB_STATE_RUIN || a->state == OHB_STATE_FALLS || t->kind == 33 || !b->host.in_sight(b->host.who, a->at)) return 0;
+    if (weapon != OHB_ARM_VIPER && weapon != OHB_ARM_CRUISE) return 1;
+    return (uint32_t)t->kind < sizeof kinds && kinds[t->kind] & (weapon == OHB_ARM_VIPER ? 2 : 1);
+}
+/* The next one after that, or -1. */
+static int32_t another(OhbBattle *b, int32_t from) {
+    for (int32_t i = 0; i < b->actors.actors; i++) {
+        from = b->arms.target = from + 1 == b->actors.actors ? 0 : from + 1;
+        if (ohb_target_fits(b, b->arms.weapon)) return from;
+    }
+    return -1;
+}
+void ohb_target_step(OhbBattle *b, int asked) {
+    int32_t now = b->arms.target;
+    if (asked) now = another(b, now);
+    if (now == -1) now = another(b, -1);
+    b->arms.target = now;
+    if (now >= 0 && !ohb_target_fits(b, b->arms.weapon)) b->arms.target = -1;
 }

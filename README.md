@@ -76,9 +76,10 @@ are in the place of the Windows 95 windows:
 - **Phase 2, replacing the lifted code, has begun.** Replays on a virtual
   clock repeat exactly, traces record each frame's picture and the game's
   data, and a replaced function must give the same trace as the lifted one
-  ([ledger](docs/replacements.md)). Forty-two game functions now have
+  ([ledger](docs/replacements.md)). Seventy-six game functions now have
   handwritten implementations, including the [camera](docs/projection.md),
-  [polygon path](docs/polygons.md) and [textured span drawer](docs/spans.md).
+  [polygon path](docs/polygons.md), [textured span drawer](docs/spans.md), and
+  all that [shoots and explodes](docs/replacements.md#the-battle).
   Four of these also participate in the eleven coordinated widescreen
   hooks. A first [repair](docs/replacements.md#repairs) shows
   [two hidden photographs](docs/textures.md#two-hidden-photographs) of the game's
@@ -92,9 +93,10 @@ are in the place of the Windows 95 windows:
   there, so the 32-bit program is still there beside it.
 - **Phase 4, [OpenHellbender's own program](docs/standalone.md), has begun:** it reads
   your copy's files and needs no `HELLBEND.EXE`. All 23 worlds are there to fly
-  through, with the original's flight and collisions and its own drawing, on Linux and
-  Windows, and one sees [four times as far](docs/standalone.md). Nobody in them fights
-  yet: next is [mission 1 from start to finish](docs/roadmap.md#phase-4-standalone-started).
+  through and to shoot in, with the original's flight, collisions and weapons and its own
+  drawing, on Linux and Windows, and one sees [four times as far](docs/standalone.md).
+  Nobody there shoots back yet: next is [mission 1 from start to
+  finish](docs/roadmap.md#phase-4-standalone-started).
 - **Upstream:** fixes the faithful recomp needs also go to
   [sp00nznet/hellbender](https://github.com/sp00nznet/hellbender) and
   [sp00nznet/pcrecomp](https://github.com/sp00nznet/pcrecomp) as pull requests.
@@ -351,9 +353,9 @@ original executable. Details in [docs/roadmap.md](docs/roadmap.md).
 | --- | --- | --- |
 | 0. Survey | fingerprint the executable, document the formats, compare the demo with retail | started: the retail executable is fingerprinted |
 | 1. Map | name the recomp's functions and the game's data in the [symbol map](symbols/hellbender_retail.csv) | started: the joystick code, the renderer ([survey](docs/renderer.md)) |
-| 2. Replace | readable C checked against the lifted implementation ([ledger](docs/replacements.md)) | started: 30 functions, the camera, the polygon path and the textured span drawer |
+| 2. Replace | readable C checked against the lifted implementation ([ledger](docs/replacements.md)) | started: 76 functions, among them the camera, the polygon path, the collisions, the ship's flight and the weapons |
 | 3. Modernise | SDL3 platform layer; a renderer on the GPU with a classic and an enhanced mode, higher resolutions and HD texture packs; in-game menus in place of the Win95 dialogs; internet play through a lobby beside DirectPlay | started: SDL3; higher resolutions, widescreen and HD texture packs on the graphics card; the menus. Internet play comes after phase 4 |
-| 4. Standalone | a 64-bit program without the original executable, on more platforms | next: flying through the 23 worlds |
+| 4. Standalone | a 64-bit program without the original executable, on more platforms | started: one flies through the 23 worlds and shoots; next is mission 1 from start to finish |
 
 ## Credits
 

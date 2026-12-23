@@ -9,7 +9,8 @@
  *
  * OHB_WILD=SEED makes sure that there is something to compare: every now and
  * then the player has another weapon, more or less energy, another target, and
- * is somewhere else, in front of something.
+ * is somewhere else, in front of something. OHB_BOTH_FROM=N leaves the missions
+ * before number N alone, the first being 1.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -105,11 +106,17 @@ static int listed(uint32_t va) {
     return -1;
 }
 
+static int there(void) {                                 /* in a mission that counts */
+    static uint32_t from = ~0u;
+    if (from == ~0u) from = getenv("OHB_BOTH_FROM") ? (uint32_t)atoi(getenv("OHB_BOTH_FROM")) : 0u;
+    return MEM32(0x611C18u) + 1u >= from;
+}
+
 int ohb_both(uint32_t va, void (*lifted)(void)) {
     static int inside;
     static uint8_t stack[STACK], left[STACK];
     unsigned char lists[1024];
-    const int who = inside ? -1 : listed(va);
+    const int who = inside || !there() ? -1 : listed(va);
     if (who < 0 || !recomp_lookup(va)) return 0;
     if (replay_heap_lists(NULL, 0) > sizeof lists) return 0;
     inside = 1, g_list = who;
@@ -170,7 +177,7 @@ static void wild(void) {
         const char *s = getenv("OHB_WILD");
         on = s && *s, g_seed = (s ? strtoull(s, NULL, 0) : 0) * 88172645463325252ull + 1;
     }
-    if (!on) return;
+    if (!on || !there()) return;
     static int mortal;                                   /* mostly nothing can happen to him, but now and then he has hardly anything left */
     if (mortal) mortal--;
     else MEM32(0x5B39ECu) = 0x10000;

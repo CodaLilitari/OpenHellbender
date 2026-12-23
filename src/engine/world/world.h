@@ -49,6 +49,5 @@ void ohb_world_step(OhbWorld *w, const int32_t eye[3], int32_t seconds);
 void ohb_world_shot(OhbWorld *w, const int32_t at[3], int32_t weapon);
 /* 1 when a shot that came from one place to another broke a lamp there (0x48C800). */
 int  ohb_world_lamp_shot(OhbWorld *w, const int32_t at[3], const int32_t was[3]);
-/* All there is to run into. */
 
 #endif

@@ -134,6 +134,7 @@ static inline int battle_moving(void *who, const int32_t at[3]) {
     g_esp = esp;
     return moves;
 }
+static inline int battle_in_sight(void *who, const int32_t at[3]) { (void)who; return GUEST(sub_0042F710, (uint32_t)at[0], (uint32_t)at[1], (uint32_t)at[2], 0) == 1; }
 /* What the original draws there and then: a model in its place, or something that a function of its own draws later. */
 static inline void battle_seen(void *who, OhbSeen what, const void *record) {
     static const uint32_t later[] = { [OHB_SEEN_BLAST] = 0x477790u, [OHB_SEEN_PUFF] = 0x479040u, [OHB_SEEN_FLASH] = 0x47EF30u, [OHB_SEEN_BURST] = 0x401C90u };
@@ -179,7 +180,7 @@ static inline void battle_take(OhbBattle *b) {
                     (const uint32_t *)ADDR(0x781070u), (int32_t)MEM32(0x7B3540u), MEM32(0x50074Cu), sizeof(OhbActor) },
         .ground = guest_heights(), .eye = (const int32_t *)ADDR(0x5B37CCu), .seconds = (int32_t)MEM32(0x59D14Cu),
         .host = { b, battle_chance, battle_sound, battle_seen, battle_light, battle_shaken, battle_trace, battle_struck, battle_moving, battle_lamp,
-                  battle_corner, battle_has_parts, battle_parts_hit, battle_aim_left, battle_say_of, battle_leave, battle_say, battle_show, battle_followed, battle_turbo, battle_armed }
+                  battle_corner, battle_has_parts, battle_parts_hit, battle_aim_left, battle_say_of, battle_leave, battle_say, battle_show, battle_followed, battle_turbo, battle_armed, battle_in_sight }
     };
     memcpy(b->velocity, (const void *)ADDR(0x5B3A00u), sizeof b->velocity);
     battle_in(b);
