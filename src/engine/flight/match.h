@@ -1,7 +1,8 @@
 /*
  * match.h - several who fly through one world, each in a ship of his own: who
  * comes and goes, what they ask of their ships in a step, how a fight between
- * them is counted, and where one begins again who was shot down.
+ * them is counted, or a mission that they fly together won or lost, and where
+ * one begins again who was shot down.
  *
  * A step goes by nothing but what there was before it and what all of them ask.
  * The same asks, in the same order, give the same flight on every machine to
@@ -18,7 +19,7 @@ enum {                                                   /* what he does: held d
     OHB_ASKS_FIRE = 1, OHB_ASKS_TURBO = 2, OHB_ASKS_CLOAK = 4, OHB_ASKS_FASTER = 8, OHB_ASKS_SLOWER = 16, OHB_ASKS_LEVEL = 32 /* his ship levels itself */,
     /* ... and pressed in this step */
     OHB_ASKS_NEXT = 64, OHB_ASKS_PREVIOUS = 128, OHB_ASKS_TARGET = 256, OHB_ASKS_TO_WEAPONS = 512, OHB_ASKS_TO_SHIELD = 1024, OHB_ASKS_HEADLIGHT = 2048,
-    OHB_ASKS_NEXT_GOAL = 4096, OHB_ASKS_PREVIOUS_GOAL = 8192, OHB_ASKS_BEACON = 16384, OHB_ASKS_HELD = 63
+    OHB_ASKS_NEXT_GOAL = 4096, OHB_ASKS_PREVIOUS_GOAL = 8192, OHB_ASKS_BEACON = 16384, OHB_ASKS_ANOTHER = 32768 /* ship: he gives this one up */, OHB_ASKS_HELD = 63
 };
 enum { OHB_LOOKS = 9 };                                  /* of the ships that one can have */
 typedef struct {
@@ -43,6 +44,9 @@ void ohb_match_look(OhbFlight *f, int pilot);            /* that one's cockpit f
 OhbFrame ohb_match_ship(const OhbFlight *f, int pilot, float part);                   /* ohb_flight_ship for any of them */
 int32_t ohb_match_score(const OhbFlight *f, int pilot);  /* two for each whom he has destroyed, one less for each time that it was he; for a team, all of its */
 int  ohb_match_ahead(const OhbFlight *f, int one, int other);                         /* that one comes before the other in the list */
+/* A mission flown together is over (several.over): what each of them takes along into the next one, or, when it has failed, into the same one. For
+ * several.brings, before the first step of that; and several.bring. */
+uint32_t ohb_match_takes(OhbFlight *f, OhbArms with[OHB_PILOTS]);
 
 /* All of it as bytes, and back (keep.h). A flight from bytes needs the same level, begun with the same rules. */
 size_t ohb_match_keep(OhbFlight *f, OhbKept what, uint8_t *out, size_t room);

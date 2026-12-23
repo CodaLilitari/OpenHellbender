@@ -68,6 +68,7 @@ void ohb_party_looks_away(OhbParty *p);
 
 const char *ohb_ship_name(int looks);                    /* 1 to 9: "War Hammer" */
 const char *ohb_arena_name(const char *level);           /* NETLVL1's: "Box Forest"; another level's own */
+const char *ohb_difficulty_name(int difficulty);         /* 0 to 3: "Easy" */
 const char *ohb_taunt(int number);                       /* 1 to 7: what is said then */
 
 #endif

@@ -24,6 +24,7 @@ typedef struct {
     OhbRank rank[OHB_RANKS];                             /* the first first */
     int     ranks, shown;                                /* the list is to be seen */
     int     by_teams, sum[OHB_TEAMS];                    /* each team's */
+    int     together;                                    /* nobody is against anybody: there is no score */
     const char *title, *under;                           /* over it, "Killed by Eve"; and what comes next, or NULL */
     const char *rules;                                   /* "Each against all, to 10", for its last line */
     int     time_left;                                   /* seconds, or -1 */

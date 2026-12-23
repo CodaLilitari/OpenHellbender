@@ -475,7 +475,13 @@ static void own_set(void *ctx, int id, int value) {
 }
 static const char *own_title(void *ctx, int page, const char **under, int *alarm) { (void)ctx; *under = page == SECOND ? "Looking for them ..." : NULL, *alarm = page == ROOM; return "A screen of its own"; }
 static int own_beside(void *ctx, int page, int on, int i, OhbBeside *b) {
-    (void)ctx, (void)page;
+    static char whole[4000];
+    (void)ctx;
+    if (page == ROOM && i > 1) {                         /* a long text: as much of it as there is room for */
+        for (size_t k = strlen(whole); k + 40 < sizeof whole; k += strlen(whole + k)) strcpy(whole + k, k % 7 ? "One goes on and on about it. " : "Then:\n\n");
+        b->of = OHB_BESIDE_SAID, b->whole = whole;
+        return i == 2;
+    }
     snprintf(b->text, sizeof b->text, on == ID_SHIP ? "His ship %d" : "Somebody %d", i), snprintf(b->end, sizeof b->end, "at its end"), b->of = (OhbBesideOf)(i % 6), b->mark = i % 2 ? OHB_LIT : 0, b->high = 100;
     return i < 30;
 }
@@ -557,6 +563,12 @@ static void own(void) {
     assert(g_lines == 2 && ohb_menu_typing(&m));
     key(OHB_KEY_CHOOSE, 1);                              /* nothing more to say */
     assert(!ohb_menu_typing(&m));
+    draw(1280, 720);
+    const int lines = g_words;
+    draw(2560, 1440);
+    assert(lines > 15 && lines < 60 && g_words == lines);   /* the same at twice the size, */
+    draw(1280, 1440);
+    assert(g_words > lines);                             /* and more of it where there is more room */
     key(OHB_KEY_BACK, 1);
     assert(g_did == OHB_OWN_BACK && on("Stay"));
     key(OHB_KEY_CHOOSE, 1);

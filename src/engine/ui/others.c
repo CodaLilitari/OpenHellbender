@@ -21,7 +21,7 @@ static void over(const OhbCanvas *c, int font, float size, float x, float y, Ohb
 static void tags(const OhbOthers *o, const OhbCanvas *c, float u) {
     for (int i = 0; i < o->tags; i++) {
         const OhbTag *t = &o->tag[i];
-        const OhbColor color = ohb_fade(o->by_teams ? ohb_team_color(t->team) : OHB_EMBER_HOT, t->seen);
+        const OhbColor color = ohb_fade(o->by_teams ? ohb_team_color(t->team) : o->together ? OHB_PHOSPHOR : OHB_EMBER_HOT, t->seen);
         const float size = 14 * u, w = ohb_width(c, OHB_FONT_TEXT, size, t->name), x = t->at[0], y = t->at[1], r = 4 * u;
         const float down[6] = { x - r, y - 2 * r, x + r, y - 2 * r, x, y - r * 0.6f };
         c->poly(c->ctx, down, 3, color);
@@ -84,7 +84,8 @@ static void ranks(const OhbOthers *o, const OhbCanvas *c, float u) {
     }
     const float small = 13 * u;
     ohb_text_right(c, OHB_FONT_TEXT, small, kills, y + 14 * u, OHB_FAINT, "Destroyed"), ohb_text_right(c, OHB_FONT_TEXT, small, deaths, y + 14 * u, OHB_FAINT, "Lost");
-    ohb_text_right(c, OHB_FONT_TEXT, small, score, y + 14 * u, OHB_FAINT, "Score"), ohb_text_right(c, OHB_FONT_TEXT, small, ping, y + 14 * u, OHB_FAINT, "Ping");
+    if (!o->together) ohb_text_right(c, OHB_FONT_TEXT, small, score, y + 14 * u, OHB_FAINT, "Score");
+    ohb_text_right(c, OHB_FONT_TEXT, small, ping, y + 14 * u, OHB_FAINT, "Ping");
     y += 24 * u;
     for (int i = 0; i < o->ranks; i++, y += line) {
         const OhbRank *r = &o->rank[i];
@@ -96,7 +97,8 @@ static void ranks(const OhbOthers *o, const OhbCanvas *c, float u) {
         if (o->by_teams) ohb_rect(c, name - 6 * u, y + 6 * u, 3 * u, line - 12 * u, ohb_team_color(r->team));
         ohb_text(c, OHB_FONT_TEXT, wide > room ? size * room / wide : size, name + 2 * u, base, color, r->name);
         ohb_text(c, OHB_FONT_TEXT, 15 * u, ship, base, ohb_mix(OHB_FAINT, OHB_BONE, 0.4f), r->ship);
-        number(c, kills, base, size, color, r->kills), number(c, deaths, base, size, color, r->deaths), number(c, score, base, size, r->me ? OHB_LIT : OHB_COPPER, r->score);
+        number(c, kills, base, size, color, r->kills), number(c, deaths, base, size, color, r->deaths);
+        if (!o->together) number(c, score, base, size, r->me ? OHB_LIT : OHB_COPPER, r->score);
         if (r->ping > 0) number(c, ping, base, 15 * u, r->ping > 250 ? OHB_EMBER_HOT : OHB_FAINT, r->ping);
         else if (r->ping != -1) ohb_text_right(c, OHB_FONT_TEXT, 15 * u, ping, base, OHB_FAINT, r->ping ? "bot" : "host");
     }

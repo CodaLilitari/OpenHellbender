@@ -15,6 +15,10 @@ const char *ohb_arena_name(const char *level) {          /* the original's (0x50
     static const char *const names[] = { "Box Forest", "Close Quarters", "Pariah" };
     return !SDL_strncasecmp(level, "NETLVL", 6) && level[6] >= '1' && level[6] <= '3' && !level[7] ? names[level[6] - '1'] : level;
 }
+const char *ohb_difficulty_name(int difficulty) {
+    static const char *const names[] = { "Easy", "Normal", "Hard", "Hellbent" };
+    return names[SDL_clamp(difficulty, 0, 3)];
+}
 const char *ohb_taunt(int number) {
     static const char *const says[] = { "Catch me if you can.", "Nice shot!", "That was close.", "Look behind you.", "Sorry about that.", "Is that all you have?", "Good fight." };
     return says[SDL_clamp(number, 1, 7) - 1];
@@ -31,6 +35,7 @@ static void says(OhbParty *p, OhbLineOf of, const char *fmt, ...) {
 static void told(void *ctx, OhbTold what, int who, int number, const char *text) {
     OhbParty *p = (OhbParty *)ctx;
     const OhbSession *s = &p->session;
+    const int together = s->rules.sides == OHB_TOGETHER;
     for (int i = 0; i < OHB_PILOTS; i++) if (s->seat[i].of != OHB_SEAT_FREE) SDL_strlcpy(p->known[i], s->seat[i].name, sizeof p->known[i]);
     const char *name = who >= 0 && who < OHB_PILOTS ? p->known[who] : "", *by = number >= 0 && number < OHB_PILOTS ? p->known[number] : "";
     switch (what) {
@@ -40,9 +45,9 @@ static void told(void *ctx, OhbTold what, int who, int number, const char *text)
     case OHB_TOLD_GOES: says(p, OHB_LINE_NEWS, "%s has gone", text); break;
     case OHB_TOLD_LOST:
         if (who == s->me) {
-            SDL_snprintf(p->killer, sizeof p->killer, number == who || number < 0 ? "You destroyed yourself" : "Killed by %s", by);
+            SDL_snprintf(p->killer, sizeof p->killer, together && number < 0 ? "Your ship is lost" : number == who || number < 0 ? "You destroyed yourself" : "Killed by %s", by);
             says(p, OHB_LINE_MINE, "%s", p->killer);
-        } else if (number == who || number < 0) says(p, OHB_LINE_NEWS, "%s has crashed", name);
+        } else if (number == who || number < 0) says(p, OHB_LINE_NEWS, together && number < 0 ? "%s has lost a ship" : "%s has crashed", name);
         else if (number == s->me) says(p, OHB_LINE_MINE, "You killed %s", name);
         else says(p, OHB_LINE_NEWS, "%s killed %s", by, name);
         break;

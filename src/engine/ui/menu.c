@@ -811,12 +811,14 @@ static void draw_beside(OhbMenu *m, const Page *p, OhbBox b) {
                 y += l.high * u;
                 continue;
             }
-            const int lines = ohb_wrap(c, font, size, 0, 0, wide - past - end, line, 0, l.text, -1, 4, 0);
+            const int room = l.whole ? (int)((most - 12 * u - y) / line) : 4;
+            const char *text = l.whole ? l.whole : l.text;
+            const int lines = room > 0 ? ohb_wrap(c, font, size, 0, 0, wide - past - end, line, 0, text, -1, room, 0) : 1;
             if (y + (float)lines * line > most - 12 * u) break;
             if (draw) {
                 const OhbColor color = sign ? OHB_COPPER : l.of == OHB_BESIDE_SAID ? OHB_PHOSPHOR : l.of == OHB_BESIDE_FAINT ? ohb_mix(OHB_FAINT, OHB_BONE, 0.3f) : OHB_BONE;
                 if (l.mark) ohb_rect(c, b.x + in, b.y + y + 3 * u, 3 * u, line - 5 * u, l.mark);
-                ohb_wrap(c, font, size, b.x + in + past, b.y + y + size, wide - past - end, line, color, l.text, -1, 4, 1);
+                ohb_wrap(c, font, size, b.x + in + past, b.y + y + size, wide - past - end, line, color, text, -1, room, 1);
                 ohb_text_right(c, OHB_FONT_TEXT, 14 * u, b.x + b.w - in, b.y + y + size, ohb_mix(OHB_FAINT, OHB_BONE, 0.4f), l.end);
             }
             y += (float)lines * line + (sign ? 8 : 3) * u;

@@ -88,6 +88,7 @@ static int begins(void *ctx, const char *level, const OhbRules *rules, OhbFlight
     ends(m);
     for (int i = 0; i < 2 && flight[i]; i++) {
         if (g_level) { if (!ohb_world_load(&m->world[i], &g_game, &g_startup, level, NULL)) return 0; } else ohb_made_up(&m->world[i]);
+        if (!g_level && rules->sides == OHB_TOGETHER) ohb_made_up_mission(&m->world[i]);
         m->worlds++;
         if ((int)(m - g_m) == g_other) m->world[i].terrain.ground[64][64].height++;
         if (!ohb_match_begin(flight[i], &m->world[i], &m->scene[i], rules)) return 0;
@@ -115,7 +116,7 @@ static void switch_on(int n, const char *name) {
     ohb_bot_begin(&m->hand, 1000 + g_seed + (uint32_t)n, n & 3);
     if (n) { const OhbAddress to = address(0); ohb_session_join(&m->session, &h, &to, &me, g_seed + 7u * (uint32_t)n, clock_of(m)); }
     else {
-        const OhbSetUp set = { "a test", { 0 }, OHB_EACH, 0, 0 };
+        const OhbSetUp set = { "a test", { 0 }, OHB_EACH, 0, 0, 0 };
         ohb_session_host(&m->session, &h, &set, &me, g_seed, clock_of(m));
         snprintf(m->session.set.level, sizeof m->session.set.level, "%s", g_level ? g_level : "MADE UP");
     }
@@ -193,6 +194,38 @@ static void report(const char *what) {
     }
 }
 
+/* A mission that they fly together: what one of them does is done for all; and once it is over they go on into the next one with what they have left. */
+static void together(int players) {
+    OhbSession *s = &g_m[0].session;
+    const OhbSetUp was = s->set;
+    OhbSetUp mission = was;
+    int left[OHB_PILOTS] = { 0 }, seconds = 0;
+    mission.sides = OHB_TOGETHER, mission.difficulty = 1;
+    if (g_level) snprintf(mission.level, sizeof mission.level, "IOWAH");
+    ohb_session_set(s, &mission), run(1);
+    for (int i = 0; i <= MACHINES; i++) if (g_m[i].flies) g_m[i].hand.skill = 3;
+    CHECK(ohb_session_start(s));
+    run(g_seconds), same(players), report("a mission together");
+    CHECK(g_m[3].session.truth.scene->battle.goal[1].aim != OHB_START && g_m[3].session.truth.several.rules.difficulty == 1);
+    for (; seconds < 1500 && !s->truth.several.over; seconds++) run(1);
+    const OhbBattle *b = &s->truth.scene->battle;
+    int lost = 0;
+    for (int i = 0; i < OHB_PILOTS; i++) lost += b->pilot[i].deaths;
+    printf("%s after %d s, %d ships lost\n", b->failed ? "it has failed" : s->truth.several.over ? "it is won" : "it is not over", seconds + g_seconds * 2, lost);
+    run(3), same(players);
+    CHECK(s->truth.several.over > 2 << 16 && !b->failed);
+    for (int i = 1; i <= MACHINES; i++) if (g_m[i].flies) CHECK(g_m[i].session.truth.scene->battle.won == b->won && g_m[i].session.truth.several.over > 2 << 16);
+    for (int i = 0; i < OHB_PILOTS; i++) if (b->pilot[i].here) left[i] = b->pilot[i].arms.ammunition[OHB_ARM_DEAD_ON][0];
+    CHECK(ohb_session_goes_on(s, g_level ? "IOWAH2" : mission.level));
+    run(g_seconds > 5 ? g_seconds : 5), same(players);
+    for (int i = 0; i <= MACHINES; i++) if (g_m[i].flies) {
+        const OhbSession *his = &g_m[i].session;
+        CHECK(his->truth.several.bring == s->truth.several.bring && his->truth.scene->pilot[his->me].here && !his->truth.several.over);
+        for (int k = 0; k < OHB_PILOTS; k++) CHECK(his->truth.several.brings[k].ammunition[OHB_ARM_DEAD_ON][0] == left[k]);
+    }
+    ohb_session_stop(s), ohb_session_set(s, &was), run(1);
+}
+
 /* ---- parts by themselves ------------------------------------------------ */
 static void letters(void) {
     static OhbPost a, b;
@@ -242,17 +275,19 @@ static void garbage(void) {
     }
 }
 /* A host's flight in bytes that are not one: refused, or flown without harm. */
-static void states(void) {
+static void states(OhbSides sides) {
     static OhbWorld w[2];
     static OhbScene s[2];
     static OhbFlight f[2];
     static uint8_t bytes[1 << 20];
-    const OhbRules rules = { OHB_EACH, 0, 0, 77 };
+    const OhbRules rules = { sides, 0, 0, 77, 1 };
+    const char *level = sides == OHB_TOGETHER ? "MORBOS" : g_level;
     OhbBot bot[OHB_PILOTS];
     OhbAsk ask[OHB_PILOTS];
     int taken = 0, refused = 0;
     for (int i = 0; i < 2; i++) {
-        if (g_level) { CHECK(ohb_world_load(&w[i], &g_game, &g_startup, g_level, NULL)); } else ohb_made_up(&w[i]);
+        if (g_level) { CHECK(ohb_world_load(&w[i], &g_game, &g_startup, level, NULL)); } else ohb_made_up(&w[i]);
+        if (!g_level && sides == OHB_TOGETHER) ohb_made_up_mission(&w[i]);
         CHECK(ohb_match_begin(&f[i], &w[i], &s[i], &rules));
     }
     for (int i = 0; i < OHB_PILOTS; i++) ohb_bot_begin(&bot[i], 5 + (uint32_t)i, 3);
@@ -262,7 +297,7 @@ static void states(void) {
         if (n < 200 || n % 2) continue;
         const size_t size = ohb_match_keep(&f[0], OHB_SAME_FLIGHT, bytes, sizeof bytes);
         CHECK(size <= sizeof bytes && ohb_match_keep_back(&f[1], OHB_SAME_FLIGHT, bytes, size));
-        for (int k = 1 + (int)rnd(12); k--;) bytes[rnd((uint32_t)(rnd(2) ? size : 4096 < size ? 4096 : size))] = (uint8_t)rnd(256);
+        for (int k = 1 + (int)rnd(12); k--;) bytes[rnd((uint32_t)(rnd(2) ? size : 8192 < size ? 8192 : size))] = (uint8_t)rnd(256);
         if (!ohb_match_keep_back(&f[1], OHB_SAME_FLIGHT, bytes, size - (rnd(9) ? 0 : rnd((uint32_t)size)))) { refused++; continue; }
         taken++;
         for (int k = 0; k < 40; k++) ohb_match_step(&f[1], ask);
@@ -278,7 +313,7 @@ int main(int argc, char **argv) {
         g_level = argv[3];
         if (!ohb_pod_open(&g_game, argv[1]) || !ohb_pod_open(&g_startup, argv[2])) { fprintf(stderr, "test_net [GAME.POD STARTUP.POD LEVEL [seconds [seed]]]\n"); return 2; }
     }
-    letters(), states();
+    letters(), states(OHB_EACH), states(OHB_TOGETHER);
 
     /* In the house: the lobby, two who join, a line of talk, and the fight. */
     for (int i = 0; i <= MACHINES; i++) g_m[i].wire = (Wire){ 1, 1, 0, 0 };
@@ -328,6 +363,7 @@ int main(int argc, char **argv) {
         CHECK(a[me].team == 2 && g_m[4].session.seat[me].team == 2);
         ohb_session_clear(&g_m[0].session, bot), ohb_session_set(&g_m[0].session, &each), run(1);
     }
+    together(3);
     ohb_session_clear(&g_m[0].session, 1);               /* whoever sits there */
     for (int i = 5; i <= 7; i++) g_m[i].wire = (Wire){ 10 * i, 8, 10, 5 }, switch_on(i, "More");
     CHECK(ohb_session_start(&g_m[0].session));

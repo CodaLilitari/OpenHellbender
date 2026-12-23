@@ -10,14 +10,14 @@ int app_serve(App *a) {
     OhbParty *p = &a->party;
     OhbSession *s = &p->session;
     const Uint64 until = a->args.run > 0 ? SDL_GetTicks() + (Uint64)(a->args.run * 1000) : 0;
-    uint32_t said = 0;
+    uint32_t said = 0, fight = 0;
     OhbLobby *l = &a->host.lobby;
     OhbRouterSays told = OHB_ROUTER_ASKED;
     char at[64];
     p->flown = NULL, l->watches = 1;
     app_fight_opens(a);
     if (!p->on) { SDL_Log("%s", p->why); return 1; }
-    SDL_Log("%s: %s is open at UDP port %d", s->set.name, ohb_arena_name(s->set.level), l->port);
+    SDL_Log("%s: %s is open at UDP port %d", s->set.name, ohb_lobby_place(l, s->set.level), l->port);
     for (int i = 0; ohb_udp_mine(i, at, sizeof at); i++) SDL_Log("%s", at);
     while (!a->quit && p->on && (!until || SDL_GetTicks() < until)) {
         SDL_Event e;
@@ -33,6 +33,7 @@ int app_serve(App *a) {
         const int there = players(s);
         if (there && s->phase == OHB_LOBBY && !ohb_session_start(s)) { SDL_Log("%s is not in these game files", s->set.level); return 1; }
         if (!there && s->phase == OHB_FIGHTS) ohb_session_stop(s);
+        if (s->phase == OHB_FIGHTS && s->fight != fight) fight = s->fight, SDL_Log("%s", ohb_lobby_place(l, s->set.level));
         ohb_party_tells(p);
         for (; said != p->said; said++) if (p->said - said <= (uint32_t)p->lines) SDL_Log("%s", p->line[p->lines - (int)(p->said - said)].text);
         SDL_DelayNS(there ? 2000000 : 30000000);

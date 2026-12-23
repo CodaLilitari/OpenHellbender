@@ -76,11 +76,26 @@ static void picks_up(OhbBattle *b, int i) {
     if (!ohb_gift_taken(b, g)) return;
     for (int k = 0; message && k < OHB_GOALS; k++) if (b->goal[k].aim == OHB_MESSAGE && b->goal[k].number[0] == i) { b->goal[k].done = 1; break; }
 }
-/* Several who fly: whoever is near enough first gets it. Where they are against each other it is there again after two minutes. */
+/* Several who fly together: each of them can have each once, so nobody takes anything away from another. A message is one for all, and a part of the super weapon
+ * is everybody's as soon as somebody has it. */
+static void for_each(OhbBattle *b, int i) {
+    OhbGift *g = &b->gift[i];
+    const int32_t kind = g->kind;
+    int32_t had = g->taken_for;
+    for (int32_t p = 0; p < OHB_PILOTS && g->kind >= 0; p++) {
+        if (had >> p & 1 || !ohb_flies(b, p) || !ohb_within(g->at, b->pilot[p].ship.at, g->size)) continue;
+        ohb_as(b, p), picks_up(b, i), ohb_as(b, -1);
+        if (g->kind >= 0 || kind == OHB_GIFT_MESSAGE) continue;
+        for (int32_t k = 0; k < OHB_PILOTS && kind >= OHB_GIFT_PART; k++) if (k != p && b->pilot[k].here) g->kind = kind, ohb_as(b, k), ohb_gift_taken(b, g), ohb_as(b, -1);
+        if (kind < OHB_GIFT_PART) g->kind = kind, g->taken_for = had |= 1 << p;
+    }
+}
+/* Against each other whoever is near enough first gets it, and it is there again after two minutes. */
 static void for_several(OhbBattle *b, int i) {
     OhbGift *g = &b->gift[i];
+    if (b->sides == OHB_TOGETHER) { for_each(b, i); return; }
     if (g->kind < 0) {
-        if (b->sides == OHB_TOGETHER || (g->taken_for += b->seconds) <= 0x780000) return;
+        if ((g->taken_for += b->seconds) <= 0x780000) return;
         g->kind = (int32_t)((uint32_t)g->kind & 0x7FFFFFFFu);
         ohb_flash(b, g->at, g->size);
     }

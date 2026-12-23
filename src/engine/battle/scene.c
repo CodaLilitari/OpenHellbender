@@ -205,7 +205,7 @@ static int in_reach(const OhbScene *s, const OhbActor *a) {
 static void things(OhbScene *s, int only_look) {
     OhbBattle *b = &s->battle;
     OhbActors *all = &b->actors;
-    const int guardians = b->goal[b->now].aim == OHB_GUARDIAN;   /* they are there only then */
+    const int guardians = ohb_goal_sought(b, OHB_GUARDIAN) >= 0;   /* they are there only then */
     all->nears = 0, s->solids = 0, b->swarm = 0;
     for (int i = 0; i < all->actors; i++) {
         OhbActor *a = &all->actor[i];

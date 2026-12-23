@@ -72,11 +72,11 @@ static void to_line(OhbLine *l, const Letter *what) { if (l->used && !what->w.ba
 static void to_all(OhbSession *s, const Letter *what, int but) { for (int i = 0; i < OHB_PILOTS; i++) if (i != but) to_line(&s->line[i], what); }
 
 static void put_set(OhbWriter *w, const OhbSetUp *set) {
-    ohb_put_text(w, set->name), ohb_put_text(w, set->level), ohb_put(w, set->sides, 1), ohb_put_some(w, (uint32_t)set->kills), ohb_put_some(w, (uint32_t)set->seconds);
+    ohb_put_text(w, set->name), ohb_put_text(w, set->level), ohb_put(w, set->sides, 1), ohb_put_some(w, (uint32_t)set->kills), ohb_put_some(w, (uint32_t)set->seconds), ohb_put(w, set->difficulty, 1);
 }
 static void get_set(OhbReader *r, OhbSetUp *set) {
     ohb_get_text(r, set->name, sizeof set->name), ohb_get_text(r, set->level, sizeof set->level);
-    set->sides = (uint8_t)(ohb_get(r, 1) % 3), set->kills = (int32_t)(ohb_get_some(r) & 0xFFFF), set->seconds = (int32_t)(ohb_get_some(r) & 0x7FFF);
+    set->sides = (uint8_t)(ohb_get(r, 1) % 3), set->kills = (int32_t)(ohb_get_some(r) & 0xFFFF), set->seconds = (int32_t)(ohb_get_some(r) & 0x7FFF), set->difficulty = (uint8_t)(ohb_get(r, 1) & 3);
 }
 static void send_set(OhbSession *s, OhbLine *one) {
     Letter l;
@@ -517,7 +517,7 @@ static void goes(OhbSession *s, OhbReader *r) {          /* a fight begins, or o
     get_set(r, &set);
     const uint32_t chance = ohb_get(r, 4);
     if (r->bad) return;
-    s->fight = fight, s->set = set, s->rules = (OhbRules){ (OhbSides)set.sides, set.kills, set.seconds, chance }, s->phase = OHB_LOADS;
+    s->fight = fight, s->set = set, s->rules = (OhbRules){ (OhbSides)set.sides, set.kills, set.seconds, chance, set.difficulty }, s->phase = OHB_LOADS;
     memset(s->is_sure, 0, sizeof s->is_sure), memset(s->sure, 0, sizeof s->sure), memset(s->thought, 0, sizeof s->thought), memset(s->mine, 0, sizeof s->mine), memset(s->off, 0, sizeof s->off);
     s->settled = s->have = s->step = s->state_step = 0, s->his_sum_of = 0, s->again = s->asks_state = 0, free(s->state), s->state = NULL;
     if (!s->host.begin(s->host.ctx, set.level, &s->rules, both)) { is_gone(s, "This level is not in your game files.", 1); return; }
@@ -816,7 +816,7 @@ void ohb_session_clear(OhbSession *s, int seat) { if (s->hosts && seat >= 0 && s
 int ohb_session_start(OhbSession *s) {
     OhbFlight *both[2] = { &s->truth, NULL };
     if (!s->hosts || s->phase == OHB_GONE) return 0;
-    s->rules = (OhbRules){ (OhbSides)s->set.sides, s->set.kills, s->set.seconds, any(s) };
+    s->rules = (OhbRules){ (OhbSides)s->set.sides, s->set.kills, s->set.seconds, any(s), s->set.difficulty };
     if (!s->host.begin(s->host.ctx, s->set.level, &s->rules, both)) return 0;
     s->fight++, s->phase = OHB_FIGHTS, s->settled = s->have = 0, s->step = 1, s->clock = s->now;
     memset(s->is_sure, 0, sizeof s->is_sure), memset(s->sure, 0, sizeof s->sure), memset(s->sum_of, 0, sizeof s->sum_of);
@@ -828,6 +828,15 @@ int ohb_session_start(OhbSession *s) {
         if (s->seat[i].of == OHB_SEAT_BOT) ohb_bot_begin(&s->bot[i], any(s), s->seat[i].skill);
         if (l->used) memset(l->asked, 0, sizeof l->asked), memset(&l->last, 0, sizeof l->last), memset(&l->late, 0, sizeof l->late), free(l->state), l->state = NULL, send_go(s, l);
     }
+    return 1;
+}
+int ohb_session_goes_on(OhbSession *s, const char *level) {
+    OhbArms has[OHB_PILOTS];
+    if (!s->hosts || s->phase != OHB_FIGHTS) return 0;
+    const uint32_t bits = ohb_match_takes(&s->truth, has);
+    name_of(s->set.level, level, sizeof s->set.level), send_set(s, NULL);
+    if (!ohb_session_start(s)) { ohb_session_stop(s); return 0; }
+    memcpy(s->truth.several.brings, has, sizeof has), s->truth.several.bring = bits;   /* the others get it with the flight */
     return 1;
 }
 void ohb_session_stop(OhbSession *s) {

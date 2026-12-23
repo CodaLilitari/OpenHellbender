@@ -36,6 +36,25 @@ static float room(const OhbSolids *all, const OhbShip *s, float right, float up,
 }
 static int16_t stick(float v) { return (int16_t)(32767.0f * (v > 1 ? 1 : v < -1 ? -1 : v)); }
 
+/* Together: the way to what he is to do next, in units, over the hills between; 1 when that is something to shoot at. */
+static int to_do(const OhbFlight *f, const OhbPilot *me, const OhbShip *ship, float way[3]) {
+    const OhbBattle *b = &f->scene->battle;
+    const OhbHeights h = ohb_heights(&f->world->terrain);
+    const int32_t aim = b->goal[me->now].aim;
+    const int shoots = aim == OHB_DESTROY || aim == OHB_GUARDIAN || aim == OHB_DESTROY_ONE;
+    for (int i = 0; i < 3; i++) way[i] = (float)ohb_less(me->there[i], ship->at[i]) / UNIT;
+    const float flat = sqrtf(way[0] * way[0] + way[2] * way[2]);
+    if (flat > (shoots ? 45 : 60)) {
+        int32_t high = -OHB_OPEN;
+        for (int k = 0; k < 4; k++) {
+            const int32_t low = ohb_ground_at(&h, ship->at[0] + (int32_t)(way[0] / flat * (float)(k * 10) * UNIT), ship->at[2] + (int32_t)(way[2] / flat * (float)(k * 10) * UNIT));
+            if (low > high) high = low;
+        }
+        way[1] = (float)(high - ship->at[1]) / UNIT + 22;
+    } else if (aim == OHB_WAY_DOWN || aim == OHB_JUMP) way[1] += aim == OHB_JUMP ? 9 : -12;
+    return shoots;
+}
+
 OhbAsk ohb_bot_asks(OhbBot *o, const OhbFlight *f, int pilot) {
     static const struct { float turns, off; int32_t shoots; } can[4] = { { 1.2f, 0.10f, 25 }, { 1.8f, 0.06f, 45 }, { 2.4f, 0.03f, 70 }, { 3.0f, 0.015f, 100 } };
     const OhbScene *s = f->scene;
@@ -53,11 +72,16 @@ OhbAsk ohb_bot_asks(OhbBot *o, const OhbFlight *f, int pilot) {
     if (o->after < 0 || !ohb_flies(b, o->after) || s->pilot[o->after].hidden || o->since > 600) o->after = ohb_nearest(b, ship->at, pilot), o->since = 0;
     o->since++;
     float way[3] = { 0, 0, 0 }, far = 1e9f;
+    int shoots = o->after >= 0;
     if (o->after >= 0) {                                 /* where he will be when a bolt gets there */
         const OhbShip *his = &f->several.ship[o->after];
         const float when = (float)ohb_far(ship->at, his->at) / (float)(0x800000);
         far = (float)ohb_far(ship->at, his->at) / UNIT;
         for (int i = 0; i < 3; i++) way[i] = ((float)ohb_less(his->at[i], ship->at[i]) + (float)his->velocity[i] * when) / UNIT;
+    } else if (b->sides == OHB_TOGETHER) {
+        shoots = to_do(f, me, ship, way), far = sqrtf(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]);
+        if (b->goal[me->now].aim == OHB_BEACON_HERE && fabsf(way[0]) < 7 && fabsf(way[2]) < 7 && !(o->since % 30)) a.does |= OHB_ASKS_BEACON;
+        if (shoots && far < 22 && o->veers <= 0) o->veers = 50, o->veer[0] = (int32_t)chance(o, 3) - 1, o->veer[1] = 1;   /* away over it, and back */
     } else for (int i = 0; i < 3; i++) way[i] = (float)ship->axis[i][2] / UNIT * 40;
     if (!(o->since % 45)) for (int i = 0; i < 2; i++) o->aim[i] = ((float)chance(o, 2001) / 1000.0f - 1.0f) * can[skill].off;
 
@@ -77,14 +101,14 @@ OhbAsk ohb_bot_asks(OhbBot *o, const OhbFlight *f, int pilot) {
     }
     const int veers = o->veers-- > 0;
     if (veers) turn = (float)o->veer[0], climb = (float)o->veer[1];
-    else if (far < 14 && ahead > 0) turn += 0.6f;         /* past him, not through him */
+    else if (far < 14 && ahead > 0 && shoots) turn += 0.6f;   /* past him, not through him */
     a.turn = stick(turn * (veers ? 1 : can[skill].turns)), a.up = stick(climb * (veers ? 1 : can[skill].turns));
 
     const int32_t wants = free < 0.5f ? 0x5000 : far < 40 ? 0xA000 : 0xFFFF;
     if (ship->throttle < wants - 0x800) a.does |= OHB_ASKS_FASTER;
     if (ship->throttle > wants + 0x800) a.does |= OHB_ASKS_SLOWER;
     if (far > 160 && far < 1e8f && free >= 1 && ahead > 0.9f * size && me->arms.ammunition[OHB_ARM_TURBO][0] > 0x2000) a.does |= OHB_ASKS_TURBO;
-    if (o->after < 0) return a;
+    if (!shoots) return a;
 
     /* What for: missiles that find him when he is far, rockets when he is near and ahead, and else the guns. */
     const int32_t (*left)[2] = me->arms.ammunition;

@@ -17,15 +17,18 @@ typedef struct {
     OhbSides sides;
     int32_t  kills, seconds;                             /* the fight is over after so many of somebody's, or after so long; 0: never */
     uint32_t chance;                                     /* where its chances begin */
+    int32_t  difficulty;                                 /* 0 to 3, of a mission flown together */
 } OhbRules;
 typedef struct {
     OhbRules rules;
     OhbShip  ship[OHB_PILOTS], last[OHB_PILOTS];
     uint32_t steps;                                      /* since it began */
     int32_t  round, time;                                /* which fight this is, and how long it has been, 16.16 */
-    int32_t  over;                                       /* since when it has been, or 0 */
+    int32_t  over;                                       /* since when it has been, or 0; together: since the mission is won (the battle's won or all_done) or has failed */
     int32_t  places;                                     /* where one can begin */
     int32_t  size[16];                                   /* of the ships' looks */
+    OhbArms  brings[OHB_PILOTS];                         /* what each has left from the mission before: */
+    uint32_t bring;                                      /* a bit for each who has; of the others' no more than the super weapon's parts count */
 } OhbSeveral;
 
 typedef struct {

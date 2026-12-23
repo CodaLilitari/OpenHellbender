@@ -4,7 +4,7 @@
 #include <math.h>
 #include <string.h>
 
-void ohb_shown_begin(OhbShown *s, OhbWorld *w) {
+void ohb_shown_begin(OhbShown *s, OhbWorld *w, int several) {
     /* The original's table (0x50E784). */
     static const char *const bolt[OHB_WEAPONS] = { "laser.bin", "laser3.bin", "laser4.bin", "laser5.bin", "laser6.bin", "laser7.bin", "laser8.bin", "laser9.bin", "bullet.bin",
         "wboss1.bin", "wboss2.bin", "wboss3.bin", "wboss4.bin", "wboss5.bin", "wboss6.bin", "wboss7.bin", "wboss8.bin", "missile.bin", "rocket4.bin", "viper6.bin",
@@ -13,7 +13,7 @@ void ohb_shown_begin(OhbShown *s, OhbWorld *w) {
     static const char *const piece[5] = { "frag1.bin", "frag2.bin", "frag3.bin", "pipe.bin", "chunk.bin" };
     s->pictures = 0;
     s->ship = s->theirs[1] = ohb_world_shape(w, "SHIP.BIN"), s->gate = ohb_world_shape(w, "JUMP-PNT.BIN");
-    for (int i = 2; i <= OHB_LOOKS && w->objectives.aims > 1 && w->objectives.aim[1].aim == OHB_START; i++) {   /* where several can begin */
+    for (int i = 2; i <= OHB_LOOKS && several; i++) {
         char name[16];
         SDL_snprintf(name, sizeof name, "netship%d.bin", i), s->theirs[i] = ohb_world_shape(w, name);
     }
@@ -82,7 +82,7 @@ const OhbShow *ohb_shown(OhbShown *s, const OhbFlight *f, const OhbFrame *ship, 
     if (!b->pilot && scene->shield && f->view != OHB_FROM_SHIP && b->arms.hull > 0)   /* 16 pictures a second (0x464FB0) */
         sprite(s, ship->at, 1, -1, 1, 1, OHB_OF_SHIELD + SDL_clamp((0x4000 - scene->shield) / 0x1000, 0, 3));
 
-    const int guardians = b->goal[b->now].aim == OHB_GUARDIAN;
+    const int guardians = ohb_goal_sought(b, OHB_GUARDIAN) >= 0, jump = ohb_goal_sought(b, OHB_JUMP);
     for (int i = 0; i < b->actors.actors; i++) {
         const OhbActor *a = &b->actors.actor[i];
         const OhbActorType *t = ohb_actor_type(&b->actors, a);
@@ -119,11 +119,12 @@ const OhbShow *ohb_shown(OhbShown *s, const OhbFlight *f, const OhbFrame *ship, 
         guest(s, s->bolt[OHB_ARM_MINE], ohb_frame(b->mine[i].at, (uint32_t)b->mine[i].angle[0], 0, (uint32_t)b->mine[i].angle[1]), 4.0f);
     for (int i = 0; i < OHB_MINES; i++) if (b->laid[i].on) guest(s, s->bolt[OHB_ARM_MINE], ohb_frame(b->laid[i].at, 0, 0, 0), 4.0f);
 
-    if (b->goal[b->now].aim == OHB_JUMP) {               /* the way out, on the ground; it is there only then (0x472CD0) */
-        const int32_t *at = b->goal[b->now].at;
+    if (jump >= 0) {                                     /* the way out, on the ground; it is there only then (0x472CD0) */
+        const int32_t *at = b->goal[jump].at;
         guest(s, s->gate, ohb_frame((const int32_t[3]){ at[0], ohb_ground_at(&b->ground, at[0], at[2]), at[2] }, 0, 0, 0), 12.0f);
     }
-    for (int i = 0; i < b->gifts; i++) if (b->gift[i].kind >= 0 && b->gift[i].kind < OHB_GIFT_KINDS)
+    const int32_t had = b->sides == OHB_TOGETHER && b->me >= 0 ? 1 << b->me : 0;   /* what he has had already is there only for the others */
+    for (int i = 0; i < b->gifts; i++) if (b->gift[i].kind >= 0 && b->gift[i].kind < OHB_GIFT_KINDS && !(b->gift[i].taken_for & had))
         guest(s, scene->gift_shape[b->gift[i].kind], frame(b->gift[i].at, to_eye), units(b->gift[i].size));
 
     for (int i = 0; i < OHB_BLASTS; i++) {               /* 16 pictures in a second, or in a second and a half on the ground (0x4771E0, 0x477590) */

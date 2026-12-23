@@ -59,7 +59,7 @@ The camera, the polygon path and the textured span drawer went this way first, t
 2. **Mission 1 from start to finish**: weapons, what its things do, what one picks up, objectives, winning and losing, sound and E.V.E., [the cockpit](cockpit.md). Done on 23 December, for all missions.
 3. **The campaign**: all 23 missions, [films](films.md), saves. Done on 23 December: the films and the scenes between the missions, and [saved games](saves.md) of a flight as it is.
 4. **Multiplayer**, with the [netcode](#phase-3-modernise-started): the three arenas, in the house or over the internet, with bots, teams and a server without a window. Done on 23 December ([multiplayer.md](multiplayer.md)), and not yet tried between two real machines.
-5. **What 1996 did not have**: the campaign with several, and games over the internet that need nothing of the router.
+5. **What 1996 did not have**: the campaign with several ([done](multiplayer.md#missions-together) on 23 December, without bots), and games over the internet that need nothing of the router.
 
 ## Alongside
 

@@ -68,7 +68,10 @@ void ohb_player_meets(OhbBattle *b, int32_t to_it, int32_t to_him) {
         OhbActor *a = ohb_actor_near(&b->actors, i);
         const int32_t kind = ohb_actor_type(&b->actors, a)->kind;
         if (a->toughness <= 0 || !a->near || !kind || kind == 9 || !ohb_actor_at(b, a, b->ship.at, 0)) continue;
+        const int32_t by = b->by;
+        if (b->sides == OHB_TOGETHER) b->by = b->me;
         ohb_actor_hurt(b, a, to_it, OHB_ARM_NONE, b->ship.at);
+        b->by = by;
         if (!b->player.struck) ohb_player_hurt(b, to_him);
         return;
     }

@@ -64,7 +64,8 @@ taken](screenshots/README.md#openhellbenders-own-program))
   begins with the game's textures, and the pack's take their places as they are read.
 
 - **[Multiplayer](multiplayer.md#playing)**: up to eight in the three arenas of 1996, each against all or in teams, in the house or over the
-  internet, with bots in the seats that are free. One's own ship answers at once, whatever the line is like.
+  internet, with bots in the seats that are free. One's own ship answers at once, whatever the line is like. Or all of them fly
+  [the campaign together](multiplayer.md#missions-together).
 
 ## Build and run
 
@@ -97,6 +98,7 @@ beside either. The card needs Vulkan. What is set in the menus stays in
 | `--join ADDRESS` | to somebody's [game](multiplayer.md#playing): `192.168.1.5`, `example.org:2000`, `[2001:db8::5]:1996` |
 | `--host NAME` | a game of one's own, and its fight at once, in `--level NETLVL1` to `NETLVL3`; `--serve NAME` the same without a window or a ship, until it is stopped |
 | `--bots 3 --skill 2`, `--kills 10`, `--minutes 5`, `--teams`, `--port 1996`, `--internet` | what is hosted, and whether the router is asked to [let others in](multiplayer.md#the-way-in); skill is 0 to 3, and 0 kills or minutes are no limit |
+| `--together --level MORBOS --difficulty 1` | with `--host` or `--serve`: the [campaign for several](multiplayer.md#missions-together), from that mission on |
 | `--name NAME`, `--ship 2` | who one is, in which of nine ships |
 
 **Without a window**, for tests and pictures: `--shot FILE.png` draws one picture and ends.
@@ -241,7 +243,7 @@ a list of the lamps that reach each cell, with the edge as soft as the original'
 - **What there is to do, and what one picks up**: the same twice over
   ([replacements.md](replacements.md#objectives-and-pickups)), and the lists that ours begins with against the original's memory in all
   levels ([objectives.md](objectives.md#what-was-checked)). `tools/test_campaign.c` does all 23 missions, one after the other, objective by
-  objective: each can be won. Without game files, CTest's `goals`.
+  objective: each can be won, by one, and by [several together](multiplayer.md#what-was-checked). Without game files, CTest's `goals`.
 - **What one hears**: a tune's notes against a record of the original, to the bit, and where 102,612 sounds are and how loud, in all 23
   missions ([sound.md](sound.md#what-was-checked)). Without game files, CTest's `sound`.
 - **The pictures**, beside the original's from the same place, at the start of all 23

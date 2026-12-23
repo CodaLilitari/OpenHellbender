@@ -8,9 +8,17 @@
 
 enum { UNITS = 0x10000, BEACONS = 10, IT = 0 /* number[]: which of the things */, TUNE = 1 /* a guardian's music, as text */ };
 
+/* What is said and shown is for him; or, of several, for all of them, since it is about what they have to do together. */
 static void say(OhbBattle *b, int32_t number) { b->host.say(b->host.who, number); }
-static void say_of(OhbBattle *b, const char *sound) { b->host.say_of(b->host.who, sound); }
 static void show(OhbBattle *b, const char *text) { b->host.show(b->host.who, text, 0x10000); }
+static int32_t for_all(OhbBattle *b) {                   /* until his number is put back */
+    const int32_t me = b->me;
+    if (b->pilot) b->me = -1;
+    return me;
+}
+static void say_all(OhbBattle *b, int32_t number) { const int32_t me = for_all(b); say(b, number), b->me = me; }
+static void show_all(OhbBattle *b, const char *text) { const int32_t me = for_all(b); show(b, text), b->me = me; }
+static void say_of(OhbBattle *b, const char *sound) { const int32_t me = for_all(b); b->host.say_of(b->host.who, sound), b->me = me; }
 static void begins(OhbBattle *b, int32_t goal) { b->host.begins(b->host.who, goal); }
 static int  lives(const OhbActor *a) { return a->toughness > 0 && a->state != OHB_STATE_RUIN; }
 /* The first of those to destroy that still stands, or -1. */
@@ -18,7 +26,18 @@ static int32_t standing(const OhbBattle *b, const OhbGoal *g) {
     for (int32_t i = 1; i <= g->number[0]; i++) if (lives(&b->actors.actor[g->number[i]])) return g->number[i];
     return -1;
 }
-int ohb_goal_left(const OhbBattle *b) { return b->goal[b->now].aim != OHB_DESTROY || standing(b, &b->goal[b->now]) >= 0; }
+int ohb_goal_left(const OhbBattle *b) {                  /* with several: of what he was after who has just destroyed something */
+    const OhbGoal *g = &b->goal[b->pilot && b->me < 0 ? b->pilot[b->by < 0 ? 0 : b->by].now : b->now];
+    return g->aim != OHB_DESTROY || standing(b, g) >= 0;
+}
+int32_t ohb_goal_sought(const OhbBattle *b, int32_t aim) {
+    if (!b->pilot) return b->goal[b->now].aim == aim ? b->now : -1;
+    for (int32_t i = 0; i < OHB_PILOTS; i++) {
+        const int32_t now = i == b->me ? b->now : b->pilot[i].now;
+        if (b->pilot[i].here && now < b->goals && b->goal[now].aim == aim) return now;
+    }
+    return -1;
+}
 
 /* ---- the list ---------------------------------------------------------- */
 static void text(char *out, size_t room, const char *from) {   /* as much of it as there is room for, behind it zeros */
@@ -95,6 +114,18 @@ void ohb_goal_previous(OhbBattle *b) {
     }
     b->now = steps == b->goals ? 0 : i;
 }
+/* What is next for him, now that this is done. */
+static void goes_on(OhbBattle *b) {
+    ohb_goal_next(b);
+    const OhbGoal *g = &b->goal[b->now];
+    if (g->aim == OHB_GUARDIAN) {
+        b->host.music(b->host.who, (const char *)&g->number[TUNE]);
+        if (b->pilot) b->host.sound(b->host.who, "warning.wav", OHB_SOUND_BLAST, NULL);   /* each in his own cockpit */
+        else b->host.sound(b->host.who, "warning.wav", OHB_SOUND_NEAR, b->ship.at);
+        show(b, "Mission Goal Ahead!");
+    }
+    if (g->aim == OHB_JUMP) say(b, b->now & 1 ? 87 : 88);
+}
 void ohb_goal_done(OhbBattle *b) {
     OhbGoal *g = &b->goal[b->now];
     if (g->aim != OHB_BEACON) g->done = 1;
@@ -104,14 +135,7 @@ void ohb_goal_done(OhbBattle *b) {
         if (o->aim == OHB_SYNC && !o->done) { o->done = 1, begins(b, i); break; }
         if (!o->optional && !o->done) break;
     }
-    ohb_goal_next(b);
-    g = &b->goal[b->now];
-    if (g->aim == OHB_GUARDIAN) {
-        b->host.music(b->host.who, (const char *)&g->number[TUNE]);
-        b->host.sound(b->host.who, "warning.wav", OHB_SOUND_NEAR, b->ship.at);
-        show(b, "Mission Goal Ahead!");
-    }
-    if (g->aim == OHB_JUMP) say(b, b->now & 1 ? 87 : 88);
+    goes_on(b);
 }
 void ohb_goal_beacon(OhbBattle *b, int32_t now) {
     uint32_t oldest = 0xFFFFFFFFu;
@@ -138,49 +162,65 @@ static int beacon_at(const OhbBattle *b, const OhbGoal *g) {
 }
 static void guardian_falls(OhbBattle *b, OhbGoal *g, const OhbActor *a) {
     const int32_t at[3] = { a->at[0], a->at[1], a->at[2] };
-    show(b, "Guardian Destroyed"), b->host.music(b->host.who, NULL);
+    show_all(b, "Guardian Destroyed"), b->host.music(b->host.who, NULL);
     ohb_blast_cloud(b, at, ohb_actor_type(&b->actors, a)->radius, 10);
     say_of(b, g->done_sound), begins(b, b->now), ohb_goal_done(b);
 }
-static void time_step(OhbBattle *b) {
-    OhbGoal *g = &b->goal[b->now];
+static void time_step(OhbBattle *b, OhbGoal *g) {
     const int32_t was = g->time;
     if (!was) return;
     g->time -= b->seconds;
     if (was > 20 * UNITS && g->time <= 20 * UNITS) say_of(b, "20-sec.wav");
-    else for (int32_t n = 10; n; n--) if (was > n * UNITS && g->time <= n * UNITS) { say(b, 171 - n); break; }   /* she counts the last ten */
+    else for (int32_t n = 10; n; n--) if (was > n * UNITS && g->time <= n * UNITS) { say_all(b, 171 - n); break; }   /* she counts the last ten */
     if (g->time <= 0) b->failed = 1, g->time = 0;
 }
-void ohb_goals_step(OhbBattle *b) {
+static const OhbActor *thing_of(const OhbBattle *b, const OhbGoal *g) {
+    return g->aim == OHB_GUARDIAN || g->aim == OHB_ESCORT || g->aim == OHB_DESTROY_ONE ? &b->actors.actor[g->number[IT]] : NULL;
+}
+static const int32_t *place_of(const OhbBattle *b, const OhbGoal *g) {
+    const OhbActor *a = thing_of(b, g);
+    const int32_t one = g->aim == OHB_DESTROY ? standing(b, g) : -1;
+    return a ? a->at : one >= 0 ? b->actors.actor[one].at : g->aim == OHB_MESSAGE ? b->gift[g->number[IT]].at : g->at;
+}
+/* His arrow points there; and how far that is. */
+static float points(OhbBattle *b, const int32_t there[3]) {
+    memcpy(b->there, there, sizeof b->there);
+    const int32_t x = ohb_less(b->ship.at[0], there[0]), z = ohb_less(b->ship.at[2], there[2]);
+    const double far = sqrt((double)x * x + (double)z * z);
+    b->close = far < 60 * UNITS;
+    b->bearing = (ohb_whole(ohb_fpatan(x, z) * 10430.378350768575) - b->ship.angle[2]) & 0xFFFF, b->distance = ohb_whole((float)far / 65536.0);
+    return (float)far;
+}
+/* When one of several has gone down, the others' arrow goes on pointing to the way there, as long as they are not down themselves; and up the same. */
+int32_t ohb_goal_shown(const OhbBattle *b) {
+    if (!b->pilot || b->now >= b->goals) return b->now;
+    const int under = place_of(b, &b->goal[b->now])[1] < 0;
+    if (under == (b->ship.at[1] < 0)) return b->now;
+    for (int32_t i = b->now - 1; i > 0; i--) if (b->goal[i].aim == (under ? OHB_WAY_DOWN : OHB_WAY_UP)) return i;
+    return b->now;
+}
+static void step(OhbBattle *b) {
     OhbGoal *g = &b->goal[b->now];                       /* it is the one for this step, even when it is done now */
-    const OhbActor *a = g->aim == OHB_GUARDIAN || g->aim == OHB_ESCORT || g->aim == OHB_DESTROY_ONE ? &b->actors.actor[g->number[IT]] : NULL;
-    const int32_t *there = a ? a->at : g->aim == OHB_MESSAGE ? b->gift[g->number[IT]].at : g->at;
+    const OhbActor *a = thing_of(b, g);
+    const int32_t *there = place_of(b, g);
     switch (g->aim) {
-    case OHB_DESTROY: {
-        const int32_t one = standing(b, g);
-        if (one >= 0) there = b->actors.actor[one].at;
-        else say_of(b, g->done_sound), begins(b, b->now), ohb_goal_done(b);
-        break;
-    }
+    case OHB_DESTROY: if (standing(b, g) < 0) say_of(b, g->done_sound), begins(b, b->now), ohb_goal_done(b); break;
     case OHB_GUARDIAN: if (!lives(a)) guardian_falls(b, g, a); break;
     case OHB_SYNC: ohb_goal_done(b); break;
     case OHB_BEACON_HERE: if (beacon_at(b, g)) say_of(b, g->done_sound), ohb_goal_done(b); break;
     default: break;
     }
-    memcpy(b->there, there, sizeof b->there);
-    const int32_t x = ohb_less(b->ship.at[0], there[0]), up = ohb_less(b->ship.at[1], there[1]), z = ohb_less(b->ship.at[2], there[2]);
-    const double far = sqrt((double)x * x + (double)z * z);
-    b->close = far < 60 * UNITS;
-    b->bearing = (ohb_whole(ohb_fpatan(x, z) * 10430.378350768575) - b->ship.angle[2]) & 0xFFFF, b->distance = ohb_whole((float)far / 65536.0);
-    if (g->aim == OHB_JUMP && (float)far < 15 * UNITS && b->ship.at[1] > g->at[1] && ohb_add(g->at[1], 20 * UNITS) > b->ship.at[1]) b->won = 1;
-    if ((float)far < 80 * UNITS) {
+    const float far = points(b, there);
+    const int32_t up = ohb_less(b->ship.at[1], there[1]);
+    if (g->aim == OHB_JUMP && far < 15 * UNITS && b->ship.at[1] > g->at[1] && ohb_add(g->at[1], 20 * UNITS) > b->ship.at[1]) b->won = 1;
+    if (far < 80 * UNITS) {
         if (g->near_sound[0]) say_of(b, g->near_sound);
         g->near_sound[0] = 0;
     }
-    const int here = (float)far < 40 * UNITS;
+    const int here = far < 40 * UNITS;
     switch (g->aim) {
     case OHB_WAY_DOWN:   if (here && b->ship.at[1] < 0) show(b, "Enter Tunnel"), done(b, g); break;
-    case OHB_CHECKPOINT: if (here) show(b, "Checkpoint"), done(b, g); break;
+    case OHB_CHECKPOINT: if (here) show_all(b, "Checkpoint"), done(b, g); break;
     case OHB_WAY_UP:     if (here && b->ship.at[1] > 0) show(b, "Exit Tunnel"), done(b, g); break;
     case OHB_BEACON:     if (here && (up < 0 ? -up : up) < 20 * UNITS) say(b, 60), ohb_goal_done(b); break;
     case OHB_ESCORT:     if (a->toughness <= 0) done(b, g); break;      /* it has got away: had it been destroyed, the mission would be lost */
@@ -195,7 +235,26 @@ void ohb_goals_step(OhbBattle *b) {
     int all = 1;
     for (int32_t i = 0; i < OHB_GOALS && b->goal[i].aim != OHB_LAST; i++) all = all && (b->goal[i].done || b->goal[i].optional);
     if (all) b->all_done = 1;
-    time_step(b);
+}
+void ohb_goals_step(OhbBattle *b) { step(b), time_step(b, &b->goal[b->now]); }
+
+/* One after the other, as the player. What one of them has done nobody goes for any more; and where time runs out, it does so for all, and all go there. */
+void ohb_goals_several(OhbBattle *b) {
+    int32_t timed = -1;
+    for (int32_t i = 0; i < OHB_PILOTS; i++) {
+        if (!b->pilot[i].here) continue;
+        ohb_as(b, i);
+        const int32_t was = b->now;
+        if (b->arms.hull > 0) step(b);
+        const int32_t shown = ohb_goal_shown(b);
+        if (shown != b->now) points(b, b->goal[shown].at);
+        ohb_as(b, -1);
+        for (int32_t k = 0; b->goal[was].done && b->pilot[i].now != was && k < OHB_PILOTS; k++) if (b->pilot[k].here && b->pilot[k].now == was) ohb_as(b, k), goes_on(b), ohb_as(b, -1);
+    }
+    for (int32_t i = 0; i < OHB_PILOTS; i++) if (b->pilot[i].here && b->goal[b->pilot[i].now].time > 0 && (timed < 0 || b->pilot[i].now < timed)) timed = b->pilot[i].now;
+    if (timed < 0) return;
+    for (int32_t i = 0; i < OHB_PILOTS; i++) b->pilot[i].now = timed;
+    time_step(b, &b->goal[timed]);
 }
 int ohb_goal_words(const OhbBattle *b, int32_t goal, char out[48]) {
     static const char *const words[] = { [OHB_DESTROY] = "Destroy Target", [OHB_WAY_DOWN] = "Enter Tunnel", [OHB_CHECKPOINT] = "Fly to Checkpoint", [OHB_JUMP] = "Fly to Jump Zone",

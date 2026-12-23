@@ -29,7 +29,7 @@ typedef struct {
     struct { int control; float from, to; } hold[HOLDS];
     int    holds;
     const char *host, *serve, *join, *name;              /* a fight with others: a game's name, or where one is */
-    int    port, bots, skill, kills, minutes, teams, looks, internet, autopilot;
+    int    port, bots, skill, kills, minutes, teams, together, looks, internet, autopilot;
 } Args;
 
 typedef struct {

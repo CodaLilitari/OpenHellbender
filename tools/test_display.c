@@ -84,10 +84,12 @@ static void others(const float shape[7][2]) {
     o.shown = 1;
     draw_others(&o, 1280, 720), assert(says("Killed by Ada") && says("Nemesis") && says("12|") && says("34|") && says("bot") && says("1:35") && says("Another ship in 3.") && says("Box Forest: each against all, to 10") && !says("Red"));
     o.by_teams = 1, o.sum[0] = 12, o.sum[1] = 2;
-    draw_others(&o, 1280, 720), assert(says("Red") && says("Blue") && !says("Gold"));
+    draw_others(&o, 1280, 720), assert(says("Red") && says("Blue") && !says("Gold") && says("Score"));
+    o.by_teams = 0, o.together = 1;                      /* a mission has no score */
+    draw_others(&o, 1280, 720), assert(says("Destroyed") && says("7|") && says("34|") && !says("Score") && !says("12|") && !says("Red"));
     for (int i = 0; i < 20000; i++) {
         const float *s = shape[i % 7];
-        o = (OhbOthers){ .now = ANY(0, 100), .shown = i % 3 > 0, .by_teams = i % 2, .cockpit = i % 5 > 2, .time_left = (int)ANY(-1, 4000), .trouble = i % 11 ? NULL : "Nothing from the host for 9 seconds",
+        o = (OhbOthers){ .now = ANY(0, 100), .shown = i % 3 > 0, .by_teams = i % 2, .together = i % 4 == 2, .cockpit = i % 5 > 2, .time_left = (int)ANY(-1, 4000), .trouble = i % 11 ? NULL : "Nothing from the host for 9 seconds",
                          .typing = i % 4 ? NULL : "A line that goes on and on, as they do when one has all the time in the world and nobody shoots, but somebody always does",
                          .title = "Somebody's game", .under = i % 6 ? "Another ship in 1." : "", .rules = "Pariah: team against team, 20 minutes", .sum = { (int)ANY(-99, 99), 1, -2, 1000 } };
         o.tags = i % (OHB_TAGS + 1), o.newses = i % (OHB_NEWS + 1), o.ranks = i % (OHB_RANKS + 1);

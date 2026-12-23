@@ -3,7 +3,8 @@
 #include "lobby.h"
 #include "others.h"
 
-enum { NAME = OHB_LOBBY_IDS, SHIP, TEAM, HOST, JOIN, GAME, ARENA, SIDES, KILLS, MINUTES, BOTS, SKILL, INTERNET, OPEN, ADDRESS, GO, CANCEL, BEGIN, COPY, SAY, SETTINGS, LEAVE, FLY, TO_ROOM, NOTHING, FOUND = OHB_LOBBY_IDS + 100 };
+enum { NAME = OHB_LOBBY_IDS, SHIP, TEAM, HOST, JOIN, GAME, ARENA, SIDES, DIFFICULTY, KILLS, MINUTES, BOTS, SKILL, INTERNET, OPEN, ADDRESS, GO, CANCEL, BEGIN, COPY, SAY, SETTINGS, LEAVE, FLY, ANOTHER, TO_ROOM, NOTHING,
+       FOUND = OHB_LOBBY_IDS + 100 };
 enum { ARENAS = 3, COUNTS = 7 };
 static const char *const k_arena[ARENAS] = { "NETLVL1", "NETLVL2", "NETLVL3" }, *const k_bot[OHB_PILOTS - 1] = { "Ada", "Boris", "Clio", "Dmitri", "Edda", "Falk", "Gita" };
 static const int k_kills[COUNTS] = { 0, 5, 10, 15, 20, 30, 50 }, k_minutes[COUNTS] = { 0, 3, 5, 10, 15, 20, 30 };
@@ -11,9 +12,30 @@ static const int k_kills[COUNTS] = { 0, 5, 10, 15, 20, 30, 50 }, k_minutes[COUNT
 static int which(const int of[COUNTS], int is) { int i = COUNTS - 1; while (i > 0 && of[i] > is) i--; return i; }
 static int arena(const OhbLobby *l) { int i = ARENAS - 1; while (i > 0 && SDL_strcasecmp(k_arena[i], l->level)) i--; return i; }
 
-void ohb_lobby_begin(OhbLobby *l, OhbParty *p) {
+/* ---- the campaign's missions */
+static int mission_of(const OhbLobby *l, const char *level) { int i = OHB_LEVELS - 1; while (i >= 0 && SDL_strcasecmp(l->campaign->level[i].level, level)) i--; return i; }
+const char *ohb_lobby_place(const OhbLobby *l, const char *level) {
+    static char text[96];
+    const int i = mission_of(l, level);
+    if (i < 0) return ohb_arena_name(level);
+    const OhbLevel *is = &l->campaign->level[i];
+    SDL_snprintf(text, sizeof text, "%s, mission %d of %d", l->campaign->place[is->place].planet, is->part, is->parts);
+    return text;
+}
+const char *ohb_lobby_next(const OhbLobby *l, const char *level, int won) {
+    const int i = mission_of(l, level) + (won != 0);
+    return i < OHB_LEVELS && i >= (won != 0) ? l->campaign->level[i].level : NULL;
+}
+void ohb_lobby_level(OhbLobby *l, const char *level) {
+    const int i = mission_of(l, level);
+    if (l->sides == OHB_TOGETHER && i >= 0) { l->mission = i; return; }
+    SDL_strlcpy(l->level, level, sizeof l->level);
+    if (l->sides == OHB_TOGETHER) l->sides = OHB_EACH;   /* in an arena there is nothing to do together */
+}
+
+void ohb_lobby_begin(OhbLobby *l, OhbParty *p, const OhbCampaign *c) {
     memset(l, 0, sizeof *l);
-    l->party = p, l->looks = 1, l->kills = 10, l->skill = 1, l->port = OHB_PORT;
+    l->party = p, l->campaign = c, l->looks = 1, l->kills = 10, l->difficulty = l->skill = 1, l->port = OHB_PORT;
     ohb_lobby_check(l);
 }
 void ohb_lobby_end(OhbLobby *l) {
@@ -21,7 +43,8 @@ void ohb_lobby_end(OhbLobby *l) {
     for (int i = 0; i <= OHB_LOOKS; i++) ohb_hologram_free(&l->ship[i]);
 }
 void ohb_lobby_check(OhbLobby *l) {
-    l->looks = SDL_clamp(l->looks, 1, OHB_LOOKS), l->by_teams = l->by_teams != 0;
+    l->looks = SDL_clamp(l->looks, 1, OHB_LOOKS), l->sides = SDL_clamp(l->sides, OHB_EACH, OHB_TOGETHER);
+    l->mission = SDL_clamp(l->mission, 0, OHB_LEVELS - 1), l->difficulty = SDL_clamp(l->difficulty, 0, 3);
     l->kills = SDL_clamp(l->kills, 0, 999), l->minutes = SDL_clamp(l->minutes, 0, 999);
     l->bots = SDL_clamp(l->bots, 0, OHB_PILOTS - 1), l->skill = SDL_clamp(l->skill, 0, 3), l->port = SDL_clamp(l->port, 1, 65535), l->internet = l->internet != 0;
     if (!l->name[0]) SDL_strlcpy(l->name, "Pilot", sizeof l->name);
@@ -29,9 +52,10 @@ void ohb_lobby_check(OhbLobby *l) {
 }
 static void standard_name(const OhbLobby *l, char out[OHB_NAME]) { SDL_snprintf(out, OHB_NAME, "%.*s's game", OHB_NAME - 8, l->name); }
 static OhbSetUp set_up(const OhbLobby *l) {
-    OhbSetUp s = { { 0 }, { 0 }, (uint8_t)(l->by_teams ? OHB_BY_TEAMS : OHB_EACH), l->kills, l->minutes * 60 };
+    const int together = l->sides == OHB_TOGETHER;
+    OhbSetUp s = { { 0 }, { 0 }, (uint8_t)l->sides, together ? 0 : l->kills, together ? 0 : l->minutes * 60, (uint8_t)l->difficulty };
     if (l->game[0]) SDL_strlcpy(s.name, l->game, sizeof s.name); else standard_name(l, s.name);
-    SDL_strlcpy(s.level, l->level, sizeof s.level);
+    SDL_strlcpy(s.level, together ? l->campaign->level[l->mission].level : l->level, sizeof s.level);
     return s;
 }
 /* The host has given him a team, and he may choose another one. */
@@ -61,13 +85,19 @@ static void counted(OhbSetting *s, int id, const char *label, const char *help, 
     choice(s, id, label, help, which(of, is), COUNTS, shown);
 }
 /* What the host chooses: before he opens the house, and in it. */
-enum { RULES = 6 };
+static const char *const k_sides[] = { "Each against all", "Teams", "Nobody: missions" };
+static int rules_there(const OhbLobby *l) { return l->sides == OHB_TOGETHER ? 3 : 6; }
 static int rules(const OhbLobby *l, int i, OhbSetting *s) {
-    static const char *const skill[] = { "Beginners", "Good", "Very good", "Aces" }, *const sides[] = { "Each against all", "Teams" };
+    static const char *const skill[] = { "Beginners", "Good", "Very good", "Aces" };
     char shown[24];
+    if (l->sides == OHB_TOGETHER && i != 1) switch (i) {
+    case 0: choice(s, ARENA, "Mission", "One after the other from there on, as in the campaign. Each goes on with what he has left.", l->mission, OHB_LEVELS, ohb_lobby_place(l, l->campaign->level[l->mission].level)); return 1;
+    case 2: choice(s, DIFFICULTY, "Difficulty", "How much the enemy takes; and on Easy you feel only half of what hits you.", l->difficulty, 4, ohb_difficulty_name(l->difficulty)); return 1;
+    default: return 0;
+    }
     switch (i) {
     case 0: choice(s, ARENA, "Arena", "Eight places to begin at, and bunkers that always leave something. Close Quarters lies in caves.", arena(l), ARENAS, ohb_arena_name(l->level)); return 1;
-    case 1: choice(s, SIDES, "Who against whom", "In teams nobody hurts his own.", l->by_teams, 2, sides[l->by_teams]); return 1;
+    case 1: choice(s, SIDES, "Who against whom", "In teams nobody hurts his own. In missions all of you fly the campaign together: what one does counts for all.", l->sides, 3, k_sides[l->sides]); return 1;
     case 2: counted(s, KILLS, "Won by", "The fight is over when somebody, or his team, has destroyed so many. The next one begins right after it.", k_kills, l->kills, "Without end", "destroyed"); return 1;
     case 3: counted(s, MINUTES, "Time", "Or after so long.", k_minutes, l->minutes, "As long as it takes", "minutes"); return 1;
     case 4:
@@ -101,17 +131,19 @@ static int host(const OhbLobby *l, int i, OhbSetting *s) {
         return 1;
     }
     if (rules(l, i - 1, s)) return 1;
-    if (i == RULES + 1) choice(s, INTERNET, "Who can come in", "For the internet your router is asked to let them in, as long as the game is open.", l->internet, 2, who[l->internet]);
-    if (i == RULES + 2) row(s, OHB_SET_SPACE, NOTHING, "", "");
-    if (i == RULES + 3) row(s, OHB_SET_SIGN, OPEN, "Open the game", "From then on they can come in.");
-    return i <= RULES + 3;
+    i -= rules_there(l) + 1;
+    if (i == 0) choice(s, INTERNET, "Who can come in", "For the internet your router is asked to let them in, as long as the game is open.", l->internet, 2, who[l->internet]);
+    if (i == 1) row(s, OHB_SET_SPACE, NOTHING, "", "");
+    if (i == 2) row(s, OHB_SET_SIGN, OPEN, "Open the game", "From then on they can come in.");
+    return i <= 2;
 }
 static int join(const OhbLobby *l, int i, OhbSetting *s) {
     const OhbParty *p = l->party;
     if (i < p->founds) {
         const OhbGame *g = &p->found[i];
         row(s, OHB_SET_ENTRY, FOUND + i, g->is.name, g->is.same ? "Go there." : NULL);
-        SDL_snprintf(s->shown, sizeof s->shown, "%s, %s, %d %s%s, %d ms", ohb_arena_name(g->is.level), g->is.sides == OHB_BY_TEAMS ? "teams" : "each against all", g->is.players, g->is.players == 1 ? "player" : "players", g->is.fights ? ", being flown" : "", g->ping);
+        SDL_snprintf(s->shown, sizeof s->shown, "%s, %s, %d %s%s, %d ms", ohb_lobby_place(l, g->is.level), g->is.sides == OHB_BY_TEAMS ? "teams" : g->is.sides == OHB_TOGETHER ? "together" : "each against all",
+                     g->is.players, g->is.players == 1 ? "player" : "players", g->is.fights ? ", being flown" : "", g->ping);
         SDL_strlcpy(s->button, g->where, sizeof s->button);
         if (!g->is.same) s->off = "It is another version of OpenHellbender: they cannot fly together.";
         return 1;
@@ -127,9 +159,9 @@ static int room(const OhbLobby *l, int i, OhbSetting *s) {
     const OhbSession *g = &l->party->session;
     const int teams = g->set.sides == OHB_BY_TEAMS;
     if (g->hosts) {
-        if (!i--) { row(s, OHB_SET_SIGN, BEGIN, "Begin the fight", "Whoever comes later flies right in."); return 1; }
+        if (!i--) { row(s, OHB_SET_SIGN, BEGIN, l->sides == OHB_TOGETHER ? "Begin the mission" : "Begin the fight", "Whoever comes later flies right in."); return 1; }
         if (rules(l, i, s)) return 1;
-        i -= RULES;
+        i -= rules_there(l);
         if (!teams && !l->way_in[0] && !i--) { row(s, OHB_SET_SPACE, NOTHING, "", ""); return 1; }   /* with more below there is no room for it */
     }
     if (!i--) return ship_row(l, s, "All nine fly and shoot alike.");
@@ -143,13 +175,19 @@ static int room(const OhbLobby *l, int i, OhbSetting *s) {
 }
 static int flight(const OhbLobby *l, int i, OhbSetting *s) {
     const OhbSession *g = &l->party->session;
+    const int together = g->set.sides == OHB_TOGETHER;
     if (!i--) { row(s, OHB_SET_SIGN, FLY, "Fly on", "The others have not waited."); return 1; }
     if (!i--) return ship_row(l, s, "The others see another one at once.");
     if (g->set.sides == OHB_BY_TEAMS && !i--) return team_row(l, s);
     if (!i--) return say_row(s);
     if (!i--) { row(s, OHB_SET_SPACE, NOTHING, "", ""); return 1; }
     if (!i--) { row(s, OHB_SET_SIGN, SETTINGS, "Settings", "The picture, the sound and the controls."); return 1; }
-    if (g->hosts && !i--) { row(s, OHB_SET_SIGN, TO_ROOM, "End this fight", "All of you go back to where the next one is chosen."); return 1; }
+    if (!i--) {
+        row(s, OHB_SET_SIGN, ANOTHER, "Give this ship up", together ? "You begin again where the mission did. When nobody else flies, it has failed." : "You begin again somewhere else. It counts as lost.");
+        if (g->me < 0 || !ohb_party_fights(l->party) || ohb_party_flight(l->party)->scene->battle.arms.hull <= 0) s->off = "It is lost already.";
+        return 1;
+    }
+    if (g->hosts && !i--) { row(s, OHB_SET_SIGN, TO_ROOM, together ? "End this mission" : "End this fight", "All of you go back to where the next one is chosen."); return 1; }
     if (!i--) { row(s, OHB_SET_SIGN, LEAVE, "Leave", g->hosts ? "And the game is over for all." : "The others go on without you."); return 1; }
     return 0;
 }
@@ -188,6 +226,30 @@ static int pilots(const OhbLobby *l, int i, OhbBeside *b, int and_news) {
     if (!i--) { b->of = OHB_BESIDE_ROOM; return 1; }
     if (and_news && i < p->lines) return line(b, p->line[i].of == OHB_LINE_SAID ? OHB_BESIDE_SAID : OHB_BESIDE_FAINT, p->line[i].text);
     return 0;
+}
+/* The game's own words about that mission. */
+static int briefing(const OhbLobby *l, const char *level, int i, OhbBeside *b) {
+    const int is = mission_of(l, level);
+    if (is < 0) return 0;
+    const OhbPlace *p = &l->campaign->place[l->campaign->level[is].place];
+    if (!i) return line(b, OHB_BESIDE_HEADING, p->name);
+    if (i > 1 || !p->briefing) return 0;
+    b->whole = p->briefing;
+    return line(b, OHB_BESIDE_SAID, "");
+}
+/* What is still to be done; the one that he is after is lit. */
+static int to_do(const OhbLobby *l, int i, OhbBeside *b) {
+    const OhbBattle *is = &ohb_party_flight(l->party)->scene->battle;
+    int done = 0, all = 0;
+    for (int k = 0; k < is->goals; k++) {
+        const OhbGoal *g = &is->goal[k];
+        if (g->aim == OHB_START || g->aim == OHB_SYNC || g->aim == OHB_LAST || g->aim == OHB_BEACON || (g->optional && g->done)) continue;
+        all++, done += g->done;
+        if (!g->done && i > 0 && !--i) { if (k == is->now) b->mark = OHB_EMBER_HOT; return line(b, k == is->now ? OHB_BESIDE_SAID : OHB_BESIDE_TEXT, g->text); }
+    }
+    if (i) return 0;
+    SDL_snprintf(b->end, sizeof b->end, "%d of %d done", done, all);
+    return line(b, OHB_BESIDE_HEADING, "To do");
 }
 /* How the others get here. */
 static void look_for_mine(OhbLobby *l) {
@@ -244,20 +306,27 @@ void ohb_lobby_draws(OhbLobby *l, const OhbCanvas *c, OhbBox b, double seconds) 
     const float side = b.w < b.h * 1.5f ? b.w / 1.5f : b.h;
     ohb_hologram_draw(his(l), c, b, side / 7.0f, 0.7f + (float)SDL_fmod(seconds * 0.6, 6.283185307), 0.42f, OHB_PHOSPHOR);
 }
-/* Who is there, and what they say; or while he chooses his ship, that. */
-static int pilots_and_ship(OhbLobby *l, int on, int i, OhbBeside *b) {
+/* Who is there, and what they say, and what they are to do together; or while he chooses his ship, that. */
+static int pilots_and_more(OhbLobby *l, int page, int on, int i, OhbBeside *b) {
     OhbBeside none;
+    const OhbSession *s = &l->party->session;
     int n = 0;
     if (!l->party->on) return 0;
-    if (on != SHIP || pilots(l, i, b, 0)) return pilots(l, i, b, on != SHIP);
-    while (pilots(l, n, &none, 0)) n++;
-    return ship(l, i - n, b, 150);
+    const int ships = on == SHIP, together = s->set.sides == OHB_TOGETHER;
+    if (pilots(l, i, b, !ships)) return 1;
+    while (pilots(l, n, &none, !ships)) n++;
+    if (ships) return ship(l, i - n, b, 150);
+    if (!together) return 0;
+    if (l->party->lines && i == n++) { b->of = OHB_BESIDE_ROOM; return 1; }
+    return page == OHB_LOBBY_FLIGHT && ohb_party_fights(l->party) ? to_do(l, i - n, b) : briefing(l, s->set.level, i - n, b);
 }
 int ohb_lobby_beside(OhbLobby *l, int page, int on, int i, OhbBeside *b) {
     switch (page) {
     case OHB_LOBBY_HOME: return ship(l, i, b, 230);
-    case OHB_LOBBY_HOST: return addresses(l, i, b);
-    case OHB_LOBBY_ROOM: case OHB_LOBBY_FLIGHT: return pilots_and_ship(l, on, i, b);
+    case OHB_LOBBY_HOST:
+        if (l->sides == OHB_TOGETHER && (on == ARENA || on == SIDES || on == DIFFICULTY)) return briefing(l, l->campaign->level[l->mission].level, i, b);
+        return addresses(l, i, b);
+    case OHB_LOBBY_ROOM: case OHB_LOBBY_FLIGHT: return pilots_and_more(l, page, on, i, b);
     default: return 0;
     }
 }
@@ -268,19 +337,22 @@ const char *ohb_lobby_title(OhbLobby *l, int page, const char **under, int *alar
     const OhbSession *s = &p->session;
     switch (page) {
     case OHB_LOBBY_HOME:
-        *under = p->why[0] ? p->why : "Up to eight against each other, in the house or over the internet.", *alarm = p->why[0] != 0;
+        *under = p->why[0] ? p->why : "Up to eight, against each other or together, in the house or over the internet.", *alarm = p->why[0] != 0;
         return "Multiplayer";
     case OHB_LOBBY_HOST: if (p->why[0]) *under = p->why, *alarm = 1; return "Host a game";
     case OHB_LOBBY_JOIN:
         *under = p->why[0] ? p->why : p->founds ? "These are in the house:" : "Looking for games in the house ...", *alarm = p->why[0] != 0;
         return "Join a game";
     case OHB_LOBBY_KNOCKS:
-        *under = p->finder ? "Looking for that address ..." : s->phase == OHB_KNOCKS ? "Knocking at the door ..." : "The fight is on: it is being loaded ...";
-        return "Joining a game";
+        *under = p->finder ? "Looking for that address ..." : "Knocking at the door ...";
+        if (p->finder || s->phase == OHB_KNOCKS) return "Joining a game";
+        SDL_snprintf(text, sizeof text, "%s is being loaded ...", ohb_lobby_place(l, s->set.level)), *under = text;
+        return s->set.name;
     case OHB_LOBBY_ROOM: case OHB_LOBBY_FLIGHT:
         way_in(l, way, sizeof way);
-        SDL_snprintf(text, sizeof text, "%s, %s.%s%s", ohb_arena_name(s->set.level), s->set.sides == OHB_BY_TEAMS ? "team against team" : "each against all",
-                     page == OHB_LOBBY_FLIGHT ? " The fight goes on." : s->hosts ? "" : " The host begins the fight.", way);
+        const int together = s->set.sides == OHB_TOGETHER;
+        SDL_snprintf(text, sizeof text, "%s, %s.%s%s", ohb_lobby_place(l, s->set.level), s->set.sides == OHB_BY_TEAMS ? "team against team" : together ? "together" : "each against all",
+                     page == OHB_LOBBY_FLIGHT ? together ? " It goes on meanwhile." : " The fight goes on." : s->hosts ? "" : together ? " The host begins it." : " The host begins the fight.", way);
         *under = text;
         if (page == OHB_LOBBY_ROOM && p->why[0]) *under = p->why, *alarm = 1;
         return s->set.name;
@@ -289,32 +361,42 @@ const char *ohb_lobby_title(OhbLobby *l, int page, const char **under, int *alar
 }
 
 /* ---- what he does ------------------------------------------------------- */
-/* As many bots as he wants, and as the seats that are left. */
+/* As many bots as he wants, and as the seats that are left. They know nothing of missions. */
 static void bots(OhbLobby *l) {
     OhbSession *s = &l->party->session;
+    const int wanted = l->sides == OHB_TOGETHER ? 0 : l->bots;
     int there = 0;
-    for (int i = OHB_PILOTS - 1; i >= 0; i--) if (s->seat[i].of == OHB_SEAT_BOT && (s->seat[i].skill != l->skill || ++there > l->bots)) there -= s->seat[i].skill == l->skill, ohb_session_clear(s, i);
-    while (there < l->bots) {
+    for (int i = OHB_PILOTS - 1; i >= 0; i--) if (s->seat[i].of == OHB_SEAT_BOT && (s->seat[i].skill != l->skill || ++there > wanted)) there -= s->seat[i].skill == l->skill, ohb_session_clear(s, i);
+    while (there < wanted) {
         int who = 0;
         for (int i = 0; i < OHB_PILOTS && who < OHB_PILOTS - 1; i++) if (s->seat[i].of == OHB_SEAT_BOT && !SDL_strcmp(s->seat[i].name, k_bot[who])) who++, i = -1;
-        if (who == OHB_PILOTS - 1 || ohb_session_bot(s, k_bot[who], 1 + (l->looks + who) % 8, l->by_teams ? -1 : 0, l->skill) < 0) return;
+        if (who == OHB_PILOTS - 1 || ohb_session_bot(s, k_bot[who], 1 + (l->looks + who) % 8, l->sides == OHB_BY_TEAMS ? -1 : 0, l->skill) < 0) return;
         there++;
     }
 }
 static int his_house(const OhbLobby *l) { const OhbParty *p = l->party; return p->on && !p->finder && p->session.hosts && p->session.phase != OHB_GONE; }
-void ohb_lobby_tends(OhbLobby *l) {
-    const int house = his_house(l), internet = house && l->internet && !l->party->time;
-    if (house) bots(l);
-    if (internet && !l->router) l->router = ohb_router_ask(l->port);
-    if (!internet && l->router) ohb_router_leave(l->router), l->router = NULL;
-    if (l->router) l->router_says = ohb_router_says(l->router, l->way_in, sizeof l->way_in); else l->way_in[0] = 0;
-}
 static void tell_set_up(OhbLobby *l) {
     OhbSession *s = &l->party->session;
     if (!his_house(l)) return;
     OhbSetUp now = set_up(l);
     SDL_strlcpy(now.name, s->set.name, sizeof now.name);   /* that stays as it was when they found it */
     ohb_session_set(s, &now), bots(l);
+}
+/* A mission that they have flown together is over, and all have seen how it went. */
+static void next_mission(OhbLobby *l) {
+    OhbSession *s = &l->party->session;
+    if (!ohb_party_fights(l->party) || s->truth.several.rules.sides != OHB_TOGETHER || s->truth.several.over < OHB_LOBBY_NEXT * 65536) return;
+    const char *next = ohb_lobby_next(l, s->set.level, !s->truth.scene->battle.failed);
+    l->mission = next ? mission_of(l, next) : 0;
+    if (!next) ohb_session_stop(s), tell_set_up(l);      /* that was the last one: they meet again, and may begin with the first */
+    else if (!ohb_session_goes_on(s, next)) SDL_strlcpy(l->party->why, "The next mission is not in your game files.", sizeof l->party->why);
+}
+void ohb_lobby_tends(OhbLobby *l) {
+    const int house = his_house(l), internet = house && l->internet && !l->party->time;
+    if (house) bots(l), next_mission(l);
+    if (internet && !l->router) l->router = ohb_router_ask(l->port);
+    if (!internet && l->router) ohb_router_leave(l->router), l->router = NULL;
+    if (l->router) l->router_says = ohb_router_says(l->router, l->way_in, sizeof l->way_in); else l->way_in[0] = 0;
 }
 static void tell_him(OhbLobby *l, int team_now) {
     l->party->me = him(l), l->party->me.team = (uint8_t)team_now;
@@ -334,8 +416,12 @@ void ohb_lobby_set(OhbLobby *l, int id, int v) {
     switch (id) {
     case SHIP: l->looks = SDL_clamp(v, 0, OHB_LOOKS - 1) + 1, tell_him(l, team(l)); break;
     case TEAM: tell_him(l, SDL_clamp(v, 0, OHB_TEAMS - 1)); break;
-    case ARENA: SDL_strlcpy(l->level, k_arena[SDL_clamp(v, 0, ARENAS - 1)], sizeof l->level), tell_set_up(l); break;
-    case SIDES: l->by_teams = v != 0, tell_set_up(l); break;
+    case ARENA:
+        if (l->sides == OHB_TOGETHER) l->mission = SDL_clamp(v, 0, OHB_LEVELS - 1); else SDL_strlcpy(l->level, k_arena[SDL_clamp(v, 0, ARENAS - 1)], sizeof l->level);
+        tell_set_up(l);
+        break;
+    case SIDES: l->sides = SDL_clamp(v, OHB_EACH, OHB_TOGETHER), tell_set_up(l); break;
+    case DIFFICULTY: l->difficulty = SDL_clamp(v, 0, 3), tell_set_up(l); break;
     case KILLS: l->kills = k_kills[SDL_clamp(v, 0, COUNTS - 1)], tell_set_up(l); break;
     case MINUTES: l->minutes = k_minutes[SDL_clamp(v, 0, COUNTS - 1)], tell_set_up(l); break;
     case BOTS: l->bots = v, tell_set_up(l); break;
@@ -347,10 +433,11 @@ void ohb_lobby_set(OhbLobby *l, int id, int v) {
     case OPEN: ohb_lobby_opens(l); break;
     case GO: ohb_lobby_goes(l, l->address); break;
     case CANCEL: ohb_party_leave(p); break;
-    case BEGIN: p->why[0] = 0; if (!ohb_session_start(&p->session)) SDL_strlcpy(p->why, "This arena is not in your game files.", sizeof p->why); break;
+    case BEGIN: p->why[0] = 0; if (!ohb_session_start(&p->session)) SDL_strlcpy(p->why, "This level is not in your game files.", sizeof p->why); break;
     case TO_ROOM: ohb_session_stop(&p->session); break;
     case SETTINGS: l->where = OHB_GO_SETTINGS; break;
     case FLY: l->where = OHB_GO_FLY; break;
+    case ANOTHER: l->gives_up = 1, l->where = OHB_GO_FLY; break;
     case OHB_OWN_BACK: if (p->finder || p->session.phase == OHB_KNOCKS || p->session.phase == OHB_LOADS) { ohb_party_leave(p); break; }
         /* fall through */
     case LEAVE: l->where = p->session.hosts ? OHB_GO_END : OHB_GO_PART; break;

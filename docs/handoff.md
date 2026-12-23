@@ -33,8 +33,7 @@ In this order, which is [Andrei's](roadmap.md):
 
 1. **[Multiplayer](multiplayer.md)**, in our own program. One can host, join, fight and talk now; [who does what](standalone.md#how-it-is-made) in the code. What is left:
    - **A way in for those whose router does not open one.** It is [asked](multiplayer.md#the-way-in) (NAT-PMP, UPnP), and where it says no it takes a server somewhere that knows both sides and brings them together: where it would run is Andrei's decision.
-   - **Missions flown together** (`OHB_TOGETHER`): the ships are there and nobody is against anybody, but `ohb_match_step` does not run the objectives yet, and the original's code for them knows one player.
-   - **Bots that find their way through caves**: in `NETLVL2` they fight only who is in the same one.
+   - **Bots that find their way through caves**: in `NETLVL2` they fight only who is in the same one, and in the [missions flown together](multiplayer.md#missions-together) there are none yet: they would fly with somebody, and help him.
 2. **Play both on Andrei's PC**, with him there. `Build OpenHellbender 64-bit.cmd` in his
    game folder updates both checkouts, builds the recompiled game, and flies the three
    scripts, and the third twice more on the card, all hidden. Look at: the start and

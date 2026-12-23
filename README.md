@@ -98,7 +98,7 @@ are in the place of the Windows 95 windows:
   [enemies](docs/things.md), [objectives](docs/objectives.md), [sound](docs/sound.md), [films](docs/films.md) and [cockpit](docs/cockpit.md), and its own drawing, on Linux
   and Windows, and one sees [four times as far](docs/standalone.md). With [saved games](docs/saves.md)
   [the campaign is whole](docs/roadmap.md#phase-4-standalone-started), and up to eight can
-  [fight each other](docs/multiplayer.md), in the house or over the internet. It has not been
+  [fight each other](docs/multiplayer.md) or [fly it together](docs/multiplayer.md#missions-together), in the house or over the internet. It has not been
   tried on a real Windows or between two real machines yet.
 - **Upstream:** fixes the faithful recomp needs also go to
   [sp00nznet/hellbender](https://github.com/sp00nznet/hellbender) and
@@ -112,7 +112,8 @@ are in the place of the Windows 95 windows:
 It needs a compiler, CMake, Ninja, git, and your copy's `GAME.POD` and `STARTUP.POD`.
 
 **[Multiplayer](docs/multiplayer.md#playing)** is in its title: host a game, find one in the house or join
-one by its address, with bots in the seats that are free.
+one by its address, with bots in the seats that are free. Or up to eight of you fly
+[the campaign together](docs/multiplayer.md#missions-together), which 1996 did not have.
 
 <table>
 <tr>
