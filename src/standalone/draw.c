@@ -15,7 +15,7 @@ enum { CHUNK = OHB_PATCH, CHUNKS = OHB_PATCHES, CHUNK_FACES = CHUNK * CHUNK * OH
 /* struct View of shaders/view.glsl. */
 typedef struct {
     float clip[16];
-    float eye[4], right[4], up[4], ahead[4], fog[4], reach[4], sky[4], flash[4], above[16][4], glow[OHB_MOST_LIGHTS][4];
+    float eye[4], right[4], up[4], ahead[4], fog[4], reach[4], sky[4], flash[4], above[16][4], lamp[4], beam[4], glow[OHB_MOST_LIGHTS][4];
 } OhbView;
 
 /* struct Part of shaders/thing.vert. */
@@ -611,6 +611,12 @@ SDL_GPUTexture *ohb_draw_picture(OhbDraw *d, const OhbWorld *w, const OhbCamera 
     for (int i = 0; i < show->lights && i < OHB_MOST_LIGHTS; i++) {
         for (int a = 0; a < 3; a++) v.glow[i][a] = a == 1 ? (float)(show->light[i].at[1] - camera->from.at[1]) / 65536.0f : nearest(show->light[i].at[a], camera->from.at[a]);
         v.glow[i][3] = show->light[i].bright;
+    }
+    if (show->headlight) {                               /* two units ahead of the ship (0x4657D0) */
+        const OhbFrame *s = &show->ship;
+        for (int a = 0; a < 3; a++)
+            v.beam[a] = s->ahead[a], v.lamp[a] = 2 * s->ahead[a] + (a == 1 ? (float)(s->at[1] - camera->from.at[1]) / 65536.0f : nearest(s->at[a], camera->from.at[a]));
+        v.lamp[3] = 0.75f, v.beam[3] = 48.0f;
     }
     SDL_GPUCommandBuffer *c = SDL_AcquireGPUCommandBuffer(d->dev);
     if (!c) return NULL;

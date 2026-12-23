@@ -143,6 +143,7 @@ typedef struct {
     int next, previous, target;                          /* ... and for these: another weapon, another target, */
     int to_weapons, to_shield;                           /* an eighth of the ship's energy there */
     int next_goal, previous_goal, beacon;                /* another of the things to do; and a mark where he is */
+    int headlight;                                       /* on, or off again */
 } OhbTriggers;
 
 /* What the battle cannot do itself. */

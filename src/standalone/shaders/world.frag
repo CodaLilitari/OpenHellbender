@@ -20,6 +20,11 @@ layout(location = 0) out vec4 o_colour;
  * around it for a cell or so. The original works that out for each corner of a
  * face and draws the light between them in a line; here it is each pixel's,
  * and the edge between is as soft as that made it. */
+float beam(vec3 to, vec4 way, float reach) {            /* from the lamp to here */
+    float far = length(to), ahead = dot(to, way.xyz) / max(far, 0.001);
+    float lit = smoothstep(0.58, 0.82, ahead) * (1.0 - smoothstep(0.75, 1.15, far / reach));
+    return way.w * max(lit, 1.0 - smoothstep(4.0, 11.0, far));
+}
 float lamps() {
     ivec2 cell = ivec2(floor((v_from.xz + view.eye.xz) / 8.0)) & 127;
     uint list = near[cell.y * 128 + cell.x];
@@ -28,11 +33,9 @@ float lamps() {
         vec4 where = lamp[2u * near[i]], way = lamp[2u * near[i] + 1u];
         vec3 to = where.xyz - view.eye.xyz;
         to.xz -= 1024.0 * floor((to.xz + 512.0) / 1024.0);
-        to = v_from - to;
-        float far = length(to), ahead = dot(to, way.xyz) / max(far, 0.001);
-        float beam = smoothstep(0.58, 0.82, ahead) * (1.0 - smoothstep(0.75, 1.15, far / where.w));
-        sum += way.w * max(beam, 1.0 - smoothstep(4.0, 11.0, far));
+        sum += beam(v_from - to, way, where.w);
     }
+    if (view.lamp.w > 0.0) sum += beam(v_from - view.lamp.xyz, vec4(view.beam.xyz, view.lamp.w), view.beam.w);
     for (int i = 0; i < 16 && view.glow[i].w > 0.0; i++) sum += view.glow[i].w * (1.0 - smoothstep(4.0, 11.0, distance(v_from, view.glow[i].xyz)));
     return sum;
 }

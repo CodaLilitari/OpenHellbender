@@ -42,6 +42,8 @@ typedef struct {
     const OhbStroke *spark;                              /* from the eye, as the weather's */
     const OhbLight  *light;                              /* the first of them count */
     int guests, sprites, sparks, lights;
+    int      headlight;                                  /* the ship's is on, and the ship here */
+    OhbFrame ship;
 } OhbShow;
 
 typedef struct {

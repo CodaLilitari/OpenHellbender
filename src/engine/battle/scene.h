@@ -35,6 +35,7 @@ typedef struct {
     char     shown[64];                                  /* a line for the display, and for how long */
     int32_t  shown_for;
     int      turbo;                                      /* it burns */
+    int      headlight;                                  /* it is on */
     int      hunted;                                     /* a missile is after him */
     int32_t  shaken, shield;                             /* how long the picture shows that he was hit, and from outside his shield */
 

@@ -225,6 +225,20 @@ static void by_itself(void) {
     CHECK(!ohb_cinema_begin(&c, &g_f, OHB_ARRIVES) && !ohb_cinema_begin(&c, &g_f, OHB_LEAVES));   /* not in a cave */
 }
 
+/* The headlight costs a little, and goes out with the last of the energy. */
+static void headlight(void) {
+    OhbBattle *b = &g_s.battle;
+    begin();
+    const int32_t energy = b->arms.energy;
+    fly(1, (OhbTriggers){ .headlight = 1 });
+    CHECK(g_s.headlight);
+    for (int i = 0; i < 600; i++) fly(1, (OhbTriggers){ 0 });
+    CHECK(g_s.headlight && b->arms.energy < energy && b->arms.energy > energy - 0x600);
+    fly(1, (OhbTriggers){ .headlight = 1 });
+    CHECK(!g_s.headlight);
+    b->arms.energy = 7, fly(1, (OhbTriggers){ .headlight = 1 });
+    CHECK(!g_s.headlight);
+}
 /* One that goes on from what was kept of another is the same from then on. */
 static void kept(void) {
     static OhbWorld world;
@@ -254,7 +268,7 @@ static void kept(void) {
 
 int main(void) {
     make();
-    beginning(), rockets(), lasers(), missiles(), chosen(), lost(), from_above(), by_itself(), kept();
+    beginning(), rockets(), lasers(), missiles(), chosen(), lost(), from_above(), by_itself(), headlight(), kept();
     ohb_scene_end(&g_s), free(g_w.shape->model.point), free(g_w.shape);
     puts(g_failed ? "battle: FAILED" : "battle: ok");
     return g_failed;

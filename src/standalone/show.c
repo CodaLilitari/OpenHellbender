@@ -55,7 +55,7 @@ const OhbShow *ohb_shown(OhbShown *s, const OhbFlight *f, const OhbCamera *camer
     const float back = (1.0f - part) * step;             /* how long ago that is, from where they are now */
     const float ahead[3] = { camera->from.ahead[0], camera->from.ahead[1], camera->from.ahead[2] };
     const int32_t to_eye[3] = { (int32_t)(-asinf(ahead[1]) * 10430.378f), 0, (int32_t)(atan2f(ahead[0], ahead[2]) * 10430.378f) };
-    s->show = (OhbShow){ s->guest, s->sprite, s->spark, s->light, 0, 0, 0, 0 };
+    s->show = (OhbShow){ s->guest, s->sprite, s->spark, s->light, 0, 0, 0, 0, scene->headlight && b->arms.hull > 0, ohb_flight_ship(f, part) };
     s->pictures++;
     if (s->ship >= 0 && f->view != OHB_FROM_SHIP && (b->arms.hull > 0 || b->player.falls) && !b->hidden) guest(s, s->ship, ohb_flight_ship(f, part), 8.0f);
 
