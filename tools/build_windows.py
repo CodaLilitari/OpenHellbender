@@ -2,7 +2,9 @@
 """Build the portable host for 64-bit Windows: build-windows/hellbender.exe.
 
 It needs the lift (tools/catalog.py, run_lift.py), git, and three Python
-packages, about 150 MB, for the player's user only: no Visual Studio.
+packages, about 150 MB, for the player's user only: no Visual Studio. With
+--standalone it builds our own program instead (docs/standalone.md),
+build-standalone-windows/openhellbender.exe, which needs no lift.
 
     py -3 -m pip install --user ziglang==0.17.1 cmake ninja
     py -3 tools/build_windows.py
@@ -12,6 +14,7 @@ libraries (mingw-w64's), so the same command builds the same program on Linux,
 where Wine can try it. SDL3 and SDL3_ttf are fetched and built in
 (cmake/sdl3.cmake).
 
+    --standalone         our own program, not the recompiled game
     --build DIR          somewhere else than build-windows
     --zig PATH           a zig that is not the Python package's
     --define NAME=VALUE  one more -D for CMake; may be given again
@@ -94,7 +97,8 @@ def write_answers(cache):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--build', default=os.path.join(ROOT, 'build-windows'))
+    p.add_argument('--standalone', action='store_true')
+    p.add_argument('--build')
     p.add_argument('--zig')
     p.add_argument('--define', action='append', default=[], metavar='NAME=VALUE')
     p.add_argument('--install', action='store_true')
@@ -125,7 +129,7 @@ def main():
     if a.check:
         return 0
 
-    build = os.path.abspath(a.build)
+    build = os.path.abspath(a.build or os.path.join(ROOT, 'build-standalone-windows' if a.standalone else 'build-windows'))
     pcrecomp = os.environ.get('PCRECOMP') or os.path.join(os.path.dirname(ROOT), 'pcrecomp')
     slash = lambda path: path.replace('\\', '/')
     env = dict(os.environ)
@@ -140,6 +144,8 @@ def main():
         shutil.rmtree(build, ignore_errors=True)
     elif version == ZIG_VERSION and os.path.isfile(CHECKS):
         configure[1:1] = ['-C', CHECKS]
+    if a.standalone:
+        configure.append('-DOHB_STANDALONE=ON')
     configure += ['-D' + d for d in a.define]
     if subprocess.call(configure, env=env):
         return 1

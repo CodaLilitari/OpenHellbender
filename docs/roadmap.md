@@ -5,7 +5,7 @@ The plan follows the path that worked for OpenJKDF2 and OpenOutwars: keep the ga
 **The order now** (Andrei's decision, 22 December 2026):
 
 1. **The new menus**, as a piece of their own that both programs can use. Done on 23 December ([usage](usage.md#menus)).
-2. **[OpenHellbender's own program](#phase-4-standalone-next)**, beside the recomp. Its first milestone: fly through any of the 23 worlds without `HELLBEND.EXE`.
+2. **[OpenHellbender's own program](#phase-4-standalone-started)**, beside the recomp. Its first milestone, flying through any of the 23 worlds without `HELLBEND.EXE`, was reached on 23 December ([standalone.md](standalone.md)). Next: mission 1 from start to finish.
 3. **[Netcode](#phase-3-modernise-started)**, on that program. Until then the game's own LAN play stays as it is. Playing online with someone soon would change the order.
 
 OpenHellbender starts further along that path than OpenOutwars did. OpenOutwars runs its C inside the original 32-bit program through a hook DLL. Here, sp00nznet's static recompilation already runs every function of `HELLBEND.EXE` as C on Windows and Linux ([bringup.md](bringup.md)), so the game is already ours to change, function by function, and the recomp's own builds are the reference to check each change against.
@@ -39,7 +39,7 @@ Each subsystem moves behind a portable platform layer, as in OpenOutwars' Phase 
 - **Network:** internet play through a lobby. It comes after the standalone program (above), which can change how the game stays in sync and hide lag. A DirectPlay-compatible transport beside it would keep the recomp's players together with it.
 - **Sound:** the 11 kHz mix and the CD music, with room for HD sound packs, as OpenOutwars plans them.
 
-## Phase 4: standalone (next)
+## Phase 4: standalone (started)
 
 A 64-bit program that needs no `HELLBEND.EXE`, reading the player's own game files, on Windows, Linux and more: what OpenJKDF2 and OpenOutwars are. It grows beside the recomp and not after it, and the recomp is what it is measured with.
 
@@ -49,13 +49,13 @@ A 64-bit program that needs no `HELLBEND.EXE`, reading the player's own game fil
 2. An adapter in `src/replace` puts it into the running recomp, where a replay has to give the same trace as the lifted function ([traces.md](traces.md)).
 3. The standalone program uses the same file.
 
-The camera, the polygon path and the textured span drawer went this way already. The menus and the reader of the game's `.POD` files are in `src/engine` too.
+The camera, the polygon path and the textured span drawer went this way first, then the menus, the heights of the ground, the collisions and the ship's flight. [standalone.md](standalone.md) has what the program does and how it is made.
 
-**How far it is.** The game's own code is 2,331 functions, 590,789 bytes (`0x401000` to `0x4ABA10`); the rest of the executable is the C library and MFC. Two flights through all 23 missions, one in software and one in Direct3D, entered 800 of them, 287,630 bytes, so a campaign needs about half. The 30 replacements so far are 13,771 bytes, 2.3% of all and 4.8% of what those flights ran, and take 38% of its calls in flight. Drawing does not have to be repeated byte for byte: the graphics card has its own way of it.
+**How far it is.** The game's own code is 2,331 functions, 590,789 bytes (`0x401000` to `0x4ABA10`); the rest of the executable is the C library and MFC. Two flights through all 23 missions, one in software and one in Direct3D, entered 800 of them, 287,630 bytes, so a campaign needs about half. The 39 replacements so far are 21,165 bytes, 3.6% of all and 7.4% of what those flights ran. Drawing does not have to be repeated byte for byte, since the graphics card has its own way of it, and neither does loading: the readers in `src/engine/data` are compared with the original's memory instead.
 
 **Milestones:**
 
-1. **Fly through any of the 23 worlds**: the terrain, the sky, what stands in them, and the ship with the game's own flight model, from the player's files, on the graphics card.
+1. **Fly through any of the 23 worlds**: the terrain, the sky, what stands in them, and the ship with the game's own flight model, from the player's files, on the graphics card. Done on 23 December; doors and moving ground, what one picks up, and [texture packs](textures.md) are still to come.
 2. **Mission 1 from start to finish**: enemies, weapons, objectives, E.V.E., sound, winning and losing.
 3. **The campaign**: all 23 missions, films, saves.
 4. **Multiplayer**, with the [netcode](#phase-3-modernise-started).

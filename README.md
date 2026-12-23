@@ -76,7 +76,7 @@ are in the place of the Windows 95 windows:
 - **Phase 2, replacing the lifted code, has begun.** Replays on a virtual
   clock repeat exactly, traces record each frame's picture and the game's
   data, and a replaced function must give the same trace as the lifted one
-  ([ledger](docs/replacements.md)). Thirty game functions now have
+  ([ledger](docs/replacements.md)). Thirty-nine game functions now have
   handwritten implementations, including the [camera](docs/projection.md),
   [polygon path](docs/polygons.md) and [textured span drawer](docs/spans.md).
   Four of these also participate in the eleven coordinated widescreen
@@ -90,17 +90,26 @@ are in the place of the Windows 95 windows:
   replays match each other byte for byte. The Windows one is new: it has flown
   the replays on a PC, on its graphics card too, and is still to be played
   there, so the 32-bit program is still there beside it.
-- **Next: OpenHellbender's own program**, which reads your copy's files and needs no
-  `HELLBEND.EXE` ([phase 4](docs/roadmap.md#phase-4-standalone-next)).
+- **Phase 4, [OpenHellbender's own program](docs/standalone.md), has begun:** it reads
+  your copy's files and needs no `HELLBEND.EXE`. All 23 worlds are there to fly
+  through, with the original's flight and collisions and its own drawing, on Linux and
+  Windows, and one sees [four times as far](docs/standalone.md). Nobody in them fights
+  yet: next is [mission 1 from start to finish](docs/roadmap.md#phase-4-standalone-started).
 - **Upstream:** fixes the faithful recomp needs also go to
   [sp00nznet/hellbender](https://github.com/sp00nznet/hellbender) and
   [sp00nznet/pcrecomp](https://github.com/sp00nznet/pcrecomp) as pull requests.
 
+## Build OpenHellbender's own program
+
+[docs/standalone.md](docs/standalone.md#build-and-run) has the few lines for Linux and Windows.
+It needs a compiler, CMake, Ninja, git, and your copy's `GAME.POD` and `STARTUP.POD`.
+
 ## Build just the geometry library
 
 The camera, projection, polygon and span code builds on its own with CMake 3.20+
-and a C11 compiler. This also works on a 64-bit machine without game files,
-SDL or pcrecomp. Use a fresh directory for this build.
+and a C11 compiler, with tests of it, of the menus and of the world's collisions.
+This also works on a 64-bit machine without game files, SDL or pcrecomp. Use a
+fresh directory for this build.
 
 ```sh
 cmake -S . -B ../ohb-geometry -DHELLBENDER_GEOMETRY_ONLY=ON

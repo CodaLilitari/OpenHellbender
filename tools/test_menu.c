@@ -349,9 +349,34 @@ static void controls(void) {
     assert(ohb_control_named("nothing") == -1);
 }
 
+/* A program that has less: what it has not is not there to choose. */
+static int has_none(void *ctx, OhbMenuPart part) { (void)ctx, (void)part; return 0; }
+static int is_there(const char *s) {
+    for (int i = 0; i < m.rows; i++) if (!strcmp(m.row[i].label, s)) return 1;
+    return 0;
+}
+static void less(void) {
+    OhbMenuHost host = g_made_up;
+    int i;
+    host.has = has_none;
+    ohb_menu_open(&m, &host, OHB_MENU_TITLE);
+    draw(1280, 720);
+    assert(is_there("New game") && is_there("Settings") && is_there("Quit"));
+    assert(!is_there("Load game") && !is_there("Multiplayer") && !is_there("Demo"));
+    ohb_menu_go(&m, OHB_DO_NEW);
+    draw(1280, 720);
+    assert(!is_there("Difficulty") && on("Begin at"));
+    const int was = m.mission;
+    key(OHB_KEY_RIGHT, 1), key(OHB_KEY_DOWN, 1), key(OHB_KEY_CHOOSE, 1);
+    assert(take(&i, NULL) == OHB_DO_NEW && i == was + 1);
+    ohb_menu_open(&m, &host, OHB_MENU_PAUSE);
+    draw(1280, 720);
+    assert(is_there("Resume") && is_there("Leave mission") && !is_there("Save game") && !is_there("Load game"));
+}
+
 int main(void) {
     ohb_campaign_load(&g_made_campaign, NULL);
-    title(), new_game(), settings(), pause(), lost(), everywhere(), archive(), controls();
+    title(), new_game(), settings(), pause(), lost(), less(), everywhere(), archive(), controls();
     puts("menu: ok");
     return 0;
 }

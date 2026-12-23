@@ -1,0 +1,467 @@
+/*
+ * main.c - OpenHellbender's own program: the player's game files, and no
+ * HELLBEND.EXE (docs/standalone.md).
+ *
+ *   openhellbender [--game FOLDER] [--level NAME]
+ *
+ * Without --level it begins with the title. For a look at the drawing alone,
+ * and for tests, which have no window and no clock:
+ *
+ *   --shot FILE.png      one picture, and out
+ *   --size 1280x720      its size, or the window's
+ *   --at X,Y,Z --look PITCH,BANK,HEADING     from there and not from the ship
+ *   --tall 0.75          how far the picture's upper edge is from the middle, 1 ahead
+ *   --run SECONDS        first fly so long, in steps of a 60th of a second
+ *   --hold NAME@MS:MS    with this control held from then on, for so long
+ *   --view ship|behind   seen from there
+ *   --sight 4 --antialias 4                  for this run, not the settings'
+ */
+#include "draw.h"
+#include "emblem.h"
+#include "flight.h"
+#include "host.h"
+#include "ui_sdl.h"
+
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+enum { STEPS = 60, HOLDS = 32 };                         /* the flight's steps in a second */
+static const int32_t STEP = 0x10000 / STEPS;
+
+typedef struct {
+    const char *game, *level, *shot;
+    int    w, h, elsewhere, antialias, view;
+    float  sight, tall, run, at[3], look[3];
+    struct { int control; float from, to; } hold[HOLDS];
+    int    holds;
+} Args;
+
+typedef struct {
+    Args          args;
+    OhbPod        game, startup;
+    SDL_GPUDevice *card;
+    SDL_Window    *window;
+    SDL_Renderer  *renderer;
+    SDL_Texture   *seen;                                 /* the last picture, as the renderer knows it */
+    OhbDraw       *draw;
+    OhbHost       host;
+    OhbMenuHost   answers;
+    OhbMenu       menu;
+    OhbInput      input;
+    OhbWorld      world;
+    OhbFlight     flight;
+    int           flying, ship, quit;                    /* a world is there; its number for the ship's model */
+    int           typing;
+    double        late;                                  /* seconds the flight is behind the clock */
+    Uint64        last, opened;
+} App;
+
+/* ---- the game's files */
+static int archive(OhbPod *pod, const char *folder, const char *name) {
+    static const char *const in[] = { "", "system/", "SYSTEM/", "data/", "DATA/" };
+    char path[1024], other[32];
+    for (int k = 0; k < 2; k++) {
+        SDL_strlcpy(other, name, sizeof other);
+        if (k) SDL_strlwr(other);
+        for (size_t i = 0; i < SDL_arraysize(in); i++) {
+            SDL_snprintf(path, sizeof path, "%s/%s%s", folder, in[i], other);
+            if (ohb_pod_open(pod, path)) return 1;
+        }
+    }
+    return 0;
+}
+/* The folder that was named, else this one, the program's, and one called game beside either. */
+static int find_game(App *a) {
+    const char *base = SDL_GetBasePath();
+    char beside[1024], mine[1024];
+    SDL_snprintf(mine, sizeof mine, "%s", base ? base : ".");
+    SDL_snprintf(beside, sizeof beside, "%s/game", mine);
+    const char *const all[] = { ".", "game", mine, beside };
+    const char *const *folder = a->args.game ? &a->args.game : all;
+    for (int i = 0; i < (a->args.game ? 1 : 4); i++)
+        if (archive(&a->game, folder[i], "GAME.POD")) return archive(&a->startup, folder[i], "STARTUP.POD"), 1;
+    return 0;
+}
+
+/* ---- the command line */
+static int numbers(const char *s, float *out, int n) {
+    for (int i = 0; i < n; i++) {
+        char *end;
+        out[i] = (float)SDL_strtod(s, &end);
+        if (end == s || (i + 1 < n && *end != ',')) return 0;
+        s = end + 1;
+    }
+    return 1;
+}
+static int hold(Args *a, const char *s) {
+    char name[32];
+    float from, to;
+    if (a->holds == HOLDS || SDL_sscanf(s, "%31[a-z_0-9]@%f:%f", name, &from, &to) != 3) return 0;
+    a->hold[a->holds].control = ohb_control_named(name);
+    a->hold[a->holds].from = from / 1000.0f, a->hold[a->holds].to = (from + to) / 1000.0f;
+    return a->hold[a->holds++].control >= 0;
+}
+static int options(Args *a, int argc, char **argv) {
+    for (int i = 1; i < argc; i++) {
+        const char *k = argv[i], *s = i + 1 < argc ? argv[i + 1] : NULL;
+        int ok = 1;
+        #define IS(name) (!strcmp(k, name) && s && ++i)
+        if (IS("--game")) a->game = s;
+        else if (IS("--level")) a->level = s;
+        else if (IS("--shot")) a->shot = s;
+        else if (IS("--size")) ok = SDL_sscanf(s, "%dx%d", &a->w, &a->h) == 2 && a->w >= 64 && a->h >= 64 && a->w <= 16384 && a->h <= 16384;
+        else if (IS("--sight")) a->sight = (float)SDL_atof(s);
+        else if (IS("--antialias")) a->antialias = SDL_atoi(s);
+        else if (IS("--tall")) a->tall = (float)SDL_atof(s);
+        else if (IS("--run")) a->run = (float)SDL_atof(s);
+        else if (IS("--hold")) ok = hold(a, s);
+        else if (IS("--view")) a->view = !strcmp(s, "behind") ? OHB_FROM_BEHIND : OHB_FROM_SHIP;
+        else if (IS("--at")) ok = a->elsewhere = numbers(s, a->at, 3);
+        else if (IS("--look")) ok = numbers(s, a->look, 3);
+        else ok = 0;
+        if (!ok) { SDL_Log("What is %s %s?", k, s ? s : ""); return 0; }
+    }
+    return 1;
+}
+
+/* ---- a flight */
+static void land(App *a) {
+    if (a->flying) ohb_world_free(&a->world);
+    a->flying = 0, a->host.mission = -1;
+}
+static int take_off(App *a, const char *level) {
+    const char *missing = "";
+    land(a);
+    if (!ohb_world_load(&a->world, &a->game, &a->startup, level, &missing)) {
+        SDL_Log("%s: no .%s", level, missing);
+        ohb_world_free(&a->world);
+        return 0;
+    }
+    const OhbViewFrom view = a->flight.view;
+    a->ship = ohb_world_shape(&a->world, "SHIP.BIN");
+    ohb_flight_begin(&a->flight, &a->world);
+    a->flight.view = view, a->flying = 1, a->late = 0;
+    for (int i = 0; i < OHB_LEVELS; i++) if (!SDL_strcasecmp(a->host.campaign.level[i].level, level)) a->host.mission = i;
+    if (ohb_draw_level(a->draw, &a->world)) return 1;
+    SDL_Log("%s: %s", level, SDL_GetError());
+    land(a);
+    return 0;
+}
+static SDL_GPUTexture *picture(App *a, float part, int w, int h) {
+    OhbCamera c = { ohb_flight_eye(&a->flight, part), a->args.tall, { 0 } };
+    for (int i = 0; i < 3; i++) c.velocity[i] = a->args.elsewhere ? 0 : (float)a->flight.ship.velocity[i] / 65536.0f;
+    const OhbGuest ship = { a->ship, ohb_flight_ship(&a->flight, part) };
+    if (a->args.elsewhere) {
+        const float turn = 65536.0f / 360.0f, *l = a->args.look;
+        int32_t at[3];
+        for (int i = 0; i < 3; i++) at[i] = (int32_t)(a->args.at[i] * 65536.0f);
+        c.from = ohb_frame(at, (uint32_t)(int32_t)(l[0] * turn), (uint32_t)(int32_t)(l[1] * turn), (uint32_t)(int32_t)(l[2] * turn));
+    }
+    return ohb_draw_picture(a->draw, &a->world, &c, &ship, a->ship >= 0 && a->flight.view != OHB_FROM_SHIP, w, h);
+}
+
+/* ---- without a window: a flight by the options, and a picture */
+static void say_where(const OhbFlight *f, int steps) {
+    const OhbShip *s = &f->ship;
+    SDL_Log("step %d: at %.3f %.3f %.3f, pitch %.1f bank %.1f heading %.1f, %.2f units a second", steps,
+            s->at[0] / 65536.0, s->at[1] / 65536.0, s->at[2] / 65536.0, s->angle[0] * 360.0 / 65536, s->angle[1] * 360.0 / 65536,
+            s->angle[2] * 360.0 / 65536, s->speed[2] / 65536.0);
+}
+static int without_window(App *a) {
+    const Args *g = &a->args;
+    static const uint8_t turns[OHB_TURN_KEYS] = { OHB_LEFT, OHB_RIGHT, OHB_NOSE_DOWN, OHB_NOSE_UP, OHB_ROLL_LEFT, OHB_ROLL_RIGHT };
+    if (!take_off(a, g->level ? g->level : a->host.campaign.level[0].level)) return 1;
+    OhbControls c = { { 0 }, 0, 0, 0, 0, 0, a->input.level, 1 };
+    int n = 0;
+    for (; (float)n < g->run * STEPS; n++) {
+        uint64_t held = 0;
+        for (int i = 0; i < g->holds; i++) if ((float)n / STEPS >= g->hold[i].from && (float)n / STEPS < g->hold[i].to) held |= (uint64_t)1 << g->hold[i].control;
+        for (int i = 0; i < OHB_TURN_KEYS; i++) c.held[i] = ohb_key_way(c.held[i], (int)(held >> turns[i] & 1), STEP);
+        c.faster = (int)(held >> OHB_FASTER & 1), c.slower = (int)(held >> OHB_SLOWER & 1), c.boost = held >> OHB_AFTERBURNER & 1 ? 3 : 1;
+        ohb_flight_step(&a->flight, &c, STEP);
+    }
+    if (n) say_where(&a->flight, n);
+    if (g->shot) {
+        const Uint64 t = SDL_GetTicksNS();
+        SDL_Surface *s = picture(a, 1.0f, g->w, g->h) ? ohb_draw_read(a->draw) : NULL;
+        SDL_Log("picture: %.1f ms", (double)(SDL_GetTicksNS() - t) / 1e6);
+        if (!s || !SDL_SavePNG(s, g->shot)) { SDL_Log("no picture: %s", SDL_GetError()); return 1; }
+        SDL_DestroySurface(s);
+    }
+    return 0;
+}
+
+/* ---- the menus */
+static void open_menu(App *a, OhbMenuKind kind) {
+    ohb_menu_open(&a->menu, &a->answers, kind);
+    a->opened = SDL_GetTicksNS();
+    ohb_input_fly(&a->input, 0);
+}
+static void fly_on(App *a) {
+    ohb_menu_close(&a->menu);
+    ohb_input_fly(&a->input, 1);
+    a->last = 0;
+}
+static void do_as_chosen(App *a) {
+    int index = -1;
+    switch (ohb_menu_take(&a->menu, &index, NULL)) {
+    case OHB_DO_RESUME: fly_on(a); break;
+    case OHB_DO_NEW:
+        if (index >= 0 && index < OHB_LEVELS && take_off(a, a->host.campaign.level[index].level)) fly_on(a);
+        else open_menu(a, OHB_MENU_TITLE);
+        break;
+    case OHB_DO_LEAVE: land(a), open_menu(a, OHB_MENU_TITLE); break;
+    case OHB_DO_QUIT: a->quit = 1; break;
+    default: break;
+    }
+}
+static int menu_key(SDL_Scancode s, SDL_Keymod mod) {    /* an OhbKey, or -1 */
+    switch (s) {
+    case SDL_SCANCODE_UP:       case SDL_SCANCODE_KP_8: return OHB_KEY_UP;
+    case SDL_SCANCODE_DOWN:     case SDL_SCANCODE_KP_2: return OHB_KEY_DOWN;
+    case SDL_SCANCODE_LEFT:     case SDL_SCANCODE_KP_4: return OHB_KEY_LEFT;
+    case SDL_SCANCODE_RIGHT:    case SDL_SCANCODE_KP_6: return OHB_KEY_RIGHT;
+    case SDL_SCANCODE_PAGEUP:   case SDL_SCANCODE_KP_9: return OHB_KEY_PAGE_UP;
+    case SDL_SCANCODE_PAGEDOWN: case SDL_SCANCODE_KP_3: return OHB_KEY_PAGE_DOWN;
+    case SDL_SCANCODE_HOME:     case SDL_SCANCODE_KP_7: return OHB_KEY_FIRST;
+    case SDL_SCANCODE_END:      case SDL_SCANCODE_KP_1: return OHB_KEY_LAST;
+    case SDL_SCANCODE_TAB:      return mod & SDL_KMOD_SHIFT ? OHB_KEY_TAB_BACK : OHB_KEY_TAB;
+    case SDL_SCANCODE_RETURN:   case SDL_SCANCODE_KP_ENTER: case SDL_SCANCODE_SPACE: return OHB_KEY_CHOOSE;
+    case SDL_SCANCODE_ESCAPE:   return OHB_KEY_BACK;
+    case SDL_SCANCODE_DELETE:   case SDL_SCANCODE_BACKSPACE: return OHB_KEY_ERASE;
+    default: return -1;
+    }
+}
+static void menu_event(App *a, const SDL_Event *e) {
+    OhbMenu *m = &a->menu;
+    const float scale = SDL_GetWindowPixelDensity(a->window);
+    switch (e->type) {
+    case SDL_EVENT_KEY_DOWN: {
+        const int key = menu_key(e->key.scancode, e->key.mod);
+        if (ohb_menu_binding(m)) {
+            if (key == OHB_KEY_BACK) ohb_menu_key(m, OHB_KEY_BACK, OHB_WITH_KEYS);
+            else if (ohb_scan_code(e->key.scancode)) ohb_menu_bind(m, ohb_scan_code(e->key.scancode), -1);
+        } else if (key >= 0 && !(ohb_menu_typing(m) && e->key.scancode == SDL_SCANCODE_SPACE)) ohb_menu_key(m, (OhbKey)key, OHB_WITH_KEYS);
+        break;
+    }
+    case SDL_EVENT_TEXT_INPUT: ohb_menu_type(m, e->text.text); break;
+    case SDL_EVENT_MOUSE_MOTION:
+        if (e->motion.state & SDL_BUTTON_LMASK) ohb_menu_drag(m, e->motion.x * scale, e->motion.y * scale);
+        else ohb_menu_mouse(m, e->motion.x * scale, e->motion.y * scale);
+        break;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        if (e->button.button == SDL_BUTTON_LEFT) ohb_menu_press(m, e->button.x * scale, e->button.y * scale);
+        if (e->button.button == SDL_BUTTON_RIGHT) ohb_menu_key(m, OHB_KEY_BACK, OHB_WITH_KEYS);
+        break;
+    case SDL_EVENT_MOUSE_BUTTON_UP: ohb_menu_release(m); break;
+    case SDL_EVENT_MOUSE_WHEEL: ohb_menu_wheel(m, e->wheel.y); break;
+    default: break;
+    }
+}
+/* A controller in the menus: its buttons, and the stick as one way at a time, again and again while it is held. */
+static void menu_pad(App *a) {
+    static const struct { SDL_GamepadButton button; OhbKey key; } does[] = {
+        { SDL_GAMEPAD_BUTTON_SOUTH, OHB_KEY_CHOOSE }, { SDL_GAMEPAD_BUTTON_EAST, OHB_KEY_BACK }, { SDL_GAMEPAD_BUTTON_WEST, OHB_KEY_ERASE },
+        { SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, OHB_KEY_TAB_BACK }, { SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, OHB_KEY_TAB }, { SDL_GAMEPAD_BUTTON_START, OHB_KEY_LEAVE } };
+    static uint32_t was = ~0u;
+    static int way_was = -1;
+    static Uint64 again;
+    SDL_Gamepad *pad = a->input.pad;
+    if (!pad || !ohb_menu_is_open(&a->menu)) { was = ~0u, way_was = -1; return; }   /* what is held as it opens is not for it */
+    uint32_t held = 0;
+    for (int b = 0; b < SDL_GAMEPAD_BUTTON_COUNT; b++) held |= (uint32_t)SDL_GetGamepadButton(pad, (SDL_GamepadButton)b) << b;
+    const uint32_t pressed = held & ~was;
+    const SDL_GamepadType kind = SDL_GetGamepadType(pad);
+    const OhbWith with = kind == SDL_GAMEPAD_TYPE_PS3 || kind == SDL_GAMEPAD_TYPE_PS4 || kind == SDL_GAMEPAD_TYPE_PS5 ? OHB_WITH_PLAYSTATION
+                       : kind == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO ? OHB_WITH_SWITCH : OHB_WITH_PAD;
+    was = held;
+    for (size_t i = 0; i < SDL_arraysize(does); i++) if (pressed >> does[i].button & 1) ohb_menu_key(&a->menu, does[i].key, with);
+    const float x = (float)SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX) / 32767.0f, y = (float)SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY) / 32767.0f;
+    #define HELD(b) (held >> SDL_GAMEPAD_BUTTON_DPAD_##b & 1)
+    const int way = HELD(UP) || y < -0.6f ? OHB_KEY_UP : HELD(DOWN) || y > 0.6f ? OHB_KEY_DOWN : HELD(LEFT) || x < -0.6f ? OHB_KEY_LEFT
+                  : HELD(RIGHT) || x > 0.6f ? OHB_KEY_RIGHT : -1;
+    const Uint64 now = SDL_GetTicks();
+    if (way >= 0 && (way != way_was || now >= again)) again = now + (way != way_was ? 380 : 85), ohb_menu_key(&a->menu, (OhbKey)way, with);
+    way_was = way;
+}
+
+/* ---- the window */
+static void full_screen(App *a) { SDL_SetWindowFullscreen(a->window, a->host.full_screen); }
+static void event(App *a, const SDL_Event *e) {
+    const int menu = ohb_menu_is_open(&a->menu);
+    ohb_input_event(&a->input, e);
+    if (e->type == SDL_EVENT_QUIT) {
+        if (!a->flying) a->quit = 1;
+        else { if (!menu) open_menu(a, OHB_MENU_PAUSE); ohb_menu_go(&a->menu, OHB_DO_QUIT); }
+        return;
+    }
+    if (e->type == SDL_EVENT_WINDOW_FOCUS_LOST && !menu) { open_menu(a, OHB_MENU_PAUSE); return; }   /* the ship does not fly on alone */
+    if (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat &&
+        (e->key.scancode == SDL_SCANCODE_F11 || (e->key.scancode == SDL_SCANCODE_RETURN && (e->key.mod & SDL_KMOD_ALT)))) {
+        a->host.full_screen = !a->host.full_screen, full_screen(a);
+        return;
+    }
+    if (menu) { menu_event(a, e); return; }
+    if ((e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat && (e->key.scancode == SDL_SCANCODE_ESCAPE || e->key.scancode == SDL_SCANCODE_PAUSE)) ||
+        (e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e->gbutton.button == SDL_GAMEPAD_BUTTON_START)) open_menu(a, OHB_MENU_PAUSE);
+    if (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat && e->key.scancode == SDL_SCANCODE_F10) open_menu(a, OHB_MENU_SETTINGS);
+}
+
+static int open_draw(App *a) {
+    if (a->seen) SDL_DestroyTexture(a->seen), a->seen = NULL;
+    ohb_draw_close(a->draw);
+    a->draw = ohb_draw_open(a->card, &a->host.draw);
+    if (!a->draw) { SDL_Log("The graphics card cannot: %s", SDL_GetError()); return 0; }
+    return !a->flying || ohb_draw_level(a->draw, &a->world);
+}
+static int settings_changed(App *a) {
+    a->host.changed = 0;
+    full_screen(a);
+    SDL_SetRenderVSync(a->renderer, a->host.sync ? 1 : 0);
+    return ohb_draw_options(a->draw, &a->host.draw) || open_draw(a);
+}
+
+/* The picture as a texture of the renderer's, for the window and behind the menus. */
+static SDL_Texture *for_renderer(App *a, SDL_GPUTexture *t, int w, int h) {
+    static SDL_GPUTexture *of;
+    if (a->seen && of == t && a->seen->w == w && a->seen->h == h) return a->seen;
+    if (a->seen) SDL_DestroyTexture(a->seen);
+    const SDL_PropertiesID p = SDL_CreateProperties();
+    SDL_SetNumberProperty(p, SDL_PROP_TEXTURE_CREATE_FORMAT_NUMBER, SDL_PIXELFORMAT_RGBA32);
+    SDL_SetNumberProperty(p, SDL_PROP_TEXTURE_CREATE_ACCESS_NUMBER, SDL_TEXTUREACCESS_STATIC);
+    SDL_SetNumberProperty(p, SDL_PROP_TEXTURE_CREATE_WIDTH_NUMBER, w);
+    SDL_SetNumberProperty(p, SDL_PROP_TEXTURE_CREATE_HEIGHT_NUMBER, h);
+    SDL_SetPointerProperty(p, SDL_PROP_TEXTURE_CREATE_GPU_TEXTURE_POINTER, t);
+    a->seen = SDL_CreateTextureWithProperties(a->renderer, p), of = t;
+    SDL_DestroyProperties(p);
+    if (a->seen) SDL_SetTextureBlendMode(a->seen, SDL_BLENDMODE_NONE);
+    return a->seen;
+}
+/* What the ship flies at; and with the mouse, where the pointer is that it turns to. */
+static void crosshair(const OhbCanvas *c, const OhbInput *in, float density) {
+    const float u = SDL_max(c->h / 720.0f, 0.75f), x = c->w / 2, y = c->h / 2, line = SDL_max(SDL_floorf(1.5f * u), 1.0f);
+    const OhbColor green = ohb_fade(OHB_PHOSPHOR, 0.75f);
+    for (int i = 0; i < 4; i++) {
+        const float dx = i < 2 ? (i ? 1.0f : -1.0f) : 0, dy = i < 2 ? 0 : i == 2 ? -1.0f : 1.0f, length = 7 * u, from = 6 * u;
+        const float cx = x + dx * (from + length / 2), cy = y + dy * (from + length / 2), w = dx != 0 ? length : line, h = dx != 0 ? line : length;
+        ohb_rect(c, cx - w / 2, cy - h / 2, w, h, green);
+    }
+    if (!in->flying || in->mouse != OHB_MOUSE_TOWARD) return;
+    const float px = x + in->mx * density, py = y + in->my * density, r = 4 * u;
+    const float diamond[8] = { px - r, py, px, py - r, px + r, py, px, py + r };
+    c->poly(c->ctx, diamond, 4, ohb_fade(OHB_PHOSPHOR, 0.9f));
+}
+static void show(App *a, float part) {
+    int w = 0, h = 0;
+    SDL_Texture *t = NULL;
+    SDL_GetRenderOutputSize(a->renderer, &w, &h);
+    if (w < 1 || h < 1) { SDL_Delay(20); return; }       /* the window is put away */
+    if (a->flying) {
+        SDL_GPUTexture *p = picture(a, part, w, h);
+        t = p ? for_renderer(a, p, w, h) : NULL;
+    }
+    SDL_SetRenderDrawColor(a->renderer, 0, 0, 0, 255);
+    SDL_RenderClear(a->renderer);
+    const SDL_FRect all = { 0, 0, (float)w, (float)h };
+    if (t) SDL_RenderTexture(a->renderer, t, NULL, &all);
+    const int menu = ohb_menu_is_open(&a->menu);
+    if (menu || t) {
+        const OhbCanvas *c = ui_sdl_begin(a->renderer, w, h);
+        if (c && !menu) crosshair(c, &a->input, SDL_GetWindowPixelDensity(a->window));
+        if (c && menu) {
+            const float amount = (float)((double)(SDL_GetTicksNS() - a->opened) / 1.4e8);
+            if (t) ui_sdl_backdrop(t, &all, SDL_min(amount, 1.0f));
+            ohb_menu_draw(&a->menu, c, (double)SDL_GetTicksNS() / 1e9);
+        }
+        if (c) ui_sdl_end();
+    }
+    SDL_RenderPresent(a->renderer);
+}
+
+static void emblem(const OhbPod *startup) {              /* the game's, at the three sizes windows need */
+    size_t n;
+    int w, h, cw, ch;
+    uint8_t *file = ohb_pod_read(startup, "ui/splash.bmp", &n);
+    uint32_t *all = file ? ohb_bmp(file, n, &w, &h) : NULL, *e = all ? ohb_cut_out(all, w, h, &cw, &ch) : NULL;
+    for (int k = 0; e && k < 3; k++) {
+        ui_sdl_picture(OHB_PICTURE_EMBLEM, e, cw << k, ch << k);
+        uint32_t *next = k < 2 ? ohb_double(e, cw << k, ch << k) : NULL;
+        free(e), e = next;
+    }
+    free(all), free(file);
+}
+
+static int with_window(App *a) {
+    a->window = SDL_CreateWindow("OpenHellbender", a->args.w, a->args.h, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN);
+    a->renderer = a->window ? SDL_CreateGPURenderer(a->card, a->window) : NULL;
+    if (!a->renderer) { SDL_Log("No window: %s", SDL_GetError()); return 1; }
+    a->input.window = a->window;
+    settings_changed(a);
+    SDL_ShowWindow(a->window);
+    emblem(&a->startup);
+    if (a->args.level && take_off(a, a->args.level)) ohb_input_fly(&a->input, 1);
+    else open_menu(a, OHB_MENU_TITLE);
+    while (!a->quit) {
+        SDL_Event e;
+        while (SDL_PollEvent(&e)) event(a, &e);
+        menu_pad(a);
+        const int typing = ohb_menu_typing(&a->menu);
+        if (typing != a->typing) (a->typing = typing) ? SDL_StartTextInput(a->window) : SDL_StopTextInput(a->window);
+        if (a->host.changed && !settings_changed(a)) return 1;
+        do_as_chosen(a);
+        const Uint64 now = SDL_GetTicksNS();
+        if (a->flying && !ohb_menu_is_open(&a->menu)) {
+            a->late += a->last ? (double)(now - a->last) / 1e9 : 0;
+            if (a->late > 0.25) a->late = 0.25;
+            for (; a->late >= 1.0 / STEPS; a->late -= 1.0 / STEPS) {
+                OhbControls c;
+                ohb_input_step(&a->input, STEP, &c);
+                ohb_flight_step(&a->flight, &c, STEP);
+            }
+            if (ohb_input_pressed(&a->input, OHB_CHANGE_VIEW)) a->flight.view = (OhbViewFrom)((a->flight.view + 1) % OHB_VIEWS);
+        }
+        a->last = now;
+        show(a, (float)(a->late * STEPS));
+        if (!a->host.sync) SDL_DelayNS(500000);
+    }
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    static App a;
+    a.args = (Args){ .w = 1280, .h = 720, .tall = 1.0f, .view = OHB_FROM_BEHIND };
+    if (!options(&a.args, argc, argv)) return 2;
+    const int window = !a.args.shot && a.args.run <= 0.0f;
+    if (!SDL_Init(SDL_INIT_VIDEO | (window ? SDL_INIT_GAMEPAD : 0))) { SDL_Log("SDL: %s", SDL_GetError()); return 1; }
+    int failed = 1;
+    if (!find_game(&a)) {
+        const char *why = "OpenHellbender needs the game's own files: GAME.POD and STARTUP.POD, from the system folder of an installed Hellbender or "
+                          "of its disc. Put the program beside them, or name their folder with --game.";
+        SDL_Log("%s", why);
+        if (window) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "OpenHellbender", why, NULL);
+        return 1;
+    }
+    ohb_input_begin(&a.input, NULL);
+    a.host.draw = (OhbDrawOptions){ 4.0f, 4, 0 }, a.host.sync = 1;
+    if (window) SDL_snprintf(a.host.file, sizeof a.host.file, "%sopenhellbender.ini", SDL_GetBasePath() ? SDL_GetBasePath() : "");
+    ohb_host_begin(&a.host, &a.answers, &a.input, &a.game);
+    if (a.args.sight > 0) a.host.draw.sight = a.args.sight;
+    if (a.args.antialias > 0) a.host.draw.antialias = a.args.antialias;
+    a.flight.view = (OhbViewFrom)a.args.view;
+    a.card = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, NULL);
+    if (!a.card) SDL_Log("No graphics card: %s", SDL_GetError());
+    else if (open_draw(&a)) failed = window ? with_window(&a) : without_window(&a);
+    if (a.seen) SDL_DestroyTexture(a.seen);
+    ohb_draw_close(a.draw);
+    ui_sdl_close();
+    SDL_DestroyRenderer(a.renderer);
+    ohb_input_end(&a.input);
+    SDL_DestroyWindow(a.window);
+    if (a.card) SDL_DestroyGPUDevice(a.card);
+    land(&a);
+    ohb_host_end(&a.host);
+    ohb_pod_close(&a.game), ohb_pod_close(&a.startup);
+    SDL_Quit();
+    return failed;
+}
