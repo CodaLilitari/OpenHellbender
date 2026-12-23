@@ -92,7 +92,7 @@ static void draw_quad(void *ctx, float x, float y, float w, float h, const OhbCo
 }
 /* Half a pixel in from its edge a shape is whole, half a pixel out it is gone. */
 static void draw_poly(void *ctx, const float *xy, int n, OhbColor color) {
-    enum { MOST = 16 };
+    enum { MOST = 80 };
     SDL_Vertex v[2 * MOST];
     int order[3 * (MOST - 2) + 6 * MOST], k = 0;
     SDL_FColor in = of(color), out = in;
@@ -126,6 +126,32 @@ static void draw_poly(void *ctx, const float *xy, int n, OhbColor color) {
     }
     SDL_RenderGeometry(g_r, NULL, v, 2 * n, order, k);
 }
+static void draw_line(void *ctx, const float *xy, int n, int closed, float width, OhbColor color) {
+    enum { MOST = 128 };
+    SDL_Vertex v[4 * MOST];
+    int order[18 * MOST], k = 0;
+    SDL_FColor in = of(color), out;
+    (void)ctx;
+    if (n < 2 || n > MOST) return;
+    if (width < 1) in.a *= width, width = 1;             /* thinner than a pixel is fainter */
+    out = in, out.a = 0;
+    for (int i = 0; i < n; i++) {
+        const float *b = xy + 2 * i, *a = i ? b - 2 : closed ? xy + 2 * (n - 1) : b, *c = i + 1 < n ? b + 2 : closed ? xy : b;
+        float ux = b[0] - a[0], uy = b[1] - a[1], vx = c[0] - b[0], vy = c[1] - b[1];
+        const float ul = sqrtf(ux * ux + uy * uy), vl = sqrtf(vx * vx + vy * vy);
+        if (ul > 1e-4f) ux /= ul, uy /= ul;
+        if (vl > 1e-4f) vx /= vl, vy /= vl; else vx = ux, vy = uy;
+        if (ul <= 1e-4f) ux = vx, uy = vy;
+        const float nx = uy + vy, ny = -ux - vx, l = nx * nx + ny * ny, s = l > 0.4f ? 2 / l : 1;   /* across both of its sides */
+        const float half[4] = { -width / 2 - 0.5f, -width / 2 + 0.5f, width / 2 - 0.5f, width / 2 + 0.5f };
+        for (int j = 0; j < 4; j++) v[4 * i + j] = (SDL_Vertex){ { b[0] + nx * s * half[j], b[1] + ny * s * half[j] }, j == 1 || j == 2 ? in : out, { 0, 0 } };
+    }
+    for (int i = 0; i + !closed < n; i++) for (int j = 0; j < 3; j++) {
+        const int p = 4 * i + j, q = 4 * ((i + 1) % n) + j;
+        order[k++] = p, order[k++] = p + 1, order[k++] = q + 1, order[k++] = p, order[k++] = q + 1, order[k++] = q;
+    }
+    SDL_RenderGeometry(g_r, NULL, v, 4 * n, order, k);
+}
 static void set_clip(void *ctx, float x, float y, float w, float h) {
     (void)ctx;
     SDL_Rect r = { (int)x, (int)y, (int)(x + w + 0.5f) - (int)x, (int)(y + h + 0.5f) - (int)y };
@@ -133,7 +159,7 @@ static void set_clip(void *ctx, float x, float y, float w, float h) {
 }
 
 /* ---- pictures: each in the sizes it was given in ---- */
-enum { PICTURES = 40, SIZES = 4 };
+enum { PICTURES = 96, SIZES = 4 };
 static struct { int id; uint32_t *px[SIZES]; int w[SIZES], h[SIZES]; SDL_Texture *t[SIZES]; } g_picture[PICTURES];
 
 void ui_sdl_picture(int id, const uint32_t *argb, int w, int h) {
@@ -156,27 +182,46 @@ void ui_sdl_picture(int id, const uint32_t *argb, int w, int h) {
         return;
     }
 }
-static int draw_picture(void *ctx, int id, float x, float y, float w, float h, float alpha) {
-    (void)ctx;
+/* The one of a picture's sizes that suits this width. */
+static SDL_Texture *picture_for(int id, float w) {
     for (int i = 0; i < PICTURES; i++) {
         if (!g_picture[i].px[0] || g_picture[i].id != id) continue;
         int k = 0;
         while (k + 1 < SIZES && g_picture[i].px[k + 1] && (float)g_picture[i].w[k] < w * 0.9f) k++;
         if (!g_picture[i].t[k]) {
             SDL_Texture *t = SDL_CreateTexture(g_r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, g_picture[i].w[k], g_picture[i].h[k]);
-            if (!t) return 0;
+            if (!t) return NULL;
             SDL_UpdateTexture(t, NULL, g_picture[i].px[k], g_picture[i].w[k] * 4);
             SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
             SDL_SetTextureScaleMode(t, SDL_SCALEMODE_LINEAR);
             g_picture[i].t[k] = t;
         }
-        float pw = (float)g_picture[i].w[k], ph = (float)g_picture[i].h[k], s = w / pw < h / ph ? w / pw : h / ph;
-        SDL_FRect to = { x + (w - pw * s) / 2, y + (h - ph * s) / 2, pw * s, ph * s };
-        SDL_SetTextureAlphaModFloat(g_picture[i].t[k], alpha);
-        SDL_RenderTexture(g_r, g_picture[i].t[k], NULL, &to);
-        return 1;
+        return g_picture[i].t[k];
     }
-    return 0;
+    return NULL;
+}
+static int draw_picture(void *ctx, int id, float x, float y, float w, float h, float alpha) {
+    (void)ctx;
+    SDL_Texture *t = picture_for(id, w);
+    if (!t) return 0;
+    const float pw = (float)t->w, ph = (float)t->h, s = w / pw < h / ph ? w / pw : h / ph;
+    const SDL_FRect to = { x + (w - pw * s) / 2, y + (h - ph * s) / 2, pw * s, ph * s };
+    SDL_SetTextureAlphaModFloat(t, alpha);
+    SDL_RenderTexture(g_r, t, NULL, &to);
+    return 1;
+}
+static int draw_rows(void *ctx, int id, const float *x, const float *u, int n, const float y[2], const float v[2], OhbColor tint) {
+    enum { MOST = 130 };
+    SDL_Vertex at[2 * MOST];
+    int order[6 * MOST], k = 0;
+    (void)ctx;
+    SDL_Texture *t = n < 2 || n > MOST ? NULL : picture_for(id, (x[n - 1] - x[0]) / SDL_max(u[n - 1] - u[0], 1e-3f));
+    if (!t) return 0;
+    for (int i = 0; i < n; i++) for (int j = 0; j < 2; j++) at[2 * i + j] = (SDL_Vertex){ { x[i], y[j] }, of(tint), { u[i], v[j] } };
+    for (int i = 0; i + 1 < n; i++) for (int j = 0; j < 6; j++) order[k++] = 2 * i + (int[6]){ 0, 2, 3, 0, 3, 1 }[j];
+    SDL_SetTextureAlphaModFloat(t, 1);
+    SDL_RenderGeometry(g_r, t, at, 2 * n, order, k);
+    return 1;
 }
 
 /* ---- behind a pause ----
@@ -238,7 +283,7 @@ const OhbCanvas *ui_sdl_begin(SDL_Renderer *r, int w, int h) {
         }
     }
     g_frame++;
-    g_canvas = (OhbCanvas){ NULL, (float)w, (float)h, draw_quad, draw_poly, draw_text, text_width, set_clip, draw_picture };
+    g_canvas = (OhbCanvas){ NULL, (float)w, (float)h, draw_quad, draw_poly, draw_text, text_width, set_clip, draw_picture, draw_rows, draw_line };
     SDL_GetRenderDrawBlendMode(r, &g_blend);
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
     return &g_canvas;

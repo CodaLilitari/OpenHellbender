@@ -8,10 +8,12 @@
 #include "battle.h"
 #include "campaign.h"
 #include "draw.h"
+#include "flight.h"
 #include "input.h"
 #include "menu.h"
 
 enum { OHB_HOST_PACKS = 14 };
+enum { OHB_COCKPIT, OHB_DISPLAY, OHB_NO_INSTRUMENTS, OHB_INSTRUMENT_WAYS };   /* what is about the view from the ship */
 typedef struct {
     OhbCampaign campaign;
     OhbInput   *input;
@@ -23,6 +25,7 @@ typedef struct {
     int  changed;                                        /* the picture's settings, since the last look */
     int  sounds, music;                                  /* how loud, 0 to 10 */
     int  speaks, words;                                  /* whether E.V.E. is heard, and read */
+    int  view, instruments, crosshair, map;              /* an OhbViewFrom, one of the above, and whether these two are shown */
     int  heard;                                          /* the sound's settings have changed; 2: how loud sounds are */
     char file[1024];                                     /* where they are kept, or empty */
     char packs_in[OHB_PACK_PATH];                        /* the folder with the texture packs, */

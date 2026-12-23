@@ -14,13 +14,16 @@
  *   --run SECONDS        first fly so long, in steps of a 60th of a second
  *   --hold NAME@MS:MS    with this control held from then on, for so long
  *   --start X,Y,Z,HEADING --objective 5      from there, and as if what comes before it were done
- *   --view ship|behind   seen from there
+ *   --view cockpit|ship|behind   seen from there; the ship is the same place without the cockpit
+ *   --map 32             the map too, so many cells of it
  *   --wav FILE.wav       what one hears of it
  *   --sight 4 --antialias 4 --textures hd    for this run, not the settings'; a pack's name or
  *                                            folder, or smooth for the game's own
  */
 #include "audio.h"
+#include "cockpit.h"
 #include "display.h"
+#include "instruments.h"
 #include "draw.h"
 #include "emblem.h"
 #include "flight.h"
@@ -37,7 +40,7 @@ static const int32_t STEP = 0x10000 / STEPS;
 
 typedef struct {
     const char *game, *level, *shot, *textures, *wav;
-    int    w, h, elsewhere, antialias, view, difficulty, display, placed, objective;
+    int    w, h, elsewhere, antialias, view, instruments, difficulty, display, placed, objective, map;
     float  sight, tall, run, at[3], look[3], start[4];
     struct { int control; float from, to; } hold[HOLDS];
     int    holds;
@@ -63,6 +66,9 @@ typedef struct {
     OhbShown      shown;                                 /* and what is seen of it */
     int           flying, quit;                          /* a world is there */
     int           goal, tells;                           /* what he was to do in the last step; and he wants to read of it all the time */
+    int           eve;                                   /* how E.V.E. holds the stick: ohb_eve_holds */
+    int           painted;                               /* the cockpit's pictures are there */
+    int           mapped, map_cells;                     /* a bit for each of the level's two maps that is; and how much of it is shown */
     double        goal_since;                            /* the flight's seconds when that began */
     int           typing;
     double        late;                                  /* seconds the flight is behind the clock */
@@ -131,9 +137,10 @@ static int options(Args *a, int argc, char **argv) {
         else if (IS("--tall")) a->tall = (float)SDL_atof(s);
         else if (IS("--run")) a->run = (float)SDL_atof(s);
         else if (IS("--hold")) ok = hold(a, s);
-        else if (IS("--view")) a->view = !strcmp(s, "behind") ? OHB_FROM_BEHIND : OHB_FROM_SHIP;
+        else if (IS("--view")) a->view = !strcmp(s, "behind") ? OHB_FROM_BEHIND : OHB_FROM_SHIP, a->instruments = strcmp(s, "cockpit") ? OHB_DISPLAY : OHB_COCKPIT;
         else if (IS("--difficulty")) a->difficulty = SDL_atoi(s), ok = a->difficulty >= 0 && a->difficulty <= 3;
         else if (IS("--start")) ok = a->placed = numbers(s, a->start, 4);
+        else if (IS("--map")) a->map = SDL_atoi(s), ok = a->map >= 8 && a->map <= OHB_CELLS;
         else if (IS("--objective")) a->objective = SDL_atoi(s);
         else if (IS("--at")) ok = a->elsewhere = numbers(s, a->at, 3);
         else if (IS("--look")) ok = numbers(s, a->look, 3);
@@ -164,7 +171,7 @@ static int take_off(App *a, const char *level, const OhbArms *arms) {   /* arms:
         land(a);
         return 0;
     }
-    a->flight.view = view, a->host.battle = &a->scene.battle, a->goal = -1;
+    a->flight.view = view, a->host.battle = &a->scene.battle, a->goal = -1, a->mapped = 0;
     if (a->args.placed) {                                /* the ship begins somewhere else */
         const int32_t at[3] = { (int32_t)(a->args.start[0] * 65536.0f), (int32_t)(a->args.start[1] * 65536.0f), (int32_t)(a->args.start[2] * 65536.0f) };
         const int32_t angle[3] = { 0, 0, (int32_t)(a->args.start[3] * 65536.0f / 360.0f) & 0xFFFF };
@@ -176,13 +183,18 @@ static int take_off(App *a, const char *level, const OhbArms *arms) {   /* arms:
     a->args.objective = 0;
     ohb_shown_begin(&a->shown, &a->world);
     for (int i = 0; i < OHB_LEVELS; i++) if (!SDL_strcasecmp(a->host.campaign.level[i].level, level)) a->host.mission = i;
+    if (!a->painted) ohb_instruments(&a->startup, &a->world.palette), a->painted = 1;
     if (ohb_draw_level(a->draw, &a->world)) { ohb_audio_level(a->audio, &a->world); return 1; }
     SDL_Log("%s: %s", level, SDL_GetError());
     land(a);
     return 0;
 }
+/* He sits in the cockpit, and it is there. */
+static int in_cockpit(const App *a) {
+    return a->painted && a->flight.view == OHB_FROM_SHIP && a->host.instruments == OHB_COCKPIT && !a->args.elsewhere && a->scene.battle.arms.hull > 0;
+}
 static OhbCamera camera(const App *a, float part) {
-    OhbCamera c = { ohb_flight_eye(&a->flight, part), a->args.tall, { 0 } };
+    OhbCamera c = { ohb_flight_eye(&a->flight, part), a->args.tall, { 0 }, in_cockpit(a) ? OHB_COCKPIT_RISE : 0 };
     for (int i = 0; i < 3; i++) c.velocity[i] = a->args.elsewhere ? 0 : (float)a->flight.ship.velocity[i] / 65536.0f;
     if (a->args.elsewhere) {
         const float turn = 65536.0f / 360.0f, *l = a->args.look;
@@ -210,10 +222,15 @@ static OhbTriggers triggers(uint64_t held, uint64_t pressed, int back) {   /* ba
     return t;
 }
 
+/* Where he looks from the ship while he holds one of these: quarter turns to the left. */
+static int looks(uint64_t held) { return held >> OHB_LOOK_LEFT & 1 ? 1 : held >> OHB_LOOK_BACK & 1 ? 2 : held >> OHB_LOOK_RIGHT & 1 ? 3 : 0; }
 /* What he is to do is written out for him. */
 static void tell(App *a) { a->goal_since = a->world.seconds, ohb_audio_play(a->audio, "text-2.wav", 0); }
 /* One of the flight's steps, and whether the mission is over with it. */
 static OhbEnd step(App *a, const OhbControls *c, const OhbTriggers *t) {
+    int32_t turn, down, roll;
+    ohb_controls_ask(c, &turn, &down, &roll);
+    a->eve = ohb_eve_holds((turn > OHB_FULL / 4) - (turn < -OHB_FULL / 4), (down > OHB_FULL / 4) - (down < -OHB_FULL / 4), t->fire, t->turbo);
     ohb_flight_step(&a->flight, c, t, STEP);
     if (a->goal != a->scene.battle.now) a->goal = a->scene.battle.now, tell(a);
     ohb_audio_step(a->audio, &a->flight);
@@ -230,10 +247,27 @@ static int in_picture(const OhbCamera *c, const int32_t at[3], float width, floa
         to[0] += way * c->from.right[i], to[1] += way * c->from.up[i], to[2] += way * c->from.ahead[i];
     }
     *scale = to[2] > 0.1f ? height / 2 / c->tall / to[2] : 0;
-    out[0] = width / 2 + to[0] * *scale, out[1] = height / 2 - to[1] * *scale;
+    out[0] = width / 2 + to[0] * *scale, out[1] = height / 2 * (1 - c->rise) - to[1] * *scale;
     return *scale > 0 && out[0] > 0 && out[0] < width && out[1] > 0 && out[1] < height;
 }
-static OhbDisplay display(const App *a, float part, float width, float height) {
+/* The map: where he is, and all the places that he has yet to go to. */
+static OhbChart chart(App *a) {
+    const OhbBattle *b = &a->scene.battle;
+    const OhbShip *s = &a->flight.ship;
+    OhbChart m = { .shown = a->host.map && a->flight.view != OHB_VIEWS, .caves = s->at[1] < 0, .cells = a->map_cells };
+    if (!m.shown) return m;
+    if (!(a->mapped >> m.caves & 1)) ohb_map_picture(&a->world, m.caves), a->mapped |= 1 << m.caves;
+    #define UNITS(v) ((float)((uint32_t)(v) & 0x3FFFFFF) / 65536.0f)
+    m.at[0] = UNITS(s->at[0]), m.at[1] = UNITS(s->at[2]), m.heading = (float)(int16_t)s->angle[2] * 9.587379924e-05f;
+    for (int i = 0; i < b->goals && m.marks < OHB_MAP_MARKS - 1; i++) {
+        const OhbGoal *g = &b->goal[i];
+        if (i == b->now || g->done || (g->aim != OHB_CHECKPOINT && g->aim != OHB_BEACON && g->aim != OHB_WAY_DOWN && g->aim != OHB_WAY_UP && g->aim != OHB_JUMP)) continue;
+        m.mark[m.marks].at[0] = UNITS(g->at[0]), m.mark[m.marks++].at[1] = UNITS(g->at[2]);
+    }
+    if (b->goals) m.mark[m.marks].at[0] = UNITS(b->there[0]), m.mark[m.marks].at[1] = UNITS(b->there[2]), m.mark[m.marks++].now = 1;   /* over the others */
+    return m;
+}
+static OhbDisplay display(App *a, float part, float width, float height) {
     static const struct { int arm, control; } name[] = { { OHB_ARM_VALKYRIE, OHB_VALKYRIE }, { OHB_ARM_DISPERSION, OHB_DISPERSION }, { OHB_ARM_SERVO_KINETIC, OHB_SERVO_KINETIC },
         { OHB_ARM_RAPID_FIRE, OHB_RAPID_FIRE }, { OHB_ARM_DEAD_ON, OHB_SLEDGEHAMMER }, { OHB_ARM_CRUISE, OHB_SCORCHER }, { OHB_ARM_VIPER, OHB_VIPER }, { OHB_ARM_CLUSTER, OHB_LEGION },
         { OHB_ARM_MIRV, OHB_INDEPENDENCE }, { OHB_ARM_GUIDED_MIRV, OHB_HELLION }, { OHB_ARM_MINE, OHB_MINE }, { OHB_ARM_TURBO, OHB_AFTERBURNER } };
@@ -245,6 +279,14 @@ static OhbDisplay display(const App *a, float part, float width, float height) {
                      .said = a->host.words ? ohb_audio_words(a->audio) : NULL, .lost = arms->hull <= 0, .hit = (float)a->scene.shaken / 8192.0f };
     for (size_t i = 0; i < SDL_arraysize(name); i++) if (name[i].arm == arms->weapon) d.weapon = ohb_controls[name[i].control].label;
     if (arms->weapon == OHB_ARM_TURBO) d.left = -1;
+    if (in_cockpit(a)) {                                 /* the turbo has a gauge there, and the screen goes on showing the weapon */
+        const OhbShip *s = &a->flight.ship;
+        const int is = arms->weapon == OHB_ARM_TURBO ? arms->weapon_before : arms->weapon;
+        for (size_t i = 0; i < SDL_arraysize(name); i++) if (name[i].arm == is) d.weapon = ohb_controls[name[i].control].label;
+        d.left = arms->ammunition[is][0], d.weapon_number = is, d.eve = a->eve, d.cockpit = 1, d.look = a->flight.look & 3;
+        d.throttle = (float)s->throttle / 65536.0f, d.pitch = (float)(int16_t)s->angle[0] * -9.587379924e-05f, d.bank = (float)(int16_t)s->angle[1] * -9.587379924e-05f;
+        d.flash = ohb_weather_flash(&a->world.weather);
+    }
     if (b->hit && b->hit->toughness > 0) d.target = ohb_actor_type(&b->actors, b->hit)->said, d.target_left = (float)b->hit->toughness / (float)SDL_max(b->hit->whole, 1);
     const OhbCamera c = camera(a, part);
     static char words[48];
@@ -256,6 +298,7 @@ static OhbDisplay display(const App *a, float part, float width, float height) {
         d.goal_text = g->text, d.goal_text_typed = since / 2, d.goal_text_seen = a->tells ? 1.0f : SDL_clamp(9.0f - since, 0.0f, 1.0f);
         d.goal_in_view = in_picture(&c, b->there, width, height, d.goal_at, &scale);
     }
+    d.map = chart(a);
     if (arms->target >= 0) {
         const OhbActor *t = &b->actors.actor[arms->target];
         const OhbActorType *k = ohb_actor_type(&b->actors, t);
@@ -285,7 +328,7 @@ static int without_window(App *a) {
         for (int i = 0; i < OHB_TURN_KEYS; i++) c.held[i] = ohb_key_way(c.held[i], (int)(held >> turns[i] & 1), STEP);
         c.faster = (int)(held >> OHB_FASTER & 1), c.slower = (int)(held >> OHB_SLOWER & 1);
         const OhbTriggers t = triggers(held, held & ~was, 0);
-        was = held;
+        was = held, a->flight.look = looks(held);
         const OhbEnd end = step(a, &c, &t);
         if (ohb_audio_words(a->audio) != said && (said = ohb_audio_words(a->audio))) SDL_Log("step %d: E.V.E.: %s", n, said);
         if (end == OHB_FLIES_ON) continue;
@@ -474,8 +517,8 @@ static SDL_Texture *for_renderer(App *a, SDL_GPUTexture *t, int w, int h) {
     return a->seen;
 }
 /* What the ship flies at; and with the mouse, where the pointer is that it turns to. */
-static void crosshair(const OhbCanvas *c, const OhbInput *in, float density) {
-    const float u = SDL_max(c->h / 720.0f, 0.75f), x = c->w / 2, y = c->h / 2, line = SDL_max(SDL_floorf(1.5f * u), 1.0f);
+static void crosshair(const OhbCanvas *c, const OhbInput *in, float density, float rise) {
+    const float u = SDL_max(c->h / 720.0f, 0.75f), x = c->w / 2, y = c->h / 2 * (1 - rise), line = SDL_max(SDL_floorf(1.5f * u), 1.0f);
     const OhbColor green = ohb_fade(OHB_PHOSPHOR, 0.75f);
     for (int i = 0; i < 4; i++) {
         const float dx = i < 2 ? (i ? 1.0f : -1.0f) : 0, dy = i < 2 ? 0 : i == 2 ? -1.0f : 1.0f, length = 7 * u, from = 6 * u;
@@ -507,8 +550,8 @@ static void show(App *a, float part) {
         const OhbCanvas *c = ui_sdl_begin(a->renderer, w, h);
         if (c && !menu) {
             const OhbDisplay d = display(a, part, (float)w, (float)h);
-            ohb_display_draw(&d, c);
-            if (a->scene.battle.arms.hull > 0) crosshair(c, &a->input, SDL_GetWindowPixelDensity(a->window));
+            if (a->host.instruments != OHB_NO_INSTRUMENTS) ohb_display_draw(&d, c);
+            if (a->scene.battle.arms.hull > 0 && a->host.crosshair && !a->flight.look) crosshair(c, &a->input, SDL_GetWindowPixelDensity(a->window), in_cockpit(a) ? OHB_COCKPIT_RISE : 0);
         }
         if (c && menu) {
             const float amount = (float)((double)(SDL_GetTicksNS() - a->opened) / 1.4e8);
@@ -560,23 +603,31 @@ static int with_window(App *a) {
         if (a->flying && !ohb_menu_is_open(&a->menu)) {
             a->late += a->last ? (double)(now - a->last) / 1e9 : 0;
             if (a->late > 0.25) a->late = 0.25;
+            uint64_t asked = 0;                          /* what has gone down in these steps */
             for (; a->late >= 1.0 / STEPS; a->late -= 1.0 / STEPS) {
                 OhbControls c;
                 uint64_t held = 0, pressed = 0;
                 ohb_input_step(&a->input, STEP, &c);
-                for (int i = 0; i < OHB_CONTROLS; i++) if (i != OHB_CHANGE_VIEW)
-                    held |= (uint64_t)ohb_input_held(&a->input, i) << i, pressed |= (uint64_t)ohb_input_pressed(&a->input, i) << i;
+                for (int i = 0; i < OHB_CONTROLS; i++) held |= (uint64_t)ohb_input_held(&a->input, i) << i, pressed |= (uint64_t)ohb_input_pressed(&a->input, i) << i;
+                asked |= pressed;
                 const OhbTriggers t = triggers(held, pressed, (SDL_GetModState() & SDL_KMOD_SHIFT) != 0);
+                a->flight.look = looks(held);
                 const OhbEnd end = step(a, &c, &t);
                 if (end == OHB_FLIES_ON) continue;
                 a->late = 0, open_menu(a, end == OHB_HAS_WON ? OHB_MENU_WON : end == OHB_HAS_FAILED ? OHB_MENU_FAILED : OHB_MENU_LOST);
                 break;
             }
-            if (ohb_input_pressed(&a->input, OHB_NAV_COMPUTER)) {
+            #define ASKED(control) (asked >> (control) & 1)
+            if (ASKED(OHB_NAV_COMPUTER)) {
                 a->tells = !a->tells, ohb_audio_play(a->audio, a->tells ? "scrn2u.wav" : "scrn2d.wav", 0);
                 if (a->tells) tell(a);
             }
-            if (ohb_input_pressed(&a->input, OHB_CHANGE_VIEW)) a->flight.view = (OhbViewFrom)((a->flight.view + 1) % OHB_VIEWS);
+            if (ASKED(OHB_CHANGE_VIEW)) a->host.view = a->flight.view = (OhbViewFrom)((a->flight.view + 1) % OHB_VIEWS);
+            if (ASKED(OHB_INSTRUMENTS)) a->host.instruments = (a->host.instruments + 1) % OHB_INSTRUMENT_WAYS;
+            if (ASKED(OHB_CROSSHAIR)) a->host.crosshair = !a->host.crosshair;
+            if (ASKED(OHB_MAP)) a->host.map = !a->host.map;
+            if (ASKED(OHB_MAP_CLOSER)) a->map_cells = SDL_max(a->map_cells / 2, 16);
+            if (ASKED(OHB_MAP_FARTHER)) a->map_cells = SDL_min(a->map_cells * 2, OHB_CELLS);
         }
         a->last = now;
         show(a, (float)(a->late * STEPS));
@@ -587,7 +638,8 @@ static int with_window(App *a) {
 
 int main(int argc, char **argv) {
     static App a;
-    a.args = (Args){ .w = 1280, .h = 720, .tall = 1.0f, .view = OHB_FROM_BEHIND, .difficulty = -1 };
+    a.map_cells = 64;
+    a.args = (Args){ .w = 1280, .h = 720, .tall = 1.0f, .view = -1, .difficulty = -1 };
     if (!options(&a.args, argc, argv)) return 2;
     const int window = !a.args.shot && a.args.run <= 0.0f;
     if (!SDL_Init(SDL_INIT_VIDEO | (window ? SDL_INIT_GAMEPAD : 0))) { SDL_Log("SDL: %s", SDL_GetError()); return 1; }
@@ -605,7 +657,10 @@ int main(int argc, char **argv) {
     if (a.args.sight > 0) a.host.draw.sight = a.args.sight;
     if (a.args.antialias > 0) a.host.draw.antialias = a.args.antialias;
     if (a.args.textures && !ohb_host_textures(&a.host, a.args.textures)) SDL_Log("no texture pack %s in %s", a.args.textures, a.host.packs_in);
-    a.flight.view = (OhbViewFrom)a.args.view;
+    if (a.args.view >= 0) a.host.view = a.args.view, a.host.instruments = a.args.instruments;
+    else if (!window) a.host.view = OHB_FROM_BEHIND, a.host.instruments = OHB_DISPLAY;
+    if (a.args.map) a.host.map = 1, a.map_cells = a.args.map;
+    a.flight.view = (OhbViewFrom)a.host.view;
     if (window || a.args.wav) a.audio = ohb_audio_open(&a.game, &a.startup, a.folder, window ? NULL : a.args.wav);
     ohb_audio_set(a.audio, (float)a.host.sounds / 10.0f, (float)a.host.music / 10.0f, a.host.speaks);
     a.card = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, NULL);

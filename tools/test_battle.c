@@ -5,6 +5,7 @@
  * No game files; ctest runs it (HELLBENDER_GEOMETRY_ONLY).
  */
 #include "flight.h"
+#include "map.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -175,9 +176,27 @@ static void lost(void) {
     CHECK(shots > 0);                                    /* and it shoots again */
 }
 
+/* The made-up world from above: no textures, so it is dark; a box and a cave are where they are, the first row is the highest z. */
+static void from_above(void) {
+    static uint32_t map[OHB_MAP_SIDE * OHB_MAP_SIDE];
+    OhbTerrain *t = &g_w.terrain;
+    const OhbCave was = t->cave[5][7];
+    CHECK(ohb_map(map, &g_w, 0));
+    int all = 1;
+    for (int i = 0; i < OHB_MAP_SIDE * OHB_MAP_SIDE; i++) all &= map[i] >> 24 == 255;
+    CHECK(all);
+    for (int z = 0; z < OHB_CELLS; z++) for (int x = 0; x < OHB_CELLS; x++) t->cave[z][x].ceiling = t->cave[z][x].floor;
+    t->cave[5][7] = (OhbCave){ .floor = -1000, .ceiling = -10 };
+    CHECK(ohb_map(map, &g_w, 1));
+    int open = 0;
+    for (int i = 0; i < OHB_MAP_SIDE * OHB_MAP_SIDE; i++) open += map[i] == 0xFF000000u;
+    CHECK(open == OHB_MAP_CELL * OHB_MAP_CELL && map[(OHB_MAP_SIDE - 1 - 5 * OHB_MAP_CELL) * OHB_MAP_SIDE + 7 * OHB_MAP_CELL] == 0xFF000000u);
+    t->cave[5][7] = was;
+}
+
 int main(void) {
     make();
-    beginning(), rockets(), lasers(), missiles(), chosen(), lost();
+    beginning(), rockets(), lasers(), missiles(), chosen(), lost(), from_above();
     ohb_scene_end(&g_s), free(g_w.shape->model.point), free(g_w.shape);
     puts(g_failed ? "battle: FAILED" : "battle: ok");
     return g_failed;

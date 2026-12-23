@@ -44,7 +44,7 @@ static int c_picture(void *x, int p, float a, float b, float w, float h, float k
 
 static void draw(float w, float h) {
     static double t;
-    const OhbCanvas c = { NULL, w, h, c_quad, c_poly, c_text, c_width, c_clip, c_picture };
+    const OhbCanvas c = { NULL, w, h, c_quad, c_poly, c_text, c_width, c_clip, c_picture, NULL, NULL };
     g_words = g_shapes = 0;
     ohb_menu_draw(&m, &c, t += 0.05);
     assert(!g_clipped);
