@@ -16,7 +16,8 @@ project(hellbender C)
 set(OHB_GEOMETRY_SOURCES src/engine/math/projection.c
     src/engine/renderer/polygon.c src/engine/renderer/scan.c src/engine/renderer/span.c)
 # What else of the engine the replacements in src/replace use.
-set(OHB_WORLD_SOURCES src/engine/data/pod.c src/engine/data/art.c src/engine/world/ground.c)
+set(OHB_WORLD_SOURCES src/engine/data/pod.c src/engine/data/art.c src/engine/world/ground.c
+    src/engine/flight/ship.c src/engine/math/angle.c src/engine/math/trig.c)
 option(HELLBENDER_GEOMETRY_ONLY "Build portable geometry and tests without a game install" OFF)
 if(HELLBENDER_GEOMETRY_ONLY)
   add_library(ohb_geometry STATIC ${OHB_GEOMETRY_SOURCES})
@@ -122,7 +123,6 @@ if(NOT MSVC)
     src/portable/settings.c
     src/portable/menus.c
     src/portable/ui_sdl.c
-    src/engine/math/trig.c
     src/engine/ui/ui.c
     src/engine/ui/menu.c
     src/engine/ui/emblem.c
