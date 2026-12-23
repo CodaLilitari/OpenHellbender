@@ -108,6 +108,8 @@ int ohb_world_load(OhbWorld *w, const OhbPod *game, const OhbPod *startup, const
     if (!ohb_things_load(&w->things, game, w->file.things)) return 0;
     if (missing) *missing = "NAV";
     if (!ohb_objectives_load(&w->objectives, game, w->file.objectives)) return 0;
+    if (missing) *missing = "CRS";
+    if (!ohb_paths_load(w->path, game, w->file.paths)) return 0;
     const OhbHeights h = ohb_heights(&w->terrain);
     for (int i = 0; i < w->things.things; i++) settle(&h, w->things.thing[i].at);
     if (missing) *missing = "room in memory";

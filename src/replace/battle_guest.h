@@ -6,7 +6,7 @@
 #include <stddef.h>
 #include "ground_guest.h"
 #include "guest_call.h"
-#include "../engine/battle/battle.h"
+#include "../engine/battle/doings.h"
 
 /* What it counts, at the addresses given. A function of the original's that is called in between may change them: they are put back before, and taken again after it. */
 static const struct { uint32_t va, at; } k_battle[] = {
@@ -17,7 +17,7 @@ static const struct { uint32_t va, at; } k_battle[] = {
     AT(0x612220, arms.weapon), AT(0x613C88, arms.weapon_before), AT(0x50E6FC, arms.target), AT(0x613C84, arms.charge),
     AT(0x50F020, arms.cloak_costs), AT(0x51261C, hidden), AT(0x5B36A4, player.struck), AT(0x512620, player.safe), AT(0x512618, player.gone), AT(0x62D630, player.falls),
     AT(0x51255C, player.look[0]), AT(0x512564, player.look[1]), AT(0x50CC64, player.dry),
-    AT(0x50F034, arms.side), AT(0x50F088, arms.rack), AT(0x50F038, arms.spread), AT(0x50F030, arms.pick)
+    AT(0x50F034, arms.side), AT(0x50F088, arms.rack), AT(0x50F038, arms.spread), AT(0x50F030, arms.pick), AT(0x511B80, aside), AT(0x511C18, swarm)
     #undef AT
 };
 static inline void battle_in(OhbBattle *b) {
@@ -172,13 +172,13 @@ static inline void battle_seen(void *who, OhbSeen what, const void *record) {
 static inline void battle_take(OhbBattle *b) {
     *b = (OhbBattle){
         .shot = (OhbShot *)ADDR(0x614570u), .missile = (OhbMissile *)ADDR(0x613700u), .blast = (OhbBlast *)ADDR(0x612230u), .piece = (OhbPiece *)ADDR(0x613CD0u),
-        .puff = (OhbPuff *)ADDR(0x612430u), .mine = (OhbMine *)ADDR(0x61BDE0u), .flash = (OhbFlash *)ADDR(0x6144D0u), .burst = (OhbBurst *)ADDR(0x7B3550u),
+        .puff = (OhbPuff *)ADDR(0x612430u), .mine = (OhbMine *)ADDR(0x61BDE0u), .laid = (OhbMine *)ADDR(0x5C00E0u), .flash = (OhbFlash *)ADDR(0x6144D0u), .burst = (OhbBurst *)ADDR(0x7B3550u),
         .pieces = (int32_t)MEM32(0x5126C8u), .ahead = (int32_t)MEM32(0x50CC50u), .outside = MEM32(0x512568u) != 0, .quarry = (OhbBody *)ADDR(0x59D160u),
         .alone = MEM32(0x503C6Cu) == 1, .clouds = (int32_t)MEM32(0x5055D4u),
         .player = { .unhurt = (int32_t)MEM32(0x512570u), .easy = !MEM32(0x512628u), .rate = (int32_t *)ADDR(0x50CC54u) },
         .actors = { (OhbActor *)ADDR(MEM32(0x50074Cu)), (const OhbActorType *)ADDR(MEM32(0x500748u)), (int32_t)MEM32(0x781848u), (int32_t)MEM32(0x781850u),
                     (const uint32_t *)ADDR(0x781070u), (int32_t)MEM32(0x7B3540u), MEM32(0x50074Cu), sizeof(OhbActor) },
-        .ground = guest_heights(), .eye = (const int32_t *)ADDR(0x5B37CCu), .seconds = (int32_t)MEM32(0x59D14Cu),
+        .ground = guest_heights(), .path = (const OhbPath *)ADDR(0x5B3A20u), .cells = (const uint8_t *)ADDR(0x6210D0u), .route = (uint8_t *)ADDR(0x592C70u), .eye = (const int32_t *)ADDR(0x5B37CCu), .eye_heading = (int32_t)MEM32(0x5B37C4u), .seconds = (int32_t)MEM32(0x59D14Cu),
         .host = { b, battle_chance, battle_sound, battle_seen, battle_light, battle_shaken, battle_trace, battle_struck, battle_moving, battle_lamp,
                   battle_corner, battle_has_parts, battle_parts_hit, battle_aim_left, battle_say_of, battle_leave, battle_say, battle_show, battle_followed, battle_turbo, battle_armed, battle_in_sight }
     };

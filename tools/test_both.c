@@ -11,11 +11,15 @@
  * then the player has another weapon, more or less energy, another target, and
  * is somewhere else, in front of something. OHB_BOTH_FROM=N leaves the missions
  * before number N alone, the first being 1.
+ *
+ * Where the original itself takes what nobody has written, there is nothing to
+ * compare: those calls are only counted.
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "../src/replace/replace.h"
+#include "../src/engine/battle/doings.h"
 #include "../src/engine/flight/ship.h"
 
 enum { PAGE = 4096, DATA = 0x4EB000, DATA_END = 0x879000, HEAP = 0x40000000, HEAP_ROOM = 0x28000000, STACK = 0x10000, SAID = 40 };
@@ -30,7 +34,7 @@ typedef struct { uint32_t va, pages; uint8_t *was; uint32_t *left; } Part;    /*
 static Part g_part[2];
 static uint8_t (*g_copy)[PAGE];
 static uint32_t g_copies, g_room;
-static struct { uint32_t va, arguments; unsigned long calls, moved, bad; } g_n[32];
+static struct { uint32_t va, arguments; unsigned long calls, moved, bad, chance; } g_n[32];
 static int g_list, g_said;
 
 static uint8_t *at(uint32_t va) { return (uint8_t *)ADDR(va); }
@@ -112,6 +116,17 @@ static int there(void) {                                 /* in a mission that co
     return MEM32(0x611C18u) + 1u >= from;
 }
 
+/* Things of kinds 56 and 58 that have come too close to turn, and one of 58 that is not as close as it means to be: where it flies then, or
+ * how, the original leaves to what is on the stack (docs/replacements.md, 0x40BB00). */
+static int left_to_chance(uint32_t va) {
+    if (va != 0x40BB00u && va != 0x497050u && va != 0x4976D0u) return 0;
+    const OhbActor *a = (const OhbActor *)ADDR(MEM32(g_esp + 4u));
+    const OhbActorType *t = (const OhbActorType *)ADDR(MEM32(0x500748u) + (uint32_t)sizeof(OhbActorType) * (uint32_t)a->type);
+    if (t->kind != 56 && t->kind != 58) return 0;
+    if (a->state == 2000 || (a->state == 200 && ohb_doing_too_tight(a, t, t->turn))) return 1;
+    return t->kind == 58 && a->state == 2002 && (a->least != a->state || (int32_t)((uint32_t)t->turns_at << 16) <= a->far);
+}
+
 int ohb_both(uint32_t va, void (*lifted)(void)) {
     static int inside;
     static uint8_t stack[STACK], left[STACK];
@@ -119,6 +134,7 @@ int ohb_both(uint32_t va, void (*lifted)(void)) {
     const int who = inside || !there() ? -1 : listed(va);
     if (who < 0 || !recomp_lookup(va)) return 0;
     if (replay_heap_lists(NULL, 0) > sizeof lists) return 0;
+    if (left_to_chance(va)) { g_n[who].chance++; return 0; }
     inside = 1, g_list = who;
     const Registers before = registers();
     const uint32_t above = before.sp + 4u, own = 4u * g_n[who].arguments;
@@ -134,12 +150,19 @@ int ohb_both(uint32_t va, void (*lifted)(void)) {
     if (ours.b != theirs.b || ours.si != theirs.si || ours.di != theirs.di || ours.bp != theirs.bp || ours.sp != theirs.sp || ours.fp != theirs.fp)
         bad++, fprintf(stderr, "[both] %06X, call %lu: the registers\n", va, g_n[who].calls);
     if (getenv("OHB_BOTH_EAX") && ours.a != theirs.a) bad++, fprintf(stderr, "[both] %06X, call %lu: it answers %08X, the original %08X\n", va, g_n[who].calls, ours.a, theirs.a);
-    if (memcmp(left + own, at(above) + own, STACK - own)) bad++, fprintf(stderr, "[both] %06X, call %lu: the stack above it\n", va, g_n[who].calls);
+    if (memcmp(left + own, at(above) + own, STACK - own)) {
+        bad++, fprintf(stderr, "[both] %06X, call %lu: the stack above it\n", va, g_n[who].calls);
+        for (uint32_t k = own, said = 0; k < STACK && said < 8; k += 4) {
+            uint32_t is, was, then;
+            memcpy(&is, at(above) + k, 4), memcpy(&was, left + k, 4), memcpy(&then, stack + k, 4);
+            if (is != was) said++, fprintf(stderr, "    0 esp+%X: %08X, the original %08X, before %08X\n", k + 4u, is, was, then);
+        }
+    }
     g_n[who].bad += bad != 0, g_n[who].moved += g_copies != 0;
     const unsigned long n = g_n[who].calls;
     if (n % 2000 == 0) __gcov_dump(), __gcov_reset();      /* which lines of ours have run, in a build with --coverage */
     if (n % 500 == 0 || n == 1 || n == 10 || n == 50 || n == 100 || n == 200 || (bad && g_n[who].bad <= 20))
-        fprintf(stderr, "[both] %06X: %lu calls, %lu that did something, %lu BAD\n", va, g_n[who].calls, g_n[who].moved, g_n[who].bad);
+        fprintf(stderr, "[both] %06X: %lu calls, %lu that did something, %lu BAD, %lu left to chance\n", va, g_n[who].calls, g_n[who].moved, g_n[who].bad, g_n[who].chance);
     inside = 0;
     return 1;
 }

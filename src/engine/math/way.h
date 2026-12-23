@@ -13,6 +13,8 @@
 static inline int32_t ohb_add(int32_t a, int32_t b) { return ohb_signed32((uint32_t)a + (uint32_t)b); }
 /* The short way from b to a. */
 static inline int32_t ohb_less(int32_t a, int32_t b) { return ohb_signed32(((uint32_t)a - (uint32_t)b) << 6) >> 6; }
+/* Which of the map's 128 cells a side that is, 8 units each. */
+static inline int32_t ohb_cell(int32_t at) { return (int32_t)((uint32_t)at >> 19 & 127); }
 /* How the original makes a whole number of a fraction (0x4ABDDC): toward 0, and the low 32 bits of it. */
 static inline int32_t ohb_whole(double v) {
     if (!(v > -9.2e18 && v < 9.2e18)) return 0;

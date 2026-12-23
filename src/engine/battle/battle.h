@@ -13,9 +13,10 @@
 #define OHB_BATTLE_H
 
 #include "actors.h"
+#include "../data/paths.h"
 
 enum { OHB_SHOTS = 256, OHB_MISSILES = 16, OHB_BLASTS = 16, OHB_PIECES = 32, OHB_PUFFS = 100, OHB_MINES = 100, OHB_FLASHES = 8,
-       OHB_BURSTS = 50, OHB_SPARKS = 400, OHB_WEAPONS = 31 };
+       OHB_BURSTS = 50, OHB_SPARKS = 400, OHB_WEAPONS = 31, OHB_ROUTE = 2800 };
 
 /* The weapons that the player has, by their numbers in the original's table. The others are for who is against him. */
 enum { OHB_ARM_SERVO_KINETIC = 1, OHB_ARM_DISPERSION = 2, OHB_ARM_RAPID_FIRE = 3, OHB_ARM_PLASMA = 17, OHB_ARM_DEAD_ON = 18, OHB_ARM_VIPER = 19, OHB_ARM_TURBO = 22, OHB_ARM_VALKYRIE = 23,
@@ -117,7 +118,7 @@ typedef struct {
 } OhbTriggers;
 
 /* What the battle cannot do itself. */
-typedef enum { OHB_SOUND_BLAST = 0, OHB_SOUND_FIRED = 1, OHB_SOUND_THEIRS = 2, OHB_SOUND_NEAR = 4, OHB_SOUND_TURBO = 5 } OhbSoundOf;
+typedef enum { OHB_SOUND_BLAST = 0, OHB_SOUND_FIRED = 1, OHB_SOUND_THEIRS = 2, OHB_SOUND_PASSES = 3, OHB_SOUND_NEAR = 4, OHB_SOUND_TURBO = 5 } OhbSoundOf;
 typedef enum { OHB_SEEN_SHOT, OHB_SEEN_MISSILE, OHB_SEEN_BLAST, OHB_SEEN_PIECE, OHB_SEEN_PUFF, OHB_SEEN_FLASH, OHB_SEEN_BURST, OHB_SEEN_MINE } OhbSeen;
 typedef struct {
     void *who;
@@ -150,7 +151,7 @@ typedef struct {
     OhbBlast *blast;
     OhbPiece *piece;
     OhbPuff  *puff;
-    OhbMine  *mine;
+    OhbMine  *mine, *laid;                               /* his, and those that are meant for him (at 0x5C00E0) */
     OhbFlash *flash;
     OhbBurst *burst;
     int32_t next_piece, next_puff, next_burst;           /* the oldest, which goes for a new one */
@@ -165,12 +166,18 @@ typedef struct {
     OhbArms arms;
     OhbPlayer player;
     int32_t lit;                                         /* every fourth bolt lights up what is near: how many there were */
+    int32_t aside;                                       /* which way the next two flyers push off that come too close */
+    int32_t swarm;                                       /* how many of one have gathered about him in this frame */
+    int32_t eye_heading;                                 /* which way one looks */
     OhbActors actors;
     const OhbActor *hit;                                 /* the last that a shot has hit */
     int32_t destroyed[3];                                /* how many on the ground, in the air and on water */
     int32_t wards_lost;                                  /* friends of his among them */
     int32_t failed;                                      /* 1: three of those, or the one that he was to keep safe */
     OhbHeights ground;
+    const OhbPath *path;                                 /* the level's, OHB_PATHS of them */
+    const uint8_t *cells;                                /* which cells of the caves one can fly through: ohb_caves */
+    uint8_t *route;                                      /* OHB_ROUTE of them, for whoever looks for a way through them */
     const int32_t *eye;                                  /* where one looks from */
     int32_t seconds;                                     /* how long a step this is */
     OhbBattleHost host;
@@ -197,10 +204,12 @@ void ohb_bursts_step(OhbBattle *b);
 OhbShot *ohb_shot(OhbBattle *b, const int32_t at[3], const int32_t angle[3], const int32_t axis[3][3], int32_t damage, int32_t speed, int32_t owner, int32_t weapon);   /* 0x476780 */
 OhbMissile *ohb_missile(OhbBattle *b, const int32_t at[3], const int32_t angle[3], int32_t target, int32_t damage, int32_t full, int32_t owner, int32_t speed,
                         int32_t weapon, int32_t agility);                              /* 0x477890 */
-int  ohb_followed(const OhbBattle *b);                   /* 1 when a missile is after the player (0x47F6D0) */
+const OhbMissile *ohb_missile_after(const OhbBattle *b, int32_t one);                 /* the first that is after one of the things, or 0, the player; not its own (0x47F6D0) */
 void ohb_shots_step(OhbBattle *b);                       /* 0x476AC0 */
 void ohb_missiles_step(OhbBattle *b);                    /* 0x4779B0 */
 void ohb_mines_step(OhbBattle *b);                       /* 0x479670 */
+void ohb_mine_laid(OhbBattle *b, const int32_t at[3], int32_t reach, int32_t damage); /* one for him; he feels it from so far away */
+void ohb_laid_step(OhbBattle *b);                        /* 0x495DE0 */
 /* weapons.c. The weapons' keys, once a step (0x47DAE0); one shot of the one he has (0x47D520); more or less energy for the weapons, and what of it was too much (0x465910). */
 void ohb_weapons_step(OhbBattle *b, const OhbTriggers *t);
 void ohb_fire(OhbBattle *b);
@@ -222,10 +231,15 @@ void ohb_player_step(OhbBattle *b, int cloak);
 void ohb_player_exhaust(OhbBattle *b);                   /* 0x401000: seen from outside */
 int  ohb_player_falls(OhbBattle *b);                     /* a step of a lost ship on its way down (0x464870); 1 when it has met the ground */
 
+/* doings.c. What one of those near does in a step, by its kind (0x40BB00); 0 when that is a kind that is not here yet: nothing was done then. */
+int  ohb_actor_step(OhbBattle *b, OhbActor *a);
+int  ohb_actor_known(int32_t kind);
+
 /* actors.c. Whether a place is within one (0x40CE70); a model of parts feels it at once. */
 int  ohb_actor_at(const OhbBattle *b, OhbActor *a, const int32_t at[3], int32_t damage);
 /* It is hit by so much of a weapon, there (0x40D2B0). */
 void ohb_actor_hurt(OhbBattle *b, OhbActor *a, int32_t damage, int32_t weapon, const int32_t at[3]);
+void ohb_actor_blows_up(OhbBattle *b, const OhbActor *a, const OhbActorType *t);      /* 0x407C10 */
 /* It has nothing left (0x40CB00): it blows up, and may go on as a ruin or falling. */
 void ohb_actor_dies(OhbBattle *b, OhbActor *a);
 /* What flew from one place to another has hit it: that turns what flies (0x40D850). */
@@ -233,6 +247,7 @@ void ohb_actor_pushed(OhbBattle *b, OhbActor *a, const int32_t at[3], const int3
 /* The one of them that a shot at a place hits, and hurts (0x40D590); the one to keep safe, before any other (0x40D750). NULL for none. */
 OhbActor *ohb_actors_hit(OhbBattle *b, const int32_t at[3], int32_t damage, int32_t weapon);
 OhbActor *ohb_ward_hit(OhbBattle *b, const int32_t at[3], int32_t damage, int32_t weapon);
+void ohb_actor_corner(const OhbBattle *b, const OhbActor *a, const OhbActorType *t, int32_t n, int32_t out[3]);   /* where a corner of its model is (0x406BF0) */
 /* Where a missile or a gun aims at one (0x40CD70). */
 void ohb_actor_aim_at(const OhbBattle *b, const OhbActor *a, int32_t out[3]);
 /* Whom the others are after, once the ship has moved: it, where one last saw it; or the one that it is to keep safe (0x424EC0). */

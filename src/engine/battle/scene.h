@@ -8,11 +8,13 @@
 
 #include "battle.h"
 #include "../flight/ship.h"
+#include "../world/caves.h"
 #include "../world/world.h"
 
 enum { OHB_NOISES = 64, OHB_GLOWS = 256 };
 typedef struct { char name[24]; OhbSoundOf of; int32_t at[3]; int here; } OhbNoise;   /* here: in the cockpit, and at does not count */
 typedef struct { int32_t at[3], reach, bright; } OhbGlow;                            /* what shines for this step alone */
+typedef struct { int32_t at[3], angle[3]; } OhbStand;
 
 typedef struct {
     OhbBattle battle;
@@ -37,11 +39,15 @@ typedef struct {
     OhbBlast   blast[OHB_BLASTS];
     OhbPiece   piece[OHB_PIECES];
     OhbPuff    puff[OHB_PUFFS];
-    OhbMine    mine[OHB_MINES];
+    OhbMine    mine[OHB_MINES], laid[OHB_MINES];
     OhbFlash   flash[OHB_FLASHES];
     OhbBurst   burst[OHB_BURSTS];
-    OhbBody   quarry;
+    OhbBody    quarry;
     uint32_t  *near;
+    OhbStand  *was;                                      /* where each of the things was a step ago */
+    OhbSight   sight;
+    uint8_t    cells[OHB_CELLS][OHB_CELLS], route[OHB_ROUTE];
+    uint8_t    map[OHB_CELLS][OHB_CELLS];                /* the caves that he has been in */
 } OhbScene;
 
 /* 0 without memory; ohb_scene_end either way. The ship is where the mission begins. */

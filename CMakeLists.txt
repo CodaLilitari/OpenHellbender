@@ -17,9 +17,10 @@ set(OHB_GEOMETRY_SOURCES src/engine/math/projection.c
     src/engine/renderer/polygon.c src/engine/renderer/scan.c src/engine/renderer/span.c)
 # What else of the engine the replacements in src/replace use.
 set(OHB_WORLD_SOURCES src/engine/data/pod.c src/engine/data/art.c src/engine/data/lines.c
-    src/engine/world/ground.c src/engine/world/collide.c src/engine/world/quakes.c
+    src/engine/world/ground.c src/engine/world/caves.c src/engine/world/collide.c src/engine/world/quakes.c
     src/engine/battle/blasts.c src/engine/battle/shots.c src/engine/battle/weapons.c src/engine/battle/actors.c
-    src/engine/battle/player.c
+    src/engine/battle/player.c src/engine/battle/doings.c src/engine/battle/fighters.c src/engine/battle/swarm.c src/engine/battle/gunners.c src/engine/battle/pilots.c
+    src/engine/battle/lurkers.c src/engine/battle/walkers.c
     src/engine/flight/ship.c src/engine/math/angle.c src/engine/math/trig.c)
 option(HELLBENDER_GEOMETRY_ONLY "Build portable geometry and tests without a game install" OFF)
 if(HELLBENDER_GEOMETRY_ONLY)
