@@ -14,9 +14,6 @@ analysis/
 *.iso
 *.bin
 
-# --- Screenshots of the game's art: attach them to GitHub, never commit (AGENTS.md) ---
-docs/screenshots/
-
 # --- Generated from your copy: never committed ---
 work/
 /textures/
