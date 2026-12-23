@@ -53,7 +53,8 @@ static OhbFrame thing(const OhbScene *s, int i, float part) {
     return frame(at, angle);
 }
 
-/* The ships of all who fly, but for the one that he sits in; the first of them is made as large as the others see it (0x431158). */
+/* The ships of all who fly, but for the one that he sits in; the first of them is as large as in the original's (0x431158). His own he sees
+ * from two units behind it, as when he flies alone, and as small as it is then. */
 static void ships(OhbShown *s, const OhbFlight *f, const OhbFrame *ship) {
     const OhbBattle *b = &f->scene->battle;
     for (int i = 0; i < OHB_PILOTS && b->pilot; i++) {
@@ -61,10 +62,11 @@ static void ships(OhbShown *s, const OhbFlight *f, const OhbFrame *ship) {
         const int him = i == b->me, looks = SDL_clamp(p->here, 1, OHB_LOOKS);
         if (!ohb_flies(b, i) || (him ? b->hidden || f->view == OHB_FROM_SHIP : p->hidden)) continue;
         OhbFrame where = ship[i];
-        const float size = looks == 1 ? 4.0f : 1.0f;
+        const float size = (looks == 1 ? 4.0f : 1.0f) * (him ? units(f->several.size[1]) / 4 / units(p->size) : 1.0f);
         for (int k = 0; k < 3; k++) where.right[k] *= size, where.up[k] *= size, where.ahead[k] *= size;
         guest(s, s->theirs[looks], where, units(p->size) + 4.0f);
-        if (p->shield) sprite(s, where.at, units(p->size), -units(p->size), units(p->size), 1, OHB_OF_SHIELD + SDL_clamp((0x4000 - p->shield) / 0x1000, 0, 3));
+        const float about = him ? 1.0f : units(p->size);
+        if (p->shield) sprite(s, where.at, about, -about, about, 1, OHB_OF_SHIELD + SDL_clamp((0x4000 - p->shield) / 0x1000, 0, 3));
     }
 }
 const OhbShow *ohb_shown(OhbShown *s, const OhbFlight *f, const OhbFrame *ship, const OhbCamera *camera, float part, float step) {

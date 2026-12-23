@@ -18,6 +18,7 @@ typedef struct {
     OhbSession session;
     int        on;                                       /* there is one, or it is still being looked for */
     int        fresh;                                    /* a fight's worlds have been made anew since somebody set this to 0 */
+    int64_t    time;                                     /* microseconds, for a program that has its own clock; 0: the machine's */
     char       why[128];                                 /* why the last one is over, or could not be */
     const OhbPod *game, *startup;
     OhbUdp    *udp;
@@ -28,10 +29,11 @@ typedef struct {
     /* The steps' noises go there: again is for those that are flown once more. */
     void      *hears;
     void     (*flown)(void *hears, const OhbFlight *f, int again);
-    void     (*taunt)(void *hears, int number);
     OhbPartyLine line[OHB_PARTY_LINES];                  /* the newest last */
     int        lines;
+    uint32_t   said;                                     /* how many there have been */
     char       killer[OHB_NAME + 16];                    /* "Killed by Eve", while he has no ship */
+    char       known[OHB_PILOTS][OHB_NAME];              /* who sits there, or sat there last: his shots may still fly */
     /* Where he is going: a name may stand for more than one address. */
     struct OhbFinder *finder;
     OhbAddress to[8];
@@ -65,5 +67,7 @@ void ohb_party_looks(OhbParty *p);
 void ohb_party_looks_away(OhbParty *p);
 
 const char *ohb_ship_name(int looks);                    /* 1 to 9: "War Hammer" */
+const char *ohb_arena_name(const char *level);           /* NETLVL1's: "Box Forest"; another level's own */
+const char *ohb_taunt(int number);                       /* 1 to 7: what is said then */
 
 #endif

@@ -1,0 +1,206 @@
+/* fight.c - see app.h: a fight with others (party.h), from this machine's side */
+#include "app.h"
+#include "map.h"
+
+#include <math.h>
+#include <string.h>
+
+static int me(const App *a) { return a->party.session.me; }
+static const OhbBattle *battle(const App *a) { return &a->now->scene->battle; }
+
+/* ---- whom the arrow points to ------------------------------------------- */
+static int may_be_tracked(const App *a, int i) { return i >= 0 && i < OHB_PILOTS && i != me(a) && ohb_flies(battle(a), i) && !battle(a)->pilot[i].hidden; }
+static int tracked(const App *a) {
+    if (may_be_tracked(a, a->tracks)) return a->tracks;
+    return me(a) >= 0 ? ohb_nearest(battle(a), a->now->several.ship[me(a)].at, me(a)) : -1;
+}
+/* The next of them, and after the last whoever is nearest, as at first. */
+static void track_next(App *a, int by) {
+    int i = a->tracks;
+    do i += by; while (i >= 0 && i < OHB_PILOTS && !may_be_tracked(a, i));
+    if (i < -1) for (i = OHB_PILOTS - 1; i >= 0 && !may_be_tracked(a, i);) i--;
+    a->tracks = i >= OHB_PILOTS ? -1 : i;
+    ohb_audio_play(a->audio, "text-2.wav", 0);
+}
+
+/* ---- its beginning and its end ------------------------------------------ */
+static void heard(void *who, const OhbFlight *f, int again) {
+    App *a = (App *)who;
+    if (again) ohb_audio_again(a->audio, f, again); else ohb_audio_step(a->audio, f);
+}
+int app_fight_begins(App *a) {
+    static const char *const names[] = { "Ada", "Boris", "Clio", "Dmitri", "Edda", "Falk", "Gita" };
+    const Args *g = &a->args;
+    OhbParty *p = &a->party;
+    OhbSetUp set = { { 0 }, "NETLVL1", g->teams ? OHB_BY_TEAMS : OHB_EACH, g->kills, g->minutes * 60 };
+    p->hears = a, p->flown = heard;
+    if (g->name) SDL_strlcpy(p->me.name, g->name, sizeof p->me.name);
+    if (g->looks) p->me.looks = (uint8_t)g->looks;
+    ohb_bot_begin(&a->hand, 1996, g->skill);
+    if (g->join) { ohb_party_join(p, g->join); return p->on; }
+    SDL_strlcpy(set.name, g->host, sizeof set.name);
+    if (g->level) SDL_strlcpy(set.level, g->level, sizeof set.level);
+    if (!ohb_party_host(p, &set, g->port ? g->port : OHB_PORT)) return 0;
+    for (int i = 0; i < g->bots; i++) ohb_session_bot(&p->session, names[i % 7], 2 + i, g->teams ? (i + 1) & 1 : 0, g->skill);
+    return ohb_session_start(&p->session);
+}
+static void begins(App *a) {
+    app_land(a);
+    a->party.fresh = 0, a->now = ohb_party_flight(&a->party), a->tracks = -1, a->scores = 0;
+    SDL_zeroa(a->tag);
+    if (!app_lay_out(a)) { SDL_Log("%s: %s", a->party.session.set.level, SDL_GetError()), ohb_party_leave(&a->party); return; }
+    ohb_audio_level(a->audio, a->now->world);
+}
+static void ends(App *a) { a->talks = 0, app_land(a); }
+
+/* ---- a step ------------------------------------------------------------- */
+static OhbAsk asks(App *a, uint64_t *asked) {
+    OhbControls c = { .level = a->input.level, .boost = 1 };
+    OhbTriggers t = { 0 };
+    if (a->args.autopilot && ohb_party_fights(&a->party) && me(a) >= 0) return ohb_bot_asks(&a->hand, a->now, me(a));
+    if (!a->window) t = app_held(a, &c, (float)a->now->several.steps / STEPS);
+    else if (!a->away && !a->talks && !ohb_menu_is_open(&a->menu)) t = app_hands(a, &c, asked);
+    app_eve(a, &c, &t);
+    t.next_goal = t.previous_goal = t.beacon = 0;
+    return ohb_ask(&c, &t);
+}
+void app_with_others(App *a) {
+    OhbParty *p = &a->party;
+    uint64_t asked = 0;
+    if (!p->on) return;
+    const int due = ohb_party_hears(p);
+    if (ohb_party_fights(p) && (p->fresh || a->now == &a->flight)) begins(a);
+    for (int i = 0; i < due && ohb_party_fights(p); i++) ohb_party_flies(p, asks(a, &asked));
+    ohb_party_tells(p);
+    if (!ohb_party_fights(p)) { if (a->now != &a->flight) ends(a); return; }
+    #define ASKED(control) (asked >> (control) & 1)
+    if (ASKED(OHB_NEXT_OBJECTIVE)) track_next(a, SDL_GetModState() & SDL_KMOD_SHIFT ? -1 : 1);
+    if (ASKED(OHB_NAV_COMPUTER)) a->scores = !a->scores, ohb_audio_play(a->audio, a->scores ? "scrn2u.wav" : "scrn2d.wav", 0);
+    for (int i = OHB_TAUNT_1; i <= OHB_TAUNT_7; i++) if (ASKED(i)) ohb_session_taunts(&p->session, 1 + i - OHB_TAUNT_1);
+    if (ASKED(OHB_TALK)) app_talk(a);
+    app_switches(a, asked);
+}
+
+/* ---- a line to the others ------------------------------------------------ */
+void app_talk(App *a) { if (a->party.on && me(a) >= 0) a->talks = 1, a->says[0] = 0; }
+/* 1: it was for the line. */
+int app_talk_event(App *a, const SDL_Event *e) {
+    const size_t n = strlen(a->says);
+    if (!a->talks) return 0;
+    if (e->type == SDL_EVENT_TEXT_INPUT) { if (n + strlen(e->text.text) < sizeof a->says) SDL_strlcat(a->says, e->text.text, sizeof a->says); return 1; }
+    if (e->type != SDL_EVENT_KEY_DOWN) return 0;
+    switch (e->key.scancode) {
+    case SDL_SCANCODE_ESCAPE: a->talks = 0; break;
+    case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER:
+        a->talks = 0;
+        if (n) ohb_session_says(&a->party.session, a->says);
+        break;
+    case SDL_SCANCODE_BACKSPACE: {
+        size_t k = n;
+        while (k > 1 && ((unsigned char)a->says[k - 1] & 0xC0) == 0x80) k--;
+        if (k) a->says[k - 1] = 0;
+        break;
+    }
+    default: break;
+    }
+    return 1;
+}
+
+/* ---- what is read of it ------------------------------------------------- */
+/* Whether nothing stands between them: in parts, since a way goes no farther than a cell at once. */
+static int in_the_open(const App *a, const int32_t from[3], const int32_t to[3]) {
+    const OhbSolids all = ohb_scene_solids(a->now->scene);
+    int32_t at[3], next[3];
+    float way[3], far = 0;
+    for (int i = 0; i < 3; i++) way[i] = (float)(i == 1 ? to[i] - from[i] : (int32_t)(((uint32_t)to[i] - (uint32_t)from[i]) << 6) >> 6), far += way[i] * way[i];
+    const int parts = (int)(sqrtf(far) / 65536.0f / 6.0f) + 1;
+    memcpy(at, from, sizeof at);
+    for (int k = 1; k <= parts && parts < 80; k++) {
+        OhbHit hit = { .when = 0x10000 };
+        for (int i = 0; i < 3; i++) next[i] = from[i] + (int32_t)(way[i] * (float)k / (float)parts);
+        ohb_trace(&all, at, next, OHB_SOLID_ALL, &hit);
+        if (hit.hit) return 0;
+        memcpy(at, next, sizeof at);
+    }
+    return parts < 80;
+}
+static void names(App *a, OhbOthers *o, const OhbCamera *c, float width, float height) {
+    const OhbBattle *b = battle(a);
+    const int own = SDL_max(me(a), 0), teams = a->now->several.rules.sides == OHB_BY_TEAMS;
+    for (int i = 0; i < OHB_PILOTS; i++) {
+        const OhbPilot *p = &b->pilot[i];
+        const int mate = i != me(a) && p->here && ((teams && p->team == b->pilot[own].team) || a->now->several.rules.sides == OHB_TOGETHER);
+        const int32_t over[3] = { a->ship[i].at[0], a->ship[i].at[1] + p->size, a->ship[i].at[2] };
+        float at[2], scale;
+        const int there = i != me(a) && ohb_flies(b, i) && app_in_picture(c, over, width, height, at, &scale) && (mate || (!p->hidden && in_the_open(a, c->from.at, a->ship[i].at)));
+        a->tag[i] = a->window ? SDL_clamp(a->tag[i] + (there ? 0.12f : -0.12f), 0.0f, 1.0f) : 1.0f;
+        if (!there || a->tag[i] <= 0) continue;
+        o->tag[o->tags++] = (OhbTag){ a->party.session.seat[i].name, p->team, mate, { at[0], at[1] }, a->tag[i] };
+    }
+}
+static void list(const App *a, OhbOthers *o) {
+    const OhbSession *s = &a->party.session;
+    int order[OHB_PILOTS], n = 0;
+    for (int i = 0; i < OHB_PILOTS; i++) {
+        if (!battle(a)->pilot[i].here) continue;
+        int k = n++;
+        for (; k > 0 && ohb_match_ahead(a->now, i, order[k - 1]); k--) order[k] = order[k - 1];
+        order[k] = i;
+    }
+    for (int k = 0; k < n; k++) {
+        const int i = order[k];
+        const OhbPilot *p = &battle(a)->pilot[i];
+        o->rank[o->ranks++] = (OhbRank){ s->seat[i].name, ohb_ship_name(p->here), p->team, p->kills, p->deaths, p->kills * 2 - p->deaths,
+                                         s->seat[i].of == OHB_SEAT_BOT ? -2 : i == me(a) && !s->hosts ? 1 + (int)(s->line[0].ping / 1000) : s->seat[i].ping, i == me(a), p->arms.hull <= 0 };
+        if (p->team >= 0 && p->team < OHB_TEAMS) o->sum[p->team] += p->kills * 2 - p->deaths;
+    }
+}
+OhbOthers app_read_others(App *a, OhbDisplay *d, const OhbCamera *c, float width, float height) {
+    static char under[96], rules[96], title[64], trouble[64];
+    const OhbParty *p = &a->party;
+    const OhbSeveral *m = &a->now->several;
+    const OhbArms *arms = &battle(a)->arms;
+    const Uint64 now = SDL_GetTicks();
+    OhbOthers o = { .now = (double)now / 1000.0, .typing = a->talks ? a->says : NULL, .cockpit = d->cockpit, .by_teams = m->rules.sides == OHB_BY_TEAMS, .rules = rules,
+                    .time_left = m->rules.seconds && !m->over ? SDL_max(m->rules.seconds - m->time / 65536, 0) : -1 };
+    names(a, &o, c, width, height);
+    list(a, &o);
+    for (int i = 0; i < p->lines; i++) {
+        const float seen = SDL_clamp(9.0f - (float)(now - p->line[i].when) / 1000.0f, 0.0f, 1.0f);
+        o.news[o.newses++] = (OhbNews){ p->line[i].text, (int)p->line[i].of, a->talks ? 1.0f : seen };
+    }
+    /* Whom the arrow points to, and whom his missiles go for. */
+    const int who = tracked(a);
+    d->goal = NULL, d->target = NULL, d->goal_time = -1, d->goal_text = NULL, d->goal_in_view = 0;
+    if (who >= 0 && me(a) >= 0) {
+        const OhbShip *own = &a->now->ship, *his = &m->ship[who];
+        const float x = (float)((int32_t)(((uint32_t)his->at[0] - (uint32_t)own->at[0]) << 6) >> 6), z = (float)((int32_t)(((uint32_t)his->at[2] - (uint32_t)own->at[2]) << 6) >> 6), y = (float)(his->at[1] - own->at[1]);
+        const float way = atan2f(x, z) - (float)(int16_t)own->angle[2] * 9.587379924e-05f;
+        d->goal = p->session.seat[who].name, d->goal_far = (int)(sqrtf(x * x + y * y + z * z) / 65536.0f), d->goal_way = way;
+    }
+    if (arms->target >= OHB_RIVAL && arms->target < OHB_RIVAL + OHB_PILOTS) {
+        const int i = arms->target - OHB_RIVAL;
+        float scale;
+        app_in_picture(c, a->ship[i].at, width, height, d->locked, &scale), d->locked[2] = (float)battle(a)->pilot[i].size / 65536.0f * 0.8f * scale;
+    }
+    /* The list: while he likes to see it, while he has no ship, and when the fight is over. */
+    char kills[24] = "", minutes[24] = "";
+    if (m->rules.kills) SDL_snprintf(kills, sizeof kills, ", to %d", m->rules.kills);
+    if (m->rules.seconds) SDL_snprintf(minutes, sizeof minutes, ", %d minutes", m->rules.seconds / 60);
+    SDL_snprintf(rules, sizeof rules, "%s: %s%s%s", ohb_arena_name(p->session.set.level), m->rules.sides == OHB_BY_TEAMS ? "team against team" : m->rules.sides == OHB_EACH ? "each against all" : "together", kills, minutes);
+    SDL_strlcpy(title, p->session.set.name, sizeof title), under[0] = 0;
+    const int lost = me(a) >= 0 && arms->hull <= 0;
+    if (m->over) {
+        const OhbRank *first = o.ranks ? &o.rank[0] : NULL;
+        if (first) SDL_snprintf(title, sizeof title, first->me && !o.by_teams ? "You have won" : "%s has won", o.by_teams ? ohb_team_name[first->team & 3] : first->name);
+        SDL_snprintf(under, sizeof under, "The next fight begins in %d.", SDL_max(12 - m->over / 65536, 0));
+    } else if (lost) {
+        const int gone = battle(a)->player.gone;
+        SDL_strlcpy(title, p->killer[0] ? p->killer : "Your ship is lost", sizeof title);
+        SDL_snprintf(under, sizeof under, gone > 0x18000 ? "Fire for another ship, or wait %d more." : "Another ship in %d.", SDL_max(5 - gone / 65536, 0));
+    }
+    o.title = title, o.under = under, o.shown = a->scores || lost || m->over;
+    const int32_t ms = ohb_session_trouble(&p->session);
+    if (ms > 1000) SDL_snprintf(trouble, sizeof trouble, "Nothing from the host for %d seconds", ms / 1000), o.trouble = trouble;
+    return o;
+}

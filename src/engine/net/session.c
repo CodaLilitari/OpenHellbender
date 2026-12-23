@@ -235,7 +235,7 @@ static void once_more(OhbSession *s) {
     s->again = 0, s->agains++;
     for (uint32_t step = s->settled + 1; step < s->step; step++) {
         think(s, step), ohb_match_step(&s->ahead, s->thought[step % OHB_PAST]), s->redone++;
-        if (s->host.flown) s->host.flown(s->host.ctx, &s->ahead, step, 1);
+        if (s->host.flown) s->host.flown(s->host.ctx, &s->ahead, step, (int)s->agains);
     }
     for (int i = 0; i < OHB_PILOTS; i++) {
         const OhbFrame is = ohb_match_ship(&s->ahead, i, 1);
@@ -247,6 +247,13 @@ static void send_again(OhbSession *s) {
     letter(&l, STATE_AGAIN);
     to_line(&s->line[0], &l), s->lost_steps++, s->asks_state = 1;
 }
+/* So far ahead that what is asked from now on gets there in time, as far as the ping tells. What the host says of the asks before that is of no use. */
+static void jumps_ahead(OhbSession *s) {
+    const int64_t ping = s->line[0].ping ? s->line[0].ping : SECOND / 10;
+    const uint32_t to = s->have + 3 + (uint32_t)((double)ping / step_time());
+    if (to > s->step) s->step = to;
+    s->shift = 0, s->quiet = s->windows + 3;
+}
 /* What has been settled since then. */
 static void catch_up(OhbSession *s) {
     if (s->phase != OHB_FIGHTS || s->hosts) return;
@@ -256,7 +263,7 @@ static void catch_up(OhbSession *s) {
         sums(s), who_was_lost(s);
         s->again |= step >= s->step || memcmp(s->sure[step % OHB_PAST], s->thought[step % OHB_PAST], sizeof s->sure[0]);
     }
-    if (s->step <= s->settled) s->step = s->settled + 1;
+    if (s->step <= s->settled) jumps_ahead(s);           /* it has fallen behind altogether */
     const uint32_t k = s->his_sum_of / OHB_STEPS % 8;
     if (s->his_sum_of && s->sum_of[k] == s->his_sum_of && s->sum[k] != s->his_sum && !s->asks_state) send_again(s);
     if (s->again) once_more(s);
@@ -287,13 +294,16 @@ int ohb_session_due(OhbSession *s, int64_t now) {
     while (now >= s->clock && due < 8) {
         double takes = step_time();
         if (!s->hosts && s->shift != 0) {                /* a little faster, or slower, until it is made up for: a twentieth, and more when it is much */
-            double part = fabs(s->shift) > 5 ? 0.2 : 0.05;
+            double part = fabs(s->shift) > 8 ? 0.5 : fabs(s->shift) > 3 ? 0.2 : 0.05;
             if (part > fabs(s->shift)) part = fabs(s->shift);
             takes *= s->shift > 0 ? 1 - part : 1 + part, s->shift -= s->shift > 0 ? part : -part;
         }
         s->clock += (int64_t)(takes + 0.5), due++;
     }
-    if (due == 8) s->clock = now + (int64_t)step_time();   /* this machine has stood still: what it missed is gone */
+    if (due == 8) {                                      /* this machine has stood still: what it missed is gone */
+        s->clock = now + (int64_t)step_time();
+        if (!s->hosts) due = 1, jumps_ahead(s);
+    }
     return due;
 }
 float ohb_session_part(const OhbSession *s, int64_t now) {
@@ -307,8 +317,9 @@ static void goes_by(OhbSession *s, int32_t slack, int32_t windows) {
     if (windows < s->quiet) return;
     const int32_t late = EARLY - slack;
     if (!late) return;
-    s->shift = late > 30 ? 30 : late < -30 ? -30 : late < 0 ? late * 0.5 : late;
-    s->quiet = windows + 2 + (int32_t)((s->line[0].ping + (int64_t)(fabs(s->shift) * (fabs(s->shift) > 5 ? 5 : 20) * step_time())) / (WINDOW * (int64_t)step_time()));
+    if (late > 8) { s->step += (uint32_t)(late < OHB_AHEAD ? late : OHB_AHEAD), s->shift = 0, s->quiet = windows + 3; return; }
+    s->shift = late < -30 ? -30 : late < 0 ? late * 0.75 : late;
+    s->quiet = windows + 2 + (int32_t)((double)s->line[0].ping / (WINDOW * step_time()) + fabs(s->shift) / (WINDOW * (fabs(s->shift) > 8 ? 0.3 : fabs(s->shift) > 3 ? 0.15 : 0.05)));
 }
 
 /* ---- a flight for one who comes later, or whose truth is another one ---- */
@@ -360,10 +371,7 @@ static void has_state(OhbSession *s) {
     s->settled = s->state_step, s->again = 1, s->asks_state = 0, s->his_sum_of = 0;
     memset(s->sum_of, 0, sizeof s->sum_of);
     if (s->phase == OHB_FIGHTS) return;                  /* it was only made the same again */
-    s->phase = OHB_FIGHTS;
-    /* So far ahead that what is asked from now on gets there in time. */
-    const int64_t ping = s->line[0].ping ? s->line[0].ping : SECOND / 10;
-    s->step = s->have + 1 + (uint32_t)((double)ping / step_time()) + 2, s->clock = s->now, s->shift = 0, s->windows = s->quiet = 0;
+    s->phase = OHB_FIGHTS, s->step = 0, s->clock = s->now, s->windows = 0, jumps_ahead(s);
 }
 
 /* ---- the seats --------------------------------------------------------- */
@@ -730,7 +738,7 @@ void ohb_session_tell(OhbSession *s, int64_t now) {
     if (s->phase == OHB_GONE) return;
     if (s->phase == OHB_KNOCKS) { knock(s, now); return; }
     if (s->hosts && now - s->roster_told > ROSTER_EACH) {
-        for (int i = 0; i < OHB_PILOTS; i++) if (s->line[i].used) s->seat[i].ping = s->line[i].ping ? (int32_t)((s->line[i].ping + 500) / 1000) : -1;
+        for (int i = 0; i < OHB_PILOTS; i++) if (s->line[i].used) s->seat[i].ping = s->line[i].ping ? 1 + (int32_t)(s->line[i].ping / 1000) : -1;
         send_roster(s), s->roster_told = now;
     }
     for (int i = 0; i < OHB_PILOTS; i++) {
@@ -755,7 +763,7 @@ static void begins(OhbSession *s, const OhbSessionHost *h, const OhbSeat *me, ui
     memset(s, 0, sizeof *s);
     s->host = *h, s->now = s->clock = now, s->me = -1;
     s->secret[0] = (uint32_t)chance, s->secret[1] = (uint32_t)(chance >> 32), s->id = any(s);
-    takes_seat(&s->seat[0], me), s->seat[0].of = OHB_SEAT_PLAYER;
+    takes_seat(&s->seat[0], me), s->seat[0].of = OHB_SEAT_PLAYER, s->seat[0].ping = 0;
 }
 void ohb_session_host(OhbSession *s, const OhbSessionHost *h, const OhbSetUp *set, const OhbSeat *me, uint64_t chance, int64_t now) {
     begins(s, h, me, chance, now);

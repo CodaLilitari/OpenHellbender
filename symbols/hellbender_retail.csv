@@ -692,3 +692,4 @@ address,name,kind,confidence,comment
 00437230,rival_rammed,func,confirmed,"0x435770 at one's own ship"
 004739B0,net_start_place,func,confirmed,"one of the arena's eight places to begin at, by chance"
 00503BD0,tracked,data,confirmed,"whom the arrow points to: a player, -1 the enemy's base, -2 one's own"
+00504D98,net_arenas,data,confirmed,"what its window calls netlvl1.lvl to netlvl3.lvl: Box Forest, Close Quarters, Pariah"

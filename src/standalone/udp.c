@@ -6,6 +6,9 @@
 #include <ws2tcpip.h>
 #include <mswsock.h>
 #include <iphlpapi.h>
+#undef near                                              /* words of Windows 3.1's, and of ours */
+#undef far
+#undef small
 typedef SOCKET Socket;
 #else
 #define _DEFAULT_SOURCE

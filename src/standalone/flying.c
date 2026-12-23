@@ -69,11 +69,41 @@ OhbTriggers app_triggers(uint64_t held, uint64_t pressed, int back) {   /* back:
 int app_looks(uint64_t held) { return held >> OHB_LOOK_LEFT & 1 ? 1 : held >> OHB_LOOK_BACK & 1 ? 2 : held >> OHB_LOOK_RIGHT & 1 ? 3 : 0; }
 /* What he is to do is written out for him. */
 void app_tell(App *a) { a->goal_since = a->now->world->seconds, ohb_audio_play(a->audio, "text-2.wav", 0); }
-/* One of the flight's steps, and whether the mission is over with it. */
-OhbEnd app_step(App *a, const OhbControls *c, const OhbTriggers *t) {
+OhbTriggers app_hands(App *a, OhbControls *c, uint64_t *asked) {
+    uint64_t held = 0, pressed = 0;
+    ohb_input_step(&a->input, STEP, c);
+    for (int i = 0; i < OHB_CONTROLS; i++) held |= (uint64_t)ohb_input_held(&a->input, i) << i, pressed |= (uint64_t)ohb_input_pressed(&a->input, i) << i;
+    *asked |= pressed, a->now->look = app_looks(held);
+    return app_triggers(held, pressed, (SDL_GetModState() & SDL_KMOD_SHIFT) != 0);
+}
+OhbTriggers app_held(App *a, OhbControls *c, float seconds) {
+    static const uint8_t turns[OHB_TURN_KEYS] = { OHB_LEFT, OHB_RIGHT, OHB_NOSE_DOWN, OHB_NOSE_UP, OHB_ROLL_LEFT, OHB_ROLL_RIGHT };
+    const Args *g = &a->args;
+    uint64_t held = 0;
+    for (int i = 0; i < g->holds; i++) if (seconds >= g->hold[i].from && seconds < g->hold[i].to) held |= (uint64_t)1 << g->hold[i].control;
+    for (int i = 0; i < OHB_TURN_KEYS; i++) c->held[i] = ohb_key_way(c->held[i], (int)(held >> turns[i] & 1), STEP);
+    c->faster = (int)(held >> OHB_FASTER & 1), c->slower = (int)(held >> OHB_SLOWER & 1);
+    const OhbTriggers t = app_triggers(held, held & ~a->was, 0);
+    a->was = held, a->now->look = app_looks(held);
+    return t;
+}
+void app_eve(App *a, const OhbControls *c, const OhbTriggers *t) {
     int32_t turn, down, roll;
     ohb_controls_ask(c, &turn, &down, &roll);
     a->eve = ohb_eve_holds((turn > OHB_FULL / 4) - (turn < -OHB_FULL / 4), (down > OHB_FULL / 4) - (down < -OHB_FULL / 4), t->fire, t->turbo);
+}
+void app_switches(App *a, uint64_t asked) {
+    #define ASKED(control) (asked >> (control) & 1)
+    if (ASKED(OHB_CHANGE_VIEW)) a->host.view = a->now->view = (OhbViewFrom)((a->now->view + 1) % OHB_VIEWS);
+    if (ASKED(OHB_INSTRUMENTS)) a->host.instruments = (a->host.instruments + 1) % OHB_INSTRUMENT_WAYS;
+    if (ASKED(OHB_CROSSHAIR)) a->host.crosshair = !a->host.crosshair;
+    if (ASKED(OHB_MAP)) a->host.map = !a->host.map;
+    if (ASKED(OHB_MAP_CLOSER)) a->map_cells = SDL_max(a->map_cells / 2, 16);
+    if (ASKED(OHB_MAP_FARTHER)) a->map_cells = SDL_min(a->map_cells * 2, OHB_CELLS);
+}
+/* One of the flight's steps, and whether the mission is over with it. */
+OhbEnd app_step(App *a, const OhbControls *c, const OhbTriggers *t) {
+    app_eve(a, c, t);
     ohb_flight_step(a->now, c, t, STEP);
     if (a->goal != a->now->scene->battle.now) a->goal = a->now->scene->battle.now, app_tell(a);
     ohb_audio_step(a->audio, a->now);

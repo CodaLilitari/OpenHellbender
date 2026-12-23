@@ -4,8 +4,18 @@
  *
  *   openhellbender [--game FOLDER] [--level NAME]
  *
- * Without --level it begins with the title. For a look at the drawing alone,
- * and for tests, which have no window and no clock:
+ * Without --level it begins with the title. Straight into a fight with others:
+ *
+ *   --host NAME          a game of that name, in --level (NETLVL1 to NETLVL3), and its fight at once
+ *   --bots 3 --skill 2   with so many programs, 0 to 3 each
+ *   --kills 10 --minutes 5 --teams     how it ends, and who is against whom
+ *   --join ADDRESS       another one's: "192.168.1.5", or with a port, "example.org:2000"
+ *   --port 1996          where the host listens
+ *   --name NAME --ship 2 who he is there, and in which of nine ships
+ *   --autopilot          a program flies for him
+ *
+ * For a look at the drawing alone, and for tests, which have no window and no
+ * clock (but with others the clock is everybody's):
  *
  *   --shot FILE.png      one picture, and out
  *   --size 1280x720      its size, or the window's
@@ -338,8 +348,7 @@ static void show(App *a, float part) {
         const OhbCanvas *c = ui_sdl_begin(a->renderer, w, h);
         if (c && looks && !menu && a->skips > 0) ohb_menu_skip(c, a->menu.with, (float)SDL_min(a->skips * 2, 1.0));
         if (c && !looks && !menu) {
-            const OhbDisplay d = app_display(a, part, (float)w, (float)h);
-            if (a->host.instruments != OHB_NO_INSTRUMENTS) ohb_display_draw(&d, c);
+            app_readings(a, c, part);
             if (a->now->scene->battle.arms.hull > 0 && a->host.crosshair && !a->now->look) app_crosshair(c, &a->input, SDL_GetWindowPixelDensity(a->window), app_in_cockpit(a) ? OHB_COCKPIT_RISE : 0);
         }
         if (c && menu) {
@@ -412,28 +421,17 @@ static int with_window(App *a) {
             uint64_t asked = 0;                          /* what has gone down in these steps */
             for (; a->late >= 1.0 / STEPS; a->late -= 1.0 / STEPS) {
                 OhbControls c;
-                uint64_t held = 0, pressed = 0;
-                ohb_input_step(&a->input, STEP, &c);
-                for (int i = 0; i < OHB_CONTROLS; i++) held |= (uint64_t)ohb_input_held(&a->input, i) << i, pressed |= (uint64_t)ohb_input_pressed(&a->input, i) << i;
-                asked |= pressed;
-                const OhbTriggers t = app_triggers(held, pressed, (SDL_GetModState() & SDL_KMOD_SHIFT) != 0);
-                a->now->look = app_looks(held);
+                const OhbTriggers t = app_hands(a, &c, &asked);
                 const OhbEnd end = app_step(a, &c, &t);
                 if (end == OHB_FLIES_ON) continue;
                 flight_over(a, end);
                 break;
             }
-            #define ASKED(control) (asked >> (control) & 1)
-            if (ASKED(OHB_NAV_COMPUTER)) {
+            if (asked >> OHB_NAV_COMPUTER & 1) {
                 a->tells = !a->tells, ohb_audio_play(a->audio, a->tells ? "scrn2u.wav" : "scrn2d.wav", 0);
                 if (a->tells) app_tell(a);
             }
-            if (ASKED(OHB_CHANGE_VIEW)) a->host.view = a->now->view = (OhbViewFrom)((a->now->view + 1) % OHB_VIEWS);
-            if (ASKED(OHB_INSTRUMENTS)) a->host.instruments = (a->host.instruments + 1) % OHB_INSTRUMENT_WAYS;
-            if (ASKED(OHB_CROSSHAIR)) a->host.crosshair = !a->host.crosshair;
-            if (ASKED(OHB_MAP)) a->host.map = !a->host.map;
-            if (ASKED(OHB_MAP_CLOSER)) a->map_cells = SDL_max(a->map_cells / 2, 16);
-            if (ASKED(OHB_MAP_FARTHER)) a->map_cells = SDL_min(a->map_cells * 2, OHB_CELLS);
+            app_switches(a, asked);
         }
         a->last = now;
         show(a, (float)(a->late * STEPS));
@@ -469,6 +467,7 @@ int main(int argc, char **argv) {
     if (window || a.args.wav) a.audio = ohb_audio_open(&a.game, &a.startup, a.folder, window ? NULL : a.args.wav);
     ohb_audio_set(a.audio, (float)a.host.sounds / 10.0f, (float)a.host.music / 10.0f, a.host.speaks);
     ohb_films_find(&a.films, a.folder, a.audio);
+    ohb_party_begin(&a.party, &a.game, &a.startup);
     if (a.args.film) {
         char name[32];
         SDL_snprintf(name, sizeof name, "%s%s", a.args.film, SDL_strrchr(a.args.film, '.') ? "" : ".smk");
@@ -486,7 +485,7 @@ int main(int argc, char **argv) {
     ohb_input_end(&a.input);
     SDL_DestroyWindow(a.window);
     if (a.card) SDL_DestroyGPUDevice(a.card);
-    app_land(&a);
+    app_land(&a), ohb_party_end(&a.party);
     ohb_host_end(&a.host);
     ohb_pod_close(&a.game), ohb_pod_close(&a.startup);
     SDL_Quit();

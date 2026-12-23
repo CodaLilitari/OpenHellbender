@@ -4,11 +4,20 @@
 
 #include <stdlib.h>
 
-static int64_t now_us(void) { return (int64_t)(SDL_GetTicksNS() / 1000); }
+static int64_t now_us(const OhbParty *p) { return p->time ? p->time : (int64_t)(SDL_GetTicksNS() / 1000); }
 
 const char *ohb_ship_name(int looks) {
     static const char *const names[] = { "Hellbender", "War Hammer", "Nemesis", "Sun Fire", "Sand Tiger", "Behemoth", "Silver Hornet", "Deathbringer", "Bounder" };
     return looks >= 1 && looks <= OHB_LOOKS ? names[looks - 1] : "";
+}
+
+const char *ohb_arena_name(const char *level) {          /* the original's (0x504D98 and on) */
+    static const char *const names[] = { "Box Forest", "Close Quarters", "Pariah" };
+    return !SDL_strncasecmp(level, "NETLVL", 6) && level[6] >= '1' && level[6] <= '3' && !level[7] ? names[level[6] - '1'] : level;
+}
+const char *ohb_taunt(int number) {
+    static const char *const says[] = { "Catch me if you can.", "Nice shot!", "That was close.", "Look behind you.", "Sorry about that.", "Is that all you have?", "Good fight." };
+    return says[SDL_clamp(number, 1, 7) - 1];
 }
 
 /* ---- what is to be read */
@@ -17,19 +26,16 @@ static void says(OhbParty *p, OhbLineOf of, const char *fmt, ...) {
     OhbPartyLine *l = &p->line[p->lines++];
     va_list all;
     va_start(all, fmt), SDL_vsnprintf(l->text, sizeof l->text, fmt, all), va_end(all);
-    l->of = of, l->when = SDL_GetTicks();
+    l->of = of, l->when = SDL_GetTicks(), p->said++;
 }
 static void told(void *ctx, OhbTold what, int who, int number, const char *text) {
-    static const char *const taunts[] = { "taunts you all", "laughs", "has a word for you", "is not impressed", "waves", "yawns", "sings" };
     OhbParty *p = (OhbParty *)ctx;
     const OhbSession *s = &p->session;
-    const char *name = who >= 0 && who < OHB_PILOTS ? s->seat[who].name : "", *by = number >= 0 && number < OHB_PILOTS ? s->seat[number].name : "";
+    for (int i = 0; i < OHB_PILOTS; i++) if (s->seat[i].of != OHB_SEAT_FREE) SDL_strlcpy(p->known[i], s->seat[i].name, sizeof p->known[i]);
+    const char *name = who >= 0 && who < OHB_PILOTS ? p->known[who] : "", *by = number >= 0 && number < OHB_PILOTS ? p->known[number] : "";
     switch (what) {
     case OHB_TOLD_LINE: says(p, OHB_LINE_SAID, "%s: %s", name, text); break;
-    case OHB_TOLD_TAUNT:
-        says(p, OHB_LINE_SAID, "%s %s", name, taunts[SDL_clamp(number, 1, 7) - 1]);
-        if (p->taunt) p->taunt(p->hears, number);
-        break;
+    case OHB_TOLD_TAUNT: says(p, OHB_LINE_SAID, "%s: %s", name, ohb_taunt(number)); break;
     case OHB_TOLD_COMES: says(p, OHB_LINE_NEWS, "%s is here", text); break;
     case OHB_TOLD_GOES: says(p, OHB_LINE_NEWS, "%s has gone", text); break;
     case OHB_TOLD_LOST:
@@ -103,13 +109,13 @@ int ohb_party_host(OhbParty *p, const OhbSetUp *set, int port) {
         return 0;
     }
     const OhbSessionHost h = wants(p);
-    ohb_session_host(&p->session, &h, set, &p->me, ohb_udp_chance(), now_us());
+    ohb_session_host(&p->session, &h, set, &p->me, ohb_udp_chance(), now_us(p));
     p->on = 1, p->lines = 0;
     return 1;
 }
 static void knocks(OhbParty *p) {
     const OhbSessionHost h = wants(p);
-    ohb_session_join(&p->session, &h, &p->to[p->trying], &p->me, ohb_udp_chance(), now_us());
+    ohb_session_join(&p->session, &h, &p->to[p->trying], &p->me, ohb_udp_chance(), now_us(p));
     p->tried = SDL_GetTicks();
 }
 void ohb_party_join(OhbParty *p, const char *where) {
@@ -142,22 +148,22 @@ int ohb_party_hears(OhbParty *p) {
     if (!p->on) return 0;
     goes_there(p);
     if (!p->on || p->finder) return 0;
-    for (int size, n = 0; n < 1000 && (size = ohb_udp_next(p->udp, &from, bytes, sizeof bytes)) > 0; n++) ohb_session_heard(&p->session, &from, bytes, size, now_us());
-    const int due = ohb_session_due(&p->session, now_us());
+    for (int size, n = 0; n < 1000 && (size = ohb_udp_next(p->udp, &from, bytes, sizeof bytes)) > 0; n++) ohb_session_heard(&p->session, &from, bytes, size, now_us(p));
+    const int due = ohb_session_due(&p->session, now_us(p));
     if (p->session.phase == OHB_FIGHTS && p->session.me >= 0 && ohb_party_flight(p)->scene->pilot[p->session.me].arms.hull > 0) p->killer[0] = 0;
     return due;
 }
 void ohb_party_flies(OhbParty *p, OhbAsk mine) { ohb_session_fly(&p->session, mine); }
 void ohb_party_tells(OhbParty *p) {
     if (!p->on || p->finder) return;
-    ohb_session_tell(&p->session, now_us());
+    ohb_session_tell(&p->session, now_us(p));
     if (p->session.phase != OHB_GONE) return;
     char why[128];
     SDL_strlcpy(why, p->session.why, sizeof why), over(p, why);
 }
 int ohb_party_fights(const OhbParty *p) { return p->on && !p->finder && p->session.phase == OHB_FIGHTS && p->worlds; }
 OhbFlight *ohb_party_flight(OhbParty *p) { return p->session.hosts ? &p->session.truth : &p->session.ahead; }
-float ohb_party_part(const OhbParty *p) { return ohb_session_part(&p->session, now_us()); }
+float ohb_party_part(const OhbParty *p) { return ohb_session_part(&p->session, now_us(p)); }
 
 /* ---- in the house */
 void ohb_party_looks_away(OhbParty *p) { ohb_udp_close(p->asks), p->asks = NULL, p->founds = 0; }

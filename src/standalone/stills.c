@@ -32,28 +32,52 @@ static int still(App *a, Sheet *p) {
     const int ok = s && SDL_SetSurfaceBlendMode(s, SDL_BLENDMODE_NONE) && SDL_SetSurfaceClipRect(p->page, NULL) /* the display's last one */ &&
                    SDL_BlitSurface(s, NULL, p->page, NULL);
     const OhbCanvas *canvas = ok && p->over && !a->cinema.kind ? ui_sdl_begin(p->over, g->w, g->h) : NULL;
-    if (canvas) {
-        const OhbDisplay d = app_display(a, 1.0f, (float)g->w, (float)g->h);
-        ohb_display_draw(&d, canvas), ui_sdl_end(), SDL_RenderPresent(p->over);
-    }
+    if (canvas) app_readings(a, canvas, 1.0f), ui_sdl_end(), SDL_RenderPresent(p->over);
     SDL_DestroySurface(s);
     return ok;
 }
 static void frame_now(App *a, Sheet *p, int step) {
     if (p->frames && step % 2 == 0 && still(a, p)) SDL_WriteIO(p->frames, p->page->pixels, (size_t)p->page->pitch * (size_t)p->page->h);
 }
+/* A fight with others, for so long. Where somebody can come in, by everybody's clock; else as fast as it goes. */
+static int fight(App *a, Sheet *page) {
+    const Args *g = &a->args;
+    OhbParty *p = &a->party;
+    const Uint64 begun = SDL_GetTicks();
+    uint32_t steps = 0;
+    int lines = 0;
+    p->time = g->host && !g->port ? 1 : 0;
+    if (!app_fight_begins(a)) { SDL_Log("%s", p->why); return 0; }
+    while (steps < (uint32_t)(g->run * STEPS)) {
+        if (p->time) p->time += 1000000 / STEPS + 1; else SDL_DelayNS(2000000);
+        app_with_others(a);
+        if (!p->on || (!ohb_party_fights(p) && SDL_GetTicks() - begun > 30000)) { SDL_Log("over: %s", p->why); return 0; }
+        for (; lines < (int)p->said; lines++) if ((int)p->said - lines <= p->lines) SDL_Log("%s", p->line[p->lines - ((int)p->said - lines)].text);
+        if (!ohb_party_fights(p)) continue;
+        if (a->now->several.steps != steps) frame_now(a, page, (int)steps);
+        steps = a->now->several.steps;
+    }
+    for (int i = 0; i < OHB_PILOTS; i++) if (a->now->scene->pilot[i].here)
+        SDL_Log("%s: %d destroyed, %d lost, hull %.2f, at %.1f %.1f %.1f", p->session.seat[i].name, a->now->scene->pilot[i].kills, a->now->scene->pilot[i].deaths, a->now->scene->pilot[i].arms.hull / 65536.0,
+                a->now->several.ship[i].at[0] / 65536.0, a->now->several.ship[i].at[1] / 65536.0, a->now->several.ship[i].at[2] / 65536.0);
+    const OhbSession *s = &p->session;
+    if (!s->hosts) SDL_Log("ping %d ms, %d steps ahead, %u flown again of %u, sum %08x of step %u, %u times not the same", (int)(s->line[0].ping / 1000), (int)(s->step - 1 - s->settled), s->redone, s->settled,
+                           s->sum[s->settled / STEPS % 8], s->sum_of[s->settled / STEPS % 8], s->lost_steps);
+    else SDL_Log("sum %08x of step %u", s->sum[s->settled / STEPS % 8], s->sum_of[s->settled / STEPS % 8]);
+    return 1;
+}
 int app_without_window(App *a) {
     const Args *g = &a->args;
     Sheet page = { NULL, NULL, g->frames ? SDL_IOFromFile(g->frames, "wb") : NULL };
-    static const uint8_t turns[OHB_TURN_KEYS] = { OHB_LEFT, OHB_RIGHT, OHB_NOSE_DOWN, OHB_NOSE_UP, OHB_ROLL_LEFT, OHB_ROLL_RIGHT };
     if (g->film) return film_alone(a);
-    if (!app_take_off(a, g->level ? g->level : a->host.campaign.level[0].level, NULL, NULL, 0)) return 1;
-    ohb_audio_level(a->audio, a->now->world);
+    const int others = g->host || g->join;
+    if (others ? !fight(a, &page) : !app_take_off(a, g->level ? g->level : a->host.campaign.level[0].level, NULL, NULL, 0)) return 1;
+    if (!others) ohb_audio_level(a->audio, a->now->world);
     OhbControls c = { { 0 }, 0, 0, 0, 0, 0, a->input.level, 1 };
-    uint64_t was = 0;
     const char *said = NULL;
     int n = 0;
-    if (g->scene) {
+    if (others) {}
+    else if (g->scene) {
         int on = ohb_cinema_begin(&a->cinema, a->now, (OhbCinemaKind)g->scene);
         for (; on && (float)n < g->run * STEPS; n++) {
             on = ohb_cinema_step(&a->cinema, a->now, STEP);
@@ -62,12 +86,7 @@ int app_without_window(App *a) {
         }
         SDL_Log("scene: %s after %.2f seconds", on ? "still on" : "over", (double)n / STEPS);
     } else for (; (float)n < g->run * STEPS; n++) {
-        uint64_t held = 0;
-        for (int i = 0; i < g->holds; i++) if ((float)n / STEPS >= g->hold[i].from && (float)n / STEPS < g->hold[i].to) held |= (uint64_t)1 << g->hold[i].control;
-        for (int i = 0; i < OHB_TURN_KEYS; i++) c.held[i] = ohb_key_way(c.held[i], (int)(held >> turns[i] & 1), STEP);
-        c.faster = (int)(held >> OHB_FASTER & 1), c.slower = (int)(held >> OHB_SLOWER & 1);
-        const OhbTriggers t = app_triggers(held, held & ~was, 0);
-        was = held, a->now->look = app_looks(held);
+        const OhbTriggers t = app_held(a, &c, (float)n / STEPS);
         const OhbEnd end = app_step(a, &c, &t);
         frame_now(a, &page, n);
         if (ohb_audio_words(a->audio) != said && (said = ohb_audio_words(a->audio))) SDL_Log("step %d: E.V.E.: %s", n, said);

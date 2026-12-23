@@ -82,7 +82,7 @@ static OhbChart chart(App *a) {
     if (b->goals) m.mark[m.marks].at[0] = UNITS(b->there[0]), m.mark[m.marks].at[1] = UNITS(b->there[2]), m.mark[m.marks++].now = 1;   /* over the others */
     return m;
 }
-OhbDisplay app_display(App *a, float part, float width, float height) {
+static OhbDisplay display(App *a, const OhbCamera *from, float width, float height) {
     static const struct { int arm, control; } name[] = { { OHB_ARM_VALKYRIE, OHB_VALKYRIE }, { OHB_ARM_DISPERSION, OHB_DISPERSION }, { OHB_ARM_SERVO_KINETIC, OHB_SERVO_KINETIC },
         { OHB_ARM_RAPID_FIRE, OHB_RAPID_FIRE }, { OHB_ARM_DEAD_ON, OHB_SLEDGEHAMMER }, { OHB_ARM_CRUISE, OHB_SCORCHER }, { OHB_ARM_VIPER, OHB_VIPER }, { OHB_ARM_CLUSTER, OHB_LEGION },
         { OHB_ARM_MIRV, OHB_INDEPENDENCE }, { OHB_ARM_GUIDED_MIRV, OHB_HELLION }, { OHB_ARM_MINE, OHB_MINE }, { OHB_ARM_TURBO, OHB_AFTERBURNER } };
@@ -103,7 +103,6 @@ OhbDisplay app_display(App *a, float part, float width, float height) {
         d.flash = ohb_weather_flash(&a->now->world->weather);
     }
     if (b->hit && b->hit->toughness > 0) d.target = ohb_actor_type(&b->actors, b->hit)->said, d.target_left = (float)b->hit->toughness / (float)SDL_max(b->hit->whole, 1);
-    const OhbCamera c = app_camera(a, part);
     static char words[48];
     const OhbGoal *g = &b->goal[b->now];
     if (ohb_goal_words(b, b->now, words) || strcpy(words, g->aim == OHB_BEACON_HERE ? "Drop a Beacon" : "Fly to Beacon")) {
@@ -111,17 +110,26 @@ OhbDisplay app_display(App *a, float part, float width, float height) {
         float scale;
         d.goal = words, d.goal_far = b->distance, d.goal_way = (float)(int16_t)(b->bearing - 0x8000) * 9.587379924e-05f, d.goal_time = g->time > 0 ? g->time / 65536 : -1;
         d.goal_text = g->text, d.goal_text_typed = since / 2, d.goal_text_seen = a->tells ? 1.0f : SDL_clamp(9.0f - since, 0.0f, 1.0f);
-        d.goal_in_view = app_in_picture(&c, b->there, width, height, d.goal_at, &scale);
+        d.goal_in_view = app_in_picture(from, b->there, width, height, d.goal_at, &scale);
     }
     d.map = chart(a);
-    if (arms->target >= 0) {
+    if (arms->target >= 0 && arms->target < b->actors.actors) {
         const OhbActor *t = &b->actors.actor[arms->target];
         const OhbActorType *k = ohb_actor_type(&b->actors, t);
         const int32_t at[3] = { t->at[0] + k->middle[0], t->at[1] + k->middle[1], t->at[2] + k->middle[2] };
         float scale;
-        app_in_picture(&c, at, width, height, d.locked, &scale), d.locked[2] = (float)k->size / 65536.0f * 0.7f * scale;
+        app_in_picture(from, at, width, height, d.locked, &scale), d.locked[2] = (float)k->size / 65536.0f * 0.7f * scale;
     }
     return d;
+}
+void app_readings(App *a, const OhbCanvas *c, float part) {
+    const OhbCamera from = app_camera(a, part);
+    OhbDisplay d = display(a, &from, c->w, c->h);
+    OhbOthers others;
+    const int several = a->now->scene->battle.pilot != NULL;
+    if (several) others = app_read_others(a, &d, &from, c->w, c->h);
+    if (a->host.instruments != OHB_NO_INSTRUMENTS) ohb_display_draw(&d, c);
+    if (several) ohb_others_draw(&others, c);
 }
 /* What the ship flies at; and with the mouse, where the pointer is that it turns to. */
 void app_crosshair(const OhbCanvas *c, const OhbInput *in, float density, float rise) {

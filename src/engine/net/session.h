@@ -31,7 +31,7 @@ typedef struct {
     char    name[OHB_NAME];
     uint8_t looks, team, ready, skill;                   /* 1 to 9, his ship's; 0 to 3; he has said so in the lobby; a program's, 0 to 3 */
     uint8_t flies;                                       /* he is in the fight; else he still loads it */
-    int32_t ping;                                        /* in milliseconds; -1: not known */
+    int32_t ping;                                        /* in milliseconds; -1: not known; 0: he is the host */
 } OhbSeat;
 typedef struct {                                         /* what the host has chosen */
     char     name[OHB_NAME];                             /* the game's */
@@ -49,7 +49,7 @@ typedef struct {
     void (*send)(void *ctx, const OhbAddress *to, const uint8_t *bytes, int size);
     /* A fight in that level, by those rules: two flights of it, both from its beginning (ohb_match_begin). The host needs only the first. 0: it cannot be. */
     int  (*begin)(void *ctx, const char *level, const OhbRules *rules, OhbFlight *flight[2]);
-    /* The flight that one sees has gone a step on; again: not for the first time, since somebody did something else than was thought. May be NULL. */
+    /* The flight that one sees has gone a step on; again: 0, or, since somebody did something else than was thought, which time it is that some steps are flown once more. May be NULL. */
     void (*flown)(void *ctx, const OhbFlight *f, uint32_t step, int again);
     void (*told)(void *ctx, OhbTold what, int who, int number, const char *text);
 } OhbSessionHost;

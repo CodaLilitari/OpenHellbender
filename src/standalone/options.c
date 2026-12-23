@@ -53,6 +53,8 @@ int app_options(Args *a, int argc, char **argv) {
         int ok = 1;
         #define IS(name) (!strcmp(k, name) && s && ++i)
         if (!strcmp(k, "--display")) { a->display = 1; continue; }
+        if (!strcmp(k, "--teams")) { a->teams = 1; continue; }
+        if (!strcmp(k, "--autopilot")) { a->autopilot = 1; continue; }
         if (IS("--game")) a->game = s;
         else if (IS("--level")) a->level = s;
         else if (IS("--shot")) a->shot = s;
@@ -72,6 +74,15 @@ int app_options(Args *a, int argc, char **argv) {
         else if (IS("--start")) ok = a->placed = numbers(s, a->start, 4);
         else if (IS("--map")) a->map = SDL_atoi(s), ok = a->map >= 8 && a->map <= OHB_CELLS;
         else if (IS("--objective")) a->objective = SDL_atoi(s);
+        else if (IS("--host")) a->host = s;
+        else if (IS("--join")) a->join = s;
+        else if (IS("--port")) a->port = SDL_atoi(s), ok = a->port > 0 && a->port < 65536;
+        else if (IS("--name")) a->name = s;
+        else if (IS("--ship")) a->looks = SDL_atoi(s), ok = a->looks >= 1 && a->looks <= OHB_LOOKS;
+        else if (IS("--bots")) a->bots = SDL_atoi(s), ok = a->bots >= 0 && a->bots < OHB_PILOTS;
+        else if (IS("--skill")) a->skill = SDL_atoi(s), ok = a->skill >= 0 && a->skill <= 3;
+        else if (IS("--kills")) a->kills = SDL_atoi(s), ok = a->kills >= 0;
+        else if (IS("--minutes")) a->minutes = SDL_atoi(s), ok = a->minutes >= 0;
         else if (IS("--at")) ok = a->elsewhere = numbers(s, a->at, 3);
         else if (IS("--look")) ok = numbers(s, a->look, 3);
         else ok = 0;
