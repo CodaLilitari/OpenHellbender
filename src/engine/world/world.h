@@ -12,6 +12,7 @@
 #include "model.h"
 #include "objectives.h"
 #include "paths.h"
+#include "pickups.h"
 #include "quakes.h"
 #include "things.h"
 #include "weather.h"
@@ -27,6 +28,7 @@ typedef struct {
     OhbThings    things;                                 /* each one standing on the ground, not in it */
     OhbObjectives objectives;
     OhbPath      path[OHB_PATHS];
+    OhbPickups   pickups;
     OhbLamps     lamps;
     OhbAnimations animations;
     OhbQuakes    quakes;
@@ -49,6 +51,8 @@ void ohb_world_quakes(OhbWorld *w, const int32_t ship[3], int32_t seconds);
 void ohb_world_step(OhbWorld *w, const int32_t eye[3], int32_t seconds);
 /* A weapon has hit the ground or a box there: what waits for that begins (0x410B80). */
 void ohb_world_shot(OhbWorld *w, const int32_t at[3], int32_t weapon);
+/* One of the things to do is done, by its number: what waits for that begins (0x410C60). */
+void ohb_world_objective(OhbWorld *w, int32_t number);
 /* 1 when a shot that came from one place to another broke a lamp there (0x48C800). */
 int  ohb_world_lamp_shot(OhbWorld *w, const int32_t at[3], const int32_t was[3]);
 

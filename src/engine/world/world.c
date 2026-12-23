@@ -30,7 +30,7 @@ int ohb_world_shape(OhbWorld *w, const char *name) {
     OhbShape *s = &all[w->shapes];
     memset(s, 0, sizeof *s);
     strncpy(s->name, name, sizeof s->name - 1);
-    if (ohb_model_load(&s->model, w->game, name)) return w->shapes++;
+    if (w->game && ohb_model_load(&s->model, w->game, name)) return w->shapes++;
     ohb_model_free(&s->model);
     if (w->startup && ohb_model_load(&s->model, w->startup, name)) return w->shapes++;   /* the player's ship, shots, what is picked up */
     ohb_model_free(&s->model);
@@ -87,6 +87,7 @@ void ohb_world_shot(OhbWorld *w, const int32_t at[3], int32_t weapon) {
     if (which[0] >= 0) changed(w, &w->quakes.box[which[0]], 1);
     if (which[1] >= 0) changed(w, &w->quakes.ground[which[1]], 0);
 }
+void ohb_world_objective(OhbWorld *w, int32_t number) { ohb_quakes_objective(&w->quakes, number); }
 int ohb_world_lamp_shot(OhbWorld *w, const int32_t at[3], const int32_t was[3]) { return ohb_lamps_shot(&w->lamps, &w->terrain, at, was); }
 /* The switches' textures are in the list before anyone needs them. */
 static int quakes(OhbWorld *w) {
@@ -110,6 +111,8 @@ int ohb_world_load(OhbWorld *w, const OhbPod *game, const OhbPod *startup, const
     if (!ohb_objectives_load(&w->objectives, game, w->file.objectives)) return 0;
     if (missing) *missing = "CRS";
     if (!ohb_paths_load(w->path, game, w->file.paths)) return 0;
+    if (missing) *missing = "PUP";
+    if (!ohb_pickups_load(&w->pickups, game, w->file.pickups)) return 0;
     const OhbHeights h = ohb_heights(&w->terrain);
     for (int i = 0; i < w->things.things; i++) settle(&h, w->things.thing[i].at);
     if (missing) *missing = "room in memory";

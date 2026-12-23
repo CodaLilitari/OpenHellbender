@@ -50,7 +50,7 @@ static void make(void) {
 }
 static void begin(void) {
     ohb_scene_end(&g_s);
-    CHECK(ohb_flight_begin(&g_f, &g_w, &g_s, 1));
+    CHECK(ohb_flight_begin(&g_f, &g_w, &g_s, 1, NULL));
 }
 static void fly(int steps, OhbTriggers t) {
     OhbControls c;
@@ -70,7 +70,7 @@ static void beginning(void) {
     CHECK(about(t->high[0], 3 * UNIT, 8) && about(t->low[1], -3 * UNIT, 8) && about(t->middle[2], 0, 8) && about(t->size, (int32_t)(5.196 * UNIT), 32));
     CHECK(ohb_scene_solids(&g_s).things == 1);           /* one flies against houses, and into the others */
     ohb_scene_end(&g_s);
-    CHECK(ohb_flight_begin(&g_f, &g_w, &g_s, 3) && thing(0)->toughness == 8 * UNIT);   /* harder, and they take more */
+    CHECK(ohb_flight_begin(&g_f, &g_w, &g_s, 3, NULL) && thing(0)->toughness == 8 * UNIT);   /* harder, and they take more */
 }
 /* Rockets fly straight ahead, two units a shot from the middle to the sides, into the house. */
 static void rockets(void) {
@@ -154,7 +154,7 @@ static void chosen(void) {
     fly(2, (OhbTriggers){ 0 });
     CHECK(!b->hidden);
 }
-/* Without anything left the ship falls, and three seconds later there is another one where the mission begins. */
+/* Without anything left the ship falls, and five seconds later the mission is over; or there is another one where it began. */
 static void lost(void) {
     OhbBattle *b = &g_s.battle;
     begin();
@@ -164,8 +164,11 @@ static void lost(void) {
     for (int i = 0; i < 400 && b->arms.hull > 0; i++) b->player.struck = 0, ohb_player_hurt(b, 400);
     CHECK(b->arms.hull <= 0);
     int steps = 0;
-    while (b->arms.hull <= 0 && steps < 2000) fly(1, (OhbTriggers){ .fire = 1 }), steps++;
-    CHECK(steps > 170 && steps < 2000 && b->arms.hull == UNIT && about(g_f.ship.at[1], 26 * UNIT, UNIT) && about(g_f.ship.at[2], 0, UNIT));
+    b->all_done = 0, b->goal[0].aim = OHB_CHECKPOINT;       /* there is something left to do */
+    while (ohb_flight_end(&g_f) == OHB_FLIES_ON && steps < 2000) fly(1, (OhbTriggers){ .fire = 1 }), steps++;
+    CHECK(steps > 290 && steps < 2000 && ohb_flight_end(&g_f) == OHB_HAS_LOST);
+    ohb_flight_again(&g_f);
+    CHECK(ohb_flight_end(&g_f) == OHB_FLIES_ON && b->arms.hull == UNIT && about(g_f.ship.at[1], 26 * UNIT, UNIT) && about(g_f.ship.at[2], 0, UNIT));
     fly(60, (OhbTriggers){ .fire = 1 });
     int shots = 0;
     for (int i = 0; i < OHB_SHOTS; i++) shots += b->shot[i].speed != 0;

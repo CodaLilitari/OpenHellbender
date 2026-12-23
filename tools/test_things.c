@@ -56,7 +56,7 @@ static OhbThingType *add(int kind, int x, int y, int z, int32_t heading) {
 }
 static void begin(void) {
     ohb_scene_end(&g_s);
-    CHECK(ohb_flight_begin(&g_f, &g_w, &g_s, 1));        /* he is 26 units up, at 0 and 0, and looks along z */
+    CHECK(ohb_flight_begin(&g_f, &g_w, &g_s, 1, NULL));        /* he is 26 units up, at 0 and 0, and looks along z */
 }
 static void step(void) {
     OhbControls c;

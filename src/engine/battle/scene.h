@@ -43,6 +43,10 @@ typedef struct {
     OhbFlash   flash[OHB_FLASHES];
     OhbBurst   burst[OHB_BURSTS];
     OhbBody    quarry;
+    OhbGift    gift[OHB_GIFTS];
+    int        gift_shape[OHB_GIFT_KINDS];               /* their models in the world's list, or -1 */
+    OhbGoal    goal[OHB_GOALS];
+    char       music[16];                                /* a guardian's; empty for the level's own */
     uint32_t  *near;
     OhbStand  *was;                                      /* where each of the things was a step ago */
     OhbSight   sight;
@@ -50,8 +54,8 @@ typedef struct {
     uint8_t    map[OHB_CELLS][OHB_CELLS];                /* the caves that he has been in */
 } OhbScene;
 
-/* 0 without memory; ohb_scene_end either way. The ship is where the mission begins. */
-int  ohb_scene_begin(OhbScene *s, OhbWorld *w, OhbShip *ship, int32_t difficulty);
+/* 0 without memory; ohb_scene_end either way. The ship is where the mission begins, with the arms that he has from the one before, or NULL. */
+int  ohb_scene_begin(OhbScene *s, OhbWorld *w, OhbShip *ship, int32_t difficulty, const OhbArms *arms);
 void ohb_scene_end(OhbScene *s);
 /* What the ship meets in its way (ohb_trace). */
 OhbSolids ohb_scene_solids(const OhbScene *s);

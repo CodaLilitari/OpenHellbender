@@ -76,10 +76,11 @@ are in the place of the Windows 95 windows:
 - **Phase 2, replacing the lifted code, has begun.** Replays on a virtual
   clock repeat exactly, traces record each frame's picture and the game's
   data, and a replaced function must give the same trace as the lifted one
-  ([ledger](docs/replacements.md)). Seventy-six game functions now have
+  ([ledger](docs/replacements.md)). Ninety-seven game functions now have
   handwritten implementations, including the [camera](docs/projection.md),
-  [polygon path](docs/polygons.md), [textured span drawer](docs/spans.md), and
-  all that [shoots and explodes](docs/replacements.md#the-battle).
+  [polygon path](docs/polygons.md), [textured span drawer](docs/spans.md),
+  all that [shoots and explodes](docs/replacements.md#the-battle), and what the
+  [enemies](docs/things.md) and the [objectives](docs/objectives.md) do.
   Four of these also participate in the eleven coordinated widescreen
   hooks. A first [repair](docs/replacements.md#repairs) shows
   [two hidden photographs](docs/textures.md#two-hidden-photographs) of the game's
@@ -92,16 +93,19 @@ are in the place of the Windows 95 windows:
   the replays on a PC, on its graphics card too, and is still to be played
   there, so the 32-bit program is still there beside it.
 - **Phase 4, [OpenHellbender's own program](docs/standalone.md), has begun:** it reads
-  your copy's files and needs no `HELLBEND.EXE`. All 23 worlds are there to fly
-  through and to fight in, with the original's flight, collisions, weapons and
-  [enemies](docs/things.md) and its own drawing, on Linux and Windows, and one sees [four
-  times as far](docs/standalone.md). Next is [mission 1 from start to
-  finish](docs/roadmap.md#phase-4-standalone-started).
+  your copy's files and needs no `HELLBEND.EXE`. All 23 missions are there to fly
+  and to win, with the original's flight, collisions, weapons,
+  [enemies](docs/things.md) and [objectives](docs/objectives.md) and its own drawing, on Linux
+  and Windows, and one sees [four times as far](docs/standalone.md). Next are its sound
+  and its cockpit, and with them [mission 1 is
+  whole](docs/roadmap.md#phase-4-standalone-started).
 - **Upstream:** fixes the faithful recomp needs also go to
   [sp00nznet/hellbender](https://github.com/sp00nznet/hellbender) and
   [sp00nznet/pcrecomp](https://github.com/sp00nznet/pcrecomp) as pull requests.
 
 ## Build OpenHellbender's own program
+
+<img src="docs/screenshots/own-eyrie.jpg" alt="OpenHellbender's own program: the player's ship from behind, firing, over a green sea and a lake, with two islands of rock in the air ahead and bases on top of them" width="100%">
 
 [docs/standalone.md](docs/standalone.md#build-and-run) has the few lines for Linux and Windows.
 It needs a compiler, CMake, Ninja, git, and your copy's `GAME.POD` and `STARTUP.POD`.

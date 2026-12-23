@@ -10,9 +10,10 @@
  * OHB_WILD=SEED makes sure that there is something to compare: every now and
  * then the player has another weapon, more or less energy, another target, and
  * is somewhere else, in front of something, or keeps to it for a while; and the
- * objective is a guardian, where there is one, and with OHB_WILD_KIND=52 the one he
- * keeps to is always of that kind. OHB_BOTH_FROM=N leaves the missions
- * before number N alone, the first being 1.
+ * objective is a guardian, where there is one, or another, and done; and there
+ * is something to pick up. With OHB_WILD_KIND=52 the one he keeps to is always
+ * of that kind. OHB_BOTH_FROM=N leaves the missions before number N alone, the
+ * first being 1.
  *
  * Where the original itself takes what nobody has written, there is nothing to
  * compare: those calls are only counted.
@@ -24,6 +25,7 @@
 #include <sys/mman.h>
 #include "../src/replace/replace.h"
 #include "../src/replace/ground_guest.h"
+#include "../src/replace/guest_call.h"
 #include "../src/engine/battle/doings.h"
 #include "../src/engine/flight/ship.h"
 
@@ -32,6 +34,8 @@ void __gcov_dump(void);
 void __gcov_reset(void);
 void *replay_heap_used(size_t *size);
 size_t replay_heap_lists(void *keep, int back);
+uint64_t replay_clock(void);
+void replay_clock_back(uint64_t us);
 extern int ohb_all_lifted;
 
 /* The game's memory, a page at a time. While a call is compared it may only be read; the first that writes to a page has it kept as it was, and
@@ -183,13 +187,14 @@ int ohb_both(uint32_t va, void (*lifted)(void)) {
     }
     const Registers before = registers();
     const uint32_t above = before.sp + 4u, own = 4u * g_n[who].arguments;
+    const uint64_t clock = replay_clock();
     g_n[who].calls++;
     replay_heap_lists(lists, 0), memcpy(stack, at(above), STACK), take();
     ohb_all_lifted = 1, lifted(), ohb_all_lifted = 0;
     const Registers theirs = registers();
     memcpy(left, at(above), STACK);
     const unsigned moved = keep_and_put_back();
-    replay_heap_lists(lists, 1), memcpy(at(above), stack, STACK), set(before);
+    replay_heap_lists(lists, 1), memcpy(at(above), stack, STACK), set(before), replay_clock_back(clock);
     recomp_lookup(va)();
     const Registers ours = registers();
     unsigned bad = compare(va);
@@ -273,6 +278,40 @@ static void elsewhere(uint32_t to) {
     memcpy((void *)ADDR(0x5B384Cu), s.axis, sizeof s.axis);
     memcpy((void *)ADDR(0x62D5E8u), s.attitude, sizeof s.attitude);
 }
+/* What there is to do: he is where it is, or it is done, or something else is to be done. */
+static void goals(void) {
+    const uint32_t n = MEM32(0x6283ACu), now = 0x625140u + 0x100u * MEM32(0x6283BCu), aim = MEM32(now + 0xCu);
+    if (!n || n > 50) return;
+    if (rnd() % 400 == 0) {
+        MEM32(0x6283BCu) = rnd() % n;
+        for (uint32_t i = 1; i < n; i++) MEM32(0x625140u + 0x100u * i + 0x68u) = rnd() % 2, MEM32(0x625140u + 0x100u * i + 0x60u) = rnd() % 6 == 0;
+        return;
+    }
+    if (rnd() % 60 == 0) guest_call(rnd() % 2 ? sub_00471BA0 : sub_00471770, 0, NULL);
+    if (rnd() % 700 == 0) MEM32(now + 0x64u) = 0x150000u;
+    if (rnd() % 200) return;
+    uint32_t to = now;
+    if (aim == 12 || aim == 14 || aim == 5) to = thing(MEM32(now + 0xBCu)), MEM32(to + 0x1Cu) = rnd() % 2 ? 1 : 0;
+    if (aim == 0) for (uint32_t i = 1; i <= MEM32(now + 0xBCu); i++) MEM32(thing(MEM32(now + 0xBCu + 4u * i)) + 0x1Cu) = i == 1 && rnd() % 2 ? 1 : 0;
+    if (aim == 13) to = 0x66FD60u + 24u * MEM32(now + 0xBCu);
+    if (aim == 0) return;
+    memcpy((void *)ADDR(0x5B3830u), (const void *)ADDR(to), 12);
+    MEM32(0x5B3834u) = aim == 1 ? -0x20000u : MEM32(0x5B3834u) + (rnd() % 0x100000u);
+}
+/* Something to pick up, right ahead: not a message, which only one mission waits for. */
+static void gift(void) {
+    const uint32_t n = MEM32(0x671980u), which = n < 299 ? n : rnd() % n, g = 0x66FD60u + 24u * which;
+    uint32_t kind = rnd() % 32;
+    if (kind == 22) kind = 21;
+    for (uint32_t i = 0; i < 3; i++) MEM32(g + 4u * i) = MEM32(0x5B3830u + 4u * i) + (uint32_t)((int32_t)MEM32(0x5B384Cu + 12u * i + 8u) * (int32_t)(rnd() % 6));
+    if (which >= 40) MEM32(g) += 0x1000000u;             /* the game gives up when there are more than 256 of all things in sight */
+    MEM32(g + 12u) = kind == 31 ? 0x80000000u : kind, MEM32(g + 16u) = 0x8000u + rnd() % 0x18000u, MEM32(g + 20u) = 0;
+    if (n < 299) MEM32(0x671980u) = n + 1;
+    if (rnd() % 50 == 0) {
+        for (uint32_t i = 40; i < 299; i++) MEM32(0x66FD60u + 24u * i) = MEM32(0x5B3830u) + 0x1000000u;
+        MEM32(0x671980u) = rnd() % 2 ? 299 : 20;
+    }
+}
 /* What it does just now, by its kind: some of that takes long to come by itself. */
 static void does_something_else(uint32_t i) {
     static const struct { uint8_t kind, states; int16_t state[9]; } can[] = {
@@ -332,6 +371,8 @@ static void wild(void) {
         }
         else if (rnd() % 90 == 0) elsewhere(somebody());
     }
+    if (MEM32(0x5125E4u) != 1u && MEM32(0x50074Cu)) goals();
+    if (rnd() % 30 == 0) gift();
     if (rnd() % 1000 == 0) for (uint32_t i = 0; i < MEM32(0x6283ACu); i++) if (MEM32(0x62514Cu + 0x100u * i) == 5u) { MEM32(0x6283BCu) = i; break; }   /* the guardians come only then */
     if (rnd() % 300 == 0) for (uint32_t m = 0x61BDE0u; m < 0x61D0A0u; m += 48u) if (MEM32(m)) {   /* back to a mine, or it is an old one */
         if (rnd() % 2) MEM32(m + 0x28u) = MEM32(m + 0x24u) - 1000u;

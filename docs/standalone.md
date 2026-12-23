@@ -3,8 +3,8 @@
 `openhellbender` flies through the worlds of Hellbender without `HELLBEND.EXE`: it reads
 your copy's files and does the rest itself, on the graphics card. It is the [fourth phase
 of the plan](roadmap.md#phase-4-standalone-started), and it has reached the first of its milestones and
-is on the way to the second: all 23 worlds are there to fly through and to fight in, but there is nothing to
-win in them yet. To play the game, take the recompiled one ([usage.md](usage.md)).
+is on the way to the second: all 23 missions are there to fly, to fight in and to win, one after the other, but
+without a sound, without the cockpit and without the films. To play the game as it was, take the recompiled one ([usage.md](usage.md)).
 
 <table>
 <tr>
@@ -17,7 +17,11 @@ The start of mission 14, in 1996 and here. The base was always there, in the fog
 
 <img src="screenshots/own-hoth.jpg" alt="The player's ship from behind, over the black and blue towers of a city in the snow: an explosion on a roof ahead, pieces flying off it, and the next rocket on its way. In the corners are the ship's hull, shield and energy, and what is left of its rockets" width="100%">
 
-A gun on a roof in the city of mission 19, and the rocket that it was hit by. ([How the pictures were
+A gun on a roof in the city of mission 19, and the rocket that it was hit by.
+
+<img src="screenshots/own-eyrie.jpg" alt="The player's ship from behind, firing, over a green sea and a lake: two islands of rock with bases on top float in the air, and a panel at the top says Destroy Target, 90, with an arrow to the left and the words of the objective below it" width="100%">
+
+Eyrie, mission 4, with the first thing to do there. ([How the pictures were
 taken](screenshots/README.md#openhellbenders-own-program))
 
 ## What it does now
@@ -34,10 +38,15 @@ taken](screenshots/README.md#openhellbenders-own-program))
   next target (`V`).
 - **Who is against him does what he did**: fighters attack, break away when he gets behind them, and fall burning
   out of the sky; guns turn to where he will be; others lie in wait, lay mines in his way, ram him, come
-  through the caves in a swarm, drive about on their roads. All [26 kinds](things.md) of the 23 missions, but the
-  guardians.
-- **The ship can be lost**: when its hull is gone it falls, or is gone at once, and three seconds
-  later there is another where the mission begins. Four levels of difficulty, in **New game**.
+  through the caves in a swarm, drive about on their roads. All [26 kinds](things.md) of the 23 missions, the
+  guardians among them.
+- **There is [something to do](objectives.md)**: each mission's objectives in their order, with an arrow and the distance at the top
+  of the picture and a mark where it is. `Tab` goes to the next and `Shift+Tab` to the one before, `N` keeps the words there, and `B`
+  drops a beacon. What is destroyed leaves weapons, repairs and energy to pick up.
+- **A mission is won, failed or lost**, and a menu says so, with what was done of the list. After a victory one
+  flies on into the next mission with the arms that are left; after the other two one can try again.
+- **The ship can be lost**: when its hull is gone it falls, or is gone at once, and then the mission is
+  over. Four levels of difficulty, in **New game**.
 - **Keys, mouse and controller**, as in the recompiled game: the arrows, `X` and `Z` for the
   throttle, the mouse toward its mark. All in **Settings**.
 - **It sees farther**: four times as far as in 1996 at first, up to seven times. Any size of
@@ -46,8 +55,8 @@ taken](screenshots/README.md#openhellbenders-own-program))
 - **[Texture packs](textures.md)**, the recompiled game's: `hd` is on by itself if it is there. The level
   begins with the game's textures, and the pack's take their places as they are read.
 
-**Missing**, in the order it is likely to come: what one picks up; objectives, guardians, winning and losing; the
-cockpit (there is a small display of our own); sound; saves, films, multiplayer.
+**Missing**, in the order it is likely to come: sound; the cockpit (there is a small display of our own);
+saves, films, multiplayer.
 
 ## Build and run
 
@@ -80,7 +89,8 @@ beside either. The card needs Vulkan. What is set in the menus stays in
 **Without a window**, for tests and pictures: `--shot FILE.png` draws one picture and ends.
 `--run SECONDS` flies first, in steps of a 60th of a second, with `--hold NAME@FROM:FOR` for
 what is held, in milliseconds (the names are `engine/data/controls.c`'s: `faster`, `left`,
-`fire`, `viper`). `--start X,Y,Z,HEADING` begins the flight somewhere else, `--difficulty 0` to `3`
+`fire`, `viper`). `--start X,Y,Z,HEADING` begins the flight somewhere else, `--objective 5` as if
+what comes before that one in the list were done, `--difficulty 0` to `3`
 is this flight's, and `--display` draws the display too. `--view ship` or `behind`; `--at X,Y,Z --look
 PITCH,BANK,HEADING --tall 0.75` takes the picture from anywhere else. On a machine without a
 screen, `SDL_VIDEODRIVER=offscreen`.
@@ -97,7 +107,7 @@ and `src/standalone` flies with the same file.
 | `engine/data` | the files: `.POD`, `.LVL`, heights, palettes, textures, models, what stands where, objectives |
 | `engine/world` | a level as it is flown through: heights, caves, [collisions](#what-stops-the-ship), faces for the card, lamps, animations, weather |
 | `engine/flight` | the ship's flight, and the view from it |
-| `engine/battle` | [what is shot, what becomes of it](#the-battle), and [what the things do](#the-things) |
+| `engine/battle` | [what is shot, what becomes of it](#the-battle), [what the things do](#the-things), and [what there is to do](#the-mission) |
 | `engine/ui` | the menus, and the display in flight |
 | `standalone/draw.c`, `pictures.c` | the picture, through SDL3's GPU interface (`shaders/`, SPIR-V), and its textures |
 | `standalone/show.c` | what is in the picture besides the world: the ship, the things, shots, explosions |
@@ -167,6 +177,13 @@ As in 1996 only those within 80 units do anything. Ours sees four times as far a
 of the distance within the last 8 of them, where the original had it come out of the fog. Buildings and guns are
 there from afar.
 
+### The mission
+
+[objectives.md](objectives.md) has the kinds of objective and what one can pick up; `goals.c` and `gifts.c` do it in the original's
+way. After each step `ohb_flight_end` says whether the mission is over, and `main.c` opens the menu for it. Into the next mission go
+the arms (`ohb_player_goes_on`), and a mission that is flown again begins with a new pilot's, as in 1996. The music that a guardian
+has, and what E.V.E. says, are asked of the host already; there is nobody to play them yet.
+
 ### Light
 
 A face has the sun's light by the way it looks, or only what is everywhere where the level's files
@@ -198,6 +215,10 @@ a list of the lamps that reach each cell, with the edge as soft as the original'
 - **What the things do**: every call of `0x40BB00`, twice as well, in all 23 missions
   ([replacements.md](replacements.md#the-things)). Which cells of the caves one can fly through, against the original's memory in
   all levels: the same. Without game files, CTest's `things`.
+- **What there is to do, and what one picks up**: the same twice over
+  ([replacements.md](replacements.md#objectives-and-pickups)), and the lists that ours begins with against the original's memory in all
+  levels ([objectives.md](objectives.md#what-was-checked)). `tools/test_campaign.c` does all 23 missions, one after the other, objective by
+  objective: each can be won. Without game files, CTest's `goals`.
 - **The pictures**, beside the original's from the same place, at the start of all 23
   missions and in a lit cave: see the [comparison](#beside-the-original).
 

@@ -19,11 +19,11 @@ static void start(OhbFlight *f) {
     ohb_ship_place(&f->ship, at, angle);
     f->last = f->ship;
 }
-int ohb_flight_begin(OhbFlight *f, OhbWorld *w, OhbScene *s, int32_t difficulty) {
+int ohb_flight_begin(OhbFlight *f, OhbWorld *w, OhbScene *s, int32_t difficulty, const OhbArms *arms) {
     memset(f, 0, sizeof *f);
     f->world = w, f->scene = s;
     start(f);
-    return ohb_scene_begin(s, w, &f->ship, difficulty);
+    return ohb_scene_begin(s, w, &f->ship, difficulty, arms);
 }
 
 static void look(void *ctx, const int32_t from[3], const int32_t to[3], uint32_t at, OhbHit *hit) {
@@ -39,13 +39,17 @@ static int squeeze(const OhbHeights *h, int32_t at[3]) {
     if (at[1] - UNIT < below) at[1] = below + UNIT, pushed++;
     return pushed == 2;
 }
-/* Without its hull it falls, or is gone; three seconds later he has another one, where the mission begins. */
-static void lost(OhbFlight *f, int32_t seconds) {
-    OhbScene *s = f->scene;
-    ohb_scene_lost(s, &f->ship, seconds);
-    if (s->battle.player.falls || s->battle.player.gone < 3 * UNIT) return;
-    s->battle.player.gone = 0, s->battle.arms.hull = OHB_FULL;
+void ohb_flight_again(OhbFlight *f) {
+    OhbBattle *b = &f->scene->battle;
+    b->player.gone = b->player.falls = 0, b->arms.hull = OHB_FULL, b->failed = 0, f->failed_for = 0;
     start(f);
+}
+OhbEnd ohb_flight_end(const OhbFlight *f) {
+    const OhbBattle *b = &f->scene->battle;
+    if (b->failed) return f->failed_for > 3 * UNIT ? OHB_HAS_FAILED : OHB_FLIES_ON;
+    if (b->won || b->all_done) return OHB_HAS_WON;
+    if (b->arms.hull > 0) return OHB_FLIES_ON;
+    return b->goal[b->now].aim == OHB_DESTROY_ONE ? OHB_HAS_FAILED : !b->player.falls && b->player.gone > 5 * UNIT ? OHB_HAS_LOST : OHB_FLIES_ON;
 }
 void ohb_flight_step(OhbFlight *f, const OhbControls *c, const OhbTriggers *t, int32_t seconds) {
     OhbSolids all = ohb_scene_solids(f->scene);
@@ -58,12 +62,15 @@ void ohb_flight_step(OhbFlight *f, const OhbControls *c, const OhbTriggers *t, i
         ohb_ship_step(&f->ship, &now, seconds);
         f->touching = ohb_collide(look, &all, f->ship.at, f->last.at, &f->hit);
         ohb_scene_player(f->scene, &f->ship, seconds, t->cloak);
-    } else lost(f, seconds);
+    } else ohb_scene_lost(f->scene, &f->ship, seconds);   /* it falls, or is gone */
     ohb_world_quakes(f->world, f->ship.at, seconds);
     if (flies) f->crushed = squeeze(&all.ground, f->ship.at);
     ohb_world_step(f->world, f->ship.at, seconds);
     f->scene->battle.outside = f->view != OHB_FROM_SHIP;
     ohb_scene_step(f->scene, &f->ship, t, seconds);
+    if (!f->scene->battle.failed) return;
+    if (!f->failed_for) f->scene->battle.host.show(f->scene, "Your mission failed", 3 * UNIT);
+    f->failed_for += seconds;
 }
 
 static int32_t between(int32_t from, int32_t to, float part) {

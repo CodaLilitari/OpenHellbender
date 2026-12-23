@@ -16,6 +16,12 @@ void ohb_player_begin(OhbBattle *b) {
     a->energy = a->weapon_energy = a->shield = 0x8000;
 }
 
+void ohb_player_goes_on(OhbBattle *b, const OhbArms *with) {
+    b->arms = *with, b->hidden = 0, b->player.safe = 0;
+    b->arms.hull = OHB_FULL, b->arms.target = -1, b->arms.charge = b->arms.cloak_costs = 0;
+    if (b->arms.weapon == OHB_ARM_TURBO) b->arms.weapon = b->arms.weapon_before;
+}
+
 void ohb_player_hurt(OhbBattle *b, int32_t damage) {
     OhbPlayer *p = &b->player;
     OhbArms *a = &b->arms;
