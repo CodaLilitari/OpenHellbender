@@ -136,6 +136,21 @@ At 24 seconds the ship stands on its pad, and the throttle opens at 25. Exit cod
 | `0x47ED50` | The pieces that explosions threw, once a frame | [pieces_step](../src/replace/0047ED50_pieces_step.c) | [Battle checks](#the-battle) |
 | `0x47EED0` | A flash | [flash](../src/replace/0047EED0_flash.c) | [Battle checks](#the-battle) |
 | `0x47F3F0` | An explosion, and ten more about it | [blast_cloud](../src/replace/0047F3F0_blast_cloud.c) | [Battle checks](#the-battle) |
+| `0x4068F0` | So much of the way to its goal, and round to it | [thing_goes](../src/replace/004068F0_thing_goes.c) | [Things checks](#the-things) |
+| `0x406DC0` | A bolt from one of its muzzles, if he is not behind it | [thing_shoots](../src/replace/00406DC0_thing_shoots.c) | [Things checks](#the-things) |
+| `0x4074E0` | A missile from one of them | [thing_launches](../src/replace/004074E0_thing_launches.c) | [Things checks](#the-things) |
+| `0x407D80` | It falls out of the sky | [thing_falls](../src/replace/00407D80_thing_falls.c) | [Things checks](#the-things) |
+| `0x40BB00` | What one of the things near him does in a frame, by its kind | [thing_step](../src/replace/0040BB00_thing_step.c) | [Things checks](#the-things) |
+| `0x421240` | Along a path on the ground | [thing_walks](../src/replace/00421240_thing_walks.c) | [Things checks](#the-things) |
+| `0x475D70` | The caves that one gets to from the ship's cell | [sight_about](../src/replace/00475D70_sight_about.c) | [Things checks](#the-things) |
+| `0x4922A0` | Where to shoot to hit him | [thing_leads](../src/replace/004922A0_thing_leads.c) | [Things checks](#the-things) |
+| `0x492750` | Whether he has it ahead of him | [thing_seen](../src/replace/00492750_thing_seen.c) | [Things checks](#the-things) |
+| `0x492940` | Whether it has him ahead of it | [thing_sees](../src/replace/00492940_thing_sees.c) | [Things checks](#the-things) |
+| `0x4944C0` | It flies toward a place, or away from it, as a ship does | [thing_steers](../src/replace/004944C0_thing_steers.c) | [Things checks](#the-things) |
+| `0x495DE0` | The mines that some of them lay in his way, once a frame | [laid_step](../src/replace/00495DE0_laid_step.c) | [Things checks](#the-things) |
+| `0x4967B0` | A fighter | [thing_fighter](../src/replace/004967B0_thing_fighter.c) | [Things checks](#the-things) |
+| `0x4976D0` | What waits at its place for him | [thing_lurks](../src/replace/004976D0_thing_lurks.c) | [Things checks](#the-things) |
+| `0x497BE0` | The same in the caves | [thing_lurks_low](../src/replace/00497BE0_thing_lurks_low.c) | [Things checks](#the-things) |
 
 ### The world
 
@@ -189,7 +204,9 @@ calls: mortars' shells (`0x47E480`) and one kind of glow.
 with `-DHELLBENDER_TEST_BOTH=ON`. For each call the original's runs first, with all that it
 calls; then the game's data, its heap and the stack above are put back, and ours runs from the
 same memory. Every byte has to be the same afterwards. The game goes on, so a flight is thousands of such
-comparisons, at about 45 frames a second.
+comparisons, up to a thousand in a second: meanwhile the game's memory may only be read, and the first write to a page
+has it kept, so that a call costs what it touches. (So this needs Linux.) `OHB_BOTH_FROM` leaves the missions before one alone, and what the
+original leaves to chance is counted, not compared (`left_to_chance` in `test_both.c`).
 
 ```sh
 cmake -S . -B build-both -G Ninja -DHELLBENDER_TEST_BOTH=ON ...      # else as for the recompiled game
@@ -216,13 +233,32 @@ comparison has seen yet can be looked up.
   33,617 frames, where the padding at `0x62D5E4` has something else in it ([above](#the-world)): in the memory of
   three such frames, one in each of the first three missions, nothing else did.
 
+### The things
+
+`0x40BB00` is what one of a mission's things does in a frame. What the 26 [kinds](things.md) of the 23 missions
+do is `src/engine/battle` (`doings.h`); a kind that is not there goes to the
+original's code. The functions above it in the table are smaller ones that it calls: they are replacements so that
+they can be compared on their own, with `OHB_LIFTED=0040BB00,004967B0,004976D0,00497BE0`.
+
+Ours is not what the original does in two places, where it takes numbers from its stack that nobody has put there:
+
+- **Steering** (`0x4944C0`) wants to look at the ground a frame ahead, but works out how fast the thing goes in the world only
+  further down. What it finds there is how another thing went, or an address, or no number at all; then it takes the ground's height
+  from the map's edge ([found on 21 December](handoff.md#sdl3-and-64-bits-on-linux-21-december-2026)). Ours looks where
+  the thing is. It only matters to one that wants to go lower than the ground lets it.
+- **Kinds 56 and 58**, when they are too close to turn, fly away from a place that is not set. Ours is him.
+
+**Checked:** @@@
+
 ## Repairs
 
-A repair is written like a replacement, but it changes what the original does, where that is plainly a mistake and the game's play stays the same. It has to say what it changes; `OHB_LIFTED` brings the original's way back.
+A repair is written like a replacement, but it changes what the original does, where that is plainly a mistake and the game's play stays what it was meant to be. It has to say what it changes; `OHB_LIFTED` brings the original's way back.
 
 | Address | Name | Repair | Checked by |
 | --- | --- | --- | --- |
 | `0x489C10` | `texture_size_load`: one size of a texture into the renderer's memory | [`00489C10_texture_size_load.c`](../src/replace/00489C10_texture_size_load.c) gives 58 textures the level's palette for one that is not theirs: [two hidden photographs](textures.md#two-hidden-photographs), the power cans, two more | `tools/test_own_colours.py`. In the game's data only those textures' average colours differ, in their records (`+0x48` from `0x5D29F0`) and in the level's own list of them (from `0x75ACE0`): 1 byte in mission 1, 97 in mission 6. The reference flights' pictures are the same, and their data hashes changed ([handoff](handoff.md)); with `OHB_LIFTED=489C10` they are the old ones |
+
+| `0x4763D0` | `caves_mapped`: which cells of the caves one can fly through | [`004763D0_caves_mapped.c`](../src/replace/004763D0_caves_mapped.c) clears the map at `0x6210D0` for each level. The original clears the one at `0x61D0C0` twice instead, and mixes a level's cells with those of the levels before it, so that [the swarm](things.md#the-swarm-0x4999a0) loses its way. A mission that is the first since the program was started is as it was: the same map, and the same game | Ours without the clearing against the original's memory in all 23 levels, one after the other: the same 16,384 cells in each |
 
 ## Widescreen hooks
 

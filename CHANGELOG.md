@@ -12,12 +12,14 @@ All notable changes to this project are documented here. The format follows
   and `STARTUP.POD`. The ship flies and stops as the original's does, to the last bit;
   the picture is its own, on the graphics card (Vulkan), at any size, four times as far
   as in 1996 or seven, with light worked out for each pixel. Rain, snow, lightning,
-  stars, lamps and moving textures are there; enemies that fight back, the cockpit and
-  sound are not. `-DOHB_STANDALONE=ON`, or `tools/build_windows.py --standalone`.
+  stars, lamps and moving textures are there; objectives, the cockpit and
+  sound are not yet. `-DOHB_STANDALONE=ON`, or `tools/build_windows.py --standalone`.
 - **[Weapons](docs/standalone.md#the-battle)** in our own program: all of the original's, with what
   they do to what they hit, its explosions, sparks and smoke, targets for the missiles, turbo,
   cloak, shield, hull and energy, a small display, and four levels of difficulty. What shines
   lights up what is near.
+- **[Enemies](docs/things.md)** in our own program that do what they did: fighters, guns, mines, what
+  lies in wait, what comes through the caves, what drives along the roads: all 26 kinds of the 23 missions.
 - **Texture packs** in our own program, the same as in the recompiled game: `hd` by
   itself if it is there, or **Settings > Picture > Textures**.
 - **Ground, caves and boxes that move** in our own program: waves, lifts, gates. Doors and
@@ -101,6 +103,10 @@ All notable changes to this project are documented here. The format follows
   older logs; their picture hashes still hold.
 
 ### Fixed
+- **The swarm finds its way in later missions.** The original means to clear its map of the caves
+  for each level, and clears another one twice instead, so that from the second mission on in one sitting
+  what comes through the caves went by a map of all the levels before, and got stuck
+  ([repairs](docs/replacements.md#repairs)).
 - **A disc's music goes on.** Each mission's track was played once, and then it was
   quiet: the game asks Windows for a notice at the end of it, with its window's
   handle cut to 16 bits, and the notice went nowhere. The music's volume works for

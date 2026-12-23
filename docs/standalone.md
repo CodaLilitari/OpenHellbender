@@ -3,8 +3,8 @@
 `openhellbender` flies through the worlds of Hellbender without `HELLBEND.EXE`: it reads
 your copy's files and does the rest itself, on the graphics card. It is the [fourth phase
 of the plan](roadmap.md#phase-4-standalone-started), and it has reached the first of its milestones and
-is on the way to the second: all 23 worlds are there to fly through and to shoot in, and nobody there
-shoots back yet. To play the game, take the recompiled one ([usage.md](usage.md)).
+is on the way to the second: all 23 worlds are there to fly through and to fight in, but there is nothing to
+win in them yet. To play the game, take the recompiled one ([usage.md](usage.md)).
 
 <table>
 <tr>
@@ -13,8 +13,7 @@ shoots back yet. To play the game, take the recompiled one ([usage.md](usage.md)
 </tr>
 </table>
 
-The start of mission 14, in 1996 and here. The two specks are fighters, who do not fly in our program
-yet; the base was always there, in the fog.
+The start of mission 14, in 1996 and here. The base was always there, in the fog.
 
 <img src="screenshots/own-hoth.jpg" alt="The player's ship from behind, over the black and blue towers of a city in the snow: an explosion on a roof ahead, pieces flying off it, and the next rocket on its way. In the corners are the ship's hull, shield and energy, and what is left of its rockets" width="100%">
 
@@ -33,6 +32,10 @@ taken](screenshots/README.md#openhellbenders-own-program))
   original's pictures, pieces and sparks, and lights up what is near. Doors and switches open to a shot. The
   turbo, the cloak, the energy that goes to the weapons or the shield (`,` and `.`), the missiles'
   next target (`V`).
+- **Who is against him does what he did**: fighters attack, break away when he gets behind them, and fall burning
+  out of the sky; guns turn to where he will be; others lie in wait, lay mines in his way, ram him, come
+  through the caves in a swarm, drive about on their roads. All [26 kinds](things.md) of the 23 missions, but the
+  guardians.
 - **The ship can be lost**: when its hull is gone it falls, or is gone at once, and three seconds
   later there is another where the mission begins. Four levels of difficulty, in **New game**.
 - **Keys, mouse and controller**, as in the recompiled game: the arrows, `X` and `Z` for the
@@ -43,9 +46,8 @@ taken](screenshots/README.md#openhellbenders-own-program))
 - **[Texture packs](textures.md)**, the recompiled game's: `hd` is on by itself if it is there. The level
   begins with the game's textures, and the pack's take their places as they are read.
 
-**Missing**, in the order it is likely to come: what the things of a mission do, so that they move
-and shoot; what one picks up; objectives, winning and losing; the cockpit (there is a small display of our own);
-sound; saves, films, multiplayer.
+**Missing**, in the order it is likely to come: what one picks up; objectives, guardians, winning and losing; the
+cockpit (there is a small display of our own); sound; saves, films, multiplayer.
 
 ## Build and run
 
@@ -93,9 +95,9 @@ and `src/standalone` flies with the same file.
 | | |
 | --- | --- |
 | `engine/data` | the files: `.POD`, `.LVL`, heights, palettes, textures, models, what stands where, objectives |
-| `engine/world` | a level as it is flown through: heights, [collisions](#what-stops-the-ship), faces for the card, lamps, animations, weather |
+| `engine/world` | a level as it is flown through: heights, caves, [collisions](#what-stops-the-ship), faces for the card, lamps, animations, weather |
 | `engine/flight` | the ship's flight, and the view from it |
-| `engine/battle` | [what is shot, and what becomes of it](#the-battle) |
+| `engine/battle` | [what is shot, what becomes of it](#the-battle), and [what the things do](#the-things) |
 | `engine/ui` | the menus, and the display in flight |
 | `standalone/draw.c`, `pictures.c` | the picture, through SDL3's GPU interface (`shaders/`, SPIR-V), and its textures |
 | `standalone/show.c` | what is in the picture besides the world: the ship, the things, shots, explosions |
@@ -144,15 +146,25 @@ recompiled game ([how that is compared](replacements.md#the-battle)). What it ca
 of a host: a number by chance, a sound, a light, what is in a shot's way.
 
 `scene.c` is the host for our own program. It has the memory for the lists, makes the level's things out of
-its files, says which of them are near (80 units, as in 1996: what is farther stands still and cannot be
-hit), and keeps a list of what was heard and lit in a step. A step goes in the original's order: the ship,
-the ground that moves, the weapons' keys, bolts, explosions, missiles, pieces, then who is near, sparks,
-smoke, mines.
+its files, and keeps a list of what was heard and lit in a step. A step goes in the original's order: the ship,
+the ground that moves, what is in sight, the weapons' keys, bolts, explosions, missiles, pieces, then the things,
+sparks, smoke, mines.
 
 **Drawn** they are the original's too: `blast1.raw` to `blast16.raw` in the air, `bigex1.raw` to `bigex16.raw`
 standing on the ground, sparks in two of the palette's ramps, a missile's smoke with `puff4.raw`, all from
 `STARTUP.POD`, or from a texture pack. The original's light of a shot is one lamp more for a frame. Ours is
 a list of up to 16 for each picture, the nearest, and each pixel adds them up.
+
+### The things
+
+[things.md](things.md) has what each kind does. In the code, `doings.c` steps one of them (the original's
+`0x40BB00`) and has the small kinds; `gunners.c` is guns that turn, and shooting; `pilots.c` flying; `fighters.c`,
+`lurkers.c`, `swarm.c` and `walkers.c` what goes on in the minds of the rest. `world/caves.c` knows which caves are in sight, and
+through which one can fly.
+
+As in 1996 only those within 80 units do anything. Ours sees four times as far and more, so one that flies grows out
+of the distance within the last 8 of them, where the original had it come out of the fog. Buildings and guns are
+there from afar.
 
 ### Light
 
@@ -182,6 +194,9 @@ a list of the lamps that reach each cell, with the edge as soft as the original'
   They call the others ([replacements.md](replacements.md#the-battle)). The things' beginnings, 1,758 kinds and 7,542 things, against the
   original's memory in all levels: models' boxes and middles are the same to the bit, but for the 57 models
   of moving parts, which are within 1/600 of a unit. Without game files, CTest's `battle`.
+- **What the things do**: every call of `0x40BB00`, twice as well, in all 23 missions
+  ([replacements.md](replacements.md#the-things)). Which cells of the caves one can fly through, against the original's memory in
+  all levels: the same. Without game files, CTest's `things`.
 - **The pictures**, beside the original's from the same place, at the start of all 23
   missions and in a lit cave: see the [comparison](#beside-the-original).
 

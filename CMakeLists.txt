@@ -52,17 +52,19 @@ if(HELLBENDER_GEOMETRY_ONLY)
       target_compile_options(test_world PRIVATE -ffp-contract=off)
     endif()
     add_test(NAME world COMMAND test_world)
-    # A flight that shoots, in a made-up world too.
+    # A flight that shoots, and what the things of a mission do, in made-up worlds too.
     file(GLOB FLOWN src/engine/battle/*.c src/engine/flight/*.c src/engine/world/*.c)
-    add_executable(test_battle tools/test_battle.c ${FLOWN} src/engine/data/pod.c src/engine/data/lines.c src/engine/data/level.c
-      src/engine/data/terrain.c src/engine/data/art.c src/engine/data/things.c src/engine/data/model.c src/engine/data/objectives.c
-      src/engine/math/angle.c src/engine/math/projection.c src/engine/math/trig.c)
-    target_include_directories(test_battle PRIVATE src/engine/battle src/engine/data src/engine/flight src/engine/math src/engine/world)
-    if(UNIX)
-      target_link_libraries(test_battle PRIVATE m)
-      target_compile_options(test_battle PRIVATE -ffp-contract=off)
-    endif()
-    add_test(NAME battle COMMAND test_battle)
+    foreach(test IN ITEMS battle things)
+      add_executable(test_${test} tools/test_${test}.c ${FLOWN} src/engine/data/pod.c src/engine/data/lines.c src/engine/data/level.c
+        src/engine/data/terrain.c src/engine/data/art.c src/engine/data/things.c src/engine/data/model.c src/engine/data/objectives.c
+        src/engine/data/paths.c src/engine/math/angle.c src/engine/math/projection.c src/engine/math/trig.c)
+      target_include_directories(test_${test} PRIVATE src/engine/battle src/engine/data src/engine/flight src/engine/math src/engine/world)
+      if(UNIX)
+        target_link_libraries(test_${test} PRIVATE m)
+        target_compile_options(test_${test} PRIVATE -ffp-contract=off)
+      endif()
+      add_test(NAME ${test} COMMAND test_${test})
+    endforeach()
     if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
       add_executable(test_span_stream tools/test_span_stream.c)
       target_link_libraries(test_span_stream PRIVATE ohb_geometry)

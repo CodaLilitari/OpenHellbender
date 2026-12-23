@@ -16,7 +16,8 @@ it does, how to build it, how it is made, and what was checked.
   gives the shape of a function faster, and the truth decides where it is vague.
 - **The quickest check of a new piece** is [both, one after the
   other](replacements.md#both-one-after-the-other): `tools/test_both.py`, which takes any replacement as it is.
-- **Tests without the game:** CTest's `world` and `battle` (`tools/test_world.c`, `test_battle.c`).
+- **Tests without the game:** CTest's `world`, `battle` and `things` (`tools/test_world.c`, `test_battle.c`,
+  `test_things.c`).
   **With it:** `tools/test_flight.c` (the ship at random through every world, shooting),
   `test_world_data.py` (the readers against the original's memory), `test_traces.py` and
   `test_quakes.py` (collisions, and ground that moves, against the original's code, on a build with
@@ -31,12 +32,11 @@ it does, how to build it, how it is made, and what was checked.
 In this order, which is [Andrei's](roadmap.md):
 
 1. **[Mission 1 from start to finish](roadmap.md#phase-4-standalone-started)**. The weapons are there
-   ([how](standalone.md#the-battle)). Next is what the things do: `0x406650` steps them, those near
-   go through `0x40BB00`, which chooses a kind's function, and then `0x40B1C0`. The things of
-   mission 1 are of nine kinds: 0, 9, 10, 17, 47, 53, 58, 59 and 60; all 23 missions have 24 kinds that
-   do something, 73 functions of 42 KB with what they share. Then what one picks up (`DATA\*.PUP`,
-   `0x426540`, `0x426CF0`), objectives, the cockpit, sound. `engine/battle/scene.c` has the places where
-   these belong, empty so far: `leave`, `aim_left`, `say`.
+   ([how](standalone.md#the-battle)), and what the things do ([things.md](things.md)). Next is what one picks
+   up (`DATA\*.PUP`: `0x426540` reads it, `0x426CF0` steps, `0x426760` gives, `0x426F80` leaves something), then the
+   objectives (`0x471DF0` steps the present one, `0x4719D0` ends it; `0x5125C8` won, `0x512720` failed) with the
+   guardians, who are there only for theirs, then the cockpit and sound. `engine/battle/scene.c` has the places
+   where these belong, empty so far: `leave`, `aim_left`, `say`.
 2. **Play both on Andrei's PC**, with him there. `Build OpenHellbender 64-bit.cmd` in his
    game folder updates both checkouts, builds the recompiled game, and flies the three
    scripts, and the third twice more on the card, all hidden. Look at: the start and
