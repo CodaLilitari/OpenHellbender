@@ -92,11 +92,12 @@ are in the place of the Windows 95 windows:
   the replays on a PC, on its graphics card too, and is still to be played
   there, so the 32-bit program is still there beside it.
 - **Phase 4, [OpenHellbender's own program](docs/standalone.md), has begun:** it reads
-  your copy's files and needs no `HELLBEND.EXE`. All 23 worlds are there to fly
-  through and to fight in, with the original's flight, collisions, weapons and
-  [enemies](docs/things.md) and its own drawing, on Linux and Windows, and one sees [four
-  times as far](docs/standalone.md). Next is [mission 1 from start to
-  finish](docs/roadmap.md#phase-4-standalone-started).
+  your copy's files and needs no `HELLBEND.EXE`. All 23 missions are there to fly
+  and to win, with the original's flight, collisions, weapons,
+  [enemies](docs/things.md) and [objectives](docs/objectives.md) and its own drawing, on Linux
+  and Windows, and one sees [four times as far](docs/standalone.md). Next are its sound
+  and its cockpit, and with them [mission 1 is
+  whole](docs/roadmap.md#phase-4-standalone-started).
 - **Upstream:** fixes the faithful recomp needs also go to
   [sp00nznet/hellbender](https://github.com/sp00nznet/hellbender) and
   [sp00nznet/pcrecomp](https://github.com/sp00nznet/pcrecomp) as pull requests.

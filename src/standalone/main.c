@@ -13,6 +13,7 @@
  *   --tall 0.75          how far the picture's upper edge is from the middle, 1 ahead
  *   --run SECONDS        first fly so long, in steps of a 60th of a second
  *   --hold NAME@MS:MS    with this control held from then on, for so long
+ *   --start X,Y,Z,HEADING --objective 5      from there, and as if what comes before it were done
  *   --view ship|behind   seen from there
  *   --sight 4 --antialias 4 --textures hd    for this run, not the settings'; a pack's name or
  *                                            folder, or smooth for the game's own
@@ -34,7 +35,7 @@ static const int32_t STEP = 0x10000 / STEPS;
 
 typedef struct {
     const char *game, *level, *shot, *textures;
-    int    w, h, elsewhere, antialias, view, difficulty, display, placed;
+    int    w, h, elsewhere, antialias, view, difficulty, display, placed, objective;
     float  sight, tall, run, at[3], look[3], start[4];
     struct { int control; float from, to; } hold[HOLDS];
     int    holds;
@@ -129,6 +130,7 @@ static int options(Args *a, int argc, char **argv) {
         else if (IS("--view")) a->view = !strcmp(s, "behind") ? OHB_FROM_BEHIND : OHB_FROM_SHIP;
         else if (IS("--difficulty")) a->difficulty = SDL_atoi(s), ok = a->difficulty >= 0 && a->difficulty <= 3;
         else if (IS("--start")) ok = a->placed = numbers(s, a->start, 4);
+        else if (IS("--objective")) a->objective = SDL_atoi(s);
         else if (IS("--at")) ok = a->elsewhere = numbers(s, a->at, 3);
         else if (IS("--look")) ok = numbers(s, a->look, 3);
         else ok = 0;
@@ -163,8 +165,11 @@ static int take_off(App *a, const char *level, const OhbArms *arms) {   /* arms:
         const int32_t at[3] = { (int32_t)(a->args.start[0] * 65536.0f), (int32_t)(a->args.start[1] * 65536.0f), (int32_t)(a->args.start[2] * 65536.0f) };
         const int32_t angle[3] = { 0, 0, (int32_t)(a->args.start[3] * 65536.0f / 360.0f) & 0xFFFF };
         ohb_ship_place(&a->flight.ship, at, angle);
-        a->flight.last = a->flight.ship;
+        a->flight.last = a->flight.ship, a->args.placed = 0;
     }
+    OhbBattle *b = &a->scene.battle;                     /* as if he had done all that comes before it */
+    for (int i = 0; i < b->goals && b->now < a->args.objective; i++) b->host.begins(b->host.who, b->now), ohb_goal_done(b);
+    a->args.objective = 0;
     ohb_shown_begin(&a->shown, &a->world);
     for (int i = 0; i < OHB_LEVELS; i++) if (!SDL_strcasecmp(a->host.campaign.level[i].level, level)) a->host.mission = i;
     if (ohb_draw_level(a->draw, &a->world)) return 1;
@@ -319,7 +324,12 @@ static void do_as_chosen(App *a) {
         break;
     case OHB_DO_RETRY: case OHB_DO_NEXT: {               /* again with what a new pilot has, as in 1996; and on with what is left */
         const int next = a->host.mission + (what == OHB_DO_NEXT);
-        if (a->host.mission >= 0 && next < OHB_LEVELS && take_off(a, a->host.campaign.level[next].level, what == OHB_DO_NEXT ? &a->scene.battle.arms : NULL)) fly_on(a);
+        const OhbBattle *b = &a->scene.battle;
+        const int32_t parts = b->goal[b->now].aim == OHB_DESTROY_ONE ? b->arms.parts : 0;   /* the super weapon's stay then (0x426F60) */
+        if (a->host.mission >= 0 && next < OHB_LEVELS && take_off(a, a->host.campaign.level[next].level, what == OHB_DO_NEXT ? &b->arms : NULL)) {
+            if (what == OHB_DO_RETRY) a->scene.battle.arms.parts = parts;
+            fly_on(a);
+        }
         else land(a), open_menu(a, OHB_MENU_TITLE);
         break;
     }

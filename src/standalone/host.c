@@ -142,7 +142,7 @@ static int objective(void *ctx, int n, OhbObjective *out) {
     for (int i = 0; b && i < b->goals; i++) {
         const OhbGoal *g = &b->goal[i];
         if (g->aim == OHB_START || g->aim == OHB_SYNC || g->aim == OHB_LAST || g->aim == OHB_BEACON || (g->optional && g->done) || n--) continue;
-        SDL_strlcpy(out->text, g->text, sizeof out->text), out->done = g->done, out->current = i == b->now;
+        SDL_strlcpy(out->text, g->text, sizeof out->text), out->done = g->done || (b->won && i == b->now), out->current = i == b->now;
         return 1;
     }
     return 0;

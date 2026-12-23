@@ -148,6 +148,11 @@ At 24 seconds the ship stands on its pad, and the throttle opens at 25. Exit cod
 | `0x492940` | Whether it has him ahead of it | [thing_sees](../src/replace/00492940_thing_sees.c) | [Things checks](#the-things) |
 | `0x4944C0` | It flies toward a place, or away from it, as a ship does | [thing_steers](../src/replace/004944C0_thing_steers.c) | [Things checks](#the-things) |
 | `0x495DE0` | The mines that some of them lay in his way, once a frame | [laid_step](../src/replace/00495DE0_laid_step.c) | [Things checks](#the-things) |
+| `0x426CF0` | What one can pick up, once a frame, and what it gives | [gifts_step](../src/replace/00426CF0_gifts_step.c) | [Objectives' checks](#objectives-and-pickups) |
+| `0x426F80` | Something to pick up is left there | [gift_left](../src/replace/00426F80_gift_left.c) | [Objectives' checks](#objectives-and-pickups) |
+| `0x471770` | The next objective that is not done | [goal_next](../src/replace/00471770_goal_next.c) | [Objectives' checks](#objectives-and-pickups) |
+| `0x471BA0` | The one before | [goal_previous](../src/replace/00471BA0_goal_previous.c) | [Objectives' checks](#objectives-and-pickups) |
+| `0x471DF0` | Whether what there is to do is done, once a frame | [goals_step](../src/replace/00471DF0_goals_step.c) | [Objectives' checks](#objectives-and-pickups), [menus](#menu-hooks) |
 | `0x4967B0` | A fighter | [thing_fighter](../src/replace/004967B0_thing_fighter.c) | [Things checks](#the-things) |
 | `0x4976D0` | What waits at its place for him | [thing_lurks](../src/replace/004976D0_thing_lurks.c) | [Things checks](#the-things) |
 | `0x497BE0` | The same in the caves | [thing_lurks_low](../src/replace/00497BE0_thing_lurks_low.c) | [Things checks](#the-things) |
@@ -250,6 +255,18 @@ Ours is not what the original does in two places, where it takes numbers from it
 
 **Checked:** @@@
 
+### Objectives and pickups
+
+[objectives.md](objectives.md) has what they are. `src/engine/battle/goals.c` and `gifts.c` do it. Four parts of `0x471DF0` stay
+the original's: a guardian with helpers, a gate that throws one somewhere else, multiplayer's, and
+the typed word that takes one to what there is to do. No mission has the first two.
+
+When something is done, the original goes on for the rest of that frame with a place that it has not written: it is what
+the stack has left there. It comes to the direction and the distance on the display, which are right again in the next
+frame. Ours takes the place of what was done, and the comparison puts that place there for the original.
+
+**Checked:** !!!
+
 ## Repairs
 
 A repair is written like a replacement, but it changes what the original does, where that is plainly a mistake and the game's play stays what it was meant to be. It has to say what it changes; `OHB_LIFTED` brings the original's way back.
@@ -289,7 +306,7 @@ Shared widescreen configuration and host/guest state live in [`widescreen.h`](..
 | Address | Name | Hook | What it is for |
 | --- | --- | --- | --- |
 | `0x454B40` | `title_command`: a pass of the title's loop | [`00454B40_title_command.c`](../src/replace/00454B40_title_command.c) | the title's menu is open here; a choice becomes the command the game looks for, `[app + 0x128]` |
-| `0x471DF0` | `objectives_update`: a frame's last step, once it has been shown | [`00471DF0_objectives_update.c`](../src/replace/00471DF0_objectives_update.c) | a paused flight stands still here, between two frames. A flight that is left ends as a demo does, by Escape without the question |
+| `0x471DF0` | `objectives_update`: a frame's last step, once it has been shown | [`00471DF0_goals_step.c`](../src/replace/00471DF0_goals_step.c), a [replacement](#objectives-and-pickups) too | a paused flight stands still here, between two frames. A flight that is left ends as a demo does, by Escape without the question |
 | `0x483210` | `campaign_fly`: one mission after another | [`00483210_campaign_fly.c`](../src/replace/00483210_campaign_fly.c) | a new game begins at any mission; and the menus hear when a campaign is over |
 | `0x49A2E0` | `retry_ask`: Retry Mission (Y/N) | [`0049A2E0_retry_ask.c`](../src/replace/0049A2E0_retry_ask.c) | asked in the menus instead |
 | `0x46F160` | `clock_read`: the game's clock | [`0046F160_clock_read.c`](../src/replace/0046F160_clock_read.c) | the time a flight has stood still does not count, so it goes on from where it was |

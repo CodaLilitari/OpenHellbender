@@ -32,11 +32,11 @@ it does, how to build it, how it is made, and what was checked.
 In this order, which is [Andrei's](roadmap.md):
 
 1. **[Mission 1 from start to finish](roadmap.md#phase-4-standalone-started)**. The weapons are there
-   ([how](standalone.md#the-battle)), and what the things do ([things.md](things.md)). Next is what one picks
-   up (`DATA\*.PUP`: `0x426540` reads it, `0x426CF0` steps, `0x426760` gives, `0x426F80` leaves something), then the
-   objectives (`0x471DF0` steps the present one, `0x4719D0` ends it; `0x5125C8` won, `0x512720` failed) with the
-   guardians, who are there only for theirs, then the cockpit and sound. `engine/battle/scene.c` has the places
-   where these belong, empty so far: `leave`, `aim_left`, `say`.
+   ([how](standalone.md#the-battle)), what the things do ([things.md](things.md)), and what there is to do and to pick up
+   ([objectives.md](objectives.md)). Next is sound: `0x41F0B0(name, how it is heard, place)` and `0x41F030(name)` play one, with
+   channels of 96 bytes at `0x655240`; E.V.E.'s sentences are the table at `0x505C20`, 36 bytes each (`0x454730` says one,
+   `0x454460` puts it together, `0x454880` finds the one made of a file alone); music is `0x451840` and `0x451CF0`, or the CD (`0x44B4F0`).
+   `engine/battle/scene.c` has the places where these belong, so far only noted: `sound`, `say`, `say_of`, `show`, `music`. Then the cockpit.
 2. **Play both on Andrei's PC**, with him there. `Build OpenHellbender 64-bit.cmd` in his
    game folder updates both checkouts, builds the recompiled game, and flies the three
    scripts, and the third twice more on the card, all hidden. Look at: the start and

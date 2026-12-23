@@ -596,38 +596,52 @@ static void mission_part(const OhbMission *w, char *out, size_t n) {
     if (w->parts > 1) snprintf(out, n, "%s, mission %d of %d", w->name, w->part, w->parts);
     else snprintf(out, n, "%s", w->name);
 }
-static void draw_mission(OhbMenu *m, const Page *p, OhbBox b) {   /* beside the pause, and a lost ship */
+/* Which of n lines there is room for, with the one he is at among them and the next: from *first to before the answer. What is left out
+ * at either end takes up a line itself. */
+static int in_view(const float *high, int n, int now, float room, float line, int *first) {
+    const int wanted = now + 1 < n ? now + 1 : now;
+    int last;
+    for (*first = 0;; ++*first) {
+        float left = room - (*first ? line : 0);
+        for (last = *first; last < n && high[last] + (last + 1 < n ? line : 0) <= left; last++) left -= high[last];
+        if (last > wanted || *first >= now) return last;
+    }
+}
+static void draw_mission(OhbMenu *m, const Page *p, OhbBox b) {   /* beside the pause, and a mission that is over */
     const OhbCanvas *c = p->c;
     const OhbMenuHost *h = m->host;
     OhbMission w;
     OhbObjective o;
-    float u = p->u, x = b.x + 22 * u, wide = b.w - 44 * u, end = b.y + b.h;
+    float u = p->u, x = b.x + 22 * u, wide = b.w - 44 * u, y = b.y + 102 * u, high[64], used = 0;
     char line[96];
-    int now = h->now(h->ctx);
-    if (now < 0 || !h->mission(h->ctx, now, &w)) return;
+    int mission = h->now(h->ctx), n = 0, now = 0, first, last, done = 1;
+    if (mission < 0 || !h->mission(h->ctx, mission, &w)) return;
     mission_part(&w, line, sizeof line);
-    for (int draw = 0; draw < 2; draw++) {
-        float y = b.y + 40 * u;
-        if (draw) {
-            ohb_panel(c, b, u, 0.82f);
-            ohb_text(c, OHB_FONT_SIGN, 20 * u, x, y, OHB_COPPER, w.planet);
-            ohb_text(c, OHB_FONT_TEXT, 17 * u, x, y + 25 * u, ohb_mix(OHB_FAINT, OHB_BONE, 0.55f), line);
-        }
-        y += 62 * u;
-        for (int i = 0; h->objective(h->ctx, i, &o); i++) {
-            OhbColor color = o.done ? OHB_FAINT : o.current ? OHB_LIT : OHB_BONE;
-            int lines = ohb_wrap(c, OHB_FONT_TEXT, 16 * u, x + 24 * u, y, wide - 24 * u, 20 * u, color, o.text, -1, 3, 0);
-            if (y + (float)(lines - 1) * 20 * u > end - 20 * u) break;
-            if (draw) {
-                if (o.current && !o.done) ohb_rect(c, b.x, y - 14 * u, 4 * u, 20 * u, OHB_EMBER_HOT);
-                if (o.done) ohb_tick(c, x, y - 5 * u, 13 * u, OHB_PHOSPHOR);
-                else ohb_rect(c, x + 4 * u, y - 8 * u, 5 * u, 5 * u, ohb_fade(color, 0.8f));
-                ohb_wrap(c, OHB_FONT_TEXT, 16 * u, x + 24 * u, y, wide - 24 * u, 20 * u, color, o.text, -1, 3, 1);
-            }
-            y += ((float)lines * 20 + 9) * u;
-        }
-        if (!draw && y < end) b.h = y - b.y;
+    for (; n < 64 && h->objective(h->ctx, n, &o); n++) {
+        if (o.current) now = n;
+        high[n] = ((float)ohb_wrap(c, OHB_FONT_TEXT, 16 * u, 0, 0, wide - 24 * u, 20 * u, 0, o.text, -1, 3, 0) * 20 + 9) * u;
     }
+    last = in_view(high, n, now, b.h - 93 * u, 29 * u, &first);
+    for (int i = first; i < last; i++) used += high[i];
+    used += 102 * u + ((first > 0) + (last < n)) * 29 * u;
+    if (used < b.h) b.h = used;
+    ohb_panel(c, b, u, 0.82f);
+    ohb_text(c, OHB_FONT_SIGN, 20 * u, x, b.y + 40 * u, OHB_COPPER, w.planet);
+    ohb_text(c, OHB_FONT_TEXT, 17 * u, x, b.y + 65 * u, ohb_mix(OHB_FAINT, OHB_BONE, 0.55f), line);
+    for (int i = 0; i < first; i++) done = done && h->objective(h->ctx, i, &o) && o.done;
+    if (first) {
+        snprintf(line, sizeof line, !done ? "%d more before these" : first > 1 ? "The first %d are done." : "The first is done.", first);
+        if (done) ohb_tick(c, x, y - 5 * u, 13 * u, OHB_PHOSPHOR);
+        ohb_text(c, OHB_FONT_TEXT, 16 * u, x + 24 * u, y, OHB_FAINT, line), y += 29 * u;
+    }
+    for (int i = first; i < last && h->objective(h->ctx, i, &o); y += high[i++]) {
+        OhbColor color = o.done ? OHB_FAINT : o.current ? OHB_LIT : OHB_BONE;
+        if (o.current && !o.done) ohb_rect(c, b.x, y - 14 * u, 4 * u, 20 * u, OHB_EMBER_HOT);
+        if (o.done) ohb_tick(c, x, y - 5 * u, 13 * u, OHB_PHOSPHOR);
+        else ohb_rect(c, x + 4 * u, y - 8 * u, 5 * u, 5 * u, ohb_fade(color, 0.8f));
+        ohb_wrap(c, OHB_FONT_TEXT, 16 * u, x + 24 * u, y, wide - 24 * u, 20 * u, color, o.text, -1, 3, 1);
+    }
+    if (last < n) snprintf(line, sizeof line, "%d more after these", n - last), ohb_text(c, OHB_FONT_TEXT, 16 * u, x + 24 * u, y, OHB_FAINT, line);
 }
 static void draw_briefing(OhbMenu *m, const Page *p, OhbBox b) {  /* beside a new game: the game's own words */
     const OhbCanvas *c = p->c;

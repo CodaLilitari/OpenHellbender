@@ -12,14 +12,17 @@ All notable changes to this project are documented here. The format follows
   and `STARTUP.POD`. The ship flies and stops as the original's does, to the last bit;
   the picture is its own, on the graphics card (Vulkan), at any size, four times as far
   as in 1996 or seven, with light worked out for each pixel. Rain, snow, lightning,
-  stars, lamps and moving textures are there; objectives, the cockpit and
-  sound are not yet. `-DOHB_STANDALONE=ON`, or `tools/build_windows.py --standalone`.
+  stars, lamps and moving textures are there; the cockpit and sound are not yet. `-DOHB_STANDALONE=ON`, or `tools/build_windows.py --standalone`.
 - **[Weapons](docs/standalone.md#the-battle)** in our own program: all of the original's, with what
   they do to what they hit, its explosions, sparks and smoke, targets for the missiles, turbo,
   cloak, shield, hull and energy, a small display, and four levels of difficulty. What shines
   lights up what is near.
 - **[Enemies](docs/things.md)** in our own program that do what they did: fighters, guns, mines, what
   lies in wait, what comes through the caves, what drives along the roads: all 26 kinds of the 23 missions.
+- **[Something to do](docs/objectives.md)** in our own program: the objectives of all 23 missions, with an arrow
+  to the present one, checkpoints, tunnels, escorts, guardians, beacons and a jump zone at the end; what is destroyed leaves
+  weapons, repairs and energy to pick up; and a mission is won, failed or lost, with a menu that goes on to the
+  next one or tries again.
 - **Texture packs** in our own program, the same as in the recompiled game: `hd` by
   itself if it is there, or **Settings > Picture > Textures**.
 - **Ground, caves and boxes that move** in our own program: waves, lifts, gates. Doors and
