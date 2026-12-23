@@ -99,7 +99,8 @@ beside either. The card needs Vulkan. What is set in the menus stays in
 what is held, in milliseconds (the names are `engine/data/controls.c`'s: `faster`, `left`,
 `fire`, `viper`). `--start X,Y,Z,HEADING` begins the flight somewhere else, `--objective 5` as if
 what comes before that one in the list were done, `--difficulty 0` to `3`
-is this flight's, `--display` draws the display too, and `--wav FILE.wav` writes what one would hear. `--film NAME` is a film instead, and `--scene arrives` or `leaves` one of the [scenes](films.md#the-scenes). `--view cockpit`, `ship` (the same place without it) or `behind`; `--map 32` opens the map, so many cells wide; `--at X,Y,Z --look
+is this flight's, `--display` draws the display too, and `--wav FILE.wav` writes what one would hear. `--frames FILE` writes a picture for each 30th
+of a second, 32 bits a pixel, one after the other, to make a film of it (`ffmpeg -f rawvideo -pix_fmt bgra -video_size 1280x720 -framerate 30 -i FILE -i FILE.wav`). `--film NAME` is a film instead, and `--scene arrives` or `leaves` one of the [scenes](films.md#the-scenes). `--view cockpit`, `ship` (the same place without it) or `behind`; `--map 32` opens the map, so many cells wide; `--at X,Y,Z --look
 PITCH,BANK,HEADING --tall 0.75` takes the picture from anywhere else. On a machine without a
 screen, `SDL_VIDEODRIVER=offscreen`.
 

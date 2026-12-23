@@ -17,6 +17,7 @@
  *   --view cockpit|ship|behind   seen from there; the ship is the same place without the cockpit
  *   --map 32             the map too, so many cells of it
  *   --wav FILE.wav       what one hears of it
+ *   --frames FILE        a picture for each 30th of a second of it, BGRA, one after the other
  *   --film morbos1       this one, and no flight
  *   --scene arrives|leaves   how the game flies there or away by itself, and --run so much of it
  *   --sight 4 --antialias 4 --textures hd    for this run, not the settings'; a pack's name or
@@ -45,7 +46,7 @@ static const int32_t STEP = 0x10000 / STEPS;
 enum { THEN_FLY = -1 };
 
 typedef struct {
-    const char *game, *level, *shot, *textures, *wav, *film;
+    const char *game, *level, *shot, *textures, *wav, *film, *frames;
     int    w, h, elsewhere, antialias, view, instruments, difficulty, display, placed, objective, map, scene;
     float  sight, tall, run, at[3], look[3], start[4];
     struct { int control; float from, to; } hold[HOLDS];
@@ -146,6 +147,7 @@ static int options(Args *a, int argc, char **argv) {
         else if (IS("--shot")) a->shot = s;
         else if (IS("--wav")) a->wav = s;
         else if (IS("--film")) a->film = s;
+        else if (IS("--frames")) a->frames = s;
         else if (IS("--scene")) a->scene = !strcmp(s, "leaves") ? OHB_LEAVES : OHB_ARRIVES;
         else if (IS("--size")) ok = SDL_sscanf(s, "%dx%d", &a->w, &a->h) == 2 && a->w >= 64 && a->h >= 64 && a->w <= 16384 && a->h <= 16384;
         else if (IS("--sight")) a->sight = (float)SDL_atof(s);
@@ -347,8 +349,28 @@ static int film_alone(App *a) {
     ohb_films_end(&a->films), SDL_DestroyRenderer(r), SDL_DestroySurface(s);
     return !ok;
 }
+/* What there is to see now, with the display if that was asked for. */
+typedef struct { SDL_Surface *page; SDL_Renderer *over; SDL_IOStream *frames; } Sheet;
+static int still(App *a, Sheet *p) {
+    const Args *g = &a->args;
+    if (!p->page && (p->page = SDL_CreateSurface(g->w, g->h, SDL_PIXELFORMAT_ARGB8888)) && g->display) p->over = SDL_CreateSoftwareRenderer(p->page);
+    SDL_Surface *s = p->page && picture(a, 1.0f, g->w, g->h) ? ohb_draw_read(a->draw) : NULL;
+    const int ok = s && SDL_SetSurfaceBlendMode(s, SDL_BLENDMODE_NONE) && SDL_SetSurfaceClipRect(p->page, NULL) /* the display's last one */ &&
+                   SDL_BlitSurface(s, NULL, p->page, NULL);
+    const OhbCanvas *canvas = ok && p->over && !a->cinema.kind ? ui_sdl_begin(p->over, g->w, g->h) : NULL;
+    if (canvas) {
+        const OhbDisplay d = display(a, 1.0f, (float)g->w, (float)g->h);
+        ohb_display_draw(&d, canvas), ui_sdl_end(), SDL_RenderPresent(p->over);
+    }
+    SDL_DestroySurface(s);
+    return ok;
+}
+static void frame_now(App *a, Sheet *p, int step) {
+    if (p->frames && step % 2 == 0 && still(a, p)) SDL_WriteIO(p->frames, p->page->pixels, (size_t)p->page->pitch * (size_t)p->page->h);
+}
 static int without_window(App *a) {
     const Args *g = &a->args;
+    Sheet page = { NULL, NULL, g->frames ? SDL_IOFromFile(g->frames, "wb") : NULL };
     static const uint8_t turns[OHB_TURN_KEYS] = { OHB_LEFT, OHB_RIGHT, OHB_NOSE_DOWN, OHB_NOSE_UP, OHB_ROLL_LEFT, OHB_ROLL_RIGHT };
     if (g->film) return film_alone(a);
     if (!take_off(a, g->level ? g->level : a->host.campaign.level[0].level, NULL, NULL, 0)) return 1;
@@ -362,6 +384,7 @@ static int without_window(App *a) {
         for (; on && (float)n < g->run * STEPS; n++) {
             on = ohb_cinema_step(&a->cinema, &a->flight, STEP);
             if (g->scene == OHB_LEAVES) ohb_audio_step(a->audio, &a->flight); else ohb_audio_write(a->audio);
+            frame_now(a, &page, n);
         }
         SDL_Log("scene: %s after %.2f seconds", on ? "still on" : "over", (double)n / STEPS);
     } else for (; (float)n < g->run * STEPS; n++) {
@@ -372,28 +395,24 @@ static int without_window(App *a) {
         const OhbTriggers t = triggers(held, held & ~was, 0);
         was = held, a->flight.look = looks(held);
         const OhbEnd end = step(a, &c, &t);
+        frame_now(a, &page, n);
         if (ohb_audio_words(a->audio) != said && (said = ohb_audio_words(a->audio))) SDL_Log("step %d: E.V.E.: %s", n, said);
         if (end == OHB_FLIES_ON) continue;
         SDL_Log("step %d: %s", n, end == OHB_HAS_WON ? "won" : end == OHB_HAS_EJECTED ? "ejected" : end == OHB_HAS_FAILED ? "failed" : "lost");
         break;
     }
     if (n) say_where(&a->flight, n);
+    int ok = 1;
     if (g->shot) {
         ohb_draw_settle(a->draw);
         const Uint64 t = SDL_GetTicksNS();
-        SDL_Surface *s = picture(a, 1.0f, g->w, g->h) ? ohb_draw_read(a->draw) : NULL;
-        SDL_Log("picture: %.1f ms", (double)(SDL_GetTicksNS() - t) / 1e6);
-        SDL_Renderer *over = s && g->display ? SDL_CreateSoftwareRenderer(s) : NULL;
-        const OhbCanvas *canvas = over ? ui_sdl_begin(over, g->w, g->h) : NULL;
-        if (canvas) {
-            const OhbDisplay d = display(a, 1.0f, (float)g->w, (float)g->h);
-            ohb_display_draw(&d, canvas), ui_sdl_end(), SDL_RenderPresent(over);
-        }
-        if (over) ui_sdl_close(), SDL_DestroyRenderer(over);
-        if (!s || !SDL_SavePNG(s, g->shot)) { SDL_Log("no picture: %s", SDL_GetError()); return 1; }
-        SDL_DestroySurface(s);
+        ok = still(a, &page) && SDL_SavePNG(page.page, g->shot);
+        SDL_Log(ok ? "picture: %.1f ms" : "no picture", (double)(SDL_GetTicksNS() - t) / 1e6);
     }
-    return 0;
+    if (page.frames) SDL_CloseIO(page.frames);
+    if (page.over) ui_sdl_close(), SDL_DestroyRenderer(page.over);
+    SDL_DestroySurface(page.page);
+    return !ok;
 }
 
 /* ---- the menus */
