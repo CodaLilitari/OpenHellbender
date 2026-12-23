@@ -1,0 +1,21 @@
+# ohb_embed(SOURCES file symbol [file symbol ...]): each file as a C array,
+# const unsigned char SYMBOL[] and const unsigned SYMBOL_size, for the program
+# to carry. The C is made anew when a file changes; its name goes on SOURCES.
+function(ohb_embed sources)
+  set(made ${${sources}})
+  while(ARGN)
+    list(POP_FRONT ARGN file symbol)
+    set(from "${CMAKE_CURRENT_SOURCE_DIR}/${file}")
+    set(to "${CMAKE_CURRENT_BINARY_DIR}/embed/${symbol}.c")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${from}")
+    if(NOT EXISTS "${to}" OR "${from}" IS_NEWER_THAN "${to}")
+      file(SIZE "${from}" size)
+      file(READ "${from}" bytes HEX)
+      string(REGEX REPLACE "(................................)" "\\1\n" bytes "${bytes}")
+      string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," bytes "${bytes}")
+      file(WRITE "${to}" "/* ${file} */\nextern const unsigned char ${symbol}[];\nextern const unsigned ${symbol}_size;\nconst unsigned char ${symbol}[] = {\n${bytes}\n};\nconst unsigned ${symbol}_size = ${size};\n")
+    endif()
+    list(APPEND made "${to}")
+  endwhile()
+  set(${sources} ${made} PARENT_SCOPE)
+endfunction()

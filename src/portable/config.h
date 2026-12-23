@@ -6,6 +6,8 @@
 #ifndef OHB_CONFIG_H
 #define OHB_CONFIG_H
 
+#include "pad.h"
+
 typedef struct {
     int  width;         /* [display] resolution */
     int  height;
@@ -20,8 +22,11 @@ typedef struct {
     char textures[64];  /* game | smooth | a pack's folder in textures/. auto, till one is chosen: hd if it is there,
                          * else smooth */
     int  pad_enabled;   /* [pad] pad: 1 or 0 */
+    int  pad_invert;    /* [pad] invert: the stick forward is nose up */
+    int8_t pad_does[PAD_BUTTONS];   /* [pad] a=fire ...: pad.h's g_pad_does */
     int  mouse;         /* [hellbender] mouse: it flies the ship (pad.c) */
     int  mouse_look, mouse_invert, mouse_speed;
+    int  old_menus;     /* [hellbender] menus: new, or original for the game's own windows */
 } hb_config_t;
 
 int  hb_config_parse_res(const char *s, int *w_out, int *h_out);

@@ -19,9 +19,25 @@
 #include <unistd.h>
 
 #include "config.h"
+#include "controls.h"
 #include "os.h"
 
 static char g_ini_path[PATH_MAX];
+
+/* [pad]: what each button does, by controls.h's names, or none. */
+static const char *const k_buttons[PAD_BUTTONS] = {
+    "a", "b", "x", "y", "lb", "rb", "lt", "rt", "ls", "rs", "up", "down", "left", "right", "back"
+};
+const int8_t k_pad_usual[PAD_BUTTONS] = {
+    [PAD_A] = OHB_FIRE, [PAD_B] = OHB_NEXT_WEAPON, [PAD_X] = OHB_MISSILE_TARGET, [PAD_Y] = OHB_CLOAK,
+    [PAD_LB] = OHB_SLOWER, [PAD_RB] = OHB_FASTER, [PAD_LT] = OHB_AFTERBURNER, [PAD_RT] = OHB_FIRE,
+    [PAD_LS] = OHB_HEADLIGHT, [PAD_RS] = OHB_LOOK_BACK, [PAD_UP] = OHB_CHANGE_VIEW, [PAD_DOWN] = OHB_NEXT_OBJECTIVE,
+    [PAD_LEFT] = OHB_TO_SHIELDS, [PAD_RIGHT] = OHB_TO_WEAPONS, [PAD_BACK] = OHB_MAP,
+};
+static int button_named(const char *s) {
+    for (int b = 0; b < PAD_BUTTONS; b++) if (!strcasecmp(s, k_buttons[b])) return b;
+    return -1;
+}
 
 int hb_config_parse_res(const char *s, int *w_out, int *h_out) {
     if (!s || !w_out || !h_out) return 0;
@@ -69,6 +85,7 @@ void hb_config_defaults(hb_config_t *cfg) {
     cfg->antialias = 4;
     snprintf(cfg->textures, sizeof cfg->textures, "%s", "auto");
     cfg->pad_enabled = 1;
+    memcpy(cfg->pad_does, k_pad_usual, sizeof cfg->pad_does);
     cfg->mouse = 1;
     cfg->mouse_speed = 100;
 }
@@ -168,6 +185,13 @@ int hb_config_load(hb_config_t *cfg) {
         } else if (!strcasecmp(sec, "hellbender") && !strcasecmp(key, "mouse_speed")) {
             int v = atoi(val);
             if (v) cfg->mouse_speed = v < 25 ? 25 : v > 400 ? 400 : v;
+        } else if (!strcasecmp(sec, "hellbender") && !strcasecmp(key, "menus")) {
+            if (!strcasecmp(val, "new") || !strcasecmp(val, "original")) cfg->old_menus = !strcasecmp(val, "original");
+        } else if (!strcasecmp(sec, "pad") && !strcasecmp(key, "invert")) {
+            cfg->pad_invert = parse_bool(val, cfg->pad_invert);
+        } else if (!strcasecmp(sec, "pad") && button_named(key) >= 0) {
+            int does = ohb_control_named(val);
+            if (does >= 0 || !strcasecmp(val, "none")) cfg->pad_does[button_named(key)] = (int8_t)does;
         } else if (!strcasecmp(sec, "pad") || (!have_pad && !strcasecmp(sec, "hellbender"))) {
             if (!strcasecmp(key, "pad") || !strcasecmp(key, "enabled")) {
                 cfg->pad_enabled = parse_bool(val, cfg->pad_enabled);
@@ -210,10 +234,11 @@ static int is_ours(int section, const char *key) {
         { SEC_DISPLAY, "resolution" }, { SEC_DISPLAY, "scale" }, { SEC_DISPLAY, "bars" }, { SEC_DISPLAY, "fullscreen" },
         { SEC_DISPLAY, "view" }, { SEC_DISPLAY, "lines" }, { SEC_DISPLAY, "gpu" }, { SEC_DISPLAY, "antialias" },
         { SEC_DISPLAY, "textures" },
-        { SEC_PAD, "pad" }, { SEC_PAD, "enabled" },
+        { SEC_PAD, "pad" }, { SEC_PAD, "enabled" }, { SEC_PAD, "invert" },
         { SEC_HELLBENDER, "mouse" }, { SEC_HELLBENDER, "mouse_look" }, { SEC_HELLBENDER, "mouse_invert" },
-        { SEC_HELLBENDER, "mouse_speed" },
+        { SEC_HELLBENDER, "mouse_speed" }, { SEC_HELLBENDER, "menus" },
     };
+    if (section == SEC_PAD && button_named(key) >= 0) return 1;
     for (unsigned i = 0; i < sizeof ours / sizeof *ours; i++)
         if (ours[i].section == section && !strcasecmp(ours[i].key, key)) return 1;
     return 0;
@@ -228,11 +253,13 @@ static void write_section(FILE *f, int section, const hb_config_t *cfg) {
                 cfg->bars_blur ? "blur" : "black", cfg->fullscreen != 0,
                 cfg->view[0] ? cfg->view : "auto", lines, cfg->gpu != 0, cfg->antialias,
                 cfg->textures[0] ? cfg->textures : "auto");
-    } else if (section == SEC_PAD)
-        fprintf(f, "[pad]\npad=%d\n", cfg->pad_enabled != 0);
-    else
-        fprintf(f, "[hellbender]\nmouse=%d\nmouse_look=%d\nmouse_invert=%d\nmouse_speed=%d\n",
-                cfg->mouse != 0, cfg->mouse_look != 0, cfg->mouse_invert != 0, cfg->mouse_speed);
+    } else if (section == SEC_PAD) {
+        fprintf(f, "[pad]\npad=%d\ninvert=%d\n", cfg->pad_enabled != 0, cfg->pad_invert != 0);
+        for (int b = 0; b < PAD_BUTTONS; b++)
+            fprintf(f, "%s=%s\n", k_buttons[b], cfg->pad_does[b] >= 0 ? ohb_controls[cfg->pad_does[b]].name : "none");
+    } else
+        fprintf(f, "[hellbender]\nmouse=%d\nmouse_look=%d\nmouse_invert=%d\nmouse_speed=%d\nmenus=%s\n",
+                cfg->mouse != 0, cfg->mouse_look != 0, cfg->mouse_invert != 0, cfg->mouse_speed, cfg->old_menus ? "original" : "new");
 }
 
 static int update_ini(FILE *in, FILE *out, const hb_config_t *cfg) {

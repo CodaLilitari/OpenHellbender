@@ -97,7 +97,7 @@ if(NOT MSVC)
   include(cmake/sdl3.cmake)
   set(HLE ${PCRECOMP}/runtime/win32hle)
   # The toolkit's last change this host needs, found by a line it added.
-  file(STRINGS "${HLE}/win32hle.h" OHB_TOOLKIT REGEX "hle_d3d_texture_picture" LIMIT_COUNT 1)
+  file(STRINGS "${HLE}/win32hle.h" OHB_TOOLKIT REGEX "hle_screen_scan_code" LIMIT_COUNT 1)
   if(NOT OHB_TOOLKIT)
     message(FATAL_ERROR "the pcrecomp at ${PCRECOMP} is too old. Update it: git -C ${PCRECOMP} pull, on branch win32hle-d3d-dx3")
   endif()
@@ -117,14 +117,26 @@ if(NOT MSVC)
     src/portable/config.c
     src/portable/pad.c
     src/portable/filedlg.c
+    src/portable/settings.c
+    src/portable/menus.c
+    src/portable/ui_sdl.c
     src/engine/math/trig.c
+    src/engine/ui/ui.c
+    src/engine/ui/menu.c
+    src/engine/ui/emblem.c
+    src/engine/data/pod.c
+    src/engine/data/campaign.c
+    src/engine/data/controls.c
   )
+  # The menus' typefaces (assets/fonts, NOTICE), in the program.
+  include(cmake/embed.cmake)
+  ohb_embed(HOST_SOURCES assets/fonts/Michroma-Regular.ttf ohb_font_sign assets/fonts/Barlow-Medium.ttf ohb_font_text)
   set(WRITTEN_SOURCES ${HOST_SOURCES} ${HLE_SOURCES} ${CDDA}/cdda.c ${REPLACE_SOURCES})   # by hand, not lifted
   add_executable(hellbender)
   # The FPU's angles are the project's own (src/engine/math/trig.h), so that
   # every C library gives the game the same.
   pcrecomp_gen_sources(hellbender OPTIONS -DOHB_TRIG_LIFTED -include "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/math/trig.h")
-  target_include_directories(hellbender PRIVATE src/portable src/replace src/recomp/gen ${HLE} ${CDDA} ${PCRECOMP}/runtime/recomp32)
+  target_include_directories(hellbender PRIVATE src/portable src/replace src/engine/ui src/engine/data src/recomp/gen ${HLE} ${CDDA} ${PCRECOMP}/runtime/recomp32)
   target_compile_definitions(hellbender PRIVATE RECOMP_RETADDR=0u ${GUEST_MEMORY} RECOMP_LOCAL_REGS HLE_SDL3 OHB_AGENT)
   option(HELLBENDER_TEST_POLYGONS "Instrument command 37 for the local polygon comparison" OFF)
   if(HELLBENDER_TEST_POLYGONS)
