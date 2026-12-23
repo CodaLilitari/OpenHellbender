@@ -270,19 +270,36 @@ static void key_down(const SDL_KeyboardEvent *k) {
         else if (settings_key_usable(scan)) ohb_menu_bind(&g_menu, scan, -1);
         return;
     }
+    if (k->scancode == SDL_SCANCODE_F4) {                /* as in flight, where it is the game's own key for this */
+        int full;
+        hle_screen_settings(NULL, &full);
+        if (!k->repeat) hle_screen_fullscreen(!full);
+        return;
+    }
     if (k->scancode == SDL_SCANCODE_F10) {
         if (k->repeat) return;
         if (g_menu.kind == OHB_MENU_SETTINGS) ohb_menu_key(&g_menu, OHB_KEY_LEAVE, OHB_WITH_KEYS);
         else if (ohb_menu_page(&g_menu) < 0) ohb_menu_go(&g_menu, OHB_DO_NOTHING);
         return;
     }
-    if (g_title && !ohb_menu_typing(&g_menu)) {          /* the game's own keys for these */
-        if (k->scancode == SDL_SCANCODE_F2) { ohb_menu_go(&g_menu, OHB_DO_NEW); return; }
-        if (k->scancode == SDL_SCANCODE_R && (k->mod & SDL_KMOD_CTRL)) { ohb_menu_go(&g_menu, OHB_DO_LOAD); return; }
+    if (!ohb_menu_typing(&g_menu) && g_menu.kind != OHB_MENU_SETTINGS) {   /* the game's own keys for these */
+        int ctrl = (k->mod & SDL_KMOD_CTRL) != 0;
+        if (g_title && k->scancode == SDL_SCANCODE_F2) { ohb_menu_go(&g_menu, OHB_DO_NEW); return; }
+        if (ctrl && k->scancode == SDL_SCANCODE_R) { ohb_menu_go(&g_menu, OHB_DO_LOAD); return; }
+        if (ctrl && k->scancode == SDL_SCANCODE_S && g_menu.kind == OHB_MENU_PAUSE) { ohb_menu_go(&g_menu, OHB_DO_SAVE); return; }
     }
     if (key < 0 || (k->repeat && (key == OHB_KEY_CHOOSE || key == OHB_KEY_BACK))) return;
     if (ohb_menu_typing(&g_menu) && key == OHB_KEY_CHOOSE && k->scancode == SDL_SCANCODE_SPACE) return;   /* a letter of the name */
     ohb_menu_key(&g_menu, (OhbKey)key, OHB_WITH_KEYS);
+}
+/* And not the window under it, which SDL tells the same way: full screen, say. */
+static int mouse_moved(void) {
+    static float was_x, was_y;
+    float x, y;
+    SDL_GetGlobalMouseState(&x, &y);
+    int moved = x != was_x || y != was_y;
+    was_x = x, was_y = y;
+    return moved;
 }
 static void note_ctrl(int s, int down) { if (s == SDL_SCANCODE_LCTRL || s == SDL_SCANCODE_RCTRL) g_ctrl = down; }
 /* The window's events, before the game's: what is taken here never reaches it. */
@@ -306,6 +323,7 @@ static int on_event(const SDL_Event *e) {
         break;
     case SDL_EVENT_TEXT_INPUT:        ohb_menu_type(&g_menu, e->text.text); break;
     case SDL_EVENT_MOUSE_MOTION:
+        if (!mouse_moved()) return 1;
         if (e->motion.state & SDL_BUTTON_LMASK) ohb_menu_drag(&g_menu, e->motion.x * scale, e->motion.y * scale);
         else ohb_menu_mouse(&g_menu, e->motion.x * scale, e->motion.y * scale);
         break;
@@ -340,6 +358,7 @@ static void open_menu(OhbMenuKind kind) {
     ohb_menu_open(&g_menu, &g_host, kind);
     g_curtain = CURTAIN_UP, g_quit = 0;
     g_opened_at = g_touched_at = hle_ticks_ms();
+    (void)mouse_moved();                                 /* from where it is now */
     layer(1);
 }
 

@@ -4,8 +4,8 @@
  * Loads [display], [pad] and the mouse's keys in [hellbender] (whose pad= the
  * 32-bit Windows host writes, and which counts where [pad] has none) on
  * startup before chdir(game_dir), lets CLI flags override the active session
- * without clobbering saved values, and writes updated settings back on F10 /
- * F11 / F12 changes.
+ * without clobbering saved values, and writes updated settings back when they
+ * are changed: in the settings (settings.c), and by F11 and F12.
  */
 #define _GNU_SOURCE
 #include <ctype.h>

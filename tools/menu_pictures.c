@@ -5,7 +5,7 @@
  *   menu_pictures FOLDER WIDTHxHEIGHT [--game DIR] [--behind FILE.bmp] [--only NAME] [--pad]
  *
  * --game: the emblem and the briefings from there. The pictures then have the
- * game's art in them: never commit or publish them.
+ * game's art in them (AGENTS.md: not into the repository).
  */
 #include <stdio.h>
 #include <stdlib.h>

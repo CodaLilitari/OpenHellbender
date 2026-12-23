@@ -27,7 +27,7 @@
  *
  * Their buttons do what a key does: each holds down the key that the game has
  * for one of its controls, as the game's own joystick buttons do (0x425BD0;
- * controls_hold below). So any button can do any of the 50 things, where the
+ * controls_hold below). So any button can do any of the 51 things, where the
  * game knew eight buttons, and what its settings give those (buttonFunction0
  * to 7) no longer matters here.
  *
@@ -39,7 +39,7 @@
  *                throttle, a while a notch
  *
  * The mouse steers two ways ([hellbender] mouse_look in hellbender-recomp.ini,
- * F10's Mouse menu). By default the ship turns toward the pointer, a cross:
+ * the settings' Controls page). By default the ship turns toward the pointer, a cross:
  * at the crosshair it flies straight, and the farther the pointer is from it
  * the faster it turns, at full rate 30% of the picture's height away; the
  * middle button puts it back on the crosshair. With mouse_look the pointer is
@@ -398,7 +398,12 @@ static void mouse_now(uint32_t now, uint32_t last_read, float *x, float *y, uint
         }
         host_picture_size(&w, &h);
         height = (float)h;
-        if (!g_taken || now - last_read > 250) { mouse_take(now, w, h); return; }   /* now, on the crosshair */
+        static int was[4];                               /* the window: full screen moves it under the pointer */
+        static uint32_t settled;
+        int is[4];
+        SDL_GetWindowPosition(win, &is[0], &is[1]), SDL_GetWindowSize(win, &is[2], &is[3]);
+        if (memcmp(was, is, sizeof is)) memcpy(was, is, sizeof is), settled = now + 200;
+        if (!g_taken || (int32_t)(settled - now) > 0 || now - last_read > 250) { mouse_take(now, w, h); return; }   /* now, on the crosshair */
         cross(!g_mouse_look);
         for (int b = 0; b < 3; b++) if (button(b, now)) held |= 1 << b;
         if (g_mouse_look) {
