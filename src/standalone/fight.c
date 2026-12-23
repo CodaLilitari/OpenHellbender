@@ -37,6 +37,7 @@ void app_fight_options(App *a) {
     if (g->host || g->serve) SDL_strlcpy(l->game, g->host ? g->host : g->serve, sizeof l->game);
     if (g->looks) l->looks = g->looks;
     if (g->teams) l->by_teams = 1;
+    if (g->internet) l->internet = 1;
     if (g->port) l->port = g->port;
     if (g->bots >= 0) l->bots = g->bots;
     if (g->skill >= 0) l->skill = g->skill;

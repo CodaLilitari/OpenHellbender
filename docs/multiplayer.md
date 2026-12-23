@@ -15,7 +15,8 @@ Box Forest, against seven bots. ([How the pictures were taken](screenshots/READM
 
 - **Host a game**: the arena, what wins, how many bots and how good they are. Whoever is in the same house finds the game under **Join a game**. Anybody else types the host's address, which this screen shows.
   It listens at UDP port 1996 (`host_port` in `openhellbender.ini`, or `--port`), and Windows asks the first time whether it may.
-- **Over the internet** that address is the one of the host's router, and the router has to pass the port on to the host's machine. A way without that is [planned](handoff.md#next).
+- **Over the internet**: with **Who can come in > The internet too** the game asks the host's router to [let the others in](#the-way-in), and the room before the fight shows the address to give to them (**Copy the address**).
+  Where the router does not do that, it has to be told by hand to pass the port on to the host's machine, and the room says so.
 - **Whoever comes later** flies right in. When all eight seats are taken and one of them by a bot, that one makes room.
 - **In teams** the smaller one gets who comes; he may change over. The arrow and the map know where one's own side is.
 
@@ -28,8 +29,8 @@ Box Forest, against seven bots. ([How the pictures were taken](screenshots/READM
 | `Esc` | another ship or team, the settings, and out of it. The fight goes on meanwhile |
 | fire | while one has no ship: another one, after a second and a half |
 
-**A house that is always open** needs no window, no graphics card and no player: `openhellbender --game FOLDER --serve "Friday night" --level NETLVL3 --bots 3 --kills 20`, until `Ctrl+C`. It
-rests while nobody is there. Two who fought two bots cost it 13 MB and 3% of a processor here. `--host NAME` and `--join ADDRESS` go straight into a fight with a window ([all options](standalone.md#build-and-run)).
+**A house that is always open** needs no window, no graphics card and no player: `openhellbender --game FOLDER --serve "Friday night" --level NETLVL3 --bots 3 --kills 20`, until `Ctrl+C`; with `--internet`
+it asks the router too. It rests while nobody is there. Two who fought two bots cost it 13 MB and 3% of a processor here. `--host NAME` and `--join ADDRESS` go straight into a fight with a window ([all options](standalone.md#build-and-run)).
 
 ## In 1996
 
@@ -100,6 +101,17 @@ game files, or a program that flies otherwise, it is another one, and he is told
 
 **The door.** A stranger gets back a number that only the host can have made from his address, never more bytes than he sent, and is let in when he comes with it. So nobody can knock in another's name, and there is nothing to remember of those who only knock.
 
+### The way in
+
+A machine behind a router is not to be reached from outside until the router passes a port on to it. The host's program asks for that when he wants it (`standalone/router.c`, in a thread of its own; `gateway.c` has the words): by
+NAT-PMP (RFC 6886) at the router that the system's routes name, and when nobody answers there, by UPnP. It asks for an hour at a time, and again when half of that is over. If somebody else in the house has the port, it takes the next one. When the game is over
+the router has its port back; if the program could not say so any more, after that hour. (Some routers open a port only until they are told otherwise. There it would stay.)
+
+The address that the others type is the one that the router says it has. When that is no public one, the router is behind another one, as with providers who share an address among several customers, and nobody can come in that way. For them
+it would take a server that knows both sides. Nothing is asked of any machine but the router that answered, and of its answer only an address, a port and a path are read.
+
+### How it goes
+
 | Line to the host | One is ahead by | Each step is flown again | Comes in, goes out | The others' ships are off by |
 | --- | --- | --- | --- | --- |
 | in the house | 3 steps, 50 ms | 1 to 2 times | 3 and 2 KB a second | 0.1 units |
@@ -115,6 +127,9 @@ That is `tools/test_net.c` in the arenas, with three to six machines; the ships 
 - **The program**, two of them in windows on one machine, on Linux, and one for Windows under Wine with a host on Linux: a game found, or gone to by its address, the room, the fight, talk, leaving and coming back,
   the host ending the fight and then the game. Also with the address and undefined behaviour sanitizers in both. A house without a window, with two who come and go. The sums were the same each time. Without game files, CTest's `menu` and `display` have its
   screens and what is read in flight.
+- **The way in**: `tools/test_router.sh` makes a house, its router and somebody far away out of three network namespaces. The router is miniupnpd 2.3.4, which many real ones have, with Linux' own address translation. By NAT-PMP and by UPnP, for the
+  Linux program and the Windows one under Wine as the host: the port is passed on, somebody comes in by the router's address and flies, and afterwards the router has its port back. Also a router that speaks neither, one without a public address, a port that
+  somebody else has, and a made-up router with odd manners. CTest's `gateway` reads what other routers write, and 50,000 times something spoilt.
 - CTest's `net`, and the same with the game's arenas (`test_net GAME.POD STARTUP.POD NETLVL3`): up to nine machines in one program, each with its own clock, frame rate and flight, over lines that hold packets up, lose them,
   double them and turn them round. They come and go, fall silent, stand still for seconds, get another address in the middle of it. Afterwards all have the same sums, and the flight ahead, taken back, is the truth to the last byte. With damaged packets, and with 60,000 of anything at all from somebody who is in, under the address and
   undefined behaviour sanitizers: nothing breaks. The Windows program (clang, under Wine) and the one for Linux (GCC) print the same, down to the last sum.
@@ -122,4 +137,4 @@ That is `tools/test_net.c` in the arenas, with three to six machines; the ships 
   feels it when he is crushed between the ground and a ceiling, as in the original (`0x429980`).
 - The recompiled game with these files: its reference flights and its agent's give the same sums ([traces](traces.md)).
 
-**Not tried yet:** two real machines, a real router, and Windows' question whether the program may be reached.
+**Not tried yet:** two real machines, a router that somebody has at home, and Windows' question whether the program may be reached.

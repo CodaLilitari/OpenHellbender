@@ -274,6 +274,7 @@ static int kept(OhbHost *h, Kept out[KEPT]) {
     out[n++] = (Kept){ "pilot_ship", &h->lobby.looks };
     out[n++] = (Kept){ "host_teams", &h->lobby.by_teams }, out[n++] = (Kept){ "host_kills", &h->lobby.kills }, out[n++] = (Kept){ "host_minutes", &h->lobby.minutes };
     out[n++] = (Kept){ "host_bots", &h->lobby.bots }, out[n++] = (Kept){ "host_skill", &h->lobby.skill }, out[n++] = (Kept){ "host_port", &h->lobby.port };
+    out[n++] = (Kept){ "host_internet", &h->lobby.internet };
     return n;
 }
 static void words(OhbHost *h, Words out[WORDS_KEPT]) {

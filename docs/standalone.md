@@ -96,7 +96,7 @@ beside either. The card needs Vulkan. What is set in the menus stays in
 | `--sight 4`, `--antialias 4`, `--textures hd` | for this run, not the settings'; a pack's name or folder, or `smooth` for the game's own textures |
 | `--join ADDRESS` | to somebody's [game](multiplayer.md#playing): `192.168.1.5`, `example.org:2000`, `[2001:db8::5]:1996` |
 | `--host NAME` | a game of one's own, and its fight at once, in `--level NETLVL1` to `NETLVL3`; `--serve NAME` the same without a window or a ship, until it is stopped |
-| `--bots 3 --skill 2`, `--kills 10`, `--minutes 5`, `--teams`, `--port 1996` | what is hosted; skill is 0 to 3, and 0 kills or minutes are no limit |
+| `--bots 3 --skill 2`, `--kills 10`, `--minutes 5`, `--teams`, `--port 1996`, `--internet` | what is hosted, and whether the router is asked to [let others in](multiplayer.md#the-way-in); skill is 0 to 3, and 0 kills or minutes are no limit |
 | `--name NAME`, `--ship 2` | who one is, in which of nine ships |
 
 **Without a window**, for tests and pictures: `--shot FILE.png` draws one picture and ends.
@@ -132,6 +132,7 @@ and `src/standalone` flies with the same file.
 | `standalone/audio.c` | what is heard of a step, and the device |
 | `standalone/films.c`, `saves.c` | [the films](films.md), one after the other; [saved games](saves.md) |
 | `standalone/udp.c`, `party.c` | sockets; a fight with others, its worlds, and who hosts in the house |
+| `standalone/router.c`, `gateway.c` | [the way in](multiplayer.md#the-way-in) from the internet |
 | `standalone/lobby.c`, `fight.c`, `server.c` | multiplayer's screens; a fight from this machine's side; a house without a window |
 | `standalone/input.c`, `host.c` | keys, mouse, controller; settings |
 | `standalone/main.c`, `flying.c`, `view.c`, `options.c`, `stills.c` | the window and its loop; a flight's steps; what is seen of it; the command line; flights without a window |

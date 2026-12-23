@@ -11,6 +11,7 @@
  *   --kills 10 --minutes 5 --teams     how it ends, and who is against whom
  *   --join ADDRESS       another one's: "192.168.1.5", or with a port, "example.org:2000"
  *   --port 1996          where the host listens
+ *   --internet           and the router is asked to let others in from there
  *   --serve NAME         such a game without a window and without a ship of its own, on a
  *                        machine that needs no graphics card, until it is stopped
  *   --name NAME --ship 2 who he is there, and in which of nine ships
