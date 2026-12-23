@@ -9,15 +9,14 @@ static int32_t chance(const OhbBattle *b) { return b->host.chance(b->host.who); 
 static void place(int32_t to[3], const int32_t from[3]) { for (int i = 0; i < 3; i++) to[i] = from[i]; }
 
 /* ---- where it is, and whether something is within it ------------------- */
-/* The place of a corner of its model (0x406BF0). */
-static void corner(const OhbBattle *b, const OhbActor *a, const OhbActorType *t, int32_t n, int32_t out[3]) {
+void ohb_actor_corner(const OhbBattle *b, const OhbActor *a, const OhbActorType *t, int32_t n, int32_t out[3]) {
     int32_t c[3];
     b->host.corner(b->host.who, t, n, c);
     for (int i = 0; i < 3; i++) out[i] = a->at[i] + mul16(c[2], a->axis[i][2]) + mul16(c[1], a->axis[i][1]) + mul16(c[0], a->axis[i][0]);
 }
 void ohb_actor_aim_at(const OhbBattle *b, const OhbActor *a, int32_t out[3]) {
     const OhbActorType *t = ohb_actor_type(&b->actors, a);
-    if (t->spots) corner(b, a, t, t->spot[0], out); else place(out, a->at);
+    if (t->spots) ohb_actor_corner(b, a, t, t->spot[0], out); else place(out, a->at);
 }
 void ohb_quarry(OhbBattle *b) {
     if (!b->hidden) *b->quarry = b->ship;
@@ -35,7 +34,7 @@ int ohb_actor_at(const OhbBattle *b, OhbActor *a, const int32_t at[3], int32_t d
     if (t->spots && a->state != OHB_STATE_SHUT && !parts) {
         for (int i = 0; i < t->spots; i++) {
             int32_t c[3];
-            corner(b, a, t, t->spot[i], c);
+            ohb_actor_corner(b, a, t, t->spot[i], c);
             if (ohb_within(c, at, t->spot_size[i])) return 1;
         }
         return 0;
@@ -51,7 +50,7 @@ int ohb_actor_at(const OhbBattle *b, OhbActor *a, const int32_t at[3], int32_t d
 }
 
 /* ---- the end of one ---------------------------------------------------- */
-static void blows_up(OhbBattle *b, const OhbActor *a, const OhbActorType *t) {   /* 0x407C10 */
+void ohb_actor_blows_up(OhbBattle *b, const OhbActor *a, const OhbActorType *t) {
     static const uint8_t in_the_air[64] = { [1] = 1, [2] = 1, [4] = 1, [7] = 1, [8] = 1, [10] = 1, [11] = 1, [16] = 1, [17] = 1, [18] = 1, [25] = 1, [26] = 1,
         [28] = 1, [29] = 1, [32] = 1, [35] = 1, [38] = 1, [39] = 1, [40] = 1, [43] = 1, [44] = 1, [46] = 1, [48] = 1, [49] = 1, [50] = 1, [51] = 1, [52] = 1,
         [53] = 1, [54] = 1, [55] = 1, [56] = 1, [57] = 1, [58] = 1, [59] = 1, [60] = 1, [63] = 1 };
@@ -63,7 +62,7 @@ static void blows_up(OhbBattle *b, const OhbActor *a, const OhbActorType *t) {  
 void ohb_actor_dies(OhbBattle *b, OhbActor *a) {
     const OhbActorType *t = ohb_actor_type(&b->actors, a);
     const int32_t was = a->state;
-    blows_up(b, a, t);
+    ohb_actor_blows_up(b, a, t);
     if (was == OHB_STATE_SHUT) a->state = OHB_STATE_OPENED, a->toughness = a->whole *= 2;
     if (was == OHB_STATE_STANDS) a->state = OHB_STATE_RUIN, a->toughness = a->whole *= 2;
     if (t->kind == 2 || t->kind == 4 || t->kind == 7 || (t->kind >= 43 && t->kind <= 45))   /* now and then one falls out of the sky */

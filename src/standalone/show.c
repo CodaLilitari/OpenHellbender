@@ -26,6 +26,28 @@ static void sprite(OhbShown *s, const int32_t at[3], float half, float low, floa
 }
 static OhbFrame frame(const int32_t at[3], const int32_t angle[3]) { return ohb_frame(at, (uint32_t)angle[0], (uint32_t)angle[1], (uint32_t)angle[2]); }
 static float units(int32_t v) { return (float)v / 65536.0f; }
+static int32_t round_map(int32_t v) { return (int32_t)((uint32_t)v << 6) >> 6; }
+
+/* Things fly, and stand still, where the original did not show them any more, 80 units away. What flies comes out of the distance there: it
+ * grows to its size within eight units. */
+static float grown(const OhbActor *a, const OhbActorType *t, const OhbCamera *c) {
+    static const uint64_t stay = 1 << 0 | 1 << 1 | 1 << 3 | 1 << 9 | 1 << 10 | 1 << 11 | 1 << 14 | 1 << 15 | 1 << 26 | (uint64_t)1 << 35;
+    if ((uint32_t)t->kind < 64 && stay >> t->kind & 1) return 1.0f;
+    if (!a->near) return 0.0f;
+    const float x = fabsf(units(round_map(a->at[0] - c->from.at[0]))), z = fabsf(units(round_map(a->at[2] - c->from.at[2]))), k = SDL_clamp((80.0f - SDL_max(x, z)) / 8.0f, 0.0f, 1.0f);
+    return k * k * (3.0f - 2.0f * k);
+}
+/* Where it is between the last step and this one. */
+static OhbFrame thing(const OhbScene *s, int i, float part) {
+    const OhbActor *a = &s->battle.actors.actor[i];
+    int32_t at[3], angle[3];
+    for (int k = 0; k < 3; k++) {
+        const int32_t by = round_map(a->at[k] - s->was[i].at[k]), turn = (int16_t)(a->angle[k] - s->was[i].angle[k]);
+        const int jumps = by > 0x80000 || by < -0x80000;
+        at[k] = jumps ? a->at[k] : a->at[k] - (int32_t)((float)by * (1.0f - part)), angle[k] = a->angle[k] - (int32_t)((float)turn * (1.0f - part)) + a->lean[k];
+    }
+    return frame(at, angle);
+}
 
 const OhbShow *ohb_shown(OhbShown *s, const OhbFlight *f, const OhbCamera *camera, float part, float step) {
     const OhbScene *scene = f->scene;
@@ -41,7 +63,11 @@ const OhbShow *ohb_shown(OhbShown *s, const OhbFlight *f, const OhbCamera *camer
         const OhbActor *a = &b->actors.actor[i];
         const OhbActorType *t = ohb_actor_type(&b->actors, a);
         const int ruin = a->state == OHB_STATE_RUIN;
-        if (a->toughness > 0 && !t->attack[2]) guest(s, scene->shape[ruin][a->type], frame(a->at, a->angle), units(ruin ? t->ruin_size : t->size) + 1.0f);
+        const float size = a->toughness > 0 && !t->guardian && !a->hidden ? grown(a, t, camera) : 0.0f;
+        if (size <= 0.0f) continue;
+        OhbFrame where = thing(scene, i, part);
+        for (int k = 0; k < 3; k++) where.right[k] *= size, where.up[k] *= size, where.ahead[k] *= size;
+        guest(s, scene->shape[ruin][a->type], where, units(ruin ? t->ruin_size : t->size) + 1.0f);
     }
     for (int i = 0; i < OHB_SHOTS; i++) {
         const OhbShot *k = &b->shot[i];
@@ -67,6 +93,7 @@ const OhbShow *ohb_shown(OhbShown *s, const OhbFlight *f, const OhbCamera *camer
     }
     for (int i = 0; i < OHB_MINES; i++) if (b->mine[i].on)
         guest(s, s->bolt[OHB_ARM_MINE], ohb_frame(b->mine[i].at, (uint32_t)b->mine[i].angle[0], 0, (uint32_t)b->mine[i].angle[1]), 4.0f);
+    for (int i = 0; i < OHB_MINES; i++) if (b->laid[i].on) guest(s, s->bolt[OHB_ARM_MINE], ohb_frame(b->laid[i].at, 0, 0, 0), 4.0f);
 
     for (int i = 0; i < OHB_BLASTS; i++) {               /* 16 pictures in a second, or in a second and a half on the ground (0x4771E0, 0x477590) */
         const OhbBlast *e = &b->blast[i];

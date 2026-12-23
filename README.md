@@ -93,9 +93,9 @@ are in the place of the Windows 95 windows:
   there, so the 32-bit program is still there beside it.
 - **Phase 4, [OpenHellbender's own program](docs/standalone.md), has begun:** it reads
   your copy's files and needs no `HELLBEND.EXE`. All 23 worlds are there to fly
-  through and to shoot in, with the original's flight, collisions and weapons and its own
-  drawing, on Linux and Windows, and one sees [four times as far](docs/standalone.md).
-  Nobody there shoots back yet: next is [mission 1 from start to
+  through and to fight in, with the original's flight, collisions, weapons and
+  [enemies](docs/things.md) and its own drawing, on Linux and Windows, and one sees [four
+  times as far](docs/standalone.md). Next is [mission 1 from start to
   finish](docs/roadmap.md#phase-4-standalone-started).
 - **Upstream:** fixes the faithful recomp needs also go to
   [sp00nznet/hellbender](https://github.com/sp00nznet/hellbender) and

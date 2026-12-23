@@ -11,6 +11,7 @@
 #include "lamps.h"
 #include "model.h"
 #include "objectives.h"
+#include "paths.h"
 #include "quakes.h"
 #include "things.h"
 #include "weather.h"
@@ -25,6 +26,7 @@ typedef struct {
     OhbPalette   palette;
     OhbThings    things;                                 /* each one standing on the ground, not in it */
     OhbObjectives objectives;
+    OhbPath      path[OHB_PATHS];
     OhbLamps     lamps;
     OhbAnimations animations;
     OhbQuakes    quakes;

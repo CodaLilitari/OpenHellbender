@@ -9,7 +9,8 @@ a game of its own, and flies about there for SECONDS, 20 of them, shooting at
 what there is with all weapons. Each call of a function VA (hexadecimal, as in
 docs/replacements.md) is made twice, by the original's and by ours, from the same
 memory; what they leave there has to be the same, byte for byte. VA/N for one
-with N arguments.
+with N arguments. A replacement that another one calls is there to be seen when
+OHB_LIFTED names the other.
 """
 import os
 import random
@@ -27,7 +28,7 @@ TAPPED = ('next_weapon', 'previous_weapon', 'valkyrie', 'dispersion', 'servo_kin
 def start(a, mission):
     """A game that flies in this mission: another one when the last got stuck, as in a menu when he had crashed."""
     for attempt in range(4):
-        game = ohb_agent.Game(a[0], a[1])
+        game = ohb_agent.Game(a[0], a[1], lifted=os.environ.get('OHB_LIFTED'))
         try:
             for _ in range(90):
                 if game.state()['in_flight']:
@@ -44,9 +45,9 @@ def start(a, mission):
 
 
 def counts(text, names):
-    """What the program has said last of each function: calls, those that did something, those that differ."""
-    said = {va: re.findall(r'\[both\] %06X: (\d+) calls, (\d+) that did something, (\d+) BAD' % int(va, 16), text) for va in names}
-    return {va: tuple(map(int, lines[-1])) if lines else (0, 0, 0) for va, lines in said.items()}
+    """What the program has said last of each function: calls, those that did something, those that differ, and those that cannot be compared."""
+    said = {va: re.findall(r'\[both\] %06X: (\d+) calls, (\d+) that did something, (\d+) BAD, (\d+) left' % int(va, 16), text) for va in names}
+    return {va: tuple(map(int, lines[-1])) if lines else (0, 0, 0, 0) for va, lines in said.items()}
 
 
 def main():
@@ -71,12 +72,12 @@ def main():
                     break
             text = open(game.log_path, errors='replace').read()
         found = counts(text, names)
-        for va, (calls, _, wrong) in found.items():
+        for va, (calls, _, wrong, _) in found.items():
             total[va] += calls
             bad += wrong
-        print(mission, '; '.join('%s: %d calls, %d that did something, %d BAD' % ((va,) + n) for va, n in found.items()), flush=True)
+        print(mission, '; '.join('%s: %d calls, %d that did something, %d BAD, %d left to chance' % ((va,) + n) for va, n in found.items()), flush=True)
         if any(n[2] for n in found.values()):
-            print('\n'.join([l for l in text.splitlines() if '[both]' in l or l.startswith('    0')][:80]))
+            print('\n'.join([l for l in text.splitlines() if ('[both]' in l and not l.endswith('left to chance')) or l.startswith('    0')][:80]))
     never = [va for va in names if not total[va]]
     print('both: %s' % ('FAILED' if bad else 'nobody called ' + ', '.join(never) if never else 'ok'))
     return 1 if bad or never else 0

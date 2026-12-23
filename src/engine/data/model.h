@@ -2,9 +2,9 @@
  * model.h - what stands and flies in a level: MODELS\*.BIN and *.TXT.
  *
  * A .BIN is one of the original's display lists (docs/renderer.md): a scale,
- * vertices, then textures and the faces that have them. Two begin with command
- * 32 and name several others, which they change into one after the other. A
- * .TXT has parts, each with its own vertices, that turn and move from frame to
+ * vertices, then textures and the faces that have them. Some begin with command
+ * 32 and name several others, which they change into one after the other; and
+ * some have textures that change, as a flame's. A .TXT has parts, each with its own vertices, that turn and move from frame to
  * frame.
  */
 #ifndef OHB_MODEL_H
@@ -23,7 +23,10 @@ typedef struct {
 
 typedef struct {
     char    texture[16];                                 /* "MOBOSLMP.RAW", or empty: */
-    uint8_t dark, bright;                                /* ... colours of the palette, by the light that falls on it */
+    uint8_t dark, bright;                                /* ... colours of the palette, by the light that falls on it; by u where it glows */
+    uint8_t glows;                                       /* light does nothing to it, and where the palette's colour 0 is, there is nothing */
+    uint8_t pictures;                                    /* it is each of so many others in turn, which come after it, */
+    float   seconds;                                     /* for so long each */
 } OhbMaterial;
 
 typedef struct {

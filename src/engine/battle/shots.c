@@ -98,9 +98,9 @@ OhbMissile *ohb_missile(OhbBattle *b, const int32_t at[3], const int32_t angle[3
     if (owner) b->host.sound(b->host.who, ohb_weapon[weapon].sound, OHB_SOUND_THEIRS, m->at);
     return m;
 }
-int ohb_followed(const OhbBattle *b) {
-    for (const OhbMissile *m = b->missile; m < b->missile + OHB_MISSILES; m++) if (m->speed && !m->target && m->owner) return 1;
-    return 0;
+const OhbMissile *ohb_missile_after(const OhbBattle *b, int32_t one) {
+    for (const OhbMissile *m = b->missile; m < b->missile + OHB_MISSILES; m++) if (m->speed && m->target == one && m->owner != one) return m;
+    return NULL;
 }
 /* Where it wants to go: its target's place, or on as it is (0x477F20). */
 static void aims(const OhbBattle *b, OhbMissile *m, int32_t *pitch, int32_t *heading) {
@@ -287,5 +287,22 @@ void ohb_mines_step(OhbBattle *b) {
             ohb_flash(b, m->at, 0x10000);
             m->life = 0, m->on = 0;
         }
+    }
+}
+void ohb_mine_laid(OhbBattle *b, const int32_t at[3], int32_t reach, int32_t damage) {
+    for (OhbMine *m = b->laid; m < b->laid + OHB_MINES; m++) if (!m->on) {
+        *m = (OhbMine){ .on = 1, .at = { at[0], at[1], at[2] }, .reach = reach, .owner = 0x10000, .damage = damage, .life = 0x80000 };
+        return;
+    }
+}
+void ohb_laid_step(OhbBattle *b) {
+    for (OhbMine *m = b->laid; m < b->laid + OHB_MINES; m++) {
+        if (!m->on) continue;
+        const int32_t at[3] = { m->at[0], m->at[1], m->at[2] };
+        seen(b, OHB_SEEN_MINE, m);
+        if (ohb_within(m->at, b->ship.at, m->reach)) ohb_player_hurt(b, felt(m, b->ship.at)), m->on = 0;
+        if (!m->on) ohb_blast(b, at, 100000, OHB_BLAST_AIR, OHB_BLAST_PIECES);
+        m->age += b->seconds;
+        if (m->life < m->age) ohb_blast(b, at, 100000, OHB_BLAST_AIR, OHB_BLAST_PIECES), m->on = m->life = 0;
     }
 }
