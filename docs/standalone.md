@@ -17,7 +17,11 @@ The start of mission 14, in 1996 and here. The base was always there, in the fog
 
 <img src="screenshots/own-hoth.jpg" alt="The player's ship from behind, over the black and blue towers of a city in the snow: an explosion on a roof ahead, pieces flying off it, and the next rocket on its way. In the corners are the ship's hull, shield and energy, and what is left of its rockets" width="100%">
 
-A gun on a roof in the city of mission 19, and the rocket that it was hit by. ([How the pictures were
+A gun on a roof in the city of mission 19, and the rocket that it was hit by.
+
+<img src="screenshots/own-eyrie.jpg" alt="The player's ship from behind, firing, over a green sea and a lake: two islands of rock with bases on top float in the air, and a panel at the top says Destroy Target, 90, with an arrow to the left and the words of the objective below it" width="100%">
+
+Eyrie, mission 4, with the first thing to do there. ([How the pictures were
 taken](screenshots/README.md#openhellbenders-own-program))
 
 ## What it does now
