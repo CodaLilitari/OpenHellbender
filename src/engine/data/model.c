@@ -24,19 +24,24 @@ static void *more(void *old, int n, size_t each) {       /* room for one after n
     if (n & (n - 1)) return old;
     return realloc(old, (size_t)(n ? n * 2 : 1) * each);
 }
-static int material(OhbModel *m, const char *texture, int dark, int bright) {
-    OhbMaterial n = { { 0 }, (uint8_t)dark, (uint8_t)bright };
-    for (int i = 0; i < 15 && texture[i]; i++) n.texture[i] = (char)toupper((unsigned char)texture[i]);
-    for (int i = 0; i < m->materials; i++) if (!memcmp(&m->material[i], &n, sizeof n)) return i;
-    OhbMaterial *all = (OhbMaterial *)more(m->material, m->materials, sizeof n);
+static int one_more(OhbModel *m, const OhbMaterial *n) {
+    OhbMaterial *all = (OhbMaterial *)more(m->material, m->materials, sizeof *all);
     if (!all) return -1;
-    m->material = all, all[m->materials] = n;
+    m->material = all, all[m->materials] = *n;
     return m->materials++;
 }
+static int material(OhbModel *m, const char *texture, int dark, int bright, int glows) {
+    OhbMaterial n = { { 0 }, (uint8_t)dark, (uint8_t)bright, (uint8_t)glows, 0, 0 };
+    for (int i = 0; i < 15 && texture[i]; i++) n.texture[i] = (char)toupper((unsigned char)texture[i]);
+    for (int i = 0; i < m->materials; i++) if (!memcmp(&m->material[i], &n, sizeof n)) return i;
+    return one_more(m, &n);
+}
 
+/* A vertex, and what a display list's commands 4 and 31 say of it: where it is in the texture, and its colour in the palette. */
+typedef struct { int32_t at[3], u, v, colour; } Vertex;
 /* A face of 3 or 4 corners, as triangles. */
 typedef struct { int32_t vertex, u, v; } Turn;
-static int face(OhbModel *m, const int32_t (*vertex)[3], int vertices, const int32_t normal[3], const Turn *t, int n, int material, float scale) {
+static int face(OhbModel *m, const Vertex *vertex, int vertices, const int32_t normal[3], const Turn *t, int n, int material, float scale) {
     if (material < 0 || n < 3) return n < 3;
     for (int i = 0; i < n; i++) if (t[i].vertex < 0 || t[i].vertex >= vertices) return 0;
     for (int i = 1; i + 1 < n; i++) {
@@ -46,7 +51,7 @@ static int face(OhbModel *m, const int32_t (*vertex)[3], int vertices, const int
             if (!all || m->corners >= MOST) return 0;
             m->corner = all;
             OhbModelCorner *c = &all[m->corners++];
-            const int32_t *v = vertex[three[k]->vertex];
+            const int32_t *v = vertex[three[k]->vertex].at;
             for (int a = 0; a < 3; a++) {
                 int32_t s = normal[a] / 2;
                 c->at[a] = (float)v[a] * scale, c->normal[a] = (int16_t)(s > 32767 ? 32767 : s < -32767 ? -32767 : s);
@@ -68,17 +73,20 @@ static int face(OhbModel *m, const int32_t (*vertex)[3], int vertices, const int
 static size_t length(const uint8_t *p, size_t left) {    /* a command's, or 0 */
     if (left < 4) return 0;
     size_t n = 0;
-    int32_t op = dword(p), k = left >= 12 ? dword(p + (op == 2 || op == 3 || op == 4 ? 8 : 4)) : 0;
+    const int32_t op = dword(p), second = op == 2 || op == 3 || op == 4 || op == 29 || op == 31, k = left >= 12 && op != 12 ? dword(p + (second ? 8 : 4)) : 0;
     if (k < 0 || k > MOST) return 0;
     switch (op) {
     case 1: n = 16; break;
     case 2: case 3: n = 12 + 12 * (size_t)k; break;
     case 4: n = 12 + 8 * (size_t)k; break;
-    case 5: case 7: case 8: case 15: case 21: case 25: case 33: case 36: case 37: n = 24 + 4 * (size_t)k; break;
-    case 10: case 20: n = 8; break;
+    case 5: case 6: case 7: case 8: case 15: case 21: case 25: case 33: case 36: case 37: n = 24 + 4 * (size_t)k; break;
+    case 10: case 18: case 20: n = 8; break;
+    case 12: n = 28; break;
     case 13: n = 24; break;
     case 14: case 17: case 24: case 30: case 34: n = 24 + 12 * (size_t)k; break;
     case 23: n = 12; break;
+    case 29: n = 28 + 32 * (size_t)k; break;
+    case 31: n = 12 + 4 * (size_t)k; break;
     default: return 0;                                   /* none of the game's models has another */
     }
     return n <= left ? n : 0;
@@ -90,46 +98,99 @@ static void ramp(int colour, int *dark, int *bright) {
     if (colour < 0) *dark = *bright = -colour & 255;
     else *dark = from[colour & 15], *bright = to[colour & 15];
 }
-static int display_list(OhbModel *m, const uint8_t *d, size_t size) {
-    int32_t (*vertex)[3] = NULL;
-    int vertices = 0, now = -1, dark = 0, bright = 31, ok = 1;
-    int32_t divisor = 65536;
-    float scale = 1.0f / 65536.0f;
-    size_t at = 0, n;
-    while (ok && at + 4 <= size && dword(d + at) > 0) {
-        const uint8_t *p = d + at;
-        if (!(n = length(p, size - at))) { ok = 0; break; }
-        const int32_t op = dword(p);
-        if (op == 20 && dword(p + 4) > 0) divisor = dword(p + 4), scale = 1.0f / (float)divisor;
-        else if (op == 2) {
-            free(vertex);
-            vertices = dword(p + 8);
-            vertex = malloc((size_t)(vertices ? vertices : 1) * sizeof *vertex);
-            ok = vertex && dword(p + 4) == 0;
-            for (int i = 0; ok && i < vertices; i++) for (int a = 0; a < 3; a++) vertex[i][a] = dword(p + 12 + 12 * i + 4 * a);
-            if (ok && !m->point && vertices && (m->point = malloc((size_t)vertices * sizeof *m->point))) {
-                m->points = vertices, m->divisor = divisor;
-                memcpy(m->point, vertex, (size_t)vertices * sizeof *vertex);
-            }
-        } else if (op == 13) {
-            char name[17] = { 0 };
-            memcpy(name, p + 8, 16);
-            now = material(m, name, 0, 0);
-        } else if (op == 10) ramp(dword(p + 4), &dark, &bright);
-        else if (op == 14 || op == 24 || op == 25) {
-            Turn t[16];
-            const int k = dword(p + 4), solid = op == 25;
-            const int32_t normal[3] = { dword(p + 8), dword(p + 12), dword(p + 16) };
-            ok = k <= 16;
-            for (int i = 0; ok && i < k; i++)
-                if (solid) t[i] = (Turn){ dword(p + 24 + 4 * i), 0, 0 };
-                else t[i] = (Turn){ dword(p + 24 + 12 * i), dword(p + 28 + 12 * i), dword(p + 32 + 12 * i) };
-            ok = ok && face(m, (const int32_t (*)[3])vertex, vertices, normal, t, k, solid ? material(m, "", dark, bright) : now, scale);
+typedef struct {
+    OhbModel *m;
+    const uint8_t *d;
+    size_t   size;
+    Vertex  *vertex;
+    int      vertices;
+    const uint8_t *texture;                              /* the last command that has named one: 13, or 29 with several */
+    int      made[2];                                    /* that one's material, in the light and glowing, or -1 */
+    int      dark, bright;
+    int32_t  divisor;
+    float    scale;
+    int      done;                                       /* how many commands: a file with more than MOST is damaged */
+} List;
+
+/* The material for the next face; one that changes is followed by those that it changes into. */
+static int textured(List *l, int glows) {
+    const uint8_t *p = l->texture;
+    if (!p || l->made[glows] >= 0) return p ? l->made[glows] : -1;
+    char name[17] = { 0 };
+    if (dword(p) == 13) return memcpy(name, p + 8, 16), l->made[glows] = material(l->m, name, 0, 0, glows);
+    const int n = dword(p + 8);
+    if (n < 1 || n > 64) return -1;
+    for (int i = -1; i < n; i++) {
+        OhbMaterial one = { .glows = (uint8_t)glows, .pictures = (uint8_t)(i < 0 ? n : 0), .seconds = i < 0 ? (float)dword(p + 16) / 65536.0f : 0 };
+        for (int k = 0; k < 15 && p[28 + 32 * (i < 0 ? 0 : i) + k]; k++) one.texture[k] = (char)toupper(p[28 + 32 * (i < 0 ? 0 : i) + k]);
+        const int made = one_more(l->m, &one);
+        if (made < 0) return -1;
+        if (i < 0) l->made[glows] = made;
+    }
+    return l->made[glows];
+}
+static int vertices(List *l, const uint8_t *p) {
+    OhbModel *m = l->m;
+    const int n = dword(p + 8);
+    free(l->vertex);
+    l->vertices = n, l->vertex = (Vertex *)calloc((size_t)n + 1, sizeof *l->vertex);
+    if (!l->vertex || dword(p + 4)) return 0;
+    for (int i = 0; i < n; i++) for (int a = 0; a < 3; a++) l->vertex[i].at[a] = dword(p + 12 + 12 * i + 4 * a);
+    if (m->point || !n || !(m->point = malloc((size_t)n * sizeof *m->point))) return 1;
+    for (int i = 0; i < n; i++) memcpy(m->point[i], l->vertex[i].at, sizeof m->point[i]);
+    m->points = n, m->divisor = l->divisor;
+    return 1;
+}
+static int polygon(List *l, const uint8_t *p) {
+    const int op = dword(p), k = dword(p + 4), own = op == 14 || op == 24;   /* its corners' places in the texture stand with it */
+    const int32_t normal[3] = { dword(p + 8), dword(p + 12), dword(p + 16) };
+    Turn t[16];
+    if (k > 16) return 0;
+    int low = 255, high = 0;
+    for (int i = 0; i < l->vertices; i++) low = l->vertex[i].colour < low ? l->vertex[i].colour : low, high = l->vertex[i].colour > high ? l->vertex[i].colour : high;
+    for (int i = 0; i < k; i++) {
+        const int32_t n = dword(p + 24 + (own ? 12 : 4) * i);
+        if (n < 0 || n >= l->vertices) return 0;
+        const Vertex *v = &l->vertex[n];
+        t[i] = own ? (Turn){ n, dword(p + 28 + 12 * i), dword(p + 32 + 12 * i) } : (Turn){ n, v->u, v->v };
+        if (op == 6) t[i].u = high > low ? 0x20000 + (int32_t)((int64_t)0xFC0000 * (v->colour - low) / (high - low)) : 0x800000, t[i].v = 0x800000;
+    }
+    return face(l->m, l->vertex, l->vertices, normal, t, k, op == 25 ? material(l->m, "", l->dark, l->bright, 0) : op == 6 ? material(l->m, "", low & 255, high, 1) : textured(l, op == 15), l->scale);
+}
+/* From there to its end. Command 12 goes on with two others: what is in front of a plane, and what is behind it. */
+static int commands(List *l, size_t at, int depth) {
+    while (at + 4 <= l->size && dword(l->d + at) > 0) {
+        const uint8_t *p = l->d + at;
+        size_t n = length(p, l->size - at);
+        if (!n || ++l->done > MOST) return 0;
+        switch (dword(p)) {
+        case 2: if (!vertices(l, p)) return 0; break;
+        case 4: for (int i = 0, first = dword(p + 4); i < dword(p + 8); i++) if (first + i >= 0 && first + i < l->vertices)
+                    l->vertex[first + i].u = dword(p + 12 + 8 * i), l->vertex[first + i].v = dword(p + 16 + 8 * i);
+                break;
+        case 31: for (int i = 0, first = dword(p + 4); i < dword(p + 8); i++) if (first + i >= 0 && first + i < l->vertices) l->vertex[first + i].colour = dword(p + 12 + 4 * i) & 255;
+                break;
+        case 10: ramp(dword(p + 4), &l->dark, &l->bright); break;
+        case 12: {
+            const int32_t front = dword(p + 20), back = dword(p + 24);
+            if (depth > 64 || front < 28 || back < 28) return 0;
+            return commands(l, at + (size_t)front, depth + 1) && commands(l, at + (size_t)back, depth + 1);
+        }
+        case 18: if (dword(p + 4) < 8) return 0; n = (size_t)dword(p + 4); break;   /* on from there */
+        case 13: case 29: l->texture = p, l->made[0] = l->made[1] = -1; break;
+        case 20: if (dword(p + 4) > 0) l->divisor = dword(p + 4), l->scale = 1.0f / (float)l->divisor; break;
+        case 6: case 14: case 15: case 24: case 25: if (!polygon(l, p)) return 0; break;
+        default: break;
         }
         at += n;
     }
-    free(vertex);
-    m->scale = scale;
+    return 1;
+}
+static int display_list(OhbModel *m, const uint8_t *d, size_t size) {
+    List l = { .m = m, .d = d, .size = size, .made = { -1, -1 }, .bright = 31, .divisor = 65536, .scale = 1.0f / 65536.0f };
+    const int ok = commands(&l, 0, 0);
+    free(l.vertex);
+    m->scale = l.scale;
     return ok && m->corners;
 }
 static int one_part(OhbModel *m) {
@@ -184,7 +245,7 @@ static int text(OhbModel *m, const char *s) {
     for (int i = 0; i < count; i++) {
         char name[24];
         ohb_line(&l, name, sizeof name);
-        materials[i] = material(m, name, 0, 0);
+        materials[i] = material(m, name, 0, 0, 0);
     }
     ohb_line(&l, NULL, 0);
     if (!three(&l, &m->whole_angle, 1)) return 0;
@@ -221,11 +282,13 @@ static int text(OhbModel *m, const char *s) {
         ohb_line(&l, NULL, 0);
         if (ohb_numbers(&l, v, 2) != 2 || v[0] < 0 || v[0] > MOST || v[1] < 0 || v[1] > MOST) return 0;
         const int vertices = v[0], faces = v[1];
-        int32_t (*vertex)[3] = malloc((size_t)(vertices ? vertices : 1) * sizeof *vertex);
+        int32_t (*point)[3] = malloc((size_t)(vertices ? vertices : 1) * sizeof *point);
+        Vertex *vertex = (Vertex *)calloc((size_t)vertices + 1, sizeof *vertex);
         ohb_line(&l, NULL, 0);
-        int ok = vertex && three(&l, vertex, vertices);
+        int ok = point && vertex && three(&l, point, vertices);
+        for (int i = 0; ok && i < vertices; i++) memcpy(vertex[i].at, point[i], sizeof vertex[i].at);
         int32_t (*more)[3] = ok ? realloc(m->point, (size_t)(m->points + vertices + 1) * sizeof *more) : NULL;
-        if ((ok = more != NULL)) memcpy(more + m->points, vertex, (size_t)vertices * sizeof *more), m->point = more, k->first_point = m->points, k->points = vertices, m->points += vertices;
+        if ((ok = more != NULL)) memcpy(more + m->points, point, (size_t)vertices * sizeof *more), m->point = more, k->first_point = m->points, k->points = vertices, m->points += vertices;
         ohb_line(&l, NULL, 0);
         k->first = m->corners;
         for (int f = 0; ok && f < faces; f++) {          /* a material, then the corners' number, the plane, and three numbers a corner */
@@ -248,10 +311,10 @@ static int text(OhbModel *m, const char *s) {
                 for (int a = 1; a < 3; a++) q[a] = q[a] < 0x50000 ? 0x50000 : q[a] > 0xFA0000 ? 0xFA0000 : q[a];
                 t[i] = (Turn){ q[0], q[1], q[2] };
             }
-            const int what = v[0] >= 0 && v[0] < count ? materials[v[0]] : material(m, "", 0, 31);
-            ok = face(m, (const int32_t (*)[3])vertex, vertices, n + 1, t, n[0], what, m->scale);
+            const int what = v[0] >= 0 && v[0] < count ? materials[v[0]] : material(m, "", 0, 31, 0);
+            ok = face(m, vertex, vertices, n + 1, t, n[0], what, m->scale);
         }
-        free(vertex);
+        free(point), free(vertex);
         if (!ok) return 0;
         k->corners = m->corners - k->first;
         m->parts = p + 1;

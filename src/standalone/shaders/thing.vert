@@ -27,7 +27,7 @@ void main() {
     float light = max(mix(p.sun.w, 1.0, clamp(-dot(n, p.sun.xyz), 0.0, 1.0)), view.flash.x);
     /* A face without a texture has a ramp of colours for it. */
     uint l = layer[a_normal.w];
-    v_uvw = l >> 31 != 0u ? vec3(0.0, 0.0, -1.0 - float(l & 0x7FFFFFFFu)) : vec3(a_uv, float(l));
-    v_light = light;
+    v_uvw = l >> 31 != 0u ? vec3(0.0, 0.0, -1.0 - float(l & 0x3FFFFFFFu)) : vec3(a_uv, float(l & 0x3FFFFFFFu));
+    v_light = (l >> 30 & 1u) != 0u ? 2.0 : light;        /* it shines by itself: world.frag */
     gl_Position = view.clip * vec4(v_from, 1.0);
 }
