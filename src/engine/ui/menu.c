@@ -38,6 +38,7 @@ static void turn_off(OhbRow *r, const char *why) {
     r->off = 1;
     snprintf(r->help, sizeof r->help, "%s", why);
 }
+static int has(const OhbMenu *m, OhbMenuPart part) { return !m->host->has || m->host->has(m->host->ctx, part); }
 static int fits(const OhbMenu *m, int i) { return i >= 0 && i < m->rows && m->row[i].kind != K_HEADING && m->row[i].kind != K_SPACE; }   /* a row to stand on */
 
 static const char *said_of_save(const OhbSave *s, char *out, size_t n) {
@@ -60,18 +61,22 @@ static void build(OhbMenu *m) {
     case S_TITLE:
         if (saves) add(m, K_SIGN, R_CONTINUE, "Continue", said_of_save(&save, text, sizeof text));
         add(m, K_SIGN, R_NEW, "New game", "Begin the campaign, or any mission of it.");
-        turn_off(add(m, K_SIGN, R_LOAD, "Load game", "Go on from a mission you saved."),
-                 saves ? NULL : "There is nothing to load yet. You can save from the pause menu while you fly.");
-        add(m, K_SIGN, R_MULTIPLAYER, "Multiplayer", "Fly against others over a network. The game's own windows set it up.");
-        add(m, K_SIGN, R_DEMO, "Demo", "Watch a flight. Any key brings you back.");
+        if (has(m, OHB_PART_SAVES))
+            turn_off(add(m, K_SIGN, R_LOAD, "Load game", "Go on from a mission you saved."),
+                     saves ? NULL : "There is nothing to load yet. You can save from the pause menu while you fly.");
+        if (has(m, OHB_PART_MULTIPLAYER))
+            add(m, K_SIGN, R_MULTIPLAYER, "Multiplayer", "Fly against others over a network. The game's own windows set it up.");
+        if (has(m, OHB_PART_DEMO)) add(m, K_SIGN, R_DEMO, "Demo", "Watch a flight. Any key brings you back.");
         add(m, K_SIGN, R_SETTINGS, "Settings", "The game, the picture, the sound and the controls.");
         add(m, K_SIGN, R_QUIT, "Quit", "Leave Hellbender.");
         break;
     case S_PAUSE:
         add(m, K_SIGN, R_RESUME, "Resume", "Fly on.");
-        add(m, K_SIGN, R_SAVE, "Save game", "Keep this flight, just as it is now.");
-        turn_off(add(m, K_SIGN, R_LOAD, "Load game", "Go back to a flight you saved."),
-                 saves ? NULL : "There is nothing to load yet. Save this flight first.");
+        if (has(m, OHB_PART_SAVES)) {
+            add(m, K_SIGN, R_SAVE, "Save game", "Keep this flight, just as it is now.");
+            turn_off(add(m, K_SIGN, R_LOAD, "Load game", "Go back to a flight you saved."),
+                     saves ? NULL : "There is nothing to load yet. Save this flight first.");
+        }
         add(m, K_SIGN, R_SETTINGS, "Settings", "The game, the picture, the sound and the controls.");
         add(m, K_SIGN, R_LEAVE, "Leave mission", "Back to the title.");
         add(m, K_SIGN, R_QUIT, "Quit", "Leave Hellbender.");
@@ -84,10 +89,13 @@ static void build(OhbMenu *m) {
     case S_NEW: {
         OhbMission w;
         const char *level = "";
-        OhbRow *r = add(m, K_CHOICE, R_DIFFICULTY, "Difficulty", "Easy halves what hits you. The harder, the more of them come at you at once, and the more it takes to bring them down.");
-        m->chosen_difficulty = h->difficulty(h->ctx, -1, &level);
-        r->value = m->chosen_difficulty, r->count = 4;
-        snprintf(r->shown, sizeof r->shown, "%s", level);
+        OhbRow *r;
+        if (has(m, OHB_PART_DIFFICULTY)) {
+            r = add(m, K_CHOICE, R_DIFFICULTY, "Difficulty", "Easy halves what hits you. The harder, the more of them come at you at once, and the more it takes to bring them down.");
+            m->chosen_difficulty = h->difficulty(h->ctx, -1, &level);
+            r->value = m->chosen_difficulty, r->count = 4;
+            snprintf(r->shown, sizeof r->shown, "%s", level);
+        }
         r = add(m, K_CHOICE, R_MISSION, "Begin at", "The first mission begins the story. You can start at any other as well.");
         if (h->mission(h->ctx, m->mission, &w)) mission_name(&w, r->shown, sizeof r->shown);
         r->value = m->mission;

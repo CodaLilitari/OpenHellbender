@@ -14,10 +14,10 @@ enum { OHB_OPEN = 0x1000000 };                           /* nothing above: 256 u
 
 /* The map's layers, wherever they are: a terrain's, or the original's memory. */
 typedef struct {
-    const OhbGround (*ground)[OHB_MAP];
-    const OhbBlock  (*box)[OHB_MAP];
-    const OhbCave   (*cave)[OHB_MAP];
-    const OhbBlock  (*cave_box)[OHB_MAP];
+    const OhbGround (*ground)[OHB_CELLS];
+    const OhbBlock  (*box)[OHB_CELLS];
+    const OhbCave   (*cave)[OHB_CELLS];
+    const OhbBlock  (*cave_box)[OHB_CELLS];
 } OhbHeights;
 OhbHeights ohb_heights(const OhbTerrain *t);
 

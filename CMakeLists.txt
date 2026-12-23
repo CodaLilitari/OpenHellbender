@@ -16,7 +16,7 @@ project(hellbender C)
 set(OHB_GEOMETRY_SOURCES src/engine/math/projection.c
     src/engine/renderer/polygon.c src/engine/renderer/scan.c src/engine/renderer/span.c)
 # What else of the engine the replacements in src/replace use.
-set(OHB_WORLD_SOURCES src/engine/data/pod.c src/engine/data/art.c src/engine/world/ground.c
+set(OHB_WORLD_SOURCES src/engine/data/pod.c src/engine/data/art.c src/engine/world/ground.c src/engine/world/collide.c
     src/engine/flight/ship.c src/engine/math/angle.c src/engine/math/trig.c)
 option(HELLBENDER_GEOMETRY_ONLY "Build portable geometry and tests without a game install" OFF)
 if(HELLBENDER_GEOMETRY_ONLY)
@@ -47,6 +47,13 @@ if(HELLBENDER_GEOMETRY_ONLY)
       target_link_libraries(test_polygon_live PRIVATE ohb_geometry)
     endif()
   endif()
+  return()
+endif()
+
+# Our own program instead of the recompiled one.
+option(OHB_STANDALONE "Build src/standalone, which needs no HELLBEND.EXE and no lift, and nothing else" OFF)
+if(OHB_STANDALONE)
+  include(cmake/standalone.cmake)
   return()
 endif()
 

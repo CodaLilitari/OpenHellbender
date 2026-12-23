@@ -2,7 +2,7 @@
 #include "ground.h"
 #include "../math/fixed.h"
 
-enum { M = OHB_MAP - 1 };
+enum { M = OHB_CELLS - 1 };
 
 OhbHeights ohb_heights(const OhbTerrain *t) {
     OhbHeights h = { t->ground, t->box, t->cave, t->cave_box };
@@ -30,7 +30,7 @@ int32_t ohb_floor_at(const OhbHeights *h, int32_t x, int32_t z)   { CORNERS(cave
 int32_t ohb_ceiling_at(const OhbHeights *h, int32_t x, int32_t z) { CORNERS(cave, ceiling); }
 
 /* The box a place is in; on the very edge of two, the higher one. */
-static const OhbBlock *box_at(const OhbBlock (*box)[OHB_MAP], int32_t x, int32_t z) {
+static const OhbBlock *box_at(const OhbBlock (*box)[OHB_CELLS], int32_t x, int32_t z) {
     int cx = cell(x), cz = cell(z);
     if (cx * 0x80000 == x && box[cz][cx].top < box[cz][(cx - 1) & M].top) cx = (cx - 1) & M;
     if (cz * 0x80000 == z && box[cz][cx].top < box[(cz - 1) & M][cx].top) cz = (cz - 1) & M;

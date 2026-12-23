@@ -1,5 +1,6 @@
 /* world.c - see world.h */
 #include "world.h"
+#include "../math/angle.h"
 
 #include <ctype.h>
 #include <math.h>
@@ -12,7 +13,7 @@
 static void settle(const OhbHeights *h, int32_t at[3]) {
     for (int i = 0; i < 3; i += 2) at[i] = (int32_t)((uint32_t)at[i] << 6) >> 6;
     const int32_t x = at[0], z = at[2], low = at[1] < 0 ? ohb_floor_at(h, x, z) : ohb_ground_at(h, x, z);
-    const OhbBlock *b = &(at[1] < 0 ? h->cave_box : h->box)[(uint32_t)z >> 19 & (OHB_MAP - 1)][(uint32_t)x >> 19 & (OHB_MAP - 1)];
+    const OhbBlock *b = &(at[1] < 0 ? h->cave_box : h->box)[(uint32_t)z >> 19 & (OHB_CELLS - 1)][(uint32_t)x >> 19 & (OHB_CELLS - 1)];
     if (at[1] < low) at[1] = low;
     else if (b->bottom < at[1] && b->top > at[1]) at[1] = ohb_below(h, x, at[1], z);
 }
@@ -29,8 +30,38 @@ int ohb_world_shape(OhbWorld *w, const char *name) {
     OhbShape *s = &all[w->shapes];
     memset(s, 0, sizeof *s);
     strncpy(s->name, name, sizeof s->name - 1);
-    if (!ohb_model_load(&s->model, w->game, name)) { ohb_model_free(&s->model); return -1; }
-    return w->shapes++;
+    if (ohb_model_load(&s->model, w->game, name)) return w->shapes++;
+    ohb_model_free(&s->model);
+    if (w->startup && ohb_model_load(&s->model, w->startup, name)) return w->shapes++;   /* the player's ship, shots, what is picked up */
+    ohb_model_free(&s->model);
+    return -1;
+}
+
+/* What the player's ship cannot fly through: buildings (kinds 0 and 9), each in
+ * its model's box, turned as it stands (0x427BE0). */
+static int solids(OhbWorld *w) {
+    w->solid = (OhbObstacle *)malloc((size_t)(w->things.things + 1) * sizeof *w->solid);
+    if (!w->solid) return 0;
+    for (int i = 0; i < w->things.things; i++) {
+        const OhbThing *t = &w->things.thing[i];
+        const OhbThingType *k = &w->things.type[t->type];
+        const int shape = (k->kind == 0 || k->kind == 9) && t->toughness > 0 && !k->attack[2] ? ohb_world_shape(w, k->model) : -1;
+        float low[3], high[3];
+        if (shape < 0) continue;
+        OhbObstacle *o = &w->solid[w->solids++];
+        o->radius = (int32_t)(ohb_model_bounds(&w->shape[shape].model, low, high) * 65536.0f);
+        const OhbMatrix a = ohb_axes((uint32_t)t->angle[0], (uint32_t)t->angle[1], (uint32_t)t->angle[2]);
+        const OhbVec3 *const row[3] = { &a.x, &a.y, &a.z };
+        for (int n = 0; n < 3; n++) {
+            o->at[n] = t->at[n], o->low[n] = (int32_t)(low[n] * 65536.0f), o->high[n] = (int32_t)(high[n] * 65536.0f);
+            o->axis[0][n] = row[n]->x, o->axis[1][n] = row[n]->y, o->axis[2][n] = row[n]->z;
+        }
+    }
+    return 1;
+}
+OhbSolids ohb_world_solids(const OhbWorld *w) {
+    const OhbSolids s = { ohb_heights(&w->terrain), w->solid, w->solids };
+    return s;
 }
 
 int ohb_world_load(OhbWorld *w, const OhbPod *game, const OhbPod *startup, const char *level, const char **missing) {
@@ -43,14 +74,17 @@ int ohb_world_load(OhbWorld *w, const OhbPod *game, const OhbPod *startup, const
     if (!ohb_terrain_load(&w->terrain, game, &w->file, missing)) return 0;
     if (missing) *missing = "DEF";
     if (!ohb_things_load(&w->things, game, w->file.things)) return 0;
+    if (missing) *missing = "NAV";
+    if (!ohb_objectives_load(&w->objectives, game, w->file.objectives)) return 0;
     const OhbHeights h = ohb_heights(&w->terrain);
     for (int i = 0; i < w->things.things; i++) settle(&h, w->things.thing[i].at);
-    return 1;
+    if (missing) *missing = "room in memory";
+    return solids(w);
 }
 void ohb_world_free(OhbWorld *w) {
     for (int i = 0; i < w->shapes; i++) ohb_model_free(&w->shape[i].model);
-    free(w->shape);
-    ohb_things_free(&w->things), ohb_terrain_free(&w->terrain), ohb_palette_free(&w->palette);
+    free(w->shape), free(w->solid);
+    ohb_objectives_free(&w->objectives), ohb_things_free(&w->things), ohb_terrain_free(&w->terrain), ohb_palette_free(&w->palette);
     memset(w, 0, sizeof *w);
 }
 void ohb_world_step(OhbWorld *w, double seconds) {

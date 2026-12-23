@@ -8,8 +8,8 @@
 
 static inline OhbHeights guest_heights(void) {
     OhbHeights h = {
-        (const OhbGround (*)[OHB_MAP])ADDR(0x73BCC0u), (const OhbBlock (*)[OHB_MAP])ADDR(0x675FA0u),
-        (const OhbCave (*)[OHB_MAP])ADDR(0x6BDFB0u), (const OhbBlock (*)[OHB_MAP])ADDR(0x6EDFC0u)
+        (const OhbGround (*)[OHB_CELLS])ADDR(0x73BCC0u), (const OhbBlock (*)[OHB_CELLS])ADDR(0x675FA0u),
+        (const OhbCave (*)[OHB_CELLS])ADDR(0x6BDFB0u), (const OhbBlock (*)[OHB_CELLS])ADDR(0x6EDFC0u)
     };
     return h;
 }

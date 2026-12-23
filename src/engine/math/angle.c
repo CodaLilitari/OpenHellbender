@@ -17,3 +17,15 @@ OhbMatrix ohb_axes(uint32_t pitch, uint32_t bank, uint32_t heading) {
     const OhbViewport square = { 0x10000, -0x10000, 0, 0 };
     return ohb_camera_basis(ohb_angle(pitch), ohb_angle(bank), ohb_angle(heading), square, 640, 480);
 }
+
+OhbFrame ohb_frame(const int32_t at[3], uint32_t pitch, uint32_t bank, uint32_t heading) {
+    const OhbMatrix m = ohb_axes(pitch, bank, heading);
+    const OhbVec3 *const row[3] = { &m.x, &m.y, &m.z };
+    OhbFrame f;
+    float *const to[3] = { f.right, f.up, f.ahead };
+    for (int i = 0; i < 3; i++) {
+        f.at[i] = at[i];
+        to[i][0] = (float)row[i]->x / 65536.0f, to[i][1] = (float)row[i]->y / 65536.0f, to[i][2] = (float)row[i]->z / 65536.0f;
+    }
+    return f;
+}

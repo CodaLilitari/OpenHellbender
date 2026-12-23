@@ -54,5 +54,8 @@ void ohb_model_free(OhbModel *m);
 
 /* A part's pose, seconds after the model's first frame, in between two frames. */
 OhbPose ohb_model_pose(const OhbModel *m, int part, double seconds);
+/* The box about all of it as it is at first, and its radius as the original
+ * has it: to the farthest of the box's corners, or in a .TXT to the high one. */
+float ohb_model_bounds(const OhbModel *m, float low[3], float high[3]);
 
 #endif

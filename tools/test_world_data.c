@@ -6,6 +6,7 @@
  */
 #include "world.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -66,11 +67,11 @@ static void level(const OhbLevelFile *v) {
 /* Cells of the map that differ, and the first of them; the original's unused bytes are not looked at. */
 static void cells(const char *what, const void *ours, uint32_t address, size_t each, size_t used) {
     int n = 0, first = -1;
-    for (int i = 0; i < OHB_MAP * OHB_MAP; i++)
+    for (int i = 0; i < OHB_CELLS * OHB_CELLS; i++)
         if (memcmp((const uint8_t *)ours + (size_t)i * each, at(address) + (size_t)i * each, used)) if (!n++) first = i;
-    g_checked += OHB_MAP * OHB_MAP;
+    g_checked += OHB_CELLS * OHB_CELLS;
     if (!n) return;
-    printf("  %s: %d of 16384 cells differ, the first at x %d, z %d:", what, n, first % OHB_MAP, first / OHB_MAP);
+    printf("  %s: %d of 16384 cells differ, the first at x %d, z %d:", what, n, first % OHB_CELLS, first / OHB_CELLS);
     for (size_t k = 0; k < used; k++) printf(" %02x/%02x", ((const uint8_t *)ours)[(size_t)first * each + k], at(address)[(size_t)first * each + k]);
     printf("\n");
     g_wrong += n;
@@ -90,7 +91,12 @@ static void words(const char *what, const char *ours, const uint8_t *game) {
     g_checked++;
     if (strcmp(ours, (const char *)game) && ++g_wrong < 40) printf("  %s: %s, the game has %s\n", what, ours, game);
 }
-static void things(const OhbWorld *w, const char *memory) {
+/* Within so many 65536ths. */
+static void nearly(const char *what, const char *of, float ours, int32_t game, float most) {
+    g_checked++;
+    if (fabsf(ours - (float)game / 65536.0f) * 65536.0f > most && ++g_wrong < 40) printf("  %s of %s: %.4f, the game has %.4f\n", what, of, ours, game / 65536.0);
+}
+static void things(OhbWorld *w, const char *memory) {
     char path[1024];
     size_t size, size2;
     snprintf(path, sizeof path, "%s.types", memory);
@@ -115,6 +121,12 @@ static void things(const OhbWorld *w, const char *memory) {
         words("sound", k->sound[0], p + 0x21C), words("sound", k->sound[1], p + 0x230);
         number("path", k->path, part(p, 0x244)), number("friendly", k->friendly, part(p, 0x254));
         words("escaped", k->escaped, p + 0x258), words("destroyed", k->destroyed, p + 0x278);
+        const int shape = ohb_world_shape(w, k->model);
+        float low[3], high[3];
+        if (shape >= 0) {
+            nearly("radius", k->model, ohb_model_bounds(&w->shape[shape].model, low, high), part(p, 0x98), 100);
+            for (int j = 0; j < 3; j++) nearly("low", k->model, low[j], part(p, 0x74 + 4 * j), 100), nearly("high", k->model, high[j], part(p, 0x80 + 4 * j), 100);
+        }
     }
     int moved = 0;                                       /* what flies or drives has left its place by now */
     for (int i = 0; i < t->things && (size_t)i < size2 / 0x194; i++) {
@@ -135,6 +147,23 @@ static void things(const OhbWorld *w, const char *memory) {
     free(types), free(all);
 }
 
+static void objectives(const OhbObjectives *o) {
+    number("objectives", o->aims, dword(0x6283AC));
+    for (int i = 0; i < o->aims && i < dword(0x6283AC); i++) {
+        const OhbObjectiveFile *k = &o->aim[i];
+        const uint32_t p = 0x625140 + 0x100 * (uint32_t)i;
+        number("aim", k->aim, dword(p + 0xC));
+        for (uint32_t a = 0; a < 3; a += 2) number("objective's place", k->at[a], dword(p + 4 * a));
+        name("objective's text", k->text, p + 0x10);
+        number("priority", k->priority, dword(p + 0x60)), number("time", k->time, dword(p + 0x64));
+        name("done sound", k->done_sound, p + 0x6C), name("near sound", k->near_sound, p + 0xA8);
+        const int listed = k->aim == OHB_DESTROY;        /* a list begins with how many there are */
+        if (listed) number("how many", k->numbers, dword(p + 0xBC));
+        if (k->aim != OHB_GUARDIAN)
+            for (int j = 0; j < k->numbers; j++) number("number", k->number[j], dword(p + (listed ? 0xC0 : 0xBC) + 4 * (uint32_t)j));
+    }
+}
+
 int main(int argc, char **argv) {
     static OhbWorld world;
     OhbPod game;
@@ -146,7 +175,7 @@ int main(int argc, char **argv) {
     g_memory = file(path, &g_size);
     if (g_size < 0x784000 - FROM) { fprintf(stderr, "%s is too short\n", path); return 2; }
     if (!ohb_world_load(&world, &game, NULL, argv[2], &missing)) { fprintf(stderr, "%s: no .%s\n", argv[2], missing); return 1; }
-    level(&world.file), terrain(&world.terrain), things(&world, argv[3]);
+    level(&world.file), terrain(&world.terrain), things(&world, argv[3]), objectives(&world.objectives);
     printf("%s: %d checked, %d wrong\n", argv[2], g_checked, g_wrong);
     ohb_world_free(&world), ohb_pod_close(&game);
     free(g_memory);

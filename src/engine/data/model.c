@@ -308,3 +308,24 @@ OhbPose ohb_model_pose(const OhbModel *m, int part, double seconds) {
     outer = pose(m->whole_angle, at);
     return within(&outer, &inner);
 }
+float ohb_model_bounds(const OhbModel *m, float low[3], float high[3]) {
+    float radius = 0;
+    int n = 0;
+    for (int a = 0; a < 3; a++) low[a] = high[a] = 0;
+    for (int i = 0; i < m->parts; i++) {
+        const OhbPose p = ohb_model_pose(m, i, 0);
+        for (int k = 0; k < m->part[i].corners; k++, n++) {
+            const float *at = m->corner[m->part[i].first + k].at;
+            for (int a = 0; a < 3; a++) {
+                const float v = p.at[a] + at[0] * p.axis[0][a] + at[1] * p.axis[1][a] + at[2] * p.axis[2][a];
+                if (!n || v < low[a]) low[a] = v;
+                if (!n || v > high[a]) high[a] = v;
+            }
+        }
+    }
+    for (int a = 0; a < 3; a++) {
+        const float reach = m->angle || high[a] > -low[a] ? high[a] : low[a];
+        radius += reach * reach;
+    }
+    return sqrtf(radius);
+}

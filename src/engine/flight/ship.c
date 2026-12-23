@@ -98,9 +98,9 @@ static int32_t levelling(const OhbShip *s, int32_t seconds) {
 }
 
 void ohb_controls_ask(const OhbControls *c, int32_t *turn, int32_t *down, int32_t *roll) {
-    *turn = mul16(TURN, c->held[OHB_TURN_RIGHT]) - mul16(TURN, c->held[OHB_TURN_LEFT]) + mul16(TURN, c->turn);
-    *down = mul16(TURN, c->held[OHB_NOSE_DOWN]) - mul16(TURN, c->held[OHB_NOSE_UP]) - mul16(TURN, c->nose_up);
-    *roll = mul16(TURN, c->held[OHB_ROLL_RIGHT]) - mul16(TURN, c->held[OHB_ROLL_LEFT]) + mul16(TURN, c->roll);
+    *turn = mul16(TURN, c->held[OHB_SHIP_RIGHT]) - mul16(TURN, c->held[OHB_SHIP_LEFT]) + mul16(TURN, c->turn);
+    *down = mul16(TURN, c->held[OHB_SHIP_DOWN]) - mul16(TURN, c->held[OHB_SHIP_UP]) - mul16(TURN, c->nose_up);
+    *roll = mul16(TURN, c->held[OHB_SHIP_ROLL_RIGHT]) - mul16(TURN, c->held[OHB_SHIP_ROLL_LEFT]) + mul16(TURN, c->roll);
 }
 
 void ohb_ship_step(OhbShip *s, const OhbControls *c, int32_t seconds) {

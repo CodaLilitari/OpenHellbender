@@ -15,4 +15,8 @@ OhbSinCos ohb_angle(uint32_t angle);                     /* the low 16 bits coun
  * x; a pitch above 0 is nose down. */
 OhbMatrix ohb_axes(uint32_t pitch, uint32_t bank, uint32_t heading);
 
+/* A place, 16.16, and the way something there is turned: its axes, each 1 long. */
+typedef struct { int32_t at[3]; float right[3], up[3], ahead[3]; } OhbFrame;
+OhbFrame ohb_frame(const int32_t at[3], uint32_t pitch, uint32_t bank, uint32_t heading);
+
 #endif

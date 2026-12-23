@@ -57,6 +57,8 @@ typedef struct {
 
 typedef struct { char text[96]; int done, current; } OhbObjective;
 
+typedef enum { OHB_PART_SAVES, OHB_PART_MULTIPLAYER, OHB_PART_DEMO, OHB_PART_DIFFICULTY } OhbMenuPart;
+
 typedef struct {
     void *ctx;
     const char *version;                                 /* "OpenHellbender 0.3", for a corner of the title */
@@ -73,6 +75,9 @@ typedef struct {
     void (*bind)(void *ctx, int id, int key, int button);
     void (*suggest)(void *ctx, char *name, size_t size); /* a name for a new save */
     int  (*difficulty)(void *ctx, int set, const char **shown);   /* set -1: only asked; the names in order, NULL past the end */
+    /* Whether the program has this at all: what it has not is not in the menus.
+     * NULL for one that has all of it. */
+    int  (*has)(void *ctx, OhbMenuPart part);
 } OhbMenuHost;
 
 typedef enum { OHB_KEY_UP, OHB_KEY_DOWN, OHB_KEY_LEFT, OHB_KEY_RIGHT, OHB_KEY_PAGE_UP, OHB_KEY_PAGE_DOWN, OHB_KEY_FIRST,

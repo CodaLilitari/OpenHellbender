@@ -1,6 +1,5 @@
 /* draw.c - see draw.h */
 #include "draw.h"
-#include "angle.h"
 #include "mesh.h"
 #include "shaders_spv.h"
 
@@ -8,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { CHUNK = 16, CHUNKS = OHB_MAP / CHUNK, CHUNK_FACES = CHUNK * CHUNK * OHB_CELL_FACES };
+enum { CHUNK = 16, CHUNKS = OHB_CELLS / CHUNK, CHUNK_FACES = CHUNK * CHUNK * OHB_CELL_FACES };
 #define COLOURS SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM
 #define DEPTHS  SDL_GPU_TEXTUREFORMAT_D32_FLOAT
 
@@ -157,6 +156,12 @@ OhbDraw *ohb_draw_open(SDL_GPUDevice *dev, const OhbDrawOptions *options) {
     return NULL;
 }
 
+int ohb_draw_options(OhbDraw *d, const OhbDrawOptions *o) {
+    if (o->antialias != d->options.antialias || o->artists_colours != d->options.artists_colours) return 0;
+    if (o->sight > 0.0f) d->options.sight = o->sight;
+    return 1;
+}
+
 /* ---- a level */
 static void let_go(OhbDraw *d) {
     for (int z = 0; z < CHUNKS; z++) for (int x = 0; x < CHUNKS; x++) SDL_ReleaseGPUBuffer(d->dev, d->chunk[z][x].corners);
@@ -279,13 +284,13 @@ static void look(const OhbDraw *d, const OhbWorld *w, const OhbCamera *c, OhbVie
     const float near = 0.1f, tall = c->tall, wide = tall * (float)d->w / (float)d->h;
     memset(v, 0, sizeof *v);
     for (int i = 0; i < 3; i++) {                        /* depth is near / z: 1 at the nearest, 0 far away */
-        v->clip[4 * i] = c->right[i] / wide, v->clip[4 * i + 1] = c->up[i] / tall, v->clip[4 * i + 3] = c->ahead[i];
-        v->right[i] = c->right[i], v->up[i] = c->up[i], v->ahead[i] = c->ahead[i];
+        v->clip[4 * i] = c->from.right[i] / wide, v->clip[4 * i + 1] = c->from.up[i] / tall, v->clip[4 * i + 3] = c->from.ahead[i];
+        v->right[i] = c->from.right[i], v->up[i] = c->from.up[i], v->ahead[i] = c->from.ahead[i];
     }
     v->clip[14] = near;
     v->right[3] = wide, v->up[3] = tall;
-    v->eye[0] = (float)((uint32_t)c->at[0] & 0x3FFFFFF) / 65536.0f, v->eye[1] = (float)c->at[1] / 65536.0f;
-    v->eye[2] = (float)((uint32_t)c->at[2] & 0x3FFFFFF) / 65536.0f, v->eye[3] = (float)w->seconds;
+    v->eye[0] = (float)((uint32_t)c->from.at[0] & 0x3FFFFFF) / 65536.0f, v->eye[1] = (float)c->from.at[1] / 65536.0f;
+    v->eye[2] = (float)((uint32_t)c->from.at[2] & 0x3FFFFFF) / 65536.0f, v->eye[3] = (float)w->seconds;
     colour(v->fog, w->palette.fog);
     v->reach[0] = 48.0f * d->options.sight, v->reach[1] = 16.0f * d->options.sight, v->reach[2] = v->reach[3] = 256.0f;
     v->sky[0] = (float)w->file.clouds / 2.0f, v->sky[1] = (float)w->drift[0], v->sky[2] = (float)w->drift[1];
@@ -300,9 +305,9 @@ static int in_sight(const OhbCamera *c, const OhbView *v, int cx, int cz, float 
     x -= 1024.0f * floorf((x + 512.0f) / 1024.0f), z -= 1024.0f * floorf((z + 512.0f) / 1024.0f);
     float dx = fabsf(x) - side * 0.5f, dz = fabsf(z) - side * 0.5f;
     if ((dx > 0 ? dx : 0) * (dx > 0 ? dx : 0) + (dz > 0 ? dz : 0) * (dz > 0 ? dz : 0) > reach * reach) return 0;
-    if (fabsf(c->ahead[1]) > 0.5f) return 1;             /* looking down or up: not worth it */
+    if (fabsf(c->from.ahead[1]) > 0.5f) return 1;             /* looking down or up: not worth it */
     /* A chunk is as high as the world, 256 units, and its middle is within 91 of its corners. */
-    return x * c->ahead[0] + z * c->ahead[2] > -(91.0f + 256.0f * fabsf(c->ahead[1]));
+    return x * c->from.ahead[0] + z * c->from.ahead[2] > -(91.0f + 256.0f * fabsf(c->from.ahead[1]));
 }
 
 /* The parts to the card, in a copy pass of their own. */
@@ -353,7 +358,19 @@ static void put(OhbDraw *d, const OhbWorld *w, const OhbPose *outer, const OhbPo
 }
 /* Runs of the same part of the same model, one after the other in d->part. */
 typedef struct { int shape, part, frame, next, first, n; } Run;
-static int things(OhbDraw *d, const OhbWorld *w, const OhbCamera *c, float reach, Run **runs, int *parts) {
+/* Where something is from the eye; 0 when none of it is in reach. */
+static int in_reach(const OhbCamera *c, const int32_t at[3], float r, float reach, OhbPose *out) {
+    float ahead = 0, far = 0;
+    for (int a = 0; a < 3; a++) {
+        out->at[a] = a == 1 ? (float)(at[1] - c->from.at[1]) / 65536.0f : nearest(at[a], c->from.at[a]);
+        ahead += out->at[a] * c->from.ahead[a], far += out->at[a] * out->at[a];
+    }
+    return ahead >= -r && far <= (reach + r) * (reach + r);
+}
+static void turned(OhbPose *out, const OhbFrame *f) {
+    memcpy(out->axis[0], f->right, sizeof f->right), memcpy(out->axis[1], f->up, sizeof f->up), memcpy(out->axis[2], f->ahead, sizeof f->ahead);
+}
+static int things(OhbDraw *d, const OhbWorld *w, const OhbCamera *c, const OhbGuest *guest, int guests, float reach, Run **runs, int *parts) {
     int n = 0, room = 0;
     Run *run = NULL;
     *parts = 0;
@@ -364,22 +381,20 @@ static int things(OhbDraw *d, const OhbWorld *w, const OhbCamera *c, float reach
             const double when = m->frames > 1 && m->frame_seconds > 0 ? w->seconds / m->frame_seconds : 0;
             const int frame = m->shape ? (int)fmod(floor(when), m->frames) : 0;
             const OhbPose inner = ohb_model_pose(m, k, w->seconds);
+            const float blend = m->shape ? (float)(when - floor(when)) : 0.0f;
+            OhbPose outer;
             for (int i = 0; i < w->things.things; i++) {
                 const OhbThing *t = &w->things.thing[i];
                 const OhbThingType *type = &w->things.type[t->type];
-                if (d->type_shape[t->type] != s || type->attack[2]) continue;
-                OhbPose outer;
-                float r = (float)type->radius / 65536.0f, ahead = 0, far = 0;
-                for (int a = 0; a < 3; a++) {
-                    outer.at[a] = a == 1 ? (float)(t->at[1] - c->at[1]) / 65536.0f : nearest(t->at[a], c->at[a]);
-                    ahead += outer.at[a] * c->ahead[a], far += outer.at[a] * outer.at[a];
-                }
-                if (ahead < -r || far > (reach + r) * (reach + r)) continue;
-                const OhbMatrix x = ohb_axes((uint32_t)t->angle[0], (uint32_t)t->angle[1], (uint32_t)t->angle[2]);
-                const OhbVec3 *const row[3] = { &x.x, &x.y, &x.z };
-                for (int a = 0; a < 3; a++)
-                    outer.axis[a][0] = (float)row[a]->x / 65536.0f, outer.axis[a][1] = (float)row[a]->y / 65536.0f, outer.axis[a][2] = (float)row[a]->z / 65536.0f;
-                put(d, w, &outer, &inner, m->shape ? (float)(when - floor(when)) : 0.0f, t->at[1] < 0, parts);
+                if (d->type_shape[t->type] != s || type->attack[2] || !in_reach(c, t->at, (float)type->radius / 65536.0f, reach, &outer)) continue;
+                const OhbFrame f = ohb_frame(t->at, (uint32_t)t->angle[0], (uint32_t)t->angle[1], (uint32_t)t->angle[2]);
+                turned(&outer, &f);
+                put(d, w, &outer, &inner, blend, t->at[1] < 0, parts);
+            }
+            for (int i = 0; i < guests; i++) {
+                if (guest[i].shape != s || !in_reach(c, guest[i].where.at, 8.0f, reach, &outer)) continue;
+                turned(&outer, &guest[i].where);
+                put(d, w, &outer, &inner, blend, guest[i].where.at[1] < 0, parts);
             }
             if (*parts == first) continue;
             if (n == room) {
@@ -394,7 +409,7 @@ static int things(OhbDraw *d, const OhbWorld *w, const OhbCamera *c, float reach
     return n;
 }
 
-SDL_GPUTexture *ohb_draw_picture(OhbDraw *d, const OhbWorld *w, const OhbCamera *camera, int pw, int ph) {
+SDL_GPUTexture *ohb_draw_picture(OhbDraw *d, const OhbWorld *w, const OhbCamera *camera, const OhbGuest *guest, int guests, int pw, int ph) {
     OhbView v;
     Run *run = NULL;
     int parts = 0;
@@ -402,7 +417,7 @@ SDL_GPUTexture *ohb_draw_picture(OhbDraw *d, const OhbWorld *w, const OhbCamera 
     look(d, w, camera, &v);
     SDL_GPUCommandBuffer *c = SDL_AcquireGPUCommandBuffer(d->dev);
     if (!c) return NULL;
-    const int runs = things(d, w, camera, v.reach[0] + v.reach[1], &run, &parts);
+    const int runs = things(d, w, camera, guest, guests, v.reach[0] + v.reach[1], &run, &parts);
     if (parts && !lay_out(d, c, parts)) parts = 0;
     SDL_PushGPUVertexUniformData(c, 0, &v, sizeof v), SDL_PushGPUFragmentUniformData(c, 0, &v, sizeof v);
     SDL_GPUColorTargetInfo t = { 0 };

@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { CELLS = OHB_MAP * OHB_MAP };
+enum { CELLS = OHB_CELLS * OHB_CELLS };
 
 /* DATA\<heights' name>.<kind>, `least` bytes of it at the least. */
 static uint8_t *layer(const OhbPod *game, const char *heights, const char *kind, size_t least, const char **missing) {
@@ -56,9 +56,9 @@ int ohb_terrain_load(OhbTerrain *t, const OhbPod *game, const OhbLevelFile *leve
     ground = ok ? layer(game, level->ground, NULL, CELLS * 2, missing) : NULL;
     if (ok && !ground && missing) *missing = "CLR";
     for (int i = 0; i < CELLS && ground; i++) {
-        OhbGround *g = &t->ground[i / OHB_MAP][i % OHB_MAP];
-        OhbCave *c = &t->cave[i / OHB_MAP][i % OHB_MAP];
-        OhbBlock *b = &t->box[i / OHB_MAP][i % OHB_MAP], *v = &t->cave_box[i / OHB_MAP][i % OHB_MAP];
+        OhbGround *g = &t->ground[i / OHB_CELLS][i % OHB_CELLS];
+        OhbCave *c = &t->cave[i / OHB_CELLS][i % OHB_CELLS];
+        OhbBlock *b = &t->box[i / OHB_CELLS][i % OHB_CELLS], *v = &t->cave_box[i / OHB_CELLS][i % OHB_CELLS];
         g->height = above(d[RAW][i]), g->texture = (uint16_t)word(ground + 2 * i);
         b->bottom = above(d[RA0][i]), b->top = above(d[RA1][i]);
         c->floor = below(d[RA2][i]), c->ceiling = below(d[RA3][i]);
@@ -73,7 +73,7 @@ int ohb_terrain_load(OhbTerrain *t, const OhbPod *game, const OhbLevelFile *leve
     light = ground ? layer(game, base, "LTE", CELLS * 7, NULL) : NULL;
     for (int i = 0; i < CELLS && light; i++) {
         const uint8_t *p = light + 7 * i;
-        int z = i / OHB_MAP, x = i % OHB_MAP;
+        int z = i / OHB_CELLS, x = i % OHB_CELLS;
         OhbCave *c = &t->cave[z][x];
         t->ground[z][x].light = p[0], t->ground[z][x].dark = p[1];
         t->box[z][x].dark = p[2];

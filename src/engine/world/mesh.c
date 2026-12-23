@@ -4,7 +4,7 @@
 
 #include <string.h>
 
-enum { M = OHB_MAP - 1 };
+enum { M = OHB_CELLS - 1 };
 
 int32_t ohb_sunlight(const OhbSun *sun, int32_t nx, int32_t ny, int32_t nz) {
     int32_t light = -(mul16(sun->direction[1], ny) + mul16(sun->direction[2], nz) + mul16(sun->direction[0], nx));

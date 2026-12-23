@@ -16,7 +16,7 @@
 
 #include "level.h"
 
-enum { OHB_MAP = 128, OHB_CELL = 8 << 16 };              /* cells a side; a cell's side in 16.16 */
+enum { OHB_CELLS = 128, OHB_CELL = 8 << 16 };              /* cells a side; a cell's side in 16.16 */
 
 /* A texture's number in the level's list, and how it lies: turned by quarters,
  * then mirrored. */
@@ -42,10 +42,10 @@ typedef struct {
 } OhbBlock;
 
 typedef struct {
-    OhbGround ground[OHB_MAP][OHB_MAP];
-    OhbBlock    box[OHB_MAP][OHB_MAP];
-    OhbCave   cave[OHB_MAP][OHB_MAP];
-    OhbBlock    cave_box[OHB_MAP][OHB_MAP];
+    OhbGround ground[OHB_CELLS][OHB_CELLS];
+    OhbBlock    box[OHB_CELLS][OHB_CELLS];
+    OhbCave   cave[OHB_CELLS][OHB_CELLS];
+    OhbBlock    cave_box[OHB_CELLS][OHB_CELLS];
     int       has_light;                                 /* 0 without the .LTE file: the original works the light out then */
     int       textures;
     char    (*texture)[16];                              /* their names, "MORBOS00.RAW" */

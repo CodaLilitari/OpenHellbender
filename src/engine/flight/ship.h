@@ -16,7 +16,7 @@
 
 enum { OHB_FULL = 0x10000 };                             /* 1 in 16.16: a control's whole way */
 
-typedef enum { OHB_TURN_LEFT, OHB_TURN_RIGHT, OHB_NOSE_DOWN, OHB_NOSE_UP, OHB_ROLL_LEFT, OHB_ROLL_RIGHT, OHB_TURN_KEYS } OhbTurnKey;
+typedef enum { OHB_SHIP_LEFT, OHB_SHIP_RIGHT, OHB_SHIP_DOWN, OHB_SHIP_UP, OHB_SHIP_ROLL_LEFT, OHB_SHIP_ROLL_RIGHT, OHB_TURN_KEYS } OhbTurnKey;
 
 typedef struct {
     int32_t held[OHB_TURN_KEYS];                         /* how far each turn key has come, 0 to OHB_FULL */
