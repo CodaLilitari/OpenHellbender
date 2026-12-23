@@ -110,10 +110,12 @@ program](standalone.md) flies with too. Two of them hand a case back to the orig
   (`ohb_trace` says so).
 - `ship_step` for the pointer, a twist grip, a throttle lever, the autopilot, and `Ctrl`.
 
-Checked: the scripts in software, Direct3D, widescreen and without films, and the sweep of the 23
-missions, have the logs they had ([traces.md](traces.md)); two missions of 60 random steps each, in
-which every frame's data was compared, with these nine and with the originals; and for `trace`,
-5.2 million random ways in all 23 missions, with all 14 numbers of the answer
+Checked: the scripts in software, Direct3D, widescreen and without films have the logs they had
+([traces.md](traces.md)). So does the sweep of the 23 missions, but for four bytes in 11 of its 33,617
+frames, each the first of a mission: the padding at `0x62D5E4`, which the original copies from
+its stack, unwritten, and which therefore shows what ran before. 60 random steps in each of two
+missions gave the same data in every frame with these nine as with the originals. And for `trace`,
+5.2 million random ways in all 23 missions had the same answer, all 14 numbers of it
 (`tools/test_traces.py`, on a build with `-DHELLBENDER_TEST_TRACES=ON`).
 
 ## Repairs

@@ -112,8 +112,8 @@ a list of the lamps that reach each cell, with the edge as soft as the original'
   original's 14 numbers every time (`tools/test_traces.py`). 7% were ones where its stack answers.
 - **Eleven hours of flight at random** through all worlds (`tools/test_flight.c`): the ship was never
   inside anything.
-- **The pictures**, beside the original's from the same place: see the
-  [comparison](#beside-the-original).
+- **The pictures**, beside the original's from the same place, at the start of all 23
+  missions and in a lit cave: see the [comparison](#beside-the-original).
 
 ### Beside the original
 

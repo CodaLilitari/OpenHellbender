@@ -8,7 +8,8 @@ Hellbender. It flies to the missions FROM to TO, 1 to 23, takes the game's memor
 as each begins, and has tools/test_world_data.c, which it compiles with cc, read
 the same level from GAME.POD and compare. The game has moved a little by then:
 ground, boxes and caves that a quake moves, things that fly, objectives that
-move with them. The test lists those; nothing else may differ.
+move with them, and the word on coming near one, which is said once. The test
+lists those; nothing else may differ.
 
 The files it takes are the game's, and go with the folder they are in at the end.
 """
@@ -23,7 +24,7 @@ import ohb_agent
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOW, HIGH = 0x4EB000, 0x784000                          # the program's static data
-MOVES = ('cells differ', 'thing ', "objective's place")  # what a running game changes
+MOVES = ('cells differ', 'thing ', "objective's place", 'near sound')  # what a running game changes
 SOURCES = ('tools/test_world_data.c', 'src/engine/world/*.c', 'src/engine/data/*.c', 'src/engine/math/angle.c',
            'src/engine/math/projection.c', 'src/engine/math/trig.c')
 
