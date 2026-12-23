@@ -88,10 +88,8 @@ void ohb_doing_visitor(OhbBattle *b, OhbActor *a, const OhbActorType *t) {
 }
 /* One that hides from missiles, five seconds at most and three once there is none any more (0x422F20). */
 void ohb_doing_hider(OhbBattle *b, OhbActor *a, const OhbActorType *t) {
-    const int32_t me = (int32_t)(a - b->actors.actor);
-    const OhbMissile *after = NULL;
     ohb_doing_fighter(b, a, t);
-    for (const OhbMissile *m = b->missile; m < b->missile + OHB_MISSILES && !after; m++) if (m->speed && m->target == me && m->owner != me) after = m;
+    const OhbMissile *after = ohb_missile_after(b, (int32_t)(a - b->actors.actor));
     if (!a->hidden) {
         if (!after || after->age <= 0x10000) return;
         a->hidden = 1, a->hidden_for = 0;
