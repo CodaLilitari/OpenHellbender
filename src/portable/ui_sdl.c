@@ -224,6 +224,19 @@ static int draw_rows(void *ctx, int id, const float *x, const float *u, int n, c
     return 1;
 }
 
+void ui_sdl_when(SDL_Time when, char *out, size_t size) {
+    static const char *const months[] = { "January", "February", "March", "April", "May", "June", "July", "August", "September",
+                                          "October", "November", "December" };
+    SDL_DateTime d, now;
+    SDL_Time t;
+    out[0] = 0;
+    if (!SDL_GetCurrentTime(&t) || !SDL_TimeToDateTime(t, &now, true) || !SDL_TimeToDateTime(when, &d, true)) return;
+    int days = d.year == now.year ? SDL_GetDayOfYear(now.year, now.month, now.day) - SDL_GetDayOfYear(d.year, d.month, d.day) : 99;
+    if (days == 0 || days == 1) snprintf(out, size, "%s, %02d:%02d", days ? "yesterday" : "today", d.hour, d.minute);
+    else if (d.year == now.year) snprintf(out, size, "%d %s, %02d:%02d", d.day, months[(d.month + 11) % 12], d.hour, d.minute);
+    else snprintf(out, size, "%d %s %d", d.day, months[(d.month + 11) % 12], d.year);
+}
+
 /* ---- behind a pause ----
  * Made smaller by halves and larger again, each time through the card's
  * smoothing, a picture is out of focus. */

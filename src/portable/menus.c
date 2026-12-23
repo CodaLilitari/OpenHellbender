@@ -115,18 +115,6 @@ static void saves_look(void) {
     SDL_free(found);
     qsort(g_save, (size_t)g_saves, sizeof *g_save, newest_first);
 }
-static void when_text(SDL_Time when, char *out, size_t size) {
-    static const char *const months[] = { "January", "February", "March", "April", "May", "June", "July", "August", "September",
-                                          "October", "November", "December" };
-    SDL_DateTime d, now;
-    SDL_Time t;
-    out[0] = 0;
-    if (!SDL_GetCurrentTime(&t) || !SDL_TimeToDateTime(t, &now, true) || !SDL_TimeToDateTime(when, &d, true)) return;
-    int days = d.year == now.year ? SDL_GetDayOfYear(now.year, now.month, now.day) - SDL_GetDayOfYear(d.year, d.month, d.day) : 99;
-    if (days == 0 || days == 1) snprintf(out, size, "%s, %02d:%02d", days ? "yesterday" : "today", d.hour, d.minute);
-    else if (d.year == now.year) snprintf(out, size, "%d %s, %02d:%02d", d.day, months[(d.month + 11) % 12], d.hour, d.minute);
-    else snprintf(out, size, "%d %s %d", d.day, months[(d.month + 11) % 12], d.year);
-}
 static void stem(const char *file, char *out, size_t size) {   /* without ".hel" */
     size_t n = strlen(file);
     snprintf(out, size, "%.*s", (int)(n > 4 ? n - 4 : n), file);
@@ -167,7 +155,7 @@ static int h_save(void *ctx, int index, OhbSave *out) {
     out->place[0] = 0;
     if (h_mission(ctx, g_save[index].level, &m))
         snprintf(out->place, sizeof out->place, m.parts > 1 ? "%s, mission %d of %d" : "%s", m.planet, m.part, m.parts);
-    when_text(g_save[index].when, out->when, sizeof out->when);
+    ui_sdl_when(g_save[index].when, out->when, sizeof out->when);
     return 1;
 }
 /* A flight's objectives are in parts, a "Sync Point" (7) between each and the
@@ -192,26 +180,8 @@ static int h_objective(void *ctx, int index, OhbObjective *out) {
     }
     return 0;
 }
-static void h_suggest(void *ctx, char *name, size_t size) {   /* "kresh 2", then "kresh 2 b" */
-    OhbMission m;
-    char base[48], file[64];
-    int now = h_now(ctx);
-    snprintf(base, sizeof base, "saved");
-    if (h_mission(ctx, now, &m)) {
-        for (char *c = m.planet; *c; c++) if (*c >= 'A' && *c <= 'Z') *c = (char)(*c + 32);
-        snprintf(base, sizeof base, m.parts > 1 ? "%.40s %d" : "%.40s", m.planet, m.part);
-    }
-    for (int k = 0; k < 26; k++) {
-        if (k) snprintf(name, size, "%s %c", base, 'a' + k);
-        else snprintf(name, size, "%s", base);
-        snprintf(file, sizeof file, "%s.hel", name);
-        int there = 0;
-        for (int i = 0; i < g_saves; i++) there |= !SDL_strcasecmp(g_save[i].file, file);
-        if (!there) return;
-    }
-}
 static const OhbMenuHost g_host = { NULL, "OpenHellbender", h_page, h_setting, h_save, h_mission, h_objective, h_now, h_set, h_bind,
-                                    h_suggest, h_difficulty };
+                                    NULL, h_difficulty };
 
 /* ---- the layer over the window ---- */
 static int alone(void) {                                 /* a flight that may stand still */

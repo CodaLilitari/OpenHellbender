@@ -4,7 +4,7 @@
 your copy's files and does the rest itself, on the graphics card. It is the [fourth phase
 of the plan](roadmap.md#phase-4-standalone-started), and it has reached the first of its milestones and
 the second: all 23 missions are there to fly, to fight in and to win, one after the other, from the original's cockpit, with their films, their sounds and their
-music, but nothing can be saved yet. To play the game as it was, take the recompiled one ([usage.md](usage.md)).
+music, and a flight can be saved at any time. To play the game as it was, take the recompiled one ([usage.md](usage.md)).
 
 <table>
 <tr>
@@ -49,6 +49,7 @@ taken](screenshots/README.md#openhellbenders-own-program))
   flies on into the next mission with the arms that are left; after the other two one can try again.
 - **[The story](films.md)**: all 32 films in their places, before the campaign, between the worlds and at its end, and the two
   scenes that the game flies by itself, down to the ship as a mission begins and off into space from the jump zone. `Esc` goes past one.
+- **[Saved games](saves.md)**: the flight as it is, with a picture of it, by name or with `F5` (`F9` goes back to it), and the campaign's place by itself.
 - **The ship can be lost**: when its hull is gone it falls, or is gone at once, and then the mission is
   over. Four levels of difficulty, in **New game**.
 - **[One hears it](sound.md)**: weapons, explosions, doors and whoever flies past, from where they are; thunder, some time
@@ -62,7 +63,7 @@ taken](screenshots/README.md#openhellbenders-own-program))
 - **[Texture packs](textures.md)**, the recompiled game's: `hd` is on by itself if it is there. The level
   begins with the game's textures, and the pack's take their places as they are read.
 
-**Missing**, in the order it is likely to come: saves, multiplayer.
+**Missing**: multiplayer.
 
 ## Build and run
 
@@ -85,7 +86,7 @@ The game's folder is the one with `GAME.POD` and `STARTUP.POD`, or with a `syste
 has them. When `HELLBEND.EXE` lies there too, [E.V.E.'s words](sound.md#in-our-own-program) are read out of it; nothing of it runs.
 Without `--game` it looks in the current folder, in its own, and in one called `game`
 beside either. The card needs Vulkan. What is set in the menus stays in
-`openhellbender.ini`, beside the program.
+`openhellbender.ini`, beside the program, and [saved games](saves.md) in the folder `saves` there.
 
 | Option | |
 | --- | --- |
@@ -98,7 +99,8 @@ beside either. The card needs Vulkan. What is set in the menus stays in
 what is held, in milliseconds (the names are `engine/data/controls.c`'s: `faster`, `left`,
 `fire`, `viper`). `--start X,Y,Z,HEADING` begins the flight somewhere else, `--objective 5` as if
 what comes before that one in the list were done, `--difficulty 0` to `3`
-is this flight's, `--display` draws the display too, and `--wav FILE.wav` writes what one would hear. `--film NAME` is a film instead, and `--scene arrives` or `leaves` one of the [scenes](films.md#the-scenes). `--view cockpit`, `ship` (the same place without it) or `behind`; `--map 32` opens the map, so many cells wide; `--at X,Y,Z --look
+is this flight's, `--display` draws the display too, and `--wav FILE.wav` writes what one would hear. `--frames FILE` writes a picture for each 30th
+of a second, 32 bits a pixel, one after the other, to make a film of it (`ffmpeg -f rawvideo -pix_fmt bgra -video_size 1280x720 -framerate 30 -i FILE -i FILE.wav`). `--film NAME` is a film instead, and `--scene arrives` or `leaves` one of the [scenes](films.md#the-scenes). `--view cockpit`, `ship` (the same place without it) or `behind`; `--map 32` opens the map, so many cells wide; `--at X,Y,Z --look
 PITCH,BANK,HEADING --tall 0.75` takes the picture from anywhere else. On a machine without a
 screen, `SDL_VIDEODRIVER=offscreen`.
 
@@ -121,7 +123,7 @@ and `src/standalone` flies with the same file.
 | `standalone/show.c` | what is in the picture besides the world: the ship, the things, shots, explosions |
 | `standalone/instruments.c` | the cockpit's pictures out of `STARTUP.POD`, and the map's |
 | `standalone/audio.c` | what is heard of a step, and the device |
-| `standalone/films.c` | [the films](films.md), one after the other |
+| `standalone/films.c`, `saves.c` | [the films](films.md), one after the other; [saved games](saves.md) |
 | `standalone/input.c`, `host.c`, `main.c` | keys, mouse, controller; settings; the window and its loop |
 
 **A picture.** The map is 128 × 128 cells of 8 units and goes round at its edges. Each 16 × 16

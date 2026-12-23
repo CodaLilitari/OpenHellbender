@@ -74,7 +74,7 @@ typedef struct {
     /* A key (its scan code, or 0) or a button (its number, or -1) for a
      * function of the game's. */
     void (*bind)(void *ctx, int id, int key, int button);
-    void (*suggest)(void *ctx, char *name, size_t size); /* a name for a new save */
+    void (*suggest)(void *ctx, char *name, size_t size); /* a name for a new save; NULL: "kresh 2", from the mission and the saves there are */
     int  (*difficulty)(void *ctx, int set, const char **shown);   /* set -1: only asked; the names in order, NULL past the end */
     /* Whether the program has this at all: what it has not is not in the menus.
      * NULL for one that has all of it. */

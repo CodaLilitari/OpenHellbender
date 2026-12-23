@@ -16,8 +16,9 @@ it does, how to build it, how it is made, and what was checked.
   gives the shape of a function faster, and the truth decides where it is vague.
 - **The quickest check of a new piece** is [both, one after the
   other](replacements.md#both-one-after-the-other): `tools/test_both.py`, which takes any replacement as it is.
-- **Tests without the game:** CTest's `world`, `battle`, `things`, `goals`, `display`, `models` and `sound` (`tools/test_world.c` and so on).
-  **With it:** `tools/test_flight.c` (the ship at random through every world, shooting),
+- **Tests without the game:** CTest's `world`, `battle`, `things`, `goals`, `display`, `models`, `sound` and `film` (`tools/test_world.c` and so on).
+  **With it:** `tools/test_flight.c` (the ship at random through every world, shooting), `test_campaign.c` (every mission won),
+  `test_keep.c` (a flight that is saved, and one that goes on from there),
   `test_world_data.py` (the readers against the original's memory), `test_traces.py` and
   `test_quakes.py` (collisions, and ground that moves, against the original's code, on a build with
   `-DHELLBENDER_TEST_TRACES=ON` or `-DHELLBENDER_TEST_QUAKES=ON`).
@@ -33,7 +34,9 @@ In this order, which is [Andrei's](roadmap.md):
 1. **[The campaign](roadmap.md#phase-4-standalone-started)**. Mission 1 is there from start to finish, and so are the others: the weapons
    ([how](standalone.md#the-battle)), what the things do ([things.md](things.md)), what there is to do and to pick up
    ([objectives.md](objectives.md)), sound ([sound.md](sound.md)), the cockpit ([cockpit.md](cockpit.md)), the films and the scenes
-   between the missions ([films.md](films.md)). Next are saves: at least the campaign's place and the arms, as in `data\*.hel`.
+   between the missions ([films.md](films.md)). Saved games are there as well ([saves.md](saves.md)), so the campaign is whole.
+   What could follow: to read the original's own `data\*.hel` (a header of 0x70 bytes, then the blocks of the list at `0x675C90`, `0x675C84` of them, and what `0x41E890`
+   writes: since our records are its to the byte, most of it only has to find its place), and to delete a save in the menus.
 2. **Play both on Andrei's PC**, with him there. `Build OpenHellbender 64-bit.cmd` in his
    game folder updates both checkouts, builds the recompiled game, and flies the three
    scripts, and the third twice more on the card, all hidden. Look at: the start and
