@@ -1,0 +1,37 @@
+/*
+ * draw.h - a level on the graphics card, through SDL3's GPU interface: into a
+ * picture of any size, for a window or a file.
+ */
+#ifndef OHB_DRAW_H
+#define OHB_DRAW_H
+
+#include <SDL3/SDL.h>
+#include "world.h"
+
+/* Where the picture is taken from: a place in 16.16, and the axes of the eye
+ * (each 1 long), right, up and ahead. */
+typedef struct {
+    int32_t at[3];
+    float   right[3], up[3], ahead[3];
+    float   tall;                                        /* how far the upper edge is from the middle, 1 ahead: 1 for 90 degrees */
+} OhbCamera;
+
+typedef struct {
+    float sight;                                         /* how far one sees: 1 is the original's 64 units */
+    int   antialias;                                     /* samples, 1 to 8 */
+    int   artists_colours;                               /* textures drawn with their own 256 colours keep them */
+} OhbDrawOptions;
+
+typedef struct OhbDraw OhbDraw;
+
+/* NULL, and why in SDL_GetError(), when the card cannot. The device stays the caller's. */
+OhbDraw *ohb_draw_open(SDL_GPUDevice *device, const OhbDrawOptions *options);
+void     ohb_draw_close(OhbDraw *d);
+/* A level's ground and textures to the card, in place of the last one's. */
+int      ohb_draw_level(OhbDraw *d, const OhbWorld *world);
+/* One picture of it, w x h; the card has it when a later command buffer uses it. */
+SDL_GPUTexture *ohb_draw_picture(OhbDraw *d, const OhbWorld *world, const OhbCamera *camera, int w, int h);
+/* The last one, for SDL_DestroySurface. */
+SDL_Surface    *ohb_draw_read(OhbDraw *d);
+
+#endif

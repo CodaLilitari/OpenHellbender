@@ -1,0 +1,10 @@
+/* What every shader of the world knows of the view: struct OhbView in ../draw.h. */
+struct View {
+    mat4  clip;                                          /* from places relative to the eye, x right, y up, z ahead */
+    vec4  eye;                                           /* x, y, z in 0 to 1024; w: seconds */
+    vec4  right, up, ahead;                              /* the eye's own axes; w of the first two: how far the picture's edges are at 1 ahead */
+    vec4  fog;                                           /* its colour; w: how many of the lamps there are */
+    vec4  reach;                                         /* x: where fog begins, y: how much further it is thick; z, w: the same for the sky */
+    vec4  sky;                                           /* x: the clouds' height, y, z: how far they have gone, w: an OhbSky */
+    vec4  flash;                                         /* x: 1 while lightning lights everything */
+};
