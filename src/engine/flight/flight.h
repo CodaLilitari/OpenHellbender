@@ -20,6 +20,7 @@ typedef struct {
     OhbHit    hit;                                       /* ... and what, when it still is */
     int       crushed;                                   /* between what is below and what is above */
     OhbViewFrom view;
+    int       look;                                      /* from the ship: quarter turns to the left, 2 is back */
     int32_t   failed_for;                                /* since the mission has failed */
 } OhbFlight;
 

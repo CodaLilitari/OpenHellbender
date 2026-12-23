@@ -16,7 +16,7 @@ it does, how to build it, how it is made, and what was checked.
   gives the shape of a function faster, and the truth decides where it is vague.
 - **The quickest check of a new piece** is [both, one after the
   other](replacements.md#both-one-after-the-other): `tools/test_both.py`, which takes any replacement as it is.
-- **Tests without the game:** CTest's `world`, `battle`, `things`, `goals`, `models` and `sound` (`tools/test_world.c` and so on).
+- **Tests without the game:** CTest's `world`, `battle`, `things`, `goals`, `display`, `models` and `sound` (`tools/test_world.c` and so on).
   **With it:** `tools/test_flight.c` (the ship at random through every world, shooting),
   `test_world_data.py` (the readers against the original's memory), `test_traces.py` and
   `test_quakes.py` (collisions, and ground that moves, against the original's code, on a build with
@@ -30,9 +30,11 @@ it does, how to build it, how it is made, and what was checked.
 
 In this order, which is [Andrei's](roadmap.md):
 
-1. **[Mission 1 from start to finish](roadmap.md#phase-4-standalone-started)**. The weapons are there
-   ([how](standalone.md#the-battle)), what the things do ([things.md](things.md)), and what there is to do and to pick up
-   ([objectives.md](objectives.md)), and it is heard ([sound.md](sound.md)). Next is the cockpit.
+1. **[The campaign](roadmap.md#phase-4-standalone-started)**. Mission 1 is there from start to finish, and so are the others: the weapons
+   ([how](standalone.md#the-battle)), what the things do ([things.md](things.md)), what there is to do and to pick up
+   ([objectives.md](objectives.md)), sound ([sound.md](sound.md)) and the cockpit ([cockpit.md](cockpit.md)). Next are the films: `system\Story\*.SMK`, which
+   pcrecomp's own decoder reads for the recompiled game (`win32hle`), and the ones that the game flies itself (`0x45A2A0`, `0x45BA50`, `0x45BC70` when a mission
+   is won, `0x45BAD0` when the ship is lost). Then saves: at least the campaign's place and the arms, as in `data\*.hel`.
 2. **Play both on Andrei's PC**, with him there. `Build OpenHellbender 64-bit.cmd` in his
    game folder updates both checkouts, builds the recompiled game, and flies the three
    scripts, and the third twice more on the card, all hidden. Look at: the start and

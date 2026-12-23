@@ -32,7 +32,8 @@ OhbColor ohb_fade(OhbColor c, float alpha);              /* that much of its own
 OhbColor ohb_mix(OhbColor a, OhbColor b, float t);
 
 enum { OHB_FONT_SIGN, OHB_FONT_TEXT, OHB_FONTS };        /* the wide face for names, the one for reading */
-enum { OHB_PICTURE_EMBLEM, OHB_PICTURE_SAVE = 16 };      /* a save's own: its place in the list more */
+enum { OHB_PICTURE_EMBLEM, OHB_PICTURE_SAVE = 16 /* a save's own: its place in the list more */,
+       OHB_PICTURE_COCKPIT = 64 /* ahead, left, back and right */, OHB_PICTURE_MAP = 68 /* the ground, and the caves */, OHB_PICTURE_WEAPON = 72 /* by its number in the ship */, OHB_PICTURE_EVE = 128 /* 27 ways to hold the stick */ };
 
 typedef struct OhbCanvas {
     void *ctx;
@@ -48,6 +49,11 @@ typedef struct OhbCanvas {
     void  (*clip)(void *ctx, float x, float y, float w, float h);
     /* A picture of the program's, inside that rectangle with its shape kept: 0 when there is none. */
     int   (*picture)(void *ctx, int picture, float x, float y, float w, float h, float alpha);
+    /* Rows of one, from v[0] to v[1] of its height, in the rows y[0] to y[1]; and its columns u, n of them, 0 to 1, in the columns x, with
+     * what is between them evenly between those. tint: 0xFFFFFFFF as it is. */
+    int   (*rows)(void *ctx, int picture, const float *x, const float *u, int n, const float y[2], const float v[2], OhbColor tint);
+    /* A line through n points, so many pixels wide, with smooth edges; closed: and back to the first. */
+    void  (*line)(void *ctx, const float *xy, int n, int closed, float width, OhbColor color);
 } OhbCanvas;
 
 typedef struct { float x, y, w, h; } OhbBox;

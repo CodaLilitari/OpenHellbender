@@ -3,8 +3,8 @@
 `openhellbender` flies through the worlds of Hellbender without `HELLBEND.EXE`: it reads
 your copy's files and does the rest itself, on the graphics card. It is the [fourth phase
 of the plan](roadmap.md#phase-4-standalone-started), and it has reached the first of its milestones and
-is on the way to the second: all 23 missions are there to fly, to fight in and to win, one after the other, with their sounds and their music, but
-without the cockpit and without the films. To play the game as it was, take the recompiled one ([usage.md](usage.md)).
+the second: all 23 missions are there to fly, to fight in and to win, one after the other, from the original's cockpit, with their sounds and their
+music, but without the films, and nothing can be saved yet. To play the game as it was, take the recompiled one ([usage.md](usage.md)).
 
 <table>
 <tr>
@@ -30,7 +30,9 @@ taken](screenshots/README.md#openhellbenders-own-program))
   sky, fog, stars, rain, snow and lightning, lamps that light the caves and blink,
   textures that move, and ground that does: waves, lifts, gates.
 - **The ship flies as the original's**, to the last bit of its numbers, and stops at walls
-  as it did. From the ship, or from behind it (`O`).
+  as it did.
+- **[From the cockpit](cockpit.md)**, as wide as the window is, with E.V.E. at the stick; with a small display of our own instead, or nothing (`I`); or
+  from behind the ship (`O`). One can look to the sides and back. `M` opens a map.
 - **All its weapons**, which do what they did: how fast a bolt is, what it takes from what it
   hits, whom a missile goes after and how sharply it turns. What has nothing left blows up, with the
   original's pictures, pieces and sparks, and lights up what is near. Doors and switches open to a shot. The
@@ -58,8 +60,7 @@ taken](screenshots/README.md#openhellbenders-own-program))
 - **[Texture packs](textures.md)**, the recompiled game's: `hd` is on by itself if it is there. The level
   begins with the game's textures, and the pack's take their places as they are read.
 
-**Missing**, in the order it is likely to come: the cockpit (there is a small display of our own);
-saves, films, multiplayer.
+**Missing**, in the order it is likely to come: films, saves, multiplayer.
 
 ## Build and run
 
@@ -95,7 +96,7 @@ beside either. The card needs Vulkan. What is set in the menus stays in
 what is held, in milliseconds (the names are `engine/data/controls.c`'s: `faster`, `left`,
 `fire`, `viper`). `--start X,Y,Z,HEADING` begins the flight somewhere else, `--objective 5` as if
 what comes before that one in the list were done, `--difficulty 0` to `3`
-is this flight's, `--display` draws the display too, and `--wav FILE.wav` writes what one would hear. `--view ship` or `behind`; `--at X,Y,Z --look
+is this flight's, `--display` draws the display too, and `--wav FILE.wav` writes what one would hear. `--view cockpit`, `ship` (the same place without it) or `behind`; `--map 32` opens the map, so many cells wide; `--at X,Y,Z --look
 PITCH,BANK,HEADING --tall 0.75` takes the picture from anywhere else. On a machine without a
 screen, `SDL_VIDEODRIVER=offscreen`.
 
@@ -113,9 +114,10 @@ and `src/standalone` flies with the same file.
 | `engine/flight` | the ship's flight, and the view from it |
 | `engine/battle` | [what is shot, what becomes of it](#the-battle), [what the things do](#the-things), and [what there is to do](#the-mission) |
 | `engine/sound` | [the mixer, the tunes, E.V.E.'s sentences](sound.md) |
-| `engine/ui` | the menus, and the display in flight |
+| `engine/ui` | the menus, the [cockpit](cockpit.md), and the small display |
 | `standalone/draw.c`, `pictures.c` | the picture, through SDL3's GPU interface (`shaders/`, SPIR-V), and its textures |
 | `standalone/show.c` | what is in the picture besides the world: the ship, the things, shots, explosions |
+| `standalone/instruments.c` | the cockpit's pictures out of `STARTUP.POD`, and the map's |
 | `standalone/audio.c` | what is heard of a step, and the device |
 | `standalone/input.c`, `host.c`, `main.c` | keys, mouse, controller; settings; the window and its loop |
 

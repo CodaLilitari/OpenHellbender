@@ -12,7 +12,7 @@ All notable changes to this project are documented here. The format follows
   and `STARTUP.POD`. The ship flies and stops as the original's does, to the last bit;
   the picture is its own, on the graphics card (Vulkan), at any size, four times as far
   as in 1996 or seven, with light worked out for each pixel. Rain, snow, lightning,
-  stars, lamps and moving textures are there; the cockpit is not yet. `-DOHB_STANDALONE=ON`, or `tools/build_windows.py --standalone`.
+  stars, lamps and moving textures are there. `-DOHB_STANDALONE=ON`, or `tools/build_windows.py --standalone`.
 - **[Weapons](docs/standalone.md#the-battle)** in our own program: all of the original's, with what
   they do to what they hit, its explosions, sparks and smoke, targets for the missiles, turbo,
   cloak, shield, hull and energy, a small display, and four levels of difficulty. What shines
@@ -23,6 +23,8 @@ All notable changes to this project are documented here. The format follows
   to the present one, checkpoints, tunnels, escorts, guardians, beacons and a jump zone at the end; what is destroyed leaves
   weapons, repairs and energy to pick up; and a mission is won, failed or lost, with a menu that goes on to the
   next one or tries again.
+- **[The cockpit](docs/cockpit.md)** in our own program: the original's, as wide as the window is, with E.V.E. at the stick, its gauges, its horizon and
+  the arrow to the objective; one can look to the sides and back. And a map of each world and its caves (`M`).
 - **[Sound](docs/sound.md)** in our own program: weapons, explosions, doors and thunder from where they are, each
   world's tune and each guardian's, the warning of a missile, and E.V.E., whom one can read too. **Settings > Sound** sets how loud.
 - **Texture packs** in our own program, the same as in the recompiled game: `hd` by

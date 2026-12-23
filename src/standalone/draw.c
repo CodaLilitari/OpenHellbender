@@ -425,11 +425,11 @@ static void look(const OhbDraw *d, const OhbWorld *w, const OhbCamera *c, OhbVie
     const float near = 0.1f, tall = c->tall, wide = tall * (float)d->w / (float)d->h;
     memset(v, 0, sizeof *v);
     for (int i = 0; i < 3; i++) {                        /* depth is near / z: 1 at the nearest, 0 far away */
-        v->clip[4 * i] = c->from.right[i] / wide, v->clip[4 * i + 1] = c->from.up[i] / tall, v->clip[4 * i + 3] = c->from.ahead[i];
+        v->clip[4 * i] = c->from.right[i] / wide, v->clip[4 * i + 1] = c->from.up[i] / tall + c->rise * c->from.ahead[i], v->clip[4 * i + 3] = c->from.ahead[i];
         v->right[i] = c->from.right[i], v->up[i] = c->from.up[i], v->ahead[i] = c->from.ahead[i];
     }
     v->clip[14] = near;
-    v->right[3] = wide, v->up[3] = tall;
+    v->right[3] = wide, v->up[3] = tall, v->ahead[3] = c->rise;
     v->eye[0] = (float)((uint32_t)c->from.at[0] & 0x3FFFFFF) / 65536.0f, v->eye[1] = (float)c->from.at[1] / 65536.0f;
     v->eye[2] = (float)((uint32_t)c->from.at[2] & 0x3FFFFFF) / 65536.0f, v->eye[3] = (float)w->seconds;
     colour(v->fog, w->palette.fog), v->fog[3] = (float)d->clouds;

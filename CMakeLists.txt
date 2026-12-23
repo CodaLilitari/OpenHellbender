@@ -42,6 +42,12 @@ if(HELLBENDER_GEOMETRY_ONLY)
       target_link_libraries(test_menu PRIVATE m)
     endif()
     add_test(NAME menu COMMAND test_menu)
+    add_executable(test_display tools/test_display.c src/engine/ui/display.c src/engine/ui/cockpit.c src/engine/ui/ui.c)
+    target_include_directories(test_display PRIVATE src/engine/ui)
+    if(UNIX)
+      target_link_libraries(test_display PRIVATE m)
+    endif()
+    add_test(NAME display COMMAND test_display)
     # The world on a made-up map: heights, collisions, lamps, the ship's flight.
     add_executable(test_world tools/test_world.c src/engine/world/collide.c src/engine/world/ground.c src/engine/world/lamps.c
       src/engine/world/quakes.c src/engine/flight/ship.c src/engine/data/pod.c src/engine/data/lines.c src/engine/data/terrain.c

@@ -49,6 +49,11 @@ The ship is in the same place in both, within 0.03 of the game's units.
 - **`own-eyrie.jpg`**: the same program on the same day, four seconds into mission 4, over Eyrie: `--level FLOAT --size 1600x900
   --view behind --antialias 8 --hold faster@0:1000 --hold left@2000:1000 --hold fire@1000:5000 --run 4.08 --display`.
 
+- **`own-cockpit.jpg`**: the same program from the cockpit, on the same day, four seconds into mission 4: `--level FLOAT --size 1600x900
+  --view cockpit --antialias 8 --hold faster@0:1000 --hold left@2000:1000 --hold fire@1000:5000 --run 4.08 --display`.
+- **`own-cockpit-4x3.jpg`**: the start of mission 14 as in `own-chimera-1996.png`, with the original's sight and as wide a view: `--level JURASIC3
+  --size 960x720 --antialias 8 --view cockpit --tall 1.2587 --sight 1 --run 0.6 --display`.
+
 ## Menus
 
 - **`menu-settings-1996.png`** is the original's settings dialog over its title, as

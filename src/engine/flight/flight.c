@@ -92,6 +92,13 @@ OhbFrame ohb_flight_ship(const OhbFlight *f, float part) {
 }
 OhbFrame ohb_flight_eye(const OhbFlight *f, float part) {
     OhbFrame eye = ohb_flight_ship(f, part);
+    if (f->view == OHB_FROM_SHIP && f->look & 3) {
+        const OhbFrame is = eye;
+        for (int i = 0; i < 3; i++) {
+            eye.ahead[i] = f->look == 2 ? -is.ahead[i] : f->look == 1 ? -is.right[i] : is.right[i];
+            eye.right[i] = f->look == 2 ? -is.right[i] : f->look == 1 ? is.ahead[i] : -is.ahead[i];
+        }
+    }
     if (f->view == OHB_FROM_BEHIND) {                    /* two units behind and one above (0x47FBF0) */
         for (int i = 0; i < 3; i++) eye.at[i] -= (int32_t)(eye.ahead[i] * 2.0f * UNIT);
         eye.at[1] += (int32_t)(eye.up[1] * UNIT);
