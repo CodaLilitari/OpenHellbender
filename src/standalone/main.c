@@ -14,7 +14,8 @@
  *   --run SECONDS        first fly so long, in steps of a 60th of a second
  *   --hold NAME@MS:MS    with this control held from then on, for so long
  *   --view ship|behind   seen from there
- *   --sight 4 --antialias 4                  for this run, not the settings'
+ *   --sight 4 --antialias 4 --textures hd    for this run, not the settings'; a pack's name or
+ *                                            folder, or smooth for the game's own
  */
 #include "draw.h"
 #include "emblem.h"
@@ -30,7 +31,7 @@ enum { STEPS = 60, HOLDS = 32 };                         /* the flight's steps i
 static const int32_t STEP = 0x10000 / STEPS;
 
 typedef struct {
-    const char *game, *level, *shot;
+    const char *game, *level, *shot, *textures;
     int    w, h, elsewhere, antialias, view;
     float  sight, tall, run, at[3], look[3];
     struct { int control; float from, to; } hold[HOLDS];
@@ -40,6 +41,7 @@ typedef struct {
 typedef struct {
     Args          args;
     OhbPod        game, startup;
+    char          folder[1024];                          /* where they are */
     SDL_GPUDevice *card;
     SDL_Window    *window;
     SDL_Renderer  *renderer;
@@ -80,7 +82,7 @@ static int find_game(App *a) {
     const char *const all[] = { ".", "game", mine, beside };
     const char *const *folder = a->args.game ? &a->args.game : all;
     for (int i = 0; i < (a->args.game ? 1 : 4); i++)
-        if (archive(&a->game, folder[i], "GAME.POD")) return archive(&a->startup, folder[i], "STARTUP.POD"), 1;
+        if (archive(&a->game, folder[i], "GAME.POD")) return SDL_strlcpy(a->folder, folder[i], sizeof a->folder), archive(&a->startup, folder[i], "STARTUP.POD"), 1;
     return 0;
 }
 
@@ -113,6 +115,7 @@ static int options(Args *a, int argc, char **argv) {
         else if (IS("--size")) ok = SDL_sscanf(s, "%dx%d", &a->w, &a->h) == 2 && a->w >= 64 && a->h >= 64 && a->w <= 16384 && a->h <= 16384;
         else if (IS("--sight")) a->sight = (float)SDL_atof(s);
         else if (IS("--antialias")) a->antialias = SDL_atoi(s);
+        else if (IS("--textures")) a->textures = s;
         else if (IS("--tall")) a->tall = (float)SDL_atof(s);
         else if (IS("--run")) a->run = (float)SDL_atof(s);
         else if (IS("--hold")) ok = hold(a, s);
@@ -183,6 +186,7 @@ static int without_window(App *a) {
     }
     if (n) say_where(&a->flight, n);
     if (g->shot) {
+        ohb_draw_settle(a->draw);
         const Uint64 t = SDL_GetTicksNS();
         SDL_Surface *s = picture(a, 1.0f, g->w, g->h) ? ohb_draw_read(a->draw) : NULL;
         SDL_Log("picture: %.1f ms", (double)(SDL_GetTicksNS() - t) / 1e6);
@@ -319,7 +323,7 @@ static int settings_changed(App *a) {
     a->host.changed = 0;
     full_screen(a);
     SDL_SetRenderVSync(a->renderer, a->host.sync ? 1 : 0);
-    return ohb_draw_options(a->draw, &a->host.draw) || open_draw(a);
+    return ohb_draw_options(a->draw, &a->host.draw, a->flying ? &a->world : NULL) || open_draw(a);
 }
 
 /* The picture as a texture of the renderer's, for the window and behind the menus. */
@@ -443,11 +447,11 @@ int main(int argc, char **argv) {
         return 1;
     }
     ohb_input_begin(&a.input, NULL);
-    a.host.draw = (OhbDrawOptions){ 4.0f, 4, 0 }, a.host.sync = 1;
     if (window) SDL_snprintf(a.host.file, sizeof a.host.file, "%sopenhellbender.ini", SDL_GetBasePath() ? SDL_GetBasePath() : "");
-    ohb_host_begin(&a.host, &a.answers, &a.input, &a.game);
+    ohb_host_begin(&a.host, &a.answers, &a.input, &a.game, a.folder);
     if (a.args.sight > 0) a.host.draw.sight = a.args.sight;
     if (a.args.antialias > 0) a.host.draw.antialias = a.args.antialias;
+    if (a.args.textures && !ohb_host_textures(&a.host, a.args.textures)) SDL_Log("no texture pack %s in %s", a.args.textures, a.host.packs_in);
     a.flight.view = (OhbViewFrom)a.args.view;
     a.card = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, NULL);
     if (!a.card) SDL_Log("No graphics card: %s", SDL_GetError());

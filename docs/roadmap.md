@@ -55,7 +55,7 @@ The camera, the polygon path and the textured span drawer went this way first, t
 
 **Milestones:**
 
-1. **Fly through any of the 23 worlds**: the terrain, the sky, what stands in them, and the ship with the game's own flight model, from the player's files, on the graphics card. Done on 23 December, with doors and ground that moves; what one picks up and [texture packs](textures.md) are still to come.
+1. **Fly through any of the 23 worlds**: the terrain, the sky, what stands in them, and the ship with the game's own flight model, from the player's files, on the graphics card. Done on 23 December, with doors, ground that moves and [texture packs](textures.md); what one picks up comes with the weapons.
 2. **Mission 1 from start to finish**: enemies, weapons, objectives, E.V.E., sound, winning and losing.
 3. **The campaign**: all 23 missions, films, saves.
 4. **Multiplayer**, with the [netcode](#phase-3-modernise-started).

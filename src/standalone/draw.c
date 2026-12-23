@@ -1,6 +1,7 @@
 /* draw.c - see draw.h */
 #include "draw.h"
 #include "mesh.h"
+#include "pictures.h"
 #include "shaders_spv.h"
 
 #include <math.h>
@@ -32,7 +33,9 @@ struct OhbDraw {
     SDL_GPUSampler *clamped, *tiled;
     SDL_GPUBuffer *around, *layers;                      /* the order of a face's corners; each texture number's layer */
     SDL_GPUBuffer *lamps, *near;                         /* world.frag's */
-    SDL_GPUTexture *art, *clouds, *many, *depth, *picture;
+    OhbPictures *art;                                    /* the layers */
+    SDL_GPUTexture *many, *depth, *picture;
+    int clouds;                                          /* their layer */
     int w, h;
     Chunk chunk[CHUNKS][CHUNKS];
     Layer *layer;                                        /* what each of the art's layers is */
@@ -106,31 +109,6 @@ static SDL_GPUBuffer *buffer(OhbDraw *d, SDL_GPUBuffer *into, SDL_GPUBufferUsage
     return made;
 }
 
-/* A stack of square pictures, with smaller ones of each for the distance. */
-static SDL_GPUTexture *pictures(OhbDraw *d, const uint32_t *texels, int side, int n, SDL_GPUTextureType type) {
-    Uint32 levels = 1;
-    for (int s = side; s > 1; s /= 2) levels++;
-    SDL_GPUTextureCreateInfo i = { type, COLOURS, SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, (Uint32)side, (Uint32)side,
-                                   (Uint32)n, levels, SDL_GPU_SAMPLECOUNT_1, 0 };
-    size_t each = (size_t)side * (size_t)side * 4;
-    SDL_GPUTransferBufferCreateInfo t = { SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, (Uint32)(each * (size_t)n), 0 };
-    SDL_GPUTexture *made = SDL_CreateGPUTexture(d->dev, &i);
-    SDL_GPUTransferBuffer *up = SDL_CreateGPUTransferBuffer(d->dev, &t);
-    void *p = up ? SDL_MapGPUTransferBuffer(d->dev, up, false) : NULL;
-    SDL_GPUCommandBuffer *c = made && p ? SDL_AcquireGPUCommandBuffer(d->dev) : NULL;
-    if (p) memcpy(p, texels, each * (size_t)n), SDL_UnmapGPUTransferBuffer(d->dev, up);
-    if (c) {
-        SDL_GPUCopyPass *pass = SDL_BeginGPUCopyPass(c);
-        for (int k = 0; k < n; k++)
-            SDL_UploadToGPUTexture(pass, &(SDL_GPUTextureTransferInfo){ up, (Uint32)(each * (size_t)k), (Uint32)side, (Uint32)side },
-                                   &(SDL_GPUTextureRegion){ made, 0, (Uint32)k, 0, 0, 0, (Uint32)side, (Uint32)side, 1 }, false);
-        SDL_EndGPUCopyPass(pass);
-        SDL_GenerateMipmapsForGPUTexture(c, made);
-        SDL_SubmitGPUCommandBuffer(c);
-    }
-    SDL_ReleaseGPUTransferBuffer(d->dev, up);
-    return made;
-}
 static SDL_GPUSampler *sampler(OhbDraw *d, SDL_GPUSamplerAddressMode mode) {
     SDL_GPUSamplerCreateInfo i = { 0 };
     i.min_filter = i.mag_filter = SDL_GPU_FILTER_LINEAR, i.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_LINEAR;
@@ -144,6 +122,8 @@ OhbDraw *ohb_draw_open(SDL_GPUDevice *dev, const OhbDrawOptions *options) {
     if (!d) return NULL;
     d->dev = dev, d->options = *options;
     if (d->options.sight <= 0.0f) d->options.sight = 1.0f;
+    d->art = ohb_pictures_open(dev);
+    if (d->art && !ohb_pictures_pack(d->art, options->pack)) SDL_Log("no textures in %s", options->pack);
     for (int n = options->antialias, s = SDL_GPU_SAMPLECOUNT_8; s > SDL_GPU_SAMPLECOUNT_1; s--)
         if (n >= 1 << s && SDL_GPUTextureSupportsSampleCount(dev, COLOURS, (SDL_GPUSampleCount)s) &&
             SDL_GPUTextureSupportsSampleCount(dev, DEPTHS, (SDL_GPUSampleCount)s)) { d->samples = (SDL_GPUSampleCount)s; break; }
@@ -173,24 +153,18 @@ OhbDraw *ohb_draw_open(SDL_GPUDevice *dev, const OhbDrawOptions *options) {
     d->strokes_up = SDL_CreateGPUTransferBuffer(dev, &(SDL_GPUTransferBufferCreateInfo){ SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, room, 0 });
     d->face = (OhbFace *)malloc(sizeof *d->face * CHUNK_FACES);
     d->chunk_up = SDL_CreateGPUTransferBuffer(dev, &(SDL_GPUTransferBufferCreateInfo){ SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, sizeof *d->face * CHUNK_FACES, 0 });
-    if (d->world && d->sky && d->thing && d->stroke && d->clamped && d->tiled && d->around && d->strokes && d->strokes_up && d->face && d->chunk_up) return d;
+    if (d->art && d->world && d->sky && d->thing && d->stroke && d->clamped && d->tiled && d->around && d->strokes && d->strokes_up && d->face && d->chunk_up) return d;
     ohb_draw_close(d);
     return NULL;
 }
 
-int ohb_draw_options(OhbDraw *d, const OhbDrawOptions *o) {
-    if (o->antialias != d->options.antialias || o->artists_colours != d->options.artists_colours) return 0;
-    if (o->sight > 0.0f) d->options.sight = o->sight;
-    return 1;
-}
 
 /* ---- a level */
 static void let_go(OhbDraw *d) {
     for (int z = 0; z < CHUNKS; z++) for (int x = 0; x < CHUNKS; x++) SDL_ReleaseGPUBuffer(d->dev, d->chunk[z][x].corners);
     memset(d->chunk, 0, sizeof d->chunk);
     SDL_ReleaseGPUBuffer(d->dev, d->layers), SDL_ReleaseGPUBuffer(d->dev, d->lamps), SDL_ReleaseGPUBuffer(d->dev, d->near);
-    SDL_ReleaseGPUTexture(d->dev, d->art), SDL_ReleaseGPUTexture(d->dev, d->clouds);
-    d->layers = d->lamps = d->near = NULL, d->art = d->clouds = NULL;
+    d->layers = d->lamps = d->near = NULL;
     free(d->number), free(d->frame_layer), free(d->lamp_layer), free(d->lamp_state), free(d->first_lamp), free(d->next_lamp);
     d->first_lamp = NULL, d->next_lamp = NULL, d->number = NULL, d->numbers = 0, d->frame_layer = NULL, d->lamp_layer = NULL, d->lamp_state = NULL;
     SDL_ReleaseGPUBuffer(d->dev, d->models);
@@ -342,10 +316,29 @@ static int numbers_now(OhbDraw *d, const OhbWorld *w, int changed) {
     return !lit || (d->layers && lamps_now(d, w));
 }
 
-int ohb_draw_level(OhbDraw *d, OhbWorld *w) {
+/* What each layer shows. */
+static const char *layer_name(void *ctx, int i) { return ((const OhbDraw *)ctx)->layer[i].name; }
+static int textures(OhbDraw *d, const OhbWorld *w) {
     enum { EACH = OHB_TEXELS * OHB_TEXELS };
+    const int n = d->layers_used ? d->layers_used : 1;
+    uint32_t *texels = (uint32_t *)calloc((size_t)n * EACH, sizeof *texels);
+    if (!texels) return 0;
+    for (int i = 0; i < d->layers_used; i++) {
+        const Layer *l = &d->layer[i];
+        uint32_t *t = texels + (size_t)i * EACH;
+        if (l->name[0]) ohb_texture_load(t, w->game, w->startup, &w->palette, l->name, d->options.artists_colours);
+        else for (int k = 0; k < EACH; k++) {            /* from left to right, as the light grows */
+            const uint8_t *c = w->palette.colour[l->dark + (l->bright - l->dark) * (k % OHB_TEXELS) / (OHB_TEXELS - 1)];
+            t[k] = (uint32_t)c[0] | (uint32_t)c[1] << 8 | (uint32_t)c[2] << 16 | 0xFF000000u;
+        }
+    }
+    const int ok = ohb_pictures_level(d->art, texels, layer_name, d, d->layers_used, w->file.heights, w->file.palette);
+    free(texels);
+    return ok;
+}
+int ohb_draw_level(OhbDraw *d, OhbWorld *w) {
     const int first = w->terrain.textures + w->lamps.lamps;
-    int ok = 1, n = 0;
+    int ok, n = 0;
     let_go(d);
     d->type_shape = (int *)calloc((size_t)w->things.types + 1, sizeof *d->type_shape);
     if (!d->type_shape) return 0;
@@ -372,30 +365,23 @@ int ohb_draw_level(OhbDraw *d, OhbWorld *w) {
         for (int k = 0; k < w->animations.animation[i].frames; k++) d->frame_layer[n++] = layer(d, w->animations.animation[i].frame[k], 0, 0);
     for (int i = 0; i < w->lamps.kinds; i++) for (int k = 0; k < 3; k++) d->lamp_layer[i][k] = layer(d, w->lamps.kind[i].name[k], 0, 0);
     ok = models(d, w, d->number, first, d->numbers) && numbers_now(d, w, 1) && lamps_near(d, &w->lamps);
-    n = d->layers_used ? d->layers_used : 1;
-    uint32_t *texels = (uint32_t *)calloc((size_t)n * EACH, sizeof *texels);
-    if (!texels) return 0;
-    for (int i = 0; i < d->layers_used; i++) {
-        const Layer *l = &d->layer[i];
-        uint32_t *t = texels + (size_t)i * EACH;
-        if (l->name[0]) ohb_texture_load(t, w->game, w->startup, &w->palette, l->name, d->options.artists_colours);
-        else for (int k = 0; k < EACH; k++) {            /* from left to right, as the light grows */
-            const uint8_t *c = w->palette.colour[l->dark + (l->bright - l->dark) * (k % OHB_TEXELS) / (OHB_TEXELS - 1)];
-            t[k] = (uint32_t)c[0] | (uint32_t)c[1] << 8 | (uint32_t)c[2] << 16 | 0xFF000000u;
-        }
-    }
-    d->art = pictures(d, texels, OHB_TEXELS, n, SDL_GPU_TEXTURETYPE_2D_ARRAY);
-    memset(texels, 0, EACH * sizeof *texels);
-    ohb_texture_load(texels, w->game, w->startup, &w->palette, w->file.sky, d->options.artists_colours);
-    d->clouds = pictures(d, texels, OHB_TEXELS, 1, SDL_GPU_TEXTURETYPE_2D);
-    free(texels);
-    SDL_GPUCommandBuffer *c = ok ? SDL_AcquireGPUCommandBuffer(d->dev) : NULL;
+    d->clouds = w->palette.stars ? 0 : SDL_max(layer(d, w->file.sky, 0, 0), 0);
+    SDL_GPUCommandBuffer *c = ok && textures(d, w) ? SDL_AcquireGPUCommandBuffer(d->dev) : NULL;
     if (!c) return 0;
     SDL_GPUCopyPass *pass = SDL_BeginGPUCopyPass(c);
     for (int z = 0; z < CHUNKS && ok; z++) for (int x = 0; x < CHUNKS && ok; x++) ok = chunk(d, pass, w, x, z);
     SDL_EndGPUCopyPass(pass);
     SDL_SubmitGPUCommandBuffer(c);
-    return ok && d->art && d->layers && d->clouds;
+    return ok && d->layers;
+}
+
+int ohb_draw_options(OhbDraw *d, const OhbDrawOptions *o, const OhbWorld *w) {
+    if (o->antialias != d->options.antialias) return 0;
+    const int pack = strcmp(o->pack, d->options.pack), again = pack || o->artists_colours != d->options.artists_colours;
+    d->options = *o;
+    if (d->options.sight <= 0.0f) d->options.sight = 1.0f;
+    if (pack && !ohb_pictures_pack(d->art, o->pack)) SDL_Log("no textures in %s", o->pack);
+    return !again || !w || textures(d, w);
 }
 
 /* ---- a picture */
@@ -427,7 +413,7 @@ static void look(const OhbDraw *d, const OhbWorld *w, const OhbCamera *c, OhbVie
     v->right[3] = wide, v->up[3] = tall;
     v->eye[0] = (float)((uint32_t)c->from.at[0] & 0x3FFFFFF) / 65536.0f, v->eye[1] = (float)c->from.at[1] / 65536.0f;
     v->eye[2] = (float)((uint32_t)c->from.at[2] & 0x3FFFFFF) / 65536.0f, v->eye[3] = (float)w->seconds;
-    colour(v->fog, w->palette.fog);
+    colour(v->fog, w->palette.fog), v->fog[3] = (float)d->clouds;
     v->reach[0] = 48.0f * d->options.sight, v->reach[1] = 16.0f * d->options.sight, v->reach[2] = v->reach[3] = 256.0f;
     v->sky[0] = (float)w->file.clouds / 2.0f, v->sky[1] = (float)w->drift[0], v->sky[2] = (float)w->drift[1];
     v->sky[3] = w->palette.stars ? 1.0f : 0.0f;
@@ -577,12 +563,13 @@ SDL_GPUTexture *ohb_draw_picture(OhbDraw *d, const OhbWorld *w, const OhbCamera 
     OhbView v;
     Run *run = NULL;
     int parts = 0;
-    if (!d->art || !targets(d, pw, ph) || !numbers_now(d, w, 0)) return NULL;
+    if (!ohb_pictures_array(d->art) || !targets(d, pw, ph) || !numbers_now(d, w, 0)) return NULL;
     look(d, w, camera, &v);
     SDL_GPUCommandBuffer *c = SDL_AcquireGPUCommandBuffer(d->dev);
     if (!c) return NULL;
     /* How far away the fog has taken everything; by depth, that is farther at the picture's sides. */
     const float reach = (v.reach[0] + v.reach[1]) * (v.flash[1] > 0 ? sqrtf(1 + v.right[3] * v.right[3] + v.up[3] * v.up[3]) : 1.0f);
+    ohb_pictures_step(d->art, c, 0);
     moved(d, c, w, camera, &v, reach);
     const int runs = things(d, w, camera, guest, guests, reach, &run, &parts);
     if (parts && !lay_out(d, c, parts)) parts = 0;
@@ -597,10 +584,11 @@ SDL_GPUTexture *ohb_draw_picture(OhbDraw *d, const OhbWorld *w, const OhbCamera 
     z.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE, z.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
     SDL_GPURenderPass *p = SDL_BeginGPURenderPass(c, &t, 1, &z);
     SDL_BindGPUGraphicsPipeline(p, d->sky);
-    SDL_BindGPUFragmentSamplers(p, 0, &(SDL_GPUTextureSamplerBinding){ d->clouds, d->tiled }, 1);
+    SDL_GPUTexture *const art = ohb_pictures_array(d->art);
+    SDL_BindGPUFragmentSamplers(p, 0, &(SDL_GPUTextureSamplerBinding){ art, d->tiled }, 1);
     SDL_DrawGPUPrimitives(p, 3, 1, 0, 0);
     SDL_BindGPUGraphicsPipeline(p, d->world);
-    SDL_BindGPUFragmentSamplers(p, 0, &(SDL_GPUTextureSamplerBinding){ d->art, d->clamped }, 1);
+    SDL_BindGPUFragmentSamplers(p, 0, &(SDL_GPUTextureSamplerBinding){ art, d->clamped }, 1);
     SDL_BindGPUVertexStorageBuffers(p, 0, &d->layers, 1);
     SDL_BindGPUFragmentStorageBuffers(p, 0, (SDL_GPUBuffer *const[]){ d->lamps, d->near }, 2);
     SDL_BindGPUIndexBuffer(p, &(SDL_GPUBufferBinding){ d->around, 0 }, SDL_GPU_INDEXELEMENTSIZE_16BIT);
@@ -612,7 +600,7 @@ SDL_GPUTexture *ohb_draw_picture(OhbDraw *d, const OhbWorld *w, const OhbCamera 
     }
     if (parts) {
         SDL_BindGPUGraphicsPipeline(p, d->thing);
-        SDL_BindGPUFragmentSamplers(p, 0, &(SDL_GPUTextureSamplerBinding){ d->art, d->clamped }, 1);
+        SDL_BindGPUFragmentSamplers(p, 0, &(SDL_GPUTextureSamplerBinding){ art, d->clamped }, 1);
         SDL_BindGPUVertexStorageBuffers(p, 0, (SDL_GPUBuffer *const[]){ d->layers, d->parts }, 2);
         SDL_BindGPUFragmentStorageBuffers(p, 0, (SDL_GPUBuffer *const[]){ d->lamps, d->near }, 2);
         for (int i = 0; i < runs; i++) {
@@ -658,9 +646,11 @@ SDL_Surface *ohb_draw_read(OhbDraw *d) {
     return s;
 }
 
+void ohb_draw_settle(OhbDraw *d) { ohb_pictures_step(d->art, NULL, 1); }
 void ohb_draw_close(OhbDraw *d) {
     if (!d) return;
     let_go(d);
+    ohb_pictures_close(d->art);
     SDL_ReleaseGPUGraphicsPipeline(d->dev, d->world), SDL_ReleaseGPUGraphicsPipeline(d->dev, d->sky), SDL_ReleaseGPUGraphicsPipeline(d->dev, d->thing);
     SDL_ReleaseGPUGraphicsPipeline(d->dev, d->stroke), SDL_ReleaseGPUBuffer(d->dev, d->strokes), SDL_ReleaseGPUTransferBuffer(d->dev, d->strokes_up);
     SDL_ReleaseGPUBuffer(d->dev, d->parts), SDL_ReleaseGPUTransferBuffer(d->dev, d->parts_up);

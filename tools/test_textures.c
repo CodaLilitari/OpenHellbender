@@ -12,6 +12,7 @@ static uint8_t guest[0x900000];
 extern void (*hle_d3d_texture_load_hook)(uint32_t surface);
 void hle_d3d_texture_smooth(int on);
 void hle_d3d_texture_picture(uint32_t surface, const uint32_t *argb, int w, int h);
+#include "../src/portable/pack.c"
 #include "../src/portable/textures.c"
 #undef NDEBUG
 #include <assert.h>

@@ -7,6 +7,7 @@
 
 #include <SDL3/SDL.h>
 #include "angle.h"
+#include "pack.h"
 #include "world.h"
 
 /* Where the picture is taken from. */
@@ -26,6 +27,7 @@ typedef struct {
     float sight;                                         /* how far one sees: 1 is the original's 64 units */
     int   antialias;                                     /* samples, 1 to 8 */
     int   artists_colours;                               /* textures drawn with their own 256 colours keep them */
+    char  pack[OHB_PACK_PATH];                           /* the folder of a texture pack, or empty */
 } OhbDrawOptions;
 
 typedef struct OhbDraw OhbDraw;
@@ -33,10 +35,12 @@ typedef struct OhbDraw OhbDraw;
 /* NULL, and why in SDL_GetError(), when the card cannot. The device stays the caller's. */
 OhbDraw *ohb_draw_open(SDL_GPUDevice *device, const OhbDrawOptions *options);
 void     ohb_draw_close(OhbDraw *d);
-/* Others from now on; 0 when that needs a new OhbDraw. */
-int      ohb_draw_options(OhbDraw *d, const OhbDrawOptions *options);
+/* Others from now on, for the level that was drawn last too (NULL: there is none); 0 when that needs a new OhbDraw. */
+int      ohb_draw_options(OhbDraw *d, const OhbDrawOptions *options, const OhbWorld *world);
 /* A level's ground and textures to the card, in place of the last one's. */
 int      ohb_draw_level(OhbDraw *d, OhbWorld *world);
+/* Waits until all of a pack's pictures are there; without it they come one after the other. */
+void     ohb_draw_settle(OhbDraw *d);
 /* One picture of it, w x h; the card has it when a later command buffer uses it. */
 SDL_GPUTexture *ohb_draw_picture(OhbDraw *d, const OhbWorld *world, const OhbCamera *camera, const OhbGuest *guest, int guests, int w, int h);
 /* The last one, for SDL_DestroySurface. */

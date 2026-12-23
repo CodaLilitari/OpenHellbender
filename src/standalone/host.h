@@ -10,16 +10,24 @@
 #include "input.h"
 #include "menu.h"
 
+enum { OHB_HOST_PACKS = 14 };
 typedef struct {
     OhbCampaign campaign;
     OhbInput   *input;
-    OhbDrawOptions draw;
+    OhbDrawOptions draw;                                 /* in use: what is set, but for this run's options on the command line */
+    struct { int sight /* percent */, antialias, artists_colours; char textures[OHB_PACK_NAME]; } set;
     int  full_screen, sync, mission;                     /* being flown, or -1 */
     int  changed;                                        /* the picture's settings, since the last look */
     char file[1024];                                     /* where they are kept, or empty */
+    char packs_in[OHB_PACK_PATH];                        /* the folder with the texture packs, */
+    char pack[OHB_HOST_PACKS][OHB_PACK_NAME];            /* their names, */
+    int  packs;
+    char textures[OHB_PACK_NAME];                        /* and the one in use, or "smooth" */
 } OhbHost;
 
-void ohb_host_begin(OhbHost *h, OhbMenuHost *menu, OhbInput *input, const OhbPod *game);
+void ohb_host_begin(OhbHost *h, OhbMenuHost *menu, OhbInput *input, const OhbPod *game, const char *folder);   /* where the game was found */
+/* Another texture pack from now on: its name, or a path to one; "smooth" for the game's own, "auto" for hd if it is there. 0: there is none. */
+int  ohb_host_textures(OhbHost *h, const char *name);
 void ohb_host_end(OhbHost *h);                           /* writes the settings */
 
 #endif

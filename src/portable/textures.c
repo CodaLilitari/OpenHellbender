@@ -23,6 +23,7 @@
 #include "win32hle.h"
 
 #include "os.h"
+#include "pack.h"
 #include "textures.h"
 
 /* The game's slots (symbols/hellbender_retail.csv). */
@@ -35,15 +36,14 @@
 #define LEVEL_RAW    0x666CDCu       /* the level's heights, as its .LVL names them: always the level's own name */
 #define LEVEL_ACT    0x666D2Cu       /* and its palette: the world */
 
-enum { SLOTS = 1024, LARGEST = 1024, LARGEST_FILE = 4096, KEPT = 256 << 20 };
+enum { SLOTS = 1024, LARGEST = 1024 /* 16 pixels for a texel */, KEPT = 256 << 20 };
 
 enum { UNREAD, ASKED, READ, BROKEN };
-typedef struct {
-    char *key, *file;                /* "name" or "folder/name", in small letters; the file, from the pack's folder */
+typedef struct {                     /* one of the pack's */
     int state, w, h;
     uint32_t *px;                    /* 0xAARRGGBB */
     unsigned used;                   /* the frame it was last put up in */
-    uint8_t holes[64 * 64 / 8];      /* where the game's texture is see-through */
+    uint8_t holes[OHB_PACK_HOLES];   /* where the game's texture is see-through */
 } picture_t;
 
 typedef struct {
@@ -51,12 +51,13 @@ typedef struct {
     uint32_t surface;
     picture_t *want;
     int shown;
-    uint8_t holes[64 * 64 / 8];
+    uint8_t holes[OHB_PACK_HOLES];
 } slot_t;
 
-static char g_folder[PATH_MAX], g_pack[PATH_MAX];
+static char g_folder[PATH_MAX];
 static int g_wait;
-static picture_t *g_pic;             /* the pack's, by key */
+static OhbPack g_pack;
+static picture_t *g_pic;             /* each of the pack's */
 static int g_npic;
 static slot_t g_slot[SLOTS];
 static unsigned g_frame = 1;
@@ -82,89 +83,12 @@ static void small(char *out, size_t room, uint32_t from, size_t most) {   /* a f
     out[n] = 0;
 }
 
-#if SDL_VERSION_ATLEAST(3, 4, 0)
-/* How solid the game's texture is at a place of a picture of w x h, 0 to 255:
- * its texels blended, and the slope kept to about two of the picture's pixels. */
-static int solid(const uint8_t *holes, int x, int y, int w, int h) {
-    float u = ((float)x + .5f) * 64.f / (float)w - .5f, v = ((float)y + .5f) * 64.f / (float)h - .5f, sum = 0;
-    int l = (int)SDL_floorf(u), t = (int)SDL_floorf(v);
-    for (int k = 0; k < 4; k++) {
-        int i = l + (k & 1), j = t + (k >> 1);
-        float part = (k & 1 ? u - (float)l : 1 - u + (float)l) * (k >> 1 ? v - (float)t : 1 - v + (float)t);
-        i = i < 0 ? 0 : i > 63 ? 63 : i, j = j < 0 ? 0 : j > 63 ? 63 : j;
-        if (!(holes[(j * 64 + i) >> 3] >> (i & 7) & 1)) sum += part;
-    }
-    float steep = (float)w / 128.f;
-    if (steep > 1) sum = (sum - .5f) * steep + .5f;
-    return sum <= 0 ? 0 : sum >= 1 ? 255 : (int)(sum * 255.f + .5f);
-}
-static uint32_t word(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
-/* A picture's pixels, or NULL and why. One without an alpha channel is
- * see-through where the game's texture is, if the game draws that so: on what
- * it draws solid, as nearly everything, the alpha does not count. */
-static uint32_t *read_picture(const char *file, const uint8_t *holes, int *pw, int *ph, const char **why) {
-    uint8_t head[24];
-    SDL_IOStream *io = SDL_IOFromFile(file, "rb");
-    *why = "it cannot be opened";
-    if (!io) return NULL;
-    int ok = SDL_ReadIO(io, head, sizeof head) == sizeof head && !memcmp(head, "\x89PNG\r\n\x1a\n", 8);
-    uint32_t fw = ok ? word(head + 16) : 0, fh = ok ? word(head + 20) : 0;
-    *why = !ok ? "it is not a PNG file" : "it is larger than 4096 a side";
-    if (!ok || !fw || !fh || fw > LARGEST_FILE || fh > LARGEST_FILE || SDL_SeekIO(io, 0, SDL_IO_SEEK_SET) != 0) {
-        SDL_CloseIO(io);
-        return NULL;
-    }
-    SDL_Surface *s = SDL_LoadPNG_IO(io, true);
-    *why = "the file is damaged";
-    if (!s) return NULL;
-    int w = s->w, h = s->h, alpha = s->format == SDL_PIXELFORMAT_RGBA32;
-    const SDL_Palette *pal = s->format == SDL_PIXELFORMAT_INDEX8 ? SDL_GetSurfacePalette(s) : NULL;
-    if (pal) for (int i = 0; i < pal->ncolors; i++) alpha |= pal->colors[i].a != 255;
-    int see_through = 0;
-    if (!alpha) for (int i = 0; i < 64 * 64 / 8; i++) see_through |= holes[i];
-    uint32_t *px = pal || alpha || s->format == SDL_PIXELFORMAT_RGB24 ? malloc((size_t)w * (size_t)h * 4) : NULL;
-    *why = "there is no memory for it";
-    for (int y = 0; px && y < h; y++) {
-        const uint8_t *from = (const uint8_t *)s->pixels + (ptrdiff_t)y * s->pitch;
-        for (int x = 0; x < w; x++) {
-            SDL_Color c = { 0, 0, 0, 255 };
-            if (pal) c = *from < pal->ncolors ? pal->colors[*from] : c, from++;
-            else c.r = from[0], c.g = from[1], c.b = from[2], c.a = alpha ? from[3] : 255, from += 3 + alpha;
-            if (see_through) c.a = (Uint8)solid(holes, x, y, w, h);
-            px[(size_t)y * (size_t)w + (size_t)x] = (uint32_t)c.a << 24 | (uint32_t)c.r << 16 | (uint32_t)c.g << 8 | c.b;
-        }
-    }
-    SDL_DestroySurface(s);
-    while (px && (w > LARGEST || h > LARGEST)) {         /* halved: that is 16 pixels for a texel, and a level has hundreds */
-        int dx = w > 1, dy = h > 1, nw = w >> dx, nh = h >> dy;
-        for (int y = 0; y < nh; y++)
-            for (int x = 0; x < nw; x++) {
-                const uint32_t *a = px + (size_t)(y << dy) * (size_t)w + (x << dx), *b = a + (size_t)dy * (size_t)w;
-                uint32_t out = 0;
-                for (int k = 0; k < 32; k += 8)
-                    out |= (((a[0] >> k & 255) + (a[dx] >> k & 255) + (b[0] >> k & 255) + (b[dx] >> k & 255) + 2) >> 2) << k;
-                px[(size_t)y * (size_t)nw + (size_t)x] = out;
-            }
-        w = nw, h = nh;
-    }
-    *pw = w, *ph = h;
-    return px;
-}
-#else
-static uint32_t *read_picture(const char *file, const uint8_t *holes, int *w, int *h, const char **why) {
-    (void)file, (void)holes, (void)w, (void)h;
-    *why = "this needs SDL 3.4";
-    return NULL;
-}
-#endif
-
 static void read_one(picture_t *p) {                     /* without the lock */
     static int said;
     const char *why;
-    char file[PATH_MAX * 2];
-    snprintf(file, sizeof file, "%s/%s", g_pack, p->file);
-    p->px = read_picture(file, p->holes, &p->w, &p->h, &why);
-    if (!p->px && said < 20) said++, fprintf(stderr, "[textures] %s: %s\n", p->file, why);
+    const int n = (int)(p - g_pic);
+    p->px = ohb_pack_read(&g_pack, n, p->holes, LARGEST, &p->w, &p->h, &why);
+    if (!p->px && said < 20) said++, fprintf(stderr, "[textures] %s: %s\n", g_pack.picture[n].file, why);
 }
 static void done(picture_t *p) {                         /* with it */
     p->state = p->px ? READ : BROKEN;
@@ -188,17 +112,10 @@ static int SDLCALL reader(void *arg) {
 }
 
 /* ---- a slot's picture ---- */
-static int by_key(const void *a, const void *b) { return strcmp(((const picture_t *)a)->key, ((const picture_t *)b)->key); }
 static picture_t *find(const slot_t *s) {
     if (!strcmp(s->name, "shadow")) return NULL;         /* the ship's: the game draws it anew for each frame (0x4304DB) */
-    const char *folder[] = { s->level, s->world, "" };
-    char key[48];
-    picture_t want = { .key = key }, *p = NULL;
-    for (int i = 0; i < 3 && !p && g_npic; i++) {
-        snprintf(key, sizeof key, "%s%s%s", folder[i], *folder[i] ? "/" : "", s->name);
-        p = bsearch(&want, g_pic, (size_t)g_npic, sizeof *g_pic, by_key);
-    }
-    return p;
+    const int n = ohb_pack_find(&g_pack, s->name, s->level, s->world);
+    return n >= 0 && n < g_npic ? &g_pic[n] : NULL;
 }
 /* The least recently used of those no slot has go, once there are many. */
 static void make_room(void) {
@@ -271,42 +188,26 @@ static void let_go(void) {                               /* of the pack in use *
         if (g_slot[k].shown) hle_d3d_texture_picture(g_slot[k].surface, NULL, 0, 0);
         g_slot[k].want = NULL, g_slot[k].shown = 0;
     }
-    for (int i = 0; i < g_npic; i++) free(g_pic[i].key), free(g_pic[i].file), free(g_pic[i].px);
+    for (int i = 0; i < g_npic; i++) free(g_pic[i].px);
     free(g_pic), free(g_queue);
+    ohb_pack_close(&g_pack);
     g_pic = NULL, g_queue = NULL, g_npic = 0, g_bytes = 0;
 }
-static int is_png(const char *file) { size_t n = strlen(file); return n > 4 && !SDL_strcasecmp(file + n - 4, ".png"); }
-/* Every NAME.png of a pack and of the folders in it, sorted by name. */
 static int open_pack(const char *name) {
-    SDL_PathInfo info;
-    if (strchr(name, '/') || strchr(name, '\\')) snprintf(g_pack, sizeof g_pack, "%s", name);
-    else snprintf(g_pack, sizeof g_pack, "%.*s/%s", (int)(sizeof g_pack - TEXTURES_NAME - 2), g_folder, name);
-    if (!*name || !SDL_GetPathInfo(g_pack, &info) || info.type != SDL_PATHTYPE_DIRECTORY) return 0;
-    int n = 0;
-    char **file = SDL_GlobDirectory(g_pack, NULL, 0, &n);
-    g_pic = calloc((size_t)n + 1, sizeof *g_pic), g_queue = calloc((size_t)n + 1, sizeof *g_queue);
-    if (!g_pic || !g_queue) n = 0;
-    for (int i = 0; i < n; i++) {
-        for (char *c = file[i]; *c; c++) if (*c == '\\') *c = '/';
-        const char *slash = strchr(file[i], '/');
-        if (!is_png(file[i]) || (slash && strchr(slash + 1, '/'))) continue;
-        picture_t *p = &g_pic[g_npic];
-        p->key = strdup(file[i]), p->file = strdup(file[i]);
-        if (!p->key || !p->file) { free(p->key), free(p->file), p->key = p->file = NULL; continue; }
-        p->key[strlen(p->key) - 4] = 0;
-        for (char *c = p->key; *c; c++) *c = (char)tolower((unsigned char)*c);
-        g_npic++;
-    }
-    SDL_free(file);
-    qsort(g_pic, (size_t)g_npic, sizeof *g_pic, by_key);
-    fprintf(stderr, "[textures] %s: %d pictures\n", g_pack, g_npic);
+    char folder[PATH_MAX * 2];
+    if (strchr(name, '/') || strchr(name, '\\')) snprintf(folder, sizeof folder, "%s", name);
+    else snprintf(folder, sizeof folder, "%s/%s", g_folder, name);
+    if (!*name || !ohb_pack_open(&g_pack, folder)) return 0;
+    g_pic = calloc((size_t)g_pack.pictures + 1, sizeof *g_pic), g_queue = calloc((size_t)g_pack.pictures + 1, sizeof *g_queue);
+    g_npic = g_pic && g_queue ? g_pack.pictures : 0;
+    fprintf(stderr, "[textures] %s: %d pictures\n", g_pack.folder, g_npic);
     return 1;
 }
 int textures_use(const char *name) {
     int game = !strcmp(name, "game"), pack = !game && strcmp(name, "smooth"), ok = 1;
     let_go();
     if (pack) ok = open_pack(name);
-    if (!ok) fprintf(stderr, "[textures] there is no pack %s\n", g_pack);
+    if (!ok) fprintf(stderr, "[textures] there is no pack %s\n", g_pack.folder);
     if (g_npic && !g_wait && !g_nthread) {
         g_lock = SDL_CreateMutex(), g_more = SDL_CreateCondition(), g_idle = SDL_CreateCondition();
         int most = SDL_GetNumLogicalCPUCores() / 2;
@@ -336,22 +237,4 @@ void textures_init(const char *folder, int wait) {
     hle_d3d_texture_load_hook = on_load;
 }
 
-typedef struct { char (*name)[TEXTURES_NAME]; int n, max; } list_t;
-static SDL_EnumerationResult SDLCALL list_one(void *arg, const char *folder, const char *name) {
-    (void)folder;
-    list_t *l = arg;
-    char path[PATH_MAX * 2];
-    SDL_PathInfo info;
-    snprintf(path, sizeof path, "%s/%s", g_folder, name);
-    if (*name == '.' || strlen(name) >= TEXTURES_NAME || !strcmp(name, "game") || !strcmp(name, "smooth") || !strcmp(name, "auto") ||
-        !SDL_GetPathInfo(path, &info) || info.type != SDL_PATHTYPE_DIRECTORY) return SDL_ENUM_CONTINUE;
-    snprintf(l->name[l->n++], TEXTURES_NAME, "%s", name);
-    return l->n < l->max ? SDL_ENUM_CONTINUE : SDL_ENUM_SUCCESS;
-}
-static int by_name(const void *a, const void *b) { return SDL_strcasecmp(a, b); }
-int textures_packs(char (*name)[TEXTURES_NAME], int max) {
-    list_t l = { name, 0, max };
-    if (max > 0) SDL_EnumerateDirectory(g_folder, list_one, &l);
-    qsort(name, (size_t)l.n, sizeof *name, by_name);
-    return l.n;
-}
+int textures_packs(char (*name)[TEXTURES_NAME], int max) { return ohb_packs(g_folder, name, max); }
