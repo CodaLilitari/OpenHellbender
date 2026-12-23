@@ -56,7 +56,7 @@ how the old title was caught flashing by for one.
 In this order, which is [Andrei's](roadmap.md):
 
 1. **OpenHellbender's own program**, up to its [first
-   milestone](roadmap.md#phase-4-standalone-next): fly through any of the 23 worlds
+   milestone](roadmap.md#phase-4-standalone-started): fly through any of the 23 worlds
    without `HELLBEND.EXE`. The camera, the menus and the `.POD` reader are there.
    Missing: the level files, the terrain and what stands on it, the models, the sky,
    drawing them with SDL3's GPU API, and the ship's flight model.

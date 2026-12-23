@@ -79,6 +79,7 @@ static int within(const OhbBlock *b, const OhbCorner c[4]) {
 }
 
 int ohb_cell_faces(const OhbTerrain *t, const OhbLevelFile *level, int x, int z, OhbFace out[OHB_CELL_FACES]) {
+    const int space = !strcmp(level->sky, "space.vox");  /* there is no floor in space, nor a ceiling (0x59D144) */
     int n = 0, solid = 1, x1 = (x + 1) & M, z1 = (z + 1) & M;
     const int cx[4] = { x, x1, x1, x }, cz[4] = { z, z, z1, z1 };
     const OhbSun *sun = &level->outside, *lamp = &level->inside;
@@ -96,7 +97,7 @@ int ohb_cell_faces(const OhbTerrain *t, const OhbLevelFile *level, int x, int z,
     #define FOUR_ZEROS(c) (!(c)[0].height && !(c)[1].height && !(c)[2].height && !(c)[3].height)
     if (!FOUR_ZEROS(c) && !within(&t->box[z][x], c)) n += square(out + n, c, t->ground[z][x].texture, odd, 0);
     n += box(out + n, &t->box[z][x], sun, x, z, 0);
-    if (!solid) {
+    if (!solid && !space) {
         const OhbBlock *b = &t->cave_box[z][x];
         if (!within(b, floor)) n += square(out + n, floor, t->cave[z][x].floor_texture, odd, 0);
         if (!FOUR_ZEROS(ceiling) && !within(b, ceiling)) n += square(out + n, ceiling, t->cave[z][x].ceiling_texture, odd, 1);

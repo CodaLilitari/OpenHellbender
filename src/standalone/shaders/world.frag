@@ -40,7 +40,8 @@ void main() {
     /* The clouds hide what is on their other side. */
     float over = v_from.y + view.eye.y - view.sky.x;
     if (view.sky.w == 0.0 && over * (view.eye.y - view.sky.x) < 0.0) discard;
-    float fog = clamp((length(v_from) - view.reach.x) / view.reach.y, 0.0, 1.0);
+    float away = view.flash.y > 0.5 ? dot(v_from, view.ahead.xyz) : length(v_from);
+    float fog = clamp((away - view.reach.x) / view.reach.y, 0.0, 1.0);
     vec3 colour = view.fog.rgb;
     if (fog < 1.0) {
         float light = min(v_light + lamps(), 1.0);

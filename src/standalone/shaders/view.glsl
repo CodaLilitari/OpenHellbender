@@ -6,5 +6,7 @@ struct View {
     vec4  fog;                                           /* its colour; w: how many of the lamps there are */
     vec4  reach;                                         /* x: where fog begins, y: how much further it is thick; z, w: the same for the sky */
     vec4  sky;                                           /* x: the clouds' height, y, z: how far they have gone, w: an OhbSky */
-    vec4  flash;                                         /* x: 1 while lightning lights everything */
+    vec4  flash;                                         /* x: how much of all light the lightning gives now; y: 1 for fog by depth, as in 1996,
+                                                          * and not by distance; z, w: the picture's size in pixels */
+    vec4  above[16];                                     /* the sky above the clouds, from the horizon up */
 };

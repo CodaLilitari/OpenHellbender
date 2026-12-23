@@ -194,13 +194,21 @@ In `GAME.POD` and `STARTUP.POD`, in the folders `ART`, `DATA`, `FOG` and
   if the axes are swapped or one runs backwards, except in `FLOAT`, whose ground
   is mostly flat.
 - **`.RA2` and `.RA3`**, of the same size: the floor and the ceiling of the caves
-  under it, `value / 2 - 128`, and solid rock where the ceiling is not above the
-  floor. In missions 1, 6 and 7 all 416 things below 0 are between the two, 309
-  of them on the floor to within half a unit (232 of 247 in missions 2 and 12).
-  Where the ceiling is 255 it opens into the ground above, as in the shaft of
-  mission 6. **`.CL1`** has two numbers of 16 bits for each cell, the textures of
-  its floor and, it seems, of its ceiling, by their place in the `.TEX` list (the
-  lower ten bits; the top two are something else).
+  under it, `(value - 255) / 2`, and solid rock where the two meet. Where the
+  ceiling is 255 it opens into the ground above, as in the shaft of mission 6.
+  **`.RA0` and `.RA1`** are the bottom and the top of a box on each cell of the
+  ground, half a unit a step, and **`.RA4` and `.RA5`** those of a box in the caves;
+  where the two are the same there is none.
+- **Which texture a face has**: `.CLR` has a word of 16 bits for each cell of the
+  ground, `.CL1` two, for the caves' floor and their ceiling, and `.CL0` and `.CL2`
+  six, for the sides of the boxes. The lower twelve bits are the texture's place in
+  the `.TEX` list, bits 12 and 13 mirror it one way and the other, and the top two are
+  quarter turns.
+- **`DATA\*.LTE`**, seven bytes a cell: the light on the ground, whether it is in shadow,
+  the box's corners in shadow, the light on the caves' floor and ceiling, which of
+  the two are in shadow, and the cave box's corners. All of these are read by
+  `src/engine/data/terrain.c`, which agrees with the game's memory in every cell of all
+  23 levels (`tools/test_world_data.c`).
 - **See-through or solid** is the model's choice: in a `.BIN`, a display list,
   command 13 names a texture (29 several, for an animation), and the faces after
   it are command 15, see-through, or 24 and 14, solid. The effects that the

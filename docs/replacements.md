@@ -90,6 +90,31 @@ At 24 seconds the ship stands on its pad, and the throttle opens at 25. Exit cod
 | `0x437E10` | Normalize UV and depth for perspective spans | [polygon_perspective](../src/replace/00437E10_polygon_perspective.c) | [Scan checks](polygons.md#scan-conversion) |
 | `0x437F90` | Project new vertices and submit Direct3D polygons or software spans | [polygon_scan](../src/replace/00437F90_polygon_scan.c) | [Scan checks](polygons.md#scan-conversion) |
 | `0x4A7C18` | Draw a textured software span for command 37 | [textured_span](../src/replace/004A7C18_textured_span.c) | [Row, state and MCP comparisons](spans.md) |
+| `0x41ADF0` | How high the ground is at a place | [ground_surface](../src/replace/0041ADF0_ground_surface.c) | [World checks](#the-world) |
+| `0x41BDA0` | The caves' floor there | [cave_floor](../src/replace/0041BDA0_cave_floor.c) | [World checks](#the-world) |
+| `0x41C050` | The caves' ceiling there | [cave_ceiling](../src/replace/0041C050_cave_ceiling.c) | [World checks](#the-world) |
+| `0x41C300` | What is below a place, boxes too | [ground_height](../src/replace/0041C300_ground_height.c) | [World checks](#the-world) |
+| `0x41C4D0` | What is above it | [ground_above](../src/replace/0041C4D0_ground_above.c) | [World checks](#the-world) |
+| `0x4279B0` | The first thing between two places: ground, boxes, caves, buildings | [trace](../src/replace/004279B0_trace.c) | [World checks](#the-world) |
+| `0x4277C0` | Slide along what was hit | [slide](../src/replace/004277C0_slide.c) | [World checks](#the-world) |
+| `0x427280` | Move the ship's cube where nothing is in its way | [ship_collide](../src/replace/00427280_ship_collide.c) | [World checks](#the-world) |
+| `0x463AA0` | Fly the player's ship for a step | [ship_step](../src/replace/00463AA0_ship_step.c) | [World checks](#the-world) |
+
+### The world
+
+These nine are the engine's `src/engine/world` and `src/engine/flight`, which [OpenHellbender's own
+program](standalone.md) flies with too. Two of them hand a case back to the original's code:
+
+- `trace` where the original goes by what its stack held: a way along a plane, one so short that
+  its numbers overflow, and a cave's cell that is shut in two opposite corners
+  (`ohb_trace` says so).
+- `ship_step` for the pointer, a twist grip, a throttle lever, the autopilot, and `Ctrl`.
+
+Checked: the scripts in software, Direct3D, widescreen and without films, and the sweep of the 23
+missions, have the logs they had ([traces.md](traces.md)); two missions of 60 random steps each, in
+which every frame's data was compared, with these nine and with the originals; and for `trace`,
+5.2 million random ways in all 23 missions, with all 14 numbers of the answer
+(`tools/test_traces.py`, on a build with `-DHELLBENDER_TEST_TRACES=ON`).
 
 ## Repairs
 

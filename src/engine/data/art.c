@@ -32,7 +32,7 @@ int ohb_palette_load(OhbPalette *p, const OhbPod *game, const OhbLevelFile *leve
     memcpy(p->colour, own, 768);
     free(own);
     /* The original knows these two by their names (0x44F770). */
-    p->stars = !strcmp(level->sky, "stars.vox") || !strcmp(level->sky, "space.vox");
+    p->stars = !strcmp(level->sky, "stars.vox") ? OHB_SKY_STARS : !strcmp(level->sky, "space.vox") ? OHB_SKY_SPACE : OHB_SKY_CLOUDS;
     sky = p->stars ? NULL : file(game, "ART\\", level->sky_palette, NULL, 768);
     if (sky) memcpy(p->colour[240], sky + 3 * 192, 3 * 16);
     free(sky);

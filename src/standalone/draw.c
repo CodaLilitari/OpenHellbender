@@ -14,7 +14,7 @@ enum { CHUNK = 16, CHUNKS = OHB_CELLS / CHUNK, CHUNK_FACES = CHUNK * CHUNK * OHB
 /* struct View of shaders/view.glsl. */
 typedef struct {
     float clip[16];
-    float eye[4], right[4], up[4], ahead[4], fog[4], reach[4], sky[4], flash[4];
+    float eye[4], right[4], up[4], ahead[4], fog[4], reach[4], sky[4], flash[4], above[16][4];
 } OhbView;
 
 /* struct Part of shaders/thing.vert. */
@@ -28,7 +28,7 @@ struct OhbDraw {
     SDL_GPUDevice *dev;
     OhbDrawOptions options;
     SDL_GPUSampleCount samples;
-    SDL_GPUGraphicsPipeline *world, *sky, *thing;
+    SDL_GPUGraphicsPipeline *world, *sky, *thing, *stroke;
     SDL_GPUSampler *clamped, *tiled;
     SDL_GPUBuffer *around, *layers;                      /* the order of a face's corners; each texture number's layer */
     SDL_GPUBuffer *lamps, *near;                         /* world.frag's */
@@ -44,13 +44,14 @@ struct OhbDraw {
     int *frame_layer;                                    /* the animations' pictures, one animation after the other */
     int (*lamp_layer)[3];                                /* each kind of lamp's: on, off, broken */
     uint8_t *lamp_state;                                 /* each lamp's, as the card has it */
-    SDL_GPUBuffer *models, *parts;
-    SDL_GPUTransferBuffer *parts_up;
+    SDL_GPUBuffer *models, *parts, *strokes;
+    SDL_GPUTransferBuffer *parts_up, *strokes_up;
     Uint32 *model_at;                                    /* each shape's first corner in it */
     Uint32 parts_size;
     int *type_shape;                                     /* each kind of thing's model */
     Part *part;
     int part_room;
+    OhbStroke line[OHB_WEATHER_STROKES];
 };
 
 /* ---- making things */
@@ -60,19 +61,24 @@ static SDL_GPUShader *shader(SDL_GPUDevice *dev, const uint32_t *code, size_t si
 }
 #define SHADER(code, stage, samplers, buffers) shader(d->dev, code, sizeof code, SDL_GPU_SHADERSTAGE_##stage, samplers, buffers)
 
+enum { BEHIND_ALL, SOLID, SEEN_THROUGH };                /* the sky; the world; lines before it */
 static SDL_GPUGraphicsPipeline *pipeline(OhbDraw *d, SDL_GPUShader *vert, SDL_GPUShader *frag, const SDL_GPUVertexAttribute *a, int n,
-                                         Uint32 stride, int buffers, int deep) {
+                                         Uint32 stride, int buffers, int how) {
     const SDL_GPUVertexBufferDescription b[2] = { { 0, stride, SDL_GPU_VERTEXINPUTRATE_VERTEX, 0 }, { 1, stride, SDL_GPU_VERTEXINPUTRATE_VERTEX, 0 } };
     SDL_GPUColorTargetDescription c = { COLOURS, { 0 } };
     SDL_GPUGraphicsPipelineCreateInfo i = { 0 };
     i.vertex_shader = vert, i.fragment_shader = frag;
     i.vertex_input_state = (SDL_GPUVertexInputState){ b, (Uint32)buffers, a, (Uint32)n };
     i.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
-    i.rasterizer_state.cull_mode = deep ? SDL_GPU_CULLMODE_BACK : SDL_GPU_CULLMODE_NONE;
+    if (how == SEEN_THROUGH)
+        c.blend_state = (SDL_GPUColorTargetBlendState){ .src_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA, .dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,
+            .color_blend_op = SDL_GPU_BLENDOP_ADD, .src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO, .dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE,
+            .alpha_blend_op = SDL_GPU_BLENDOP_ADD, .enable_blend = true };
+    i.rasterizer_state.cull_mode = how == SOLID ? SDL_GPU_CULLMODE_BACK : SDL_GPU_CULLMODE_NONE;
     i.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
     i.multisample_state.sample_count = d->samples;
     i.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_GREATER;     /* nearer is more */
-    i.depth_stencil_state.enable_depth_test = i.depth_stencil_state.enable_depth_write = deep;
+    i.depth_stencil_state.enable_depth_test = how != BEHIND_ALL, i.depth_stencil_state.enable_depth_write = how == SOLID;
     i.target_info = (SDL_GPUGraphicsPipelineTargetInfo){ &c, 1, DEPTHS, true, 0, 0, 0 };
     SDL_GPUGraphicsPipeline *p = vert && frag ? SDL_CreateGPUGraphicsPipeline(d->dev, &i) : NULL;
     SDL_ReleaseGPUShader(d->dev, vert), SDL_ReleaseGPUShader(d->dev, frag);
@@ -150,16 +156,20 @@ OhbDraw *ohb_draw_open(SDL_GPUDevice *dev, const OhbDrawOptions *options) {
         { 2, 0, SDL_GPU_VERTEXELEMENTFORMAT_SHORT4, offsetof(OhbModelCorner, normal) },
         { 3, 1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(OhbModelCorner, at) }
     };
-    d->world = pipeline(d, SHADER(spv_world_vert, VERTEX, 0, 1), SHADER(spv_world_frag, FRAGMENT, 1, 2), corner, 3, sizeof(OhbCorner), 1, 1);
-    d->sky = pipeline(d, SHADER(spv_sky_vert, VERTEX, 0, 0), SHADER(spv_sky_frag, FRAGMENT, 1, 0), NULL, 0, 0, 0, 0);
-    d->thing = pipeline(d, SHADER(spv_thing_vert, VERTEX, 0, 2), SHADER(spv_world_frag, FRAGMENT, 1, 2), model, 4, sizeof(OhbModelCorner), 2, 1);
+    d->world = pipeline(d, SHADER(spv_world_vert, VERTEX, 0, 1), SHADER(spv_world_frag, FRAGMENT, 1, 2), corner, 3, sizeof(OhbCorner), 1, SOLID);
+    d->sky = pipeline(d, SHADER(spv_sky_vert, VERTEX, 0, 0), SHADER(spv_sky_frag, FRAGMENT, 1, 0), NULL, 0, 0, 0, BEHIND_ALL);
+    d->stroke = pipeline(d, SHADER(spv_stroke_vert, VERTEX, 0, 1), SHADER(spv_stroke_frag, FRAGMENT, 0, 0), NULL, 0, 0, 0, SEEN_THROUGH);
+    d->thing = pipeline(d, SHADER(spv_thing_vert, VERTEX, 0, 2), SHADER(spv_world_frag, FRAGMENT, 1, 2), model, 4, sizeof(OhbModelCorner), 2, SOLID);
     d->clamped = sampler(d, SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE), d->tiled = sampler(d, SDL_GPU_SAMPLERADDRESSMODE_REPEAT);
     uint16_t *order = (uint16_t *)malloc((size_t)CHUNK_FACES * 6 * sizeof *order);
     static const uint8_t two[6] = { 0, 1, 2, 0, 2, 3 };
     for (int i = 0; order && i < CHUNK_FACES * 6; i++) order[i] = (uint16_t)(i / 6 * 4 + two[i % 6]);
     if (order) d->around = buffer(d, NULL, SDL_GPU_BUFFERUSAGE_INDEX, order, (size_t)CHUNK_FACES * 6 * sizeof *order);
     free(order);
-    if (d->world && d->sky && d->thing && d->clamped && d->tiled && d->around) return d;
+    const Uint32 room = sizeof(OhbStroke) * OHB_WEATHER_STROKES;
+    d->strokes = SDL_CreateGPUBuffer(dev, &(SDL_GPUBufferCreateInfo){ SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ, room, 0 });
+    d->strokes_up = SDL_CreateGPUTransferBuffer(dev, &(SDL_GPUTransferBufferCreateInfo){ SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, room, 0 });
+    if (d->world && d->sky && d->thing && d->stroke && d->clamped && d->tiled && d->around && d->strokes && d->strokes_up) return d;
     ohb_draw_close(d);
     return NULL;
 }
@@ -392,7 +402,8 @@ static void look(const OhbDraw *d, const OhbWorld *w, const OhbCamera *c, OhbVie
     v->reach[0] = 48.0f * d->options.sight, v->reach[1] = 16.0f * d->options.sight, v->reach[2] = v->reach[3] = 256.0f;
     v->sky[0] = (float)w->file.clouds / 2.0f, v->sky[1] = (float)w->drift[0], v->sky[2] = (float)w->drift[1];
     v->sky[3] = w->palette.stars ? 1.0f : 0.0f;
-    v->flash[0] = w->lightning ? 1.0f : 0.0f;
+    v->flash[0] = ohb_weather_flash(&w->weather), v->flash[1] = d->options.sight <= 1.0f, v->flash[2] = (float)d->w, v->flash[3] = (float)d->h;
+    for (int i = 0; i < 16; i++) for (int a = 0; a < 3; a++) v->above[i][a] = (float)w->palette.colour[255 - i][a] / 255.0f;
 }
 
 /* Whether any of a chunk can be in the picture: its square against the eye's sides, seen from above. */
@@ -506,6 +517,20 @@ static int things(OhbDraw *d, const OhbWorld *w, const OhbCamera *c, const OhbGu
     return n;
 }
 
+/* Rain, snow, lightning and stars: how many of them there are, on the card. */
+static int strokes(OhbDraw *d, SDL_GPUCommandBuffer *c, const OhbWorld *w, const OhbCamera *camera) {
+    const OhbHeights h = ohb_heights(&w->terrain);
+    const int n = ohb_weather_strokes(&w->weather, &w->file, &w->palette, &h, camera->from.at, camera->velocity, w->seconds, d->line);
+    void *p = n ? SDL_MapGPUTransferBuffer(d->dev, d->strokes_up, true) : NULL;
+    if (!p) return 0;
+    memcpy(p, d->line, sizeof *d->line * (size_t)n);
+    SDL_UnmapGPUTransferBuffer(d->dev, d->strokes_up);
+    SDL_GPUCopyPass *pass = SDL_BeginGPUCopyPass(c);
+    SDL_UploadToGPUBuffer(pass, &(SDL_GPUTransferBufferLocation){ d->strokes_up, 0 }, &(SDL_GPUBufferRegion){ d->strokes, 0, (Uint32)(sizeof *d->line * (size_t)n) }, true);
+    SDL_EndGPUCopyPass(pass);
+    return n;
+}
+
 SDL_GPUTexture *ohb_draw_picture(OhbDraw *d, const OhbWorld *w, const OhbCamera *camera, const OhbGuest *guest, int guests, int pw, int ph) {
     OhbView v;
     Run *run = NULL;
@@ -514,8 +539,11 @@ SDL_GPUTexture *ohb_draw_picture(OhbDraw *d, const OhbWorld *w, const OhbCamera 
     look(d, w, camera, &v);
     SDL_GPUCommandBuffer *c = SDL_AcquireGPUCommandBuffer(d->dev);
     if (!c) return NULL;
-    const int runs = things(d, w, camera, guest, guests, v.reach[0] + v.reach[1], &run, &parts);
+    /* How far away the fog has taken everything; by depth, that is farther at the picture's sides. */
+    const float reach = (v.reach[0] + v.reach[1]) * (v.flash[1] > 0 ? sqrtf(1 + v.right[3] * v.right[3] + v.up[3] * v.up[3]) : 1.0f);
+    const int runs = things(d, w, camera, guest, guests, reach, &run, &parts);
     if (parts && !lay_out(d, c, parts)) parts = 0;
+    const int lines = strokes(d, c, w, camera);
     SDL_PushGPUVertexUniformData(c, 0, &v, sizeof v), SDL_PushGPUFragmentUniformData(c, 0, &v, sizeof v);
     SDL_GPUColorTargetInfo t = { 0 };
     t.texture = d->many ? d->many : d->picture, t.load_op = SDL_GPU_LOADOP_DONT_CARE;
@@ -535,7 +563,7 @@ SDL_GPUTexture *ohb_draw_picture(OhbDraw *d, const OhbWorld *w, const OhbCamera 
     SDL_BindGPUIndexBuffer(p, &(SDL_GPUBufferBinding){ d->around, 0 }, SDL_GPU_INDEXELEMENTSIZE_16BIT);
     for (int cz = 0; cz < CHUNKS; cz++) for (int cx = 0; cx < CHUNKS; cx++) {
         const Chunk *k = &d->chunk[cz][cx];
-        if (!k->faces || !in_sight(camera, &v, cx, cz, v.reach[0] + v.reach[1])) continue;
+        if (!k->faces || !in_sight(camera, &v, cx, cz, reach)) continue;
         SDL_BindGPUVertexBuffers(p, 0, &(SDL_GPUBufferBinding){ k->corners, 0 }, 1);
         SDL_DrawGPUIndexedPrimitives(p, k->faces * 6, 1, 0, 0, 0);
     }
@@ -555,6 +583,11 @@ SDL_GPUTexture *ohb_draw_picture(OhbDraw *d, const OhbWorld *w, const OhbCamera 
         }
     }
     free(run);
+    if (lines) {
+        SDL_BindGPUGraphicsPipeline(p, d->stroke);
+        SDL_BindGPUVertexStorageBuffers(p, 0, &d->strokes, 1);
+        SDL_DrawGPUPrimitives(p, 6, (Uint32)lines, 0, 0);
+    }
     SDL_EndGPURenderPass(p);
     if (!SDL_SubmitGPUCommandBuffer(c)) return NULL;
     return d->picture;
@@ -586,6 +619,7 @@ void ohb_draw_close(OhbDraw *d) {
     if (!d) return;
     let_go(d);
     SDL_ReleaseGPUGraphicsPipeline(d->dev, d->world), SDL_ReleaseGPUGraphicsPipeline(d->dev, d->sky), SDL_ReleaseGPUGraphicsPipeline(d->dev, d->thing);
+    SDL_ReleaseGPUGraphicsPipeline(d->dev, d->stroke), SDL_ReleaseGPUBuffer(d->dev, d->strokes), SDL_ReleaseGPUTransferBuffer(d->dev, d->strokes_up);
     SDL_ReleaseGPUBuffer(d->dev, d->parts), SDL_ReleaseGPUTransferBuffer(d->dev, d->parts_up);
     free(d->part);
     SDL_ReleaseGPUSampler(d->dev, d->clamped), SDL_ReleaseGPUSampler(d->dev, d->tiled);

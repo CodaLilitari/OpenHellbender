@@ -149,7 +149,8 @@ static int take_off(App *a, const char *level) {
     return 0;
 }
 static SDL_GPUTexture *picture(App *a, float part, int w, int h) {
-    OhbCamera c = { ohb_flight_eye(&a->flight, part), a->args.tall };
+    OhbCamera c = { ohb_flight_eye(&a->flight, part), a->args.tall, { 0 } };
+    for (int i = 0; i < 3; i++) c.velocity[i] = a->args.elsewhere ? 0 : (float)a->flight.ship.velocity[i] / 65536.0f;
     const OhbGuest ship = { a->ship, ohb_flight_ship(&a->flight, part) };
     if (a->args.elsewhere) {
         const float turn = 65536.0f / 360.0f, *l = a->args.look;
@@ -337,6 +338,20 @@ static SDL_Texture *for_renderer(App *a, SDL_GPUTexture *t, int w, int h) {
     if (a->seen) SDL_SetTextureBlendMode(a->seen, SDL_BLENDMODE_NONE);
     return a->seen;
 }
+/* What the ship flies at; and with the mouse, where the pointer is that it turns to. */
+static void crosshair(const OhbCanvas *c, const OhbInput *in, float density) {
+    const float u = SDL_max(c->h / 720.0f, 0.75f), x = c->w / 2, y = c->h / 2, line = SDL_max(SDL_floorf(1.5f * u), 1.0f);
+    const OhbColor green = ohb_fade(OHB_PHOSPHOR, 0.75f);
+    for (int i = 0; i < 4; i++) {
+        const float dx = i < 2 ? (i ? 1.0f : -1.0f) : 0, dy = i < 2 ? 0 : i == 2 ? -1.0f : 1.0f, length = 7 * u, from = 6 * u;
+        const float cx = x + dx * (from + length / 2), cy = y + dy * (from + length / 2), w = dx != 0 ? length : line, h = dx != 0 ? line : length;
+        ohb_rect(c, cx - w / 2, cy - h / 2, w, h, green);
+    }
+    if (!in->flying || in->mouse != OHB_MOUSE_TOWARD) return;
+    const float px = x + in->mx * density, py = y + in->my * density, r = 4 * u;
+    const float diamond[8] = { px - r, py, px, py - r, px + r, py, px, py + r };
+    c->poly(c->ctx, diamond, 4, ohb_fade(OHB_PHOSPHOR, 0.9f));
+}
 static void show(App *a, float part) {
     int w = 0, h = 0;
     SDL_Texture *t = NULL;
@@ -350,14 +365,16 @@ static void show(App *a, float part) {
     SDL_RenderClear(a->renderer);
     const SDL_FRect all = { 0, 0, (float)w, (float)h };
     if (t) SDL_RenderTexture(a->renderer, t, NULL, &all);
-    if (ohb_menu_is_open(&a->menu)) {
+    const int menu = ohb_menu_is_open(&a->menu);
+    if (menu || t) {
         const OhbCanvas *c = ui_sdl_begin(a->renderer, w, h);
-        if (c) {
+        if (c && !menu) crosshair(c, &a->input, SDL_GetWindowPixelDensity(a->window));
+        if (c && menu) {
             const float amount = (float)((double)(SDL_GetTicksNS() - a->opened) / 1.4e8);
             if (t) ui_sdl_backdrop(t, &all, SDL_min(amount, 1.0f));
             ohb_menu_draw(&a->menu, c, (double)SDL_GetTicksNS() / 1e9);
-            ui_sdl_end();
         }
+        if (c) ui_sdl_end();
     }
     SDL_RenderPresent(a->renderer);
 }

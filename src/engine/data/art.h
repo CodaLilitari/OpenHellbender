@@ -9,10 +9,11 @@
 
 enum { OHB_TEXELS = 64 };                                /* a texture's side */
 
+typedef enum { OHB_SKY_CLOUDS, OHB_SKY_STARS /* above */, OHB_SKY_SPACE /* and below */ } OhbSky;
 typedef struct {
     uint8_t  colour[256][3];                             /* red, green and blue: the level's .ACT, with 16 of its sky's for the last */
     uint8_t *nearest;                                    /* FOG\*.MAP: the number for 5 bits each of red, green and blue, or NULL */
-    int      stars;                                      /* the sky is space, and the last 16 are the level's own */
+    int      stars;                                      /* an OhbSky: without clouds the last 16 are the level's own */
     uint32_t fog;                                        /* the fog's colour, as the texels below */
 } OhbPalette;
 

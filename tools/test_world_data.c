@@ -35,9 +35,15 @@ static void number(const char *what, int64_t ours, int64_t game) {
     g_checked++;
     if (ours != game && ++g_wrong < 40) printf("  %s: %lld, the game has %lld\n", what, (long long)ours, (long long)game);
 }
+/* The game keeps "null" for nothing, and the spaces at a line's end. */
+static int alike(const char *ours, const char *game) {
+    size_t n = strlen(game);
+    while (n && game[n - 1] == ' ') n--;
+    return (strlen(ours) == n && !memcmp(ours, game, n)) || (!*ours && !strncmp(game, "null", 4));
+}
 static void name(const char *what, const char *ours, uint32_t address) {
     g_checked++;
-    if (strcmp(ours, (const char *)at(address)) && ++g_wrong < 40) printf("  %s: %s, the game has %s\n", what, ours, at(address));
+    if (!alike(ours, (const char *)at(address)) && ++g_wrong < 40) printf("  %s: %s, the game has %s\n", what, ours, at(address));
 }
 
 static void level(const OhbLevelFile *v) {
@@ -76,20 +82,27 @@ static void cells(const char *what, const void *ours, uint32_t address, size_t e
     printf("\n");
     g_wrong += n;
 }
-static void terrain(const OhbTerrain *t) {
+static void terrain(const OhbTerrain *t, const OhbAnimations *a) {
     cells("ground", t->ground, 0x73BCC0, 6, 6);
     cells("boxes", t->box, 0x675FA0, 18, 17);
     cells("caves", t->cave, 0x6BDFB0, 12, 11);
     cells("boxes in the caves", t->cave_box, 0x6EDFC0, 18, 17);
-    number("textures", t->textures, dword(0x75ACD4));
-    for (int i = 0; i < t->textures; i++) name("texture", t->texture[i], 0x753CD8 + 24 * (uint32_t)i);
+    g_checked++;                                         /* the lamps' own textures come after the level's */
+    if (t->textures > dword(0x75ACD4) && ++g_wrong) printf("  textures: %d, the game has %d\n", t->textures, dword(0x75ACD4));
+    for (int i = 0; i < t->textures; i++) {
+        const char *game = (const char *)at(0x753CD8 + 24 * (uint32_t)i);
+        int shown = 0;                                   /* one of the pictures of an animation */
+        for (int k = 0; k < a->animations; k++)
+            for (int f = 0; f < a->animation[k].frames && a->animation[k].texture == i; f++) shown |= !strcmp(a->animation[k].frame[f], game);
+        if (!shown) name("texture", t->texture[i], 0x753CD8 + 24 * (uint32_t)i);
+    }
 }
 
 /* The kinds of thing, 0x298 bytes each, and the things, 0x194. */
 static int32_t part(const uint8_t *p, int at) { int32_t v; memcpy(&v, p + at, 4); return v; }
 static void words(const char *what, const char *ours, const uint8_t *game) {
     g_checked++;
-    if (strcmp(ours, (const char *)game) && ++g_wrong < 40) printf("  %s: %s, the game has %s\n", what, ours, game);
+    if (!alike(ours, (const char *)game) && ++g_wrong < 40) printf("  %s: %s, the game has %s\n", what, ours, game);
 }
 /* Within so many 65536ths. */
 static void nearly(const char *what, const char *of, float ours, int32_t game, float most) {
@@ -110,7 +123,7 @@ static void things(OhbWorld *w, const char *memory) {
         const OhbThingType *k = &t->type[i];
         static const int a[5] = { 0x64, 0x68, 0x6C, 0x70, 0xDC };
         static const int hit[17] = { 0x1B4, 0x1B8, 0x1D8, 0x1BC, 0x1DC, 0x1C0, 0x1E0, 0x1C4, 0x1E4, 0x1C4, 0x1E8, 0x1C4, 0x1EC, 0x1C4, 0x1F0, 0x1C4, 0x1F4 };
-        number("kind", k->kind, part(p, 0xC)), number("unknown", k->unknown, part(p, 0x1C)), number("radius", k->radius, part(p, 8));
+        number("kind", k->kind, part(p, 0xC)), number("unknown", k->unknown, part(p, 0x1C));
         for (int j = 0; j < 3; j++) number("origin", k->origin[j], part(p, 0x10 + 4 * j)), number("damage", k->damage[j], part(p, 0x248 + 4 * j));
         words("model", k->model, p + 0x44), words("ruin", k->ruin, p + 0x24), words("said", k->said, p + 0xF0);
         for (int j = 0; j < 5; j++) number("a", k->a[j], part(p, a[j]));
@@ -125,6 +138,7 @@ static void things(OhbWorld *w, const char *memory) {
         float low[3], high[3];
         if (shape >= 0) {
             nearly("radius", k->model, ohb_model_bounds(&w->shape[shape].model, low, high), part(p, 0x98), 100);
+            nearly("radius", k->model, (float)k->radius / 65536.0f, part(p, 8), 100);
             for (int j = 0; j < 3; j++) nearly("low", k->model, low[j], part(p, 0x74 + 4 * j), 100), nearly("high", k->model, high[j], part(p, 0x80 + 4 * j), 100);
         }
     }
@@ -198,7 +212,7 @@ int main(int argc, char **argv) {
     g_memory = file(path, &g_size);
     if (g_size < 0x784000 - FROM) { fprintf(stderr, "%s is too short\n", path); return 2; }
     if (!ohb_world_load(&world, &game, NULL, argv[2], &missing)) { fprintf(stderr, "%s: no .%s\n", argv[2], missing); return 1; }
-    level(&world.file), terrain(&world.terrain), things(&world, argv[3]), objectives(&world.objectives), lamps(&world.lamps);
+    level(&world.file), terrain(&world.terrain, &world.animations), things(&world, argv[3]), objectives(&world.objectives), lamps(&world.lamps);
     printf("%s: %d checked, %d wrong\n", argv[2], g_checked, g_wrong);
     ohb_world_free(&world), ohb_pod_close(&game);
     free(g_memory);

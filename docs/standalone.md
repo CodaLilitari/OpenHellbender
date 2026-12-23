@@ -1,0 +1,121 @@
+# OpenHellbender's own program
+
+`openhellbender` flies through the worlds of Hellbender without `HELLBEND.EXE`: it reads
+your copy's files and does the rest itself, on the graphics card. It is the [fourth phase
+of the plan](roadmap.md#phase-4-standalone-started), and it is at the first of its milestones: all
+23 worlds are there to fly through, and nobody in them fights yet. To play the game, take
+the recompiled one ([usage.md](usage.md)).
+
+## What it does now
+
+- **All 23 missions' worlds**, from **New game > Begin at**: ground, boxes, caves, buildings,
+  sky, fog, stars, rain, snow and lightning, lamps that light the caves and blink,
+  textures that move.
+- **The ship flies as the original's**, to the last bit of its numbers, and stops at walls
+  as it did. From the ship, or from behind it (`O`).
+- **Keys, mouse and controller**, as in the recompiled game: the arrows, `X` and `Z` for the
+  throttle, the mouse toward its mark. All in **Settings**.
+- **It sees farther**: four times as far as in 1996 at first, up to seven times. Any size of
+  window, full screen (`Alt+Enter` or `F11`), smooth edges with up to 8 samples, and
+  light worked out for each pixel.
+
+**Missing**, in the order it is likely to come: doors and ground that moves, what one picks
+up, texture packs, enemies, weapons, the cockpit, sound, objectives, saves, films,
+multiplayer.
+
+## Build and run
+
+It needs a C compiler, CMake, Ninja and git; no Python, no lift, no pcrecomp. SDL3 and SDL3_ttf
+are the system's if it has 3.4 and 3.2, and built in otherwise.
+
+```sh
+cmake -S . -B build-standalone -G Ninja -DOHB_STANDALONE=ON      # Linux
+cmake --build build-standalone
+build-standalone/openhellbender --game /path/to/hellbender
+```
+
+```bat
+py -3 tools\build_windows.py --standalone --install              rem 64-bit Windows
+build-standalone-windows\openhellbender.exe --game C:\Games\Hellbender
+```
+
+The game's folder is the one with `GAME.POD` and `STARTUP.POD`, or with a `system` folder that
+has them. Without `--game` it looks in the current folder, in its own, and in one called `game`
+beside either. The card needs Vulkan. What is set in the menus stays in
+`openhellbender.ini`, beside the program.
+
+| Option | |
+| --- | --- |
+| `--level NAME` | begin there and not at the title: `MORBOS`, `HOTH2`, `SHIP`, ... |
+| `--size 1920x1080` | the window's size, or the picture's |
+| `--sight 4`, `--antialias 4` | for this run, not the settings' |
+
+**Without a window**, for tests and pictures: `--shot FILE.png` draws one picture and ends.
+`--run SECONDS` flies first, in steps of a 60th of a second, with `--hold NAME@FROM:FOR` for
+what is held, in milliseconds (the names are `engine/data/controls.c`'s: `faster`, `left`,
+`nose_up`). `--view ship` or `behind`; `--at X,Y,Z --look PITCH,BANK,HEADING --tall 0.75` takes
+the picture from anywhere else. On a machine without a screen, `SDL_VIDEODRIVER=offscreen`.
+
+## How it is made
+
+`src/engine` is the game, in plain C: no Windows, no SDL, no memory of the original's. A piece
+of it is written once and used twice: `src/replace` puts it into the recompiled game, where
+a flight has to give the same numbers as the original's code ([replacements.md](replacements.md)),
+and `src/standalone` flies with the same file.
+
+| | |
+| --- | --- |
+| `engine/data` | the files: `.POD`, `.LVL`, heights, palettes, textures, models, what stands where, objectives |
+| `engine/world` | a level as it is flown through: heights, [collisions](#what-stops-the-ship), faces for the card, lamps, animations, weather |
+| `engine/flight` | the ship's flight, and the view from it |
+| `engine/ui` | the menus |
+| `standalone/draw.c` | the picture, through SDL3's GPU interface (`shaders/`, SPIR-V) |
+| `standalone/input.c`, `host.c`, `main.c` | keys, mouse, controller; settings; the window and its loop |
+
+**A picture.** The map is 128 × 128 cells of 8 units and goes round at its edges. Each 16 × 16
+of them are one buffer of corners, made once, and a corner is 12 bytes; the vertex shader puts
+each cell where it is nearest to the eye. All of a level's textures are one array, and what a
+face has is a number in a table of layers, so an animated texture or a lamp that goes out is
+one changed number. Models are drawn part by part, all of one part at once. The depth is
+reversed, 1 near and 0 far.
+
+**The steps** are a 60th of a second each, whatever the screen does, and a picture is drawn
+between the last two.
+
+### What stops the ship
+
+`engine/world/collide.c` is the original's `0x4279B0`, `0x4277C0` and `0x427280`: a way from one place to
+another, against the two triangles of a cell's ground, its box, the caves' floor and ceiling, walls
+where those meet, and a box about each building. The ship is a cube of two units: from where it
+was, eight ways to where its corners want to be, and it slides along what they hit. In the original's
+answers a stack's leftovers have a say when a way goes along a plane (level flight over level
+ground, say). There ours finds nothing, and in the recompiled game the original's code answers.
+
+### Light
+
+A face has the sun's light by the way it looks, or only what is everywhere where the level's files
+say it is in shadow. **Lamps** (`DATA\*.GLT`) are faces with a lamp's texture: each lights what is
+within 45 degrees of straight ahead of it, as far as its kind reaches, and a cell or so around
+it. The original adds that up at each corner of a face; the shader does it for each pixel, from
+a list of the lamps that reach each cell, with the edge as soft as the original's came out.
+
+## What was checked
+
+- **The files:** the readers against the original's memory in all 23 levels
+  (`tools/test_world_data.c`): level file, heights, boxes, caves, textures' names, kinds of thing,
+  1,000s of things, models' boxes, objectives, and every lamp. Different is only what the running
+  game has moved or added by then.
+- **The flight:** the recompiled game with the engine's ship, heights and collisions in it ends the
+  reference flights with the same data, and so do 120 random steps in two missions.
+- **The collisions:** 5.2 million random ways in all 23 missions, 286,000 of which hit something: the
+  original's 14 numbers every time (`tools/test_traces.py`). 7% were ones where its stack answers.
+- **Eleven hours of flight at random** through all worlds (`tools/test_flight.c`): the ship was never
+  inside anything.
+- **The pictures**, beside the original's from the same place: see the
+  [comparison](#beside-the-original).
+
+### Beside the original
+
+With `--sight 1` the two agree in the ground, the boxes, the sky, the fog, the models and the light, above and
+in the caves. Known differences: the fog goes by distance here and by depth there; the original
+leaves out what is more than 10 cells away.

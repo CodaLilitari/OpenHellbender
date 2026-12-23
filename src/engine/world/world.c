@@ -40,6 +40,13 @@ int ohb_world_shape(OhbWorld *w, const char *name) {
 /* What the player's ship cannot fly through: buildings (kinds 0 and 9), each in
  * its model's box, turned as it stands (0x427BE0). */
 static int solids(OhbWorld *w) {
+    /* The files have a radius too, but the original goes by the models' own. */
+    for (int i = 0; i < w->things.types; i++) {
+        OhbThingType *k = &w->things.type[i];
+        const int shape = ohb_world_shape(w, k->model);
+        float low[3], high[3];
+        if (shape >= 0) k->radius = (int32_t)(ohb_model_bounds(&w->shape[shape].model, low, high) * 65536.0f);
+    }
     w->solid = (OhbObstacle *)malloc((size_t)(w->things.things + 1) * sizeof *w->solid);
     if (!w->solid) return 0;
     for (int i = 0; i < w->things.things; i++) {
@@ -93,4 +100,5 @@ void ohb_world_step(OhbWorld *w, const int32_t eye[3], int32_t step) {
     w->seconds += seconds;
     for (int i = 0; i < 2; i++) w->drift[i] = fmod(w->drift[i] + w->file.wind[i] / 16777216.0 * seconds, 1.0);
     ohb_lamps_step(&w->lamps, eye, step);
+    ohb_weather_step(&w->weather, &w->file, eye, step);
 }

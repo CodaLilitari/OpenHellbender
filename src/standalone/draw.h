@@ -13,6 +13,7 @@
 typedef struct {
     OhbFrame from;
     float    tall;                                       /* how far the upper edge is from the middle, 1 ahead: 1 for 90 degrees */
+    float    velocity[3];                                /* its own, units a second: rain comes toward it */
 } OhbCamera;
 
 /* Something in it besides the level's own things: the player's ship. */

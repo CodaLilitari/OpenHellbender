@@ -12,6 +12,7 @@
 #include "model.h"
 #include "objectives.h"
 #include "things.h"
+#include "weather.h"
 
 typedef struct { char name[32]; OhbModel model; } OhbShape;
 
@@ -30,7 +31,7 @@ typedef struct {
     int          solids;
     double       seconds;                                /* since the flight began */
     double       drift[2];                               /* the clouds', in pictures of them */
-    int          lightning;                              /* it lights everything now */
+    OhbWeather   weather;
 } OhbWorld;
 
 /* 0, and what is missing (may be NULL), when a file is not there. For ohb_world_free either way. */
