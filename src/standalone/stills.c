@@ -39,22 +39,25 @@ static int still(App *a, Sheet *p) {
 static void frame_now(App *a, Sheet *p, int step) {
     if (p->frames && step % 2 == 0 && still(a, p)) SDL_WriteIO(p->frames, p->page->pixels, (size_t)p->page->pitch * (size_t)p->page->h);
 }
-/* A fight with others, for so long. Where somebody can come in, by everybody's clock; else as fast as it goes. */
+/* A fight with others, or missions, for so long. Where somebody can come in, by everybody's clock; else as fast as it goes. */
 static int fight(App *a, Sheet *page) {
     const Args *g = &a->args;
     OhbParty *p = &a->party;
-    const Uint64 begun = SDL_GetTicks();
-    uint32_t steps = 0;
+    Uint64 fought = SDL_GetTicks();                      /* the last time that there was one */
+    uint32_t steps = 0, flown = 0, is = 0;               /* of this one, and of all; and which it is */
     int lines = 0;
     p->time = g->host && !g->port ? 1 : 0;
     if (!app_fight_begins(a)) { SDL_Log("%s", p->why); return 0; }
-    while (steps < (uint32_t)(g->run * STEPS)) {
+    while (flown < (uint32_t)(g->run * STEPS)) {
         if (p->time) p->time += 1000000 / STEPS + 1; else SDL_DelayNS(2000000);
         app_with_others(a);
-        if (!p->on || (!ohb_party_fights(p) && SDL_GetTicks() - begun > 30000)) { SDL_Log("over: %s", p->why); return 0; }
+        if (ohb_party_fights(p)) fought = SDL_GetTicks();
+        if (!p->on || SDL_GetTicks() - fought > 30000) { SDL_Log("over: %s", p->why); return 0; }
         for (; lines < (int)p->said; lines++) if ((int)p->said - lines <= p->lines) SDL_Log("%s", p->line[p->lines - ((int)p->said - lines)].text);
         if (!ohb_party_fights(p)) continue;
-        if (a->now->several.steps != steps) frame_now(a, page, (int)steps);
+        if (p->session.fight != is) is = p->session.fight, steps = 0, SDL_Log("%s", ohb_lobby_place(&a->host.lobby, p->session.set.level));
+        if (a->now->several.steps != steps) frame_now(a, page, (int)flown);
+        if (a->now->several.steps > steps) flown += a->now->several.steps - steps;
         steps = a->now->several.steps;
     }
     for (int i = 0; i < OHB_PILOTS; i++) if (a->now->scene->pilot[i].here)

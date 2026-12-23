@@ -8,8 +8,9 @@
 static void change(OhbBattle *b, OhbPilot *p, int out) {
     #define HIS(kept, used) (out ? memcpy(&(kept), &(used), sizeof(kept)) : memcpy(&(used), &(kept), sizeof(kept)))
     HIS(p->ship, b->ship), HIS(p->quarry, *b->quarry), HIS(p->ahead, b->ahead), HIS(p->velocity, b->velocity), HIS(p->hidden, b->hidden), HIS(p->arms, b->arms);
-    HIS(p->player, b->player);
+    HIS(p->player, b->player), HIS(p->now, b->now), HIS(p->there, b->there), HIS(p->distance, b->distance), HIS(p->bearing, b->bearing), HIS(p->close, b->close);
     #undef HIS
+    if (out) p->hit = b->hit ? 1 + (int32_t)(b->hit - b->actors.actor) : 0; else b->hit = p->hit ? &b->actors.actor[p->hit - 1] : NULL;
 }
 void ohb_as(OhbBattle *b, int32_t pilot) {
     if (!b->pilot || pilot == b->me) return;
@@ -32,7 +33,7 @@ static void harm(OhbBattle *b, int32_t who, int32_t damage, int32_t by) {
 void ohb_pilot_hurt(OhbBattle *b, int32_t who, int32_t damage, int32_t by) { harm(b, who, damage, by); }
 void ohb_pilot_lost(OhbBattle *b) {
     b->pilot[b->me].deaths++;
-    if (b->by >= 0 && b->by != b->me) b->pilot[b->by].kills++;
+    if (ohb_against(b, b->by, b->me)) b->pilot[b->by].kills++;
     b->host.lost(b->host.who, b->me, b->by);
 }
 int ohb_rival_at(OhbBattle *b, const int32_t at[3], int32_t damage, int32_t by) {

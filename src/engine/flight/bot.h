@@ -2,6 +2,8 @@
  * bot.h - a pilot for a fight of several (match.h) who is a program: for
  * practice, and for the tests. He asks for what a player could ask for, and
  * goes by what flies and stands about him; whoever is cloaked he does not see.
+ * In a mission flown together he goes straight for what he is to do next, and
+ * so gets no farther than to the first cave.
  */
 #ifndef OHB_BOT_H
 #define OHB_BOT_H

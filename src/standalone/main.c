@@ -9,6 +9,7 @@
  *   --host NAME          a game of that name, in --level (NETLVL1 to NETLVL3), and its fight at once
  *   --bots 3 --skill 2   with so many programs, 0 to 3 each
  *   --kills 10 --minutes 5 --teams     how it ends, and who is against whom
+ *   --together           nobody: they fly the campaign, from the mission in --level (MORBOS) on
  *   --join ADDRESS       another one's: "192.168.1.5", or with a port, "example.org:2000"
  *   --port 1996          where the host listens
  *   --internet           and the router is asked to let others in from there
@@ -71,7 +72,7 @@ static void open_own(App *a, OhbMenuKind kind, int page) {
     ohb_menu_open_own(&a->menu, &a->answers, kind, page);
     a->opened = SDL_GetTicksNS();
     ohb_input_fly(&a->input, 0);
-    if (a->with == FIGHTING && !ohb_party_fights(&a->party)) ohb_audio_title(a->audio);
+    if (a->with == FIGHTING && !ohb_party_fights(&a->party) && a->party.session.phase != OHB_LOADS) ohb_audio_title(a->audio);   /* else the next mission's comes at once */
 }
 /* The menus go where the party has got to. */
 static void follow(App *a) {

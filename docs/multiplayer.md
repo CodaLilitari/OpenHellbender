@@ -1,7 +1,7 @@
 # Several who fly
 
 What the game of 1996 does when up to eight people fly against each other over a local network, and what
-[our own program](standalone.md) does instead. The recompiled game still plays as the original does.
+[our own program](standalone.md) does instead, where they can also fly the campaign together. The recompiled game still plays as the original does.
 
 <img src="screenshots/own-fight.jpg" alt="Box Forest from behind the player's ship: rockets fly between large steel boxes at two ships ahead, with the names Ada and Clio over them, under a violet sky. At the left is who has destroyed whom" width="100%">
 
@@ -10,6 +10,7 @@ Box Forest, against seven bots. ([How the pictures were taken](screenshots/READM
 ## Playing
 
 **Multiplayer** in the title of [our own program](standalone.md): up to eight in one of the three arenas of 1996, each against all or in teams, over the network or against bots.
+Or all of them together, [through the campaign](#missions-together).
 
 <img src="screenshots/own-lobby.png" alt="The room before a fight: arena, teams, how it is won and bots on the left; on the right the pilots with the colors of their teams, and the chosen ship as lines of green light" width="100%">
 
@@ -24,13 +25,28 @@ Box Forest, against seven bots. ([How the pictures were taken](screenshots/READM
 | --- | --- |
 | `Enter`, `F5` | say something to all of them |
 | `F6` to `F12` | say one of seven things that are said often |
-| `Tab`, `Shift+Tab` | the arrow points to the next of them, or the one before; at first it is whoever is nearest |
-| `N` | who has destroyed how many |
-| `Esc` | another ship or team, the settings, and out of it. The fight goes on meanwhile |
+| `Tab`, `Shift+Tab` | the arrow points to the next of them, or the one before; at first it is whoever is nearest. In a mission it is the next objective |
+| `N` | who has destroyed how many; in a mission also what you are to do now, in full |
+| `Esc` | another ship or team, the settings, a new ship for this one, and out of it. The fight goes on meanwhile. In a mission: what is still to be done |
 | fire | while one has no ship: another one, after a second and a half |
 
 **A house that is always open** needs no window, no graphics card and no player: `openhellbender --game FOLDER --serve "Friday night" --level NETLVL3 --bots 3 --kills 20`, until `Ctrl+C`; with `--internet`
 it asks the router too. It rests while nobody is there. Two who fought two bots cost it 13 MB and 3% of a processor here. `--host NAME` and `--join ADDRESS` go straight into a fight with a window ([all options](standalone.md#build-and-run)).
+
+### Missions together
+
+In 1996 one flew the campaign alone. Here up to eight can: **Who against whom > Nobody: missions**, and then which mission to begin with and how hard it is to be. When it is won the next one comes by itself, and each goes on with
+what he has left.
+
+- **One list for all.** What one of you does is done for all, and whoever was after the same goes on to what is next. Who presses nothing goes where the others go; with `Tab` you go for something else, so that you can share it out.
+- **The way in.** When one has gone down into the caves the others are after the next objective too, but their arrow points to the tunnel until they are down themselves; and up the same.
+- **Where time runs out**, it does so for all of you, and that objective is everybody's.
+- **What lies there** is for each of you once: nobody takes anything away from another. A message pod is one for all, and a part of the super weapon is everybody's as soon as somebody has it.
+- **A ship is lost:** another one after five seconds, where the mission began, as long as one of you still flies. When nobody does, the mission has failed, as it has when time is up or a friend is lost whom you were to keep safe. Then it begins once more, with what a new pilot has.
+- **It is won** when the first of you is at the jump zone.
+- **A beacon** (`B`) is an objective for the others too, and a mark on their maps: *come here*. The map also shows where the others are, and their names stand over their ships, through hills and walls.
+
+Bots do not come along yet. `openhellbender --game FOLDER --serve "Friday night" --together --level MORBOS --difficulty 1` keeps a house where whoever comes flies the campaign.
 
 ## In 1996
 
@@ -75,10 +91,13 @@ a rocket, a missile's way or a turret does what it does in a mission, and the re
 | A guest | nothing hurts him for his first two seconds, until he shoots |
 | A fight is over | after so many of somebody's, or of his team's, or after so many minutes, if the host wishes; the next one begins 12 seconds later |
 | Teams | up to four; what one does to his own team does nothing |
-| Together | nobody is against anybody: for missions with several, which cannot be flown yet |
+| Together | nobody is against anybody, and what is counted is what one has destroyed of the enemy's ([a mission for several](#in-ours)) |
 | Shots | 640 at a time instead of 256, and 96 missiles instead of 16: eight who hold the trigger down would not have had enough |
 
-**A pilot who is a program** (`bot.c`) asks for what a player can ask for, at four levels of skill, and sees no one who is cloaked. He knows no way through caves: in `NETLVL2` he finds only who is in the same one.
+**A mission for several.** The original's code for [objectives](objectives.md) (`goals.c`) knows one player, and stays as it is: `ohb_goals_several` calls it for each pilot in his turn, with what he is after, where that is from him, and how far. The list itself is one for
+all, so whatever one step of it does is done: a gate opens, a guardian wakes, the ground moves. E.V.E. says to all what is about the mission, and to each what is about him alone.
+
+**A pilot who is a program** (`bot.c`) asks for what a player can ask for, at four levels of skill, and sees no one who is cloaked. He knows no way through caves: in `NETLVL2` he finds only who is in the same one. In a mission (`--autopilot`) he goes straight for what is next, and so he seldom gets farther than to the first tunnel.
 
 ## Between the machines
 
@@ -122,7 +141,9 @@ That is `tools/test_net.c` in the arenas, with three to six machines; the ships 
 
 ## What was checked
 
-- CTest's `match`, in a world made up: shots at rivals and friends, missiles and the cloak, who is counted for what, beginning again, being crushed, the end of a fight.
+- CTest's `match`, in a world made up: shots at rivals and friends, missiles and the cloak, who is counted for what, beginning again, being crushed, the end of a fight. And a mission of eight objectives: who is after what, a tunnel, a clock, beacons,
+  what is picked up, lost ships, failing, winning, and what goes along into the next one.
+- **All 23 missions, won by three together** (`tools/test_campaign.c GAME.POD STARTUP.POD 600 3`), each of them after something else as far as there is so much to do at once, and with what they had left from the one before.
 - Eight programs fly for two minutes in each of the three arenas and in `MORBOS`, in two flights with different cockpits, and one of them is taken back from its own bytes every second: the same sums of all that is in them throughout.
 - **The program**, two of them in windows on one machine, on Linux, and one for Windows under Wine with a host on Linux: a game found, or gone to by its address, the room, the fight, talk, leaving and coming back,
   the host ending the fight and then the game. Also with the address and undefined behaviour sanitizers in both. A house without a window, with two who come and go. The sums were the same each time. Without game files, CTest's `menu` and `display` have its
@@ -130,9 +151,10 @@ That is `tools/test_net.c` in the arenas, with three to six machines; the ships 
 - **The way in**: `tools/test_router.sh` makes a house, its router and somebody far away out of three network namespaces. The router is miniupnpd 2.3.4, which many real ones have, with Linux' own address translation. By NAT-PMP and by UPnP, for the
   Linux program and the Windows one under Wine as the host: the port is passed on, somebody comes in by the router's address and flies, and afterwards the router has its port back. Also a router that speaks neither, one without a public address, a port that
   somebody else has, and a made-up router with odd manners. CTest's `gateway` reads what other routers write, and 50,000 times something spoilt.
-- CTest's `net`, and the same with the game's arenas (`test_net GAME.POD STARTUP.POD NETLVL3`): up to nine machines in one program, each with its own clock, frame rate and flight, over lines that hold packets up, lose them,
+- CTest's `net`, and the same with the game's levels (`test_net GAME.POD STARTUP.POD NETLVL3`): up to nine machines in one program, each with its own clock, frame rate and flight, over lines that hold packets up, lose them,
   double them and turn them round. They come and go, fall silent, stand still for seconds, get another address in the middle of it. Afterwards all have the same sums, and the flight ahead, taken back, is the truth to the last byte. With damaged packets, and with 60,000 of anything at all from somebody who is in, under the address and
-  undefined behaviour sanitizers: nothing breaks. The Windows program (clang, under Wine) and the one for Linux (GCC) print the same, down to the last sum.
+  undefined behaviour sanitizers: nothing breaks. In the middle of it
+  four of them fly a mission, on lines that lose packets, win it (`IOWAH`, by programs, in under three minutes), and go on into the next one, all with the same arms and the same sums. The Windows program (clang, under Wine) and the one for Linux (GCC) print the same, down to the last sum.
 - One who flies alone flies as before: `tools/test_flight.c` gives the same to the last digit in all 23 worlds, and `tools/test_campaign.c` in all but one, where he now
   feels it when he is crushed between the ground and a ceiling, as in the original (`0x429980`).
 - The recompiled game with these files: its reference flights and its agent's give the same sums ([traces](traces.md)).

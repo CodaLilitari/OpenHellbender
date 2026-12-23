@@ -54,6 +54,7 @@ int app_options(Args *a, int argc, char **argv) {
         #define IS(name) (!strcmp(k, name) && s && ++i)
         if (!strcmp(k, "--display")) { a->display = 1; continue; }
         if (!strcmp(k, "--teams")) { a->teams = 1; continue; }
+        if (!strcmp(k, "--together")) { a->together = 1; continue; }
         if (!strcmp(k, "--internet")) { a->internet = 1; continue; }
         if (!strcmp(k, "--autopilot")) { a->autopilot = 1; continue; }
         if (IS("--game")) a->game = s;

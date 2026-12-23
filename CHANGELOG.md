@@ -18,6 +18,8 @@ All notable changes to this project are documented here. The format follows
   60 times a second, and nobody waits for anybody: one's own ship answers at once, and every machine flies the same fight, to the last bit. Talk, taunts, names over the ships, a list, and
   all nine ships of the game's files, one of which nobody could choose in 1996. `--serve` keeps a game open without a window or a graphics card. For friends beyond the house the router is
   [asked to let them in](docs/multiplayer.md#the-way-in), if one wants that.
+- **[The campaign with several](docs/multiplayer.md#missions-together)** in our own program: up to eight fly its 23 missions together. They have one list of objectives and can share them out, each picks up what he needs without taking it from another,
+  a lost ship is replaced as long as somebody still flies, and what each has left goes along into the next mission.
 - **[Weapons](docs/standalone.md#the-battle)** in our own program: all of the original's, with what
   they do to what they hit, its explosions, sparks and smoke, targets for the missiles, turbo,
   cloak, headlight, shield, hull and energy, a small display, and four levels of difficulty. What shines

@@ -42,8 +42,37 @@ static OhbTriggers triggers(const OhbAsk *a) {
 }
 
 /* ---- where one begins -------------------------------------------------- */
-/* The arenas have eight places. A mission has one, and there they are beside each other. */
-static void place(OhbFlight *f, int32_t pilot, int again) {
+typedef enum { FIRST, LATER /* the others have been flying for a while */, ANOTHER /* ship: he has lost the last one */ } Begins;
+
+static int in_the_way(const OhbSolids *all, const int32_t from[3], const int32_t to[3]) {
+    enum { PARTS = 6 };                                  /* a trace goes no farther than a cell at once */
+    int32_t at[3], next[3];
+    memcpy(at, from, sizeof at);
+    for (int k = 1; k <= PARTS; k++) {
+        OhbHit hit = { .when = 0x10000 };
+        for (int i = 0; i < 3; i++) next[i] = from[i] + (to[i] - from[i]) / PARTS * k;
+        ohb_trace(all, at, next, OHB_SOLID_ALL, &hit);
+        if (hit.hit) return 1;
+        memcpy(at, next, sizeof at);
+    }
+    return 0;
+}
+/* A mission has one place to begin at, and there they are beside each other: or nearer, where something is in the way, and in the end all in the same place, which does no harm. */
+static void beside(const OhbFlight *f, int32_t pilot, const int32_t angle[3], int32_t at[3]) {
+    const OhbSolids all = ohb_scene_solids(f->scene);
+    const int32_t side = pilot & 1 ? (pilot + 1) / 2 : -(pilot / 2), back = (pilot + 1) / 2;
+    int32_t axis[3][3], to[3];
+    ohb_ship_axes(axis, angle);
+    for (int part = 4; part > 0; part--) {
+        for (int i = 0; i < 3; i++) to[i] = at[i] + (axis[i][0] * side * 6 - axis[i][2] * back * 4) / 4 * part;
+        const int32_t low = ohb_below(&all.ground, to[0], at[1], to[2]) + 8 * UNIT;
+        if (to[1] < low) to[1] = low;
+        if (ohb_above(&all.ground, to[0], at[1], to[2]) - to[1] < 4 * UNIT || in_the_way(&all, at, to)) continue;
+        memcpy(at, to, sizeof to);
+        return;
+    }
+}
+static void place(OhbFlight *f, int32_t pilot, int again) {   /* the arenas have eight places */
     OhbSeveral *m = &f->several;
     OhbBattle *b = &f->scene->battle;
     const OhbObjectiveFile *aim = f->world->objectives.aim;
@@ -60,45 +89,53 @@ static void place(OhbFlight *f, int32_t pilot, int again) {
     }
     if (m->places) memcpy(at, aim[pick % m->places].at, sizeof at), memcpy(angle, aim[pick % m->places].number, sizeof angle);
     const OhbHeights h = ohb_heights(&f->world->terrain);
-    if (m->places < OHB_PILOTS) {
-        int32_t axis[3][3];
-        const int32_t side = pilot & 1 ? (pilot + 1) / 2 : -(pilot / 2), back = (pilot + 1) / 2;
-        ohb_ship_axes(axis, angle);
-        for (int i = 0; i < 3; i++) at[i] += axis[i][0] * side * 6 - axis[i][2] * back * 4;
-    }
     at[1] = ohb_below(&h, at[0], at[1], at[2]) + 16 * UNIT;
+    if (m->places < OHB_PILOTS && pilot) beside(f, pilot, angle, at);
     ohb_ship_place(&m->ship[pilot], at, angle);
     m->last[pilot] = m->ship[pilot];
 }
-/* A whole ship, and what one begins with. */
-static void begins(OhbFlight *f, int32_t pilot, int again) {
+/* Together the super weapon's parts are for all: whoever comes later, or has another ship, has them too. */
+static void has_parts(OhbBattle *b) {
+    for (int i = 0; i < OHB_PILOTS; i++) if (b->pilot[i].here && i != b->me) b->arms.parts |= b->pilot[i].arms.parts;
+    if (b->arms.parts == 0xFF) b->arms.ammunition[OHB_ARM_SUPER][0] = -1;
+}
+/* A whole ship, and what one begins with, or has left from the mission before. */
+static void begins(OhbFlight *f, int32_t pilot, Begins how) {
     OhbSeveral *m = &f->several;
     OhbBattle *b = &f->scene->battle;
     const int32_t was = b->me;
-    place(f, pilot, again);
+    place(f, pilot, how != FIRST);
     ohb_as(b, pilot);
     memcpy(b->ship.at, m->ship[pilot].at, sizeof b->ship.at), memcpy(b->ship.angle, m->ship[pilot].angle, sizeof b->ship.angle), memcpy(b->ship.axis, m->ship[pilot].axis, sizeof b->ship.axis);
     *b->quarry = b->ship;
     memset(&b->player, 0, sizeof b->player);
     b->player.rate = m->ship[pilot].rate, b->ahead = 0, memset(b->velocity, 0, sizeof b->velocity);
-    ohb_player_begin(b);
+    if (how != ANOTHER && m->bring >> pilot & 1) ohb_player_goes_on(b, &m->brings[pilot]);
+    else ohb_player_begin(b), b->arms.parts |= m->brings[pilot].parts;
     b->arms.hull = OHB_FULL, b->arms.target = -1, b->player.safe = SAFE;
+    if (b->sides == OHB_TOGETHER) has_parts(b), b->player.easy = !f->scene->difficulty;
+    if (b->goal[b->now].done && how != ANOTHER) ohb_goal_next(b);
     ohb_as(b, was);
 }
 /* Who comes, who goes, and who has another ship or another team. 1: he is new. */
 static int comes(OhbFlight *f, int32_t pilot, uint8_t here) {
-    OhbPilot *p = &f->scene->pilot[pilot];
+    OhbScene *s = f->scene;
+    OhbPilot *p = &s->pilot[pilot];
     const int32_t looks = here & 15, team = here >> 4, fresh = looks && !p->here;
-    if (fresh) memset(p, 0, sizeof *p);
+    if (fresh) {
+        memset(p, 0, sizeof *p), p->now = s->goal[0].aim == OHB_START;
+        for (int i = OHB_PILOTS - 1; i >= 0; i--) if (s->pilot[i].here) p->now = s->pilot[i].now;   /* what the first of the others is after */
+        for (int i = 0; i < s->battle.gifts && s->battle.sides == OHB_TOGETHER; i++) s->gift[i].taken_for &= ~(1 << pilot);
+    }
     p->here = looks > OHB_LOOKS ? 1 : looks, p->team = team, p->size = f->several.size[p->here];
-    if (!looks) p->arms.hull = 0, p->hidden = 0;
+    if (!looks) p->arms.hull = 0, p->hidden = 0, f->several.bring &= ~(1u << pilot);
     return fresh;
 }
 
 /* ---- a flight ---------------------------------------------------------- */
 int ohb_match_begin(OhbFlight *f, OhbWorld *w, OhbScene *s, const OhbRules *rules) {
     static const char *const looks[OHB_LOOKS] = { "ship.bin", "netship2.bin", "netship3.bin", "netship4.bin", "netship5.bin", "netship6.bin", "netship7.bin", "netship8.bin", "netship9.bin" };
-    if (!ohb_flight_begin(f, w, s, 1, NULL)) return 0;
+    if (!ohb_flight_begin(f, w, s, rules->sides == OHB_TOGETHER ? rules->difficulty & 3 : 1, NULL)) return 0;
     OhbSeveral *m = &f->several;
     m->rules = *rules;
     ohb_scene_several(s, rules->sides, rules->chance);
@@ -120,19 +157,49 @@ static void next_fight(OhbFlight *f) {
     memset(s->shot, 0, sizeof s->shot), memset(s->missile, 0, sizeof s->missile), memset(s->mine, 0, sizeof s->mine);
     for (int32_t i = 0; i < OHB_PILOTS; i++) {
         s->pilot[i].kills = s->pilot[i].deaths = 0;
-        if (s->pilot[i].here) begins(f, i, 0);
+        if (s->pilot[i].here) begins(f, i, FIRST);
     }
+}
+static void is_over(OhbFlight *f) {                      /* nothing counts any more */
+    f->several.over += STEP;
+    for (int i = 0; i < OHB_PILOTS; i++) f->scene->pilot[i].player.safe = SAFE;
+}
+/* A mission: what they have done of it; and it has failed, too, when nobody flies any more. (Or it goes on another day, if that was ROID4's last fight: 0x45BAD0.) */
+static void mission(OhbFlight *f) {
+    OhbSeveral *m = &f->several;
+    OhbBattle *b = &f->scene->battle;
+    int here = 0, flies = 0;
+    m->time += STEP;
+    ohb_goals_several(b);
+    for (int32_t i = 0; i < OHB_PILOTS; i++) here += b->pilot[i].here != 0, flies += ohb_flies(b, i);
+    if (here && !flies) *(ohb_goal_sought(b, OHB_DESTROY_ONE) < 0 ? &b->failed : &b->won) = 1;
+    if (b->failed) b->host.show(b->host.who, "Your mission failed", 3 * UNIT);
+    if (b->failed || b->won || b->all_done) is_over(f);
+}
+uint32_t ohb_match_takes(OhbFlight *f, OhbArms with[OHB_PILOTS]) {
+    OhbBattle *b = &f->scene->battle;
+    const int32_t was = b->me;
+    const int last_fight = ohb_goal_sought(b, OHB_DESTROY_ONE) >= 0;
+    uint32_t bits = 0;
+    memset(with, 0, sizeof *with * OHB_PILOTS);
+    ohb_as(b, -1);
+    for (int32_t i = 0; i < OHB_PILOTS; i++) {
+        if (!b->pilot[i].here) continue;
+        if (!b->failed) with[i] = b->pilot[i].arms, bits |= 1u << i;
+        else if (last_fight) with[i].parts = b->pilot[i].arms.parts;   /* they stay then (0x426F60) */
+    }
+    ohb_as(b, was);
+    return bits;
 }
 static void counts(OhbFlight *f) {
     OhbSeveral *m = &f->several;
     const OhbRules *r = &m->rules;
-    if (r->sides == OHB_TOGETHER) return;
     if (m->over) {
-        m->over += STEP;
-        for (int i = 0; i < OHB_PILOTS; i++) f->scene->pilot[i].player.safe = SAFE;   /* nothing counts any more */
-        if (m->over > NEXT_FIGHT) next_fight(f);
+        if (m->over < 3600 * UNIT) is_over(f);
+        if (m->over > NEXT_FIGHT && r->sides != OHB_TOGETHER) next_fight(f);   /* another mission: that is for somebody else to begin */
         return;
     }
+    if (r->sides == OHB_TOGETHER) { mission(f); return; }
     m->time += STEP;
     int over = r->seconds && m->time >= r->seconds * UNIT;
     for (int i = 0; i < OHB_PILOTS && r->kills && !over; i++) {
@@ -140,7 +207,7 @@ static void counts(OhbFlight *f) {
         for (int k = 0; k < OHB_PILOTS; k++) if (f->scene->pilot[k].here && (k == i || (r->sides == OHB_BY_TEAMS && f->scene->pilot[k].team == f->scene->pilot[i].team))) kills += f->scene->pilot[k].kills;
         over = f->scene->pilot[i].here && kills >= r->kills;
     }
-    if (over) m->over = STEP;
+    if (over) is_over(f);
 }
 void ohb_match_step(OhbFlight *f, const OhbAsk ask[OHB_PILOTS]) {
     OhbSeveral *m = &f->several;
@@ -148,6 +215,7 @@ void ohb_match_step(OhbFlight *f, const OhbAsk ask[OHB_PILOTS]) {
     OhbBattle *b = &s->battle;
     OhbSolids all = ohb_scene_solids(s);
     OhbTriggers t[OHB_PILOTS];
+    const int together = m->rules.sides == OHB_TOGETHER;
     int32_t there[OHB_PILOTS][3];
     int ships = 0, crushed[OHB_PILOTS] = { 0 }, fresh[OHB_PILOTS] = { 0 };
     ohb_as(b, -1);
@@ -158,7 +226,7 @@ void ohb_match_step(OhbFlight *f, const OhbAsk ask[OHB_PILOTS]) {
         t[i] = triggers(&ask[i]);
         if (s->pilot[i].shield) s->pilot[i].shield = s->pilot[i].shield < STEP ? 0 : s->pilot[i].shield - STEP;
     }
-    for (int32_t i = 0; i < OHB_PILOTS; i++) if (fresh[i]) begins(f, i, m->steps > 60);   /* later than the others: where he is not in somebody's way */
+    for (int32_t i = 0; i < OHB_PILOTS; i++) if (fresh[i]) begins(f, i, m->steps > 60 ? LATER : FIRST);   /* where he is not in somebody's way */
     for (int32_t i = 0; i < OHB_PILOTS; i++) {
         if (!s->pilot[i].here) continue;
         OhbShip *ship = &m->ship[i];
@@ -183,14 +251,17 @@ void ohb_match_step(OhbFlight *f, const OhbAsk ask[OHB_PILOTS]) {
         if (t[i].fire && s->pilot[i].player.safe && !m->over) s->pilot[i].player.safe = 0;   /* who shoots is no guest any more */
         ohb_as(b, i), ohb_scene_asks(s, &m->ship[i], &t[i], STEP), ohb_as(b, -1);
         if (crushed[i]) ohb_pilot_hurt(b, i, 3 * UNIT, -1);
+        if (ask[i].does & OHB_ASKS_ANOTHER && ohb_flies(b, i)) ohb_pilot_hurt(b, i, 8 * UNIT, -1);
     }
     ohb_scene_all(s, STEP);
     for (int32_t i = 0; i < OHB_PILOTS; i++) {
         OhbPilot *p = &s->pilot[i];
         if (!p->here) continue;
-        ohb_as(b, i), ohb_scene_sees(s, &t[i]), ohb_as(b, -1);
+        ohb_as(b, i), ohb_scene_sees(s, &t[i]);
+        if (together && t[i].beacon && b->arms.hull > 0) ohb_goal_beacon(b, (int32_t)(f->world->seconds * 1000.0));
+        ohb_as(b, -1);
         if (!(m->steps % 60) && i != s->local && p->arms.hull > 0 && p->arms.hull < 0x4000 && !p->hidden) ohb_flash(b, p->ship.at, p->size);   /* 0x435090 */
-        if (p->arms.hull <= 0 && (p->player.gone > AGAIN || (p->player.gone > AGAIN_SOONER && t[i].fire))) begins(f, i, 1);
+        if (p->arms.hull <= 0 && !(together && m->over) && (p->player.gone > AGAIN || (p->player.gone > AGAIN_SOONER && t[i].fire && !together))) begins(f, i, ANOTHER);
     }
     counts(f);
     ohb_match_look(f, s->local);

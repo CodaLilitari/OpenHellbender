@@ -80,10 +80,13 @@ void ohb_actor_hurt(OhbBattle *b, OhbActor *a, int32_t damage, int32_t weapon, c
     else if (weapon == OHB_ARM_DEAD_ON || weapon == OHB_ARM_VIPER || (weapon >= OHB_ARM_CRUISE && weapon <= OHB_ARM_MINE)) damage = mul16(damage, t->missile), missile = 1;
     a->toughness -= damage;
     if (a->toughness <= 0) {
+        const int32_t me = b->me, by = b->sides == OHB_TOGETHER ? b->by : -1;
         ohb_actor_dies(b, a);
-        if (t->friendly) b->wards_lost++;
+        if (t->friendly) b->wards_lost++; else if (by >= 0) b->pilot[by].kills++;
         if (b->wards_lost >= 3) b->failed = 1;
-        if (ohb_goal_left(b)) b->host.say_of(b->host.who, t->destroyed);
+        if (!ohb_goal_left(b)) return;
+        if (by >= 0) b->me = by;                         /* she says it to him who did it */
+        b->host.say_of(b->host.who, t->destroyed), b->me = me;
         return;
     }
     ohb_blast(b, at, 60000, OHB_BLAST_AIR, OHB_BLAST_QUIET);                     /* 0x47F170 */
@@ -119,14 +122,17 @@ void ohb_actor_pushed(OhbBattle *b, OhbActor *a, const int32_t at[3], const int3
 }
 
 /* ---- which one --------------------------------------------------------- */
+static void is_hit(OhbBattle *b, const OhbActor *a) {
+    b->hit = a;
+    if (b->sides == OHB_TOGETHER && b->me < 0 && b->by >= 0) b->pilot[b->by].hit = 1 + (int32_t)(a - b->actors.actor);
+}
 OhbActor *ohb_actors_hit(OhbBattle *b, const int32_t at[3], int32_t damage, int32_t weapon) {
     int32_t there[3];
     place(there, at);
     for (int i = 0; i < b->actors.nears; i++) {
         OhbActor *a = ohb_actor_near(&b->actors, i);
         if (a->toughness <= 0 || !a->near || !ohb_actor_at(b, a, there, damage)) continue;
-        ohb_actor_hurt(b, a, damage, weapon, there);
-        b->hit = a;
+        ohb_actor_hurt(b, a, damage, weapon, there), is_hit(b, a);
         return a;
     }
     return NULL;
@@ -139,7 +145,7 @@ OhbActor *ohb_ward_hit(OhbBattle *b, const int32_t at[3], int32_t damage, int32_
         if (a->toughness <= 0 || !ohb_actor_at(b, a, at, damage)) return NULL;
         ohb_actor_hurt(b, a, damage, weapon, at);
         if (a->toughness <= 0) b->failed = 1;
-        b->hit = a;
+        is_hit(b, a);
         return a;
     }
     return NULL;

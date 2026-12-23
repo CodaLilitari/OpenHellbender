@@ -69,6 +69,7 @@ int app_in_picture(const OhbCamera *c, const int32_t at[3], float width, float h
 static OhbChart chart(App *a) {
     const OhbBattle *b = &a->now->scene->battle;
     const OhbShip *s = &a->now->ship;
+    const int32_t shown = ohb_goal_shown(b);
     OhbChart m = { .shown = a->host.map && a->now->view != OHB_VIEWS, .caves = s->at[1] < 0, .cells = a->map_cells };
     if (!m.shown) return m;
     if (!(a->mapped >> m.caves & 1)) ohb_map_picture(a->now->world, m.caves), a->mapped |= 1 << m.caves;
@@ -76,18 +77,18 @@ static OhbChart chart(App *a) {
     m.at[0] = UNITS(s->at[0]), m.at[1] = UNITS(s->at[2]), m.heading = (float)(int16_t)s->angle[2] * 9.587379924e-05f;
     for (int i = 0; i < b->goals && m.marks < OHB_MAP_MARKS - 1; i++) {
         const OhbGoal *g = &b->goal[i];
-        if (i == b->now || g->done || (g->aim != OHB_CHECKPOINT && g->aim != OHB_BEACON && g->aim != OHB_WAY_DOWN && g->aim != OHB_WAY_UP && g->aim != OHB_JUMP)) continue;
+        if (i == shown || g->done || (g->aim != OHB_CHECKPOINT && g->aim != OHB_BEACON && g->aim != OHB_WAY_DOWN && g->aim != OHB_WAY_UP && g->aim != OHB_JUMP)) continue;
         m.mark[m.marks].at[0] = UNITS(g->at[0]), m.mark[m.marks++].at[1] = UNITS(g->at[2]);
     }
     if (b->goals) m.mark[m.marks].at[0] = UNITS(b->there[0]), m.mark[m.marks].at[1] = UNITS(b->there[2]), m.mark[m.marks++].now = 1;   /* over the others */
     /* With others: his side, and the one that the arrow points to. */
-    const int me = a->now->scene->local, who = b->pilot ? app_tracked(a) : -1;
+    const int me = a->now->scene->local, who = b->pilot ? app_tracked(a) : -1, together = a->now->several.rules.sides == OHB_TOGETHER;
     for (int i = 0; b->pilot && me >= 0 && i < OHB_PILOTS; i++) {
-        const int mate = a->now->several.rules.sides != OHB_EACH && b->pilot[i].team == b->pilot[me].team;
+        const int mate = together || (a->now->several.rules.sides == OHB_BY_TEAMS && b->pilot[i].team == b->pilot[me].team);
         if (i == me || !ohb_flies(b, i) || (i != who && !mate)) continue;
         const int32_t *at = a->now->several.ship[i].at;
         m.mark[m.marks].at[0] = UNITS(at[0]), m.mark[m.marks].at[1] = UNITS(at[2]), m.mark[m.marks].now = i == who;
-        m.mark[m.marks++].color = ohb_team_color(a->now->several.rules.sides == OHB_BY_TEAMS ? b->pilot[i].team : -1);
+        m.mark[m.marks++].color = together ? OHB_PHOSPHOR : ohb_team_color(a->now->several.rules.sides == OHB_BY_TEAMS ? b->pilot[i].team : -1);
     }
     return m;
 }
@@ -114,7 +115,7 @@ static OhbDisplay display(App *a, const OhbCamera *from, float width, float heig
     if (b->hit && b->hit->toughness > 0) d.target = ohb_actor_type(&b->actors, b->hit)->said, d.target_left = (float)b->hit->toughness / (float)SDL_max(b->hit->whole, 1);
     static char words[48];
     const OhbGoal *g = &b->goal[b->now];
-    if (ohb_goal_words(b, b->now, words) || strcpy(words, g->aim == OHB_BEACON_HERE ? "Drop a Beacon" : "Fly to Beacon")) {
+    if (ohb_goal_words(b, ohb_goal_shown(b), words) || strcpy(words, g->aim == OHB_BEACON_HERE ? "Drop a Beacon" : "Fly to Beacon")) {
         const float since = (float)(a->now->world->seconds - a->goal_since);
         float scale;
         d.goal = words, d.goal_far = b->distance, d.goal_way = (float)(int16_t)(b->bearing - 0x8000) * 9.587379924e-05f, d.goal_time = g->time > 0 ? g->time / 65536 : -1;

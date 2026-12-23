@@ -20,7 +20,7 @@ typedef struct {
 } OhbShown;
 
 /* Its models, asked for before ohb_draw_level. */
-void ohb_shown_begin(OhbShown *s, OhbWorld *w);
+void ohb_shown_begin(OhbShown *s, OhbWorld *w, int several);
 /* A picture's, so far from the last step but one to the last: 0 to 1. ship: where the player's is seen, and with several who fly, where each of theirs is. */
 const OhbShow *ohb_shown(OhbShown *s, const OhbFlight *f, const OhbFrame *ship, const OhbCamera *camera, float part, float step);
 

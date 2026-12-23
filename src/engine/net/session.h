@@ -21,7 +21,7 @@
 #include "post.h"
 
 enum { OHB_STEPS = 60 /* in a second */, OHB_PACKET = 1200 /* bytes, at most */, OHB_PAST = 512 /* steps that are remembered */, OHB_AHEAD = 60 /* ... and the most that one flies ahead */,
-       OHB_NAME = 24, OHB_LINE = 120, OHB_FLIGHTS_VERSION = 1 /* another one flies otherwise: they cannot fly together */ };
+       OHB_NAME = 24, OHB_LINE = 120, OHB_FLIGHTS_VERSION = 2 /* another one flies otherwise: they cannot fly together */ };
 
 typedef struct { uint8_t size, is[30]; } OhbAddress;     /* as the program writes them: two are the same when their bytes are */
 
@@ -38,6 +38,7 @@ typedef struct {                                         /* what the host has ch
     char     level[16];                                  /* "NETLVL1" */
     uint8_t  sides;                                      /* an OhbSides */
     int32_t  kills, seconds;                             /* a fight is over after so many, or after so long; 0: never */
+    uint8_t  difficulty;                                 /* 0 to 3, of a mission flown together */
 } OhbSetUp;
 
 typedef enum { OHB_KNOCKS /* at the host's door */, OHB_LOBBY, OHB_LOADS, OHB_FIGHTS, OHB_GONE /* why says why */ } OhbPhase;
@@ -133,6 +134,7 @@ void ohb_session_set(OhbSession *s, const OhbSetUp *set);
 int  ohb_session_bot(OhbSession *s, const char *name, int looks, int team, int skill);     /* its seat, or -1. team -1: the one that has the fewest */
 void ohb_session_clear(OhbSession *s, int seat);
 int  ohb_session_start(OhbSession *s);
+int  ohb_session_goes_on(OhbSession *s, const char *level);   /* a mission flown together is over: that one begins, and each has what he has left from this one (ohb_match_takes) */
 void ohb_session_stop(OhbSession *s);                    /* back to the lobby */
 /* Everyone's. */
 void ohb_session_me(OhbSession *s, const OhbSeat *me);   /* another name, ship or team, or ready */

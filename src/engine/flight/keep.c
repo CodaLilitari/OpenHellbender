@@ -115,17 +115,17 @@ static void shows(Keeper *k, OhbScene *s) {
 }
 static void battle(Keeper *k, OhbScene *s) {
     OhbBattle *b = &s->battle;
-    int32_t hit = b->hit ? (int32_t)(b->hit - b->actors.actor) : -1;
+    int32_t hit = b->hit && !k->several ? (int32_t)(b->hit - b->actors.actor) : -1, now = k->several ? 0 : b->now;   /* each of several has his own */
     ALL("things", b->actors.actor, b->actors.actors);
     ALL("shots", s->shot, b->shots), ALL("missiles", s->missile, b->missiles), PART("mines", s->mine), PART("laid", s->laid);
-    PART("gifts", s->gift), PART("gifts of it", b->gifts), PART("goals", s->goal), PART("goals of it", b->goals), PART("goal now", b->now);
+    PART("gifts", s->gift), PART("gifts of it", b->gifts), PART("goals", s->goal), PART("goals of it", b->goals), PART("goal now", now);
     PART("aside", b->aside), PART("swarm", b->swarm), PART("hit", hit);
     PART("destroyed", b->destroyed), PART("wards lost", b->wards_lost), PART("failed", b->failed), PART("won", b->won), PART("all done", b->all_done);
     PART("difficulty", s->difficulty), PART("chance", s->chance), PART("music", s->music), PART("route", s->route);
     if (!k->several) alone(k, s);
     for (int i = 0; i < OHB_PILOTS && k->several; i++) part(k, "pilot", &s->pilot[i], offsetof(OhbPilot, player)), player(k, &s->pilot[i].player);
     if (!k->shared) shows(k, s);
-    if (k->in && !k->bad) b->hit = hit >= 0 && hit < b->actors.actors ? &b->actors.actor[hit] : NULL;
+    if (k->in && !k->bad) b->hit = hit >= 0 && hit < b->actors.actors ? &b->actors.actor[hit] : NULL, b->now = now;
 }
 static void ship(Keeper *k, OhbShip *s) { part(k, "ship", s, offsetof(OhbShip, throttle) + sizeof s->throttle), PART("attitude", s->attitude); }
 
@@ -133,7 +133,7 @@ static void ship(Keeper *k, OhbShip *s) { part(k, "ship", s, offsetof(OhbShip, t
 static void all(Keeper *k, OhbFlight *f) {
     OhbSeveral *m = &f->several;
     if (!k->several) ship(k, &f->ship), ship(k, &f->last), PART("crushed", f->crushed), PART("failed for", f->failed_for);
-    else PART("steps", m->steps), PART("round", m->round), PART("time", m->time), PART("over", m->over);
+    else PART("steps", m->steps), PART("round", m->round), PART("time", m->time), PART("over", m->over), PART("brings", m->brings), PART("bring", m->bring);
     for (int i = 0; i < OHB_PILOTS && k->several; i++) {
         ship(k, &m->ship[i]);
         if (!k->shared) ship(k, &m->last[i]); else if (k->in) m->last[i] = m->ship[i];
@@ -175,7 +175,8 @@ static int sound(const OhbFlight *f) {
         ok &= !m->speed || (in(m->weapon, 0, OHB_WEAPONS) && in(m->owner, first, things + 1) && (in(m->target, -1, end) || (b->pilot && m->owner <= 0 && in(m->target, OHB_RIVAL, OHB_RIVAL + OHB_PILOTS))));
     }
     for (int i = 0; i < OHB_MINES; i++) ok &= !s->mine[i].on || in(s->mine[i].owner, first, 1);
-    for (int i = 0; i < OHB_PILOTS && b->pilot; i++) ok &= armed(&s->pilot[i].arms, things, 1) && in(s->pilot[i].here, 0, OHB_LOOKS + 1);
+    for (int i = 0; i < OHB_PILOTS && b->pilot; i++) ok &= armed(&s->pilot[i].arms, things, 1) && in(s->pilot[i].here, 0, OHB_LOOKS + 1) && in(s->pilot[i].now, 0, OHB_GOALS) &&
+        in(s->pilot[i].hit, 0, things + 1) && armed(&f->several.brings[i], things, 1);
     for (int i = 0; i < OHB_PIECES; i++) ok &= !s->piece[i].life || in(s->piece[i].model, 0, 5);
     for (int i = 0; i < OHB_BURSTS; i++) ok &= in(s->burst[i].sparks, 0, OHB_SPARKS + 1);
     for (int i = 0; i < OHB_GIFTS; i++) ok &= s->gift[i].kind < OHB_GIFT_KINDS;
@@ -183,10 +184,10 @@ static int sound(const OhbFlight *f) {
         const OhbGoal *g = &s->goal[i];
         const int one = g->aim == OHB_GUARDIAN || g->aim == OHB_ESCORT || g->aim == OHB_DESTROY_ONE;
         ok &= in(g->aim, OHB_DESTROY, OHB_DESTROY_ONE + 1) && ENDS(g->text) && ENDS(g->done_sound) && ENDS(g->done_text) && ENDS(g->near_sound);
-        if (i < b->goals && one) ok &= in(g->number[0], 0, things);
-        if (i < b->goals && g->aim == OHB_GUARDIAN) ok &= memchr(&g->number[1], 0, 16) != NULL;
-        if (i < b->goals && g->aim == OHB_MESSAGE) ok &= in(g->number[0], 0, OHB_GIFTS);
-        if (i < b->goals && g->aim == OHB_DESTROY) for (int k = 1; k <= g->number[0]; k++) ok &= k < 17 && in(g->number[k], 0, things);
+        if (one) ok &= in(g->number[0], 0, things);      /* those after the last are empty, which is the same as nothing to destroy */
+        if (g->aim == OHB_GUARDIAN) ok &= memchr(&g->number[1], 0, 16) != NULL;
+        if (g->aim == OHB_MESSAGE) ok &= in(g->number[0], 0, OHB_GIFTS);
+        if (g->aim == OHB_DESTROY) for (int k = 1; k <= g->number[0]; k++) ok &= k < 17 && in(g->number[k], 0, things);
     }
     for (int i = 0; i < w->quakes.grounds; i++) ok &= in((int32_t)w->quakes.ground[i].state, OHB_QUAKE_STILL, OHB_QUAKE_WAITS + 1);
     for (int i = 0; i < w->quakes.boxes; i++) ok &= in((int32_t)w->quakes.box[i].state, OHB_QUAKE_STILL, OHB_QUAKE_WAITS + 1) && in(w->quakes.box[i].lit, -1, 2);

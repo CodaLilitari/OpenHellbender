@@ -215,10 +215,9 @@ static void counted(void *ctx, char *out, size_t n) {
 }
 static int now(void *ctx) { return ((OhbHost *)ctx)->mission; }
 static int difficulty(void *ctx, int set, const char **shown) {
-    static const char *const names[] = { "Easy", "Normal", "Hard", "Hellbent" };
     OhbHost *h = (OhbHost *)ctx;
     if (set >= 0) h->difficulty = SDL_clamp(set, 0, 3);
-    if (shown) *shown = names[h->difficulty];
+    if (shown) *shown = ohb_difficulty_name(h->difficulty);
     return h->difficulty;
 }
 /* What the program has not got is not in the menus: the demo. */
@@ -272,7 +271,8 @@ static int kept(OhbHost *h, Kept out[KEPT]) {
     out[n++] = (Kept){ "view", &h->view }, out[n++] = (Kept){ "instruments", &h->instruments }, out[n++] = (Kept){ "crosshair", &h->crosshair };
     out[n++] = (Kept){ "map", &h->map }, out[n++] = (Kept){ "films", &h->films };
     out[n++] = (Kept){ "pilot_ship", &h->lobby.looks };
-    out[n++] = (Kept){ "host_teams", &h->lobby.by_teams }, out[n++] = (Kept){ "host_kills", &h->lobby.kills }, out[n++] = (Kept){ "host_minutes", &h->lobby.minutes };
+    out[n++] = (Kept){ "host_sides", &h->lobby.sides }, out[n++] = (Kept){ "host_mission", &h->lobby.mission }, out[n++] = (Kept){ "host_difficulty", &h->lobby.difficulty };
+    out[n++] = (Kept){ "host_kills", &h->lobby.kills }, out[n++] = (Kept){ "host_minutes", &h->lobby.minutes };
     out[n++] = (Kept){ "host_bots", &h->lobby.bots }, out[n++] = (Kept){ "host_skill", &h->lobby.skill }, out[n++] = (Kept){ "host_port", &h->lobby.port };
     out[n++] = (Kept){ "host_internet", &h->lobby.internet };
     return n;
@@ -341,7 +341,7 @@ static void find_home(OhbHost *h) {
     SDL_free(place);
 }
 void ohb_host_begin(OhbHost *h, OhbMenuHost *m, OhbInput *input, OhbParty *party, const OhbPod *game, const char *folder, int keeps) {
-    h->input = input, h->mission = -1, ohb_lobby_begin(&h->lobby, party);
+    h->input = input, h->mission = -1, ohb_lobby_begin(&h->lobby, party, &h->campaign);
     if (keeps) find_home(h), SDL_snprintf(h->saves.folder, sizeof h->saves.folder, "%ssaves/", h->home), ohb_host_look(h);
     ohb_campaign_load(&h->campaign, game);
     h->sync = 1, h->difficulty = 1, h->set.sight = 400, h->set.antialias = 4;

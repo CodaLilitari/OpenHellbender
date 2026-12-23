@@ -1,7 +1,7 @@
 /*
  * world_made_up.h - a world of nobody's making but ours, for the tests that have
  * no game files: hills, boxes to fly around, eight places to begin at, houses
- * that leave something, and a cube for whatever has a model.
+ * that leave something, and a cube for whatever has a model. And a mission in it.
  */
 #ifndef OHB_WORLD_MADE_UP_H
 #define OHB_WORLD_MADE_UP_H
@@ -45,6 +45,14 @@ static inline void ohb_made_up(OhbWorld *w) {
     }
     w->objectives.aim[8].aim = OHB_LAST;
     w->file.clouds = 255;
+}
+/* To a checkpoint, two of the houses, another checkpoint, and the jump zone. */
+static inline void ohb_made_up_mission(OhbWorld *w) {
+    enum { ONE = 0x10000 };
+    static const OhbObjectiveFile aim[] = {
+        { .aim = OHB_START, .at = { -80 * ONE, 0, -80 * ONE }, .number = { 0, 0, 0x2000 }, .numbers = 3 }, { .aim = OHB_CHECKPOINT, .at = { 90 * ONE, 0, 60 * ONE } },
+        { .aim = OHB_DESTROY, .number = { 1, 10 }, .numbers = 2 }, { .aim = OHB_CHECKPOINT, .at = { -100 * ONE, 0, 40 * ONE } }, { .aim = OHB_JUMP, .at = { -20 * ONE, 0, -110 * ONE } } };
+    memset(w->objectives.aim, 0, 9 * sizeof *aim), memcpy(w->objectives.aim, aim, sizeof aim), w->objectives.aims = sizeof aim / sizeof *aim;
 }
 
 #endif

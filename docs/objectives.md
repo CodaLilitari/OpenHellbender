@@ -49,6 +49,8 @@ sentence for being near, once. Each has another for when it is done.
 
 **What it opens.** An objective that is done can set off [ground that moves](standalone.md#what-moves): a gate, a lift.
 
+**With several** who [fly a mission together](multiplayer.md#missions-together), in our own program alone, the list is one for all of them. Each has a present one of his own, and a time that runs is everybody's.
+
 Two slips of the original's are kept. A guardian's record gets the place of the level's first thing instead of its own, which
 nobody sees, because the display goes by the guardian itself. And a line of text can have a space at its end.
 

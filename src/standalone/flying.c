@@ -12,7 +12,7 @@ void app_land(App *a) {
 /* The world that is flown in now, to the card. */
 int app_lay_out(App *a) {
     a->goal = -1, a->mapped = 0, a->late = 0, a->now->view = (OhbViewFrom)a->host.view, a->host.battle = &a->now->scene->battle;
-    ohb_shown_begin(&a->shown, a->now->world);
+    ohb_shown_begin(&a->shown, a->now->world, a->now->scene->battle.pilot != NULL);
     if (!a->painted) ohb_instruments(&a->startup, &a->now->world->palette), a->painted = 1;
     return a->flying = ohb_draw_level(a->draw, a->now->world);
 }

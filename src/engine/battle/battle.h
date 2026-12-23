@@ -99,7 +99,7 @@ typedef struct {                                         /* 24 bytes, at 0x66FD6
     int32_t at[3];
     int32_t kind;                                        /* below 0 once somebody has it */
     int32_t size;                                        /* from so near one gets it */
-    int32_t taken_for;                                   /* with others in the game: how long ago */
+    int32_t taken_for;                                   /* with others in the game: how long ago; together: a bit for each who has had it */
 } OhbGift;
 
 typedef struct {                                         /* 256 bytes, at 0x625140: one of the things to do in a mission */
@@ -139,14 +139,16 @@ typedef struct {                                         /* ... and how he is */
 /* With several who fly (../flight/match.h), each is the player of all that is above in his turn, and is kept in one of these when it is about
  * another one: ohb_as. While nobody is, all of them are here. */
 enum { OHB_PILOTS = 8, OHB_RIVAL = 0x10000 };            /* OHB_RIVAL + his number: the target that he is for a missile */
-typedef enum { OHB_EACH, OHB_BY_TEAMS, OHB_TOGETHER } OhbSides;   /* who is against whom: each against all, a team against the others, nobody */
+typedef enum { OHB_EACH, OHB_BY_TEAMS, OHB_TOGETHER } OhbSides;   /* who is against whom: each against all, a team against the others, nobody, and they fly a mission */
 typedef struct {
     int32_t here;                                        /* he flies with them: 1, and the number of his ship's looks; 0: nobody */
     int32_t team;
     int32_t size;                                        /* a shot of another's hits his ship from so near */
-    int32_t kills, deaths;                               /* whom he has destroyed, and how often it was he */
+    int32_t kills, deaths;                               /* whom he has destroyed, or, together, how many of the things; and how often it was he */
     int32_t shield;                                      /* how long the others see that he was hit */
     int32_t turbo, headlight;                            /* they are on */
+    int32_t now, there[3], distance, bearing, close;     /* what he is after of what all of them have to do, and where that is */
+    int32_t hit;                                         /* the battle's, by its number and one more; 0: none */
     OhbBody ship, quarry;                                /* the battle's, for him */
     int32_t ahead, velocity[3], hidden;
     OhbArms arms;
@@ -215,7 +217,7 @@ typedef struct {
     int32_t alone;                                       /* nobody else plays */
     OhbPilot *pilot;                                     /* several who fly: OHB_PILOTS of them, or NULL; */
     int32_t me;                                          /* which of them is the player just now, or -1; 0 when he is alone */
-    int32_t by;                                          /* ... who does him the harm, or -1 */
+    int32_t by;                                          /* ... who does him the harm, or, together, the things; or -1 */
     OhbSides sides;
     OhbArms arms;
     OhbPlayer player;
@@ -317,12 +319,15 @@ void ohb_gifts_step(OhbBattle *b);                       /* 0x426CF0 */
  * zone, and an end (0x470BD0). About two in three of those that he need not do are left out, by chance. */
 void ohb_goals_begin(OhbBattle *b, const OhbObjectives *file);
 void ohb_goals_step(OhbBattle *b);                       /* once a frame, the last of all: is it done? (0x471DF0) */
+void ohb_goals_several(OhbBattle *b);                    /* the same for several who fly together: they have one list, and each goes for what he likes in it. What one of them does is done for all */
 void ohb_goal_done(OhbBattle *b);                        /* that one is, and what is next (0x4719D0) */
 void ohb_goal_next(OhbBattle *b);                        /* another one that is not done yet, up to the next gate and round again (0x471770, 0x471BA0) */
 void ohb_goal_previous(OhbBattle *b);
 int  ohb_goal_left(const OhbBattle *b);                  /* 0 when nothing is left of what it wanted destroyed (0x473820) */
 void ohb_goal_beacon(OhbBattle *b, int32_t now);         /* he drops one where he is: one more to fly to, or in place of the oldest of ten; now: a clock */
 int  ohb_goal_words(const OhbBattle *b, int32_t goal, char out[48]);                  /* what the display says of one: 1, or 0 when it goes on as it was */
+int32_t ohb_goal_sought(const OhbBattle *b, int32_t aim);                             /* one of such a kind that somebody is after just now: which, or -1 */
+int32_t ohb_goal_shown(const OhbBattle *b);              /* the one that his arrow points to: what he is after; or, with others, first the way down or up to it */
 
 /* doings.c. What one of those near does in a step, by its kind (0x40BB00); 0 when that is a kind that is not here yet: nothing was done then. */
 int  ohb_actor_step(OhbBattle *b, OhbActor *a);

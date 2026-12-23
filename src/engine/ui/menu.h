@@ -66,7 +66,8 @@ typedef struct { char text[96]; int done, current; } OhbObjective;
 
 /* A line of what stands beside the rows of a screen of the program's own. */
 typedef enum { OHB_BESIDE_HEADING, OHB_BESIDE_TEXT, OHB_BESIDE_FAINT, OHB_BESIDE_SAID, OHB_BESIDE_ROOM /* half a line of nothing */, OHB_BESIDE_DRAWN /* what draws() puts there */ } OhbBesideOf;
-typedef struct { OhbBesideOf of; char text[192], end[48]; OhbColor mark; float high; } OhbBeside;   /* end: at its right; mark: a bar of that color before it, or 0; high: of what is drawn, 720 to the screen */
+/* whole: in place of text, as much of it as there is room for; end: at its right; mark: a bar of that color before it, or 0; high: of what is drawn, 720 to the screen */
+typedef struct { OhbBesideOf of; char text[192], end[48]; const char *whole; OhbColor mark; float high; } OhbBeside;
 
 typedef enum { OHB_PART_SAVES, OHB_PART_MULTIPLAYER, OHB_PART_DEMO, OHB_PART_DIFFICULTY } OhbMenuPart;
 
