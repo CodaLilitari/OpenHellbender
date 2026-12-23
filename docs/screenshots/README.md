@@ -46,6 +46,8 @@ The ship is in the same place in both, within 0.03 of the game's units.
 - **`own-hoth.jpg`**: the same program on the same day over the city of mission 19, 1.1 seconds after a
   rocket has left: `--level HOTH --size 1600x900 --view behind --start 462.52,93.50,-433.09,98.3 --run 1.3
   --hold sledgehammer@50:50 --hold fire@200:2000 --display`.
+- **`own-eyrie.jpg`**: the same program on the same day, four seconds into mission 4, over Eyrie: `--level FLOAT --size 1600x900
+  --view behind --antialias 8 --hold faster@0:1000 --hold left@2000:1000 --hold fire@1000:5000 --run 4.08 --display`.
 
 - **`own-cockpit.jpg`**: the same program from the cockpit, on the same day, four seconds into mission 4: `--level FLOAT --size 1600x900
   --view cockpit --antialias 8 --hold faster@0:1000 --hold left@2000:1000 --hold fire@1000:5000 --run 4.08 --display`.

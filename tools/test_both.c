@@ -34,6 +34,8 @@ void __gcov_dump(void);
 void __gcov_reset(void);
 void *replay_heap_used(size_t *size);
 size_t replay_heap_lists(void *keep, int back);
+uint64_t replay_clock(void);
+void replay_clock_back(uint64_t us);
 extern int ohb_all_lifted;
 
 /* The game's memory, a page at a time. While a call is compared it may only be read; the first that writes to a page has it kept as it was, and
@@ -185,13 +187,14 @@ int ohb_both(uint32_t va, void (*lifted)(void)) {
     }
     const Registers before = registers();
     const uint32_t above = before.sp + 4u, own = 4u * g_n[who].arguments;
+    const uint64_t clock = replay_clock();
     g_n[who].calls++;
     replay_heap_lists(lists, 0), memcpy(stack, at(above), STACK), take();
     ohb_all_lifted = 1, lifted(), ohb_all_lifted = 0;
     const Registers theirs = registers();
     memcpy(left, at(above), STACK);
     const unsigned moved = keep_and_put_back();
-    replay_heap_lists(lists, 1), memcpy(at(above), stack, STACK), set(before);
+    replay_heap_lists(lists, 1), memcpy(at(above), stack, STACK), set(before), replay_clock_back(clock);
     recomp_lookup(va)();
     const Registers ours = registers();
     unsigned bad = compare(va);
@@ -297,13 +300,17 @@ static void goals(void) {
 }
 /* Something to pick up, right ahead: not a message, which only one mission waits for. */
 static void gift(void) {
-    const uint32_t n = MEM32(0x671980u), g = 0x66FD60u + 24u * (n < 299 ? n : rnd() % n);
+    const uint32_t n = MEM32(0x671980u), which = n < 299 ? n : rnd() % n, g = 0x66FD60u + 24u * which;
     uint32_t kind = rnd() % 32;
     if (kind == 22) kind = 21;
     for (uint32_t i = 0; i < 3; i++) MEM32(g + 4u * i) = MEM32(0x5B3830u + 4u * i) + (uint32_t)((int32_t)MEM32(0x5B384Cu + 12u * i + 8u) * (int32_t)(rnd() % 6));
+    if (which >= 40) MEM32(g) += 0x1000000u;             /* the game gives up when there are more than 256 of all things in sight */
     MEM32(g + 12u) = kind == 31 ? 0x80000000u : kind, MEM32(g + 16u) = 0x8000u + rnd() % 0x18000u, MEM32(g + 20u) = 0;
     if (n < 299) MEM32(0x671980u) = n + 1;
-    if (rnd() % 50 == 0) MEM32(0x671980u) = rnd() % 2 ? 299 : 20;
+    if (rnd() % 50 == 0) {
+        for (uint32_t i = 40; i < 299; i++) MEM32(0x66FD60u + 24u * i) = MEM32(0x5B3830u) + 0x1000000u;
+        MEM32(0x671980u) = rnd() % 2 ? 299 : 20;
+    }
 }
 /* What it does just now, by its kind: some of that takes long to come by itself. */
 static void does_something_else(uint32_t i) {
