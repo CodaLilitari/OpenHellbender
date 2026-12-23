@@ -26,7 +26,7 @@ int ohb_hologram_of(OhbHologram *h, const OhbModelCorner *corner, int corners, f
     /* Two that lie in one plane have no edge between them. */
     for (int i = 0; i < h->facets; i++) for (int k = i + 1; k < h->facets; k++) {
         OhbFacet *f = &h->facet[i], *g = &h->facet[k];
-        if (along(f->normal, g->normal) < 0.9995f) continue;
+        if (along(f->normal, g->normal) < 0.99f) continue;   /* 8 degrees: some that were meant to be flat are not quite */
         for (int s = 0; s < 3; s++) for (int t = 0; t < 3; t++) {
             const float *a = f->at[s], *b = f->at[(s + 1) % 3], *p = g->at[t], *q = g->at[(t + 1) % 3];
             if ((same(a, q) && same(b, p)) || (same(a, p) && same(b, q))) f->edges &= (uint8_t)~(1 << s), g->edges &= (uint8_t)~(1 << t);

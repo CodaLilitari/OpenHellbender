@@ -10,18 +10,22 @@
 #include "hologram.h"
 #include "menu.h"
 #include "party.h"
+#include "router.h"
 
 typedef enum { OHB_LOBBY_HOME = OHB_OWN, OHB_LOBBY_HOST, OHB_LOBBY_JOIN, OHB_LOBBY_KNOCKS, OHB_LOBBY_ROOM, OHB_LOBBY_FLIGHT /* over the fight itself */ } OhbLobbyPage;
 typedef struct {
     OhbParty *party;
     /* What he has set, kept in the settings. */
     char name[OHB_NAME], game[OHB_NAME], address[96], level[16];
-    int  looks, by_teams, kills, minutes, bots, skill, port;
+    int  looks, by_teams, kills, minutes, bots, skill, port, internet;   /* internet: the router is asked to let others in */
     int  watches;                                        /* he only keeps the house, and does not fly */
     int  where;                                          /* the menus go there next */
     char mine[6][64];                                    /* this machine's addresses, */
     int  mines;
     Uint64 looked;                                       /* ... as they were then */
+    OhbRouter *router;                                   /* while his house is open to the internet */
+    OhbRouterSays router_says;
+    char way_in[64], copied[64];                         /* the address that it is known by there; and the one that he has copied */
     OhbHologram ship[OHB_LOOKS + 1];                     /* those that he has looked at, by their looks */
 } OhbLobby;
 

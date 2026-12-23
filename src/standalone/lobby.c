@@ -3,7 +3,7 @@
 #include "lobby.h"
 #include "others.h"
 
-enum { NAME = OHB_LOBBY_IDS, SHIP, TEAM, HOST, JOIN, GAME, ARENA, SIDES, KILLS, MINUTES, BOTS, SKILL, OPEN, ADDRESS, GO, CANCEL, BEGIN, SAY, SETTINGS, LEAVE, FLY, TO_ROOM, NOTHING, FOUND = OHB_LOBBY_IDS + 100 };
+enum { NAME = OHB_LOBBY_IDS, SHIP, TEAM, HOST, JOIN, GAME, ARENA, SIDES, KILLS, MINUTES, BOTS, SKILL, INTERNET, OPEN, ADDRESS, GO, CANCEL, BEGIN, COPY, SAY, SETTINGS, LEAVE, FLY, TO_ROOM, NOTHING, FOUND = OHB_LOBBY_IDS + 100 };
 enum { ARENAS = 3, COUNTS = 7 };
 static const char *const k_arena[ARENAS] = { "NETLVL1", "NETLVL2", "NETLVL3" }, *const k_bot[OHB_PILOTS - 1] = { "Ada", "Boris", "Clio", "Dmitri", "Edda", "Falk", "Gita" };
 static const int k_kills[COUNTS] = { 0, 5, 10, 15, 20, 30, 50 }, k_minutes[COUNTS] = { 0, 3, 5, 10, 15, 20, 30 };
@@ -16,11 +16,14 @@ void ohb_lobby_begin(OhbLobby *l, OhbParty *p) {
     l->party = p, l->looks = 1, l->kills = 10, l->skill = 1, l->port = OHB_PORT;
     ohb_lobby_check(l);
 }
-void ohb_lobby_end(OhbLobby *l) { for (int i = 0; i <= OHB_LOOKS; i++) ohb_hologram_free(&l->ship[i]); }
+void ohb_lobby_end(OhbLobby *l) {
+    ohb_router_leave(l->router), l->router = NULL, ohb_routers_wait(3000);
+    for (int i = 0; i <= OHB_LOOKS; i++) ohb_hologram_free(&l->ship[i]);
+}
 void ohb_lobby_check(OhbLobby *l) {
     l->looks = SDL_clamp(l->looks, 1, OHB_LOOKS), l->by_teams = l->by_teams != 0;
     l->kills = SDL_clamp(l->kills, 0, 999), l->minutes = SDL_clamp(l->minutes, 0, 999);
-    l->bots = SDL_clamp(l->bots, 0, OHB_PILOTS - 1), l->skill = SDL_clamp(l->skill, 0, 3), l->port = SDL_clamp(l->port, 1, 65535);
+    l->bots = SDL_clamp(l->bots, 0, OHB_PILOTS - 1), l->skill = SDL_clamp(l->skill, 0, 3), l->port = SDL_clamp(l->port, 1, 65535), l->internet = l->internet != 0;
     if (!l->name[0]) SDL_strlcpy(l->name, "Pilot", sizeof l->name);
     if (!l->level[0]) SDL_strlcpy(l->level, k_arena[0], sizeof l->level);
 }
@@ -90,6 +93,7 @@ static int home(const OhbLobby *l, int i, OhbSetting *s) {
     }
 }
 static int host(const OhbLobby *l, int i, OhbSetting *s) {
+    static const char *const who[] = { "This house", "The internet too" };
     char standard[OHB_NAME];
     if (!i) {
         standard_name(l, standard);
@@ -97,9 +101,10 @@ static int host(const OhbLobby *l, int i, OhbSetting *s) {
         return 1;
     }
     if (rules(l, i - 1, s)) return 1;
-    if (i == RULES + 1) row(s, OHB_SET_SPACE, NOTHING, "", "");
-    if (i == RULES + 2) row(s, OHB_SET_SIGN, OPEN, "Open the game", "From then on they can come in.");
-    return i <= RULES + 2;
+    if (i == RULES + 1) choice(s, INTERNET, "Who can come in", "For the internet your router is asked to let them in, as long as the game is open.", l->internet, 2, who[l->internet]);
+    if (i == RULES + 2) row(s, OHB_SET_SPACE, NOTHING, "", "");
+    if (i == RULES + 3) row(s, OHB_SET_SIGN, OPEN, "Open the game", "From then on they can come in.");
+    return i <= RULES + 3;
 }
 static int join(const OhbLobby *l, int i, OhbSetting *s) {
     const OhbParty *p = l->party;
@@ -125,11 +130,12 @@ static int room(const OhbLobby *l, int i, OhbSetting *s) {
         if (!i--) { row(s, OHB_SET_SIGN, BEGIN, "Begin the fight", "Whoever comes later flies right in."); return 1; }
         if (rules(l, i, s)) return 1;
         i -= RULES;
-        if (!teams && !i--) { row(s, OHB_SET_SPACE, NOTHING, "", ""); return 1; }   /* with a team to choose there is no room for it */
+        if (!teams && !l->way_in[0] && !i--) { row(s, OHB_SET_SPACE, NOTHING, "", ""); return 1; }   /* with more below there is no room for it */
     }
     if (!i--) return ship_row(l, s, "All nine fly and shoot alike.");
     if (teams && !i--) return team_row(l, s);
     if (!i--) return say_row(s);
+    if (l->way_in[0] && !i--) { row(s, OHB_SET_BUTTON, COPY, "Copy the address", SDL_strcmp(l->copied, l->way_in) ? "For those who are to come from the internet." : "It is copied. Give it to those who are to come from the internet."); return 1; }
     if (!i--) { row(s, OHB_SET_SPACE, NOTHING, "", ""); return 1; }
     if (!i--) { row(s, OHB_SET_SIGN, SETTINGS, "Settings", "The picture, the sound and the controls."); return 1; }
     if (!i--) { row(s, OHB_SET_SIGN, LEAVE, "Leave", g->hosts ? "And the game is over for all." : "Back to the title."); return 1; }
@@ -184,11 +190,13 @@ static int pilots(const OhbLobby *l, int i, OhbBeside *b, int and_news) {
     return 0;
 }
 /* How the others get here. */
+static void look_for_mine(OhbLobby *l) {
+    if (l->looked && SDL_GetTicks() - l->looked < 4000) return;
+    for (l->mines = 0; l->mines < (int)SDL_arraysize(l->mine) && ohb_udp_mine(l->mines, l->mine[l->mines], sizeof *l->mine);) l->mines++;
+    l->looked = SDL_GetTicks();
+}
 static int addresses(OhbLobby *l, int i, OhbBeside *b) {
-    if (!l->looked || SDL_GetTicks() - l->looked > 4000) {
-        for (l->mines = 0; l->mines < (int)SDL_arraysize(l->mine) && ohb_udp_mine(l->mines, l->mine[l->mines], sizeof *l->mine);) l->mines++;
-        l->looked = SDL_GetTicks();
-    }
+    look_for_mine(l);
     if (!i--) return line(b, OHB_BESIDE_HEADING, "How they get here");
     if (!i--) return line(b, OHB_BESIDE_TEXT, "In the house they find it by themselves, under \"Join a game\". Anybody else types your address:");
     for (int k = 0; k < l->mines; k++) if (!i--) {
@@ -198,8 +206,21 @@ static int addresses(OhbLobby *l, int i, OhbBeside *b) {
         return line(b, OHB_BESIDE_SAID, text);
     }
     if (!i--) { b->of = OHB_BESIDE_ROOM; return 1; }
-    if (!i--) { SDL_snprintf(b->text, sizeof b->text, "Over the internet that is your router's address, and it has to pass UDP port %d on to this machine.", l->port), b->of = OHB_BESIDE_FAINT; return 1; }
-    return 0;
+    if (i) return 0;
+    if (l->internet) return line(b, OHB_BESIDE_FAINT, "Over the internet that is your router's address. It is asked for it, and for a way in, when you open the game.");
+    SDL_snprintf(b->text, sizeof b->text, "Over the internet that is your router's address, and it has to pass UDP port %d on to this machine.", l->port), b->of = OHB_BESIDE_FAINT;
+    return 1;
+}
+/* How it stands with the internet, for a line over his room. */
+static void way_in(OhbLobby *l, char *out, size_t size) {
+    out[0] = 0;
+    if (!l->router) return;
+    look_for_mine(l);
+    if (l->router_says == OHB_ROUTER_ASKED) SDL_strlcpy(out, " Your router is being asked to let others in ...", size);
+    else if (l->router_says == OHB_ROUTER_BEHIND) SDL_strlcpy(out, " Your router is behind another one, your provider's perhaps: nobody can come in from the internet.", size);
+    else if (l->router_says == OHB_ROUTER_NO) SDL_snprintf(out, size, " Your router lets nobody in by itself: it has to be told to pass UDP port %d on to %s.", l->port, l->mines ? l->mine[0] : "this machine");
+    else if (l->way_in[0]) SDL_snprintf(out, size, " From the internet: %s", l->way_in);
+    else SDL_strlcpy(out, " Your router lets others in. It has not said by which address.", size);
 }
 /* His ship, as large as it is beside the others. */
 static const OhbHologram *his(OhbLobby *l) {
@@ -241,7 +262,8 @@ int ohb_lobby_beside(OhbLobby *l, int page, int on, int i, OhbBeside *b) {
     }
 }
 const char *ohb_lobby_title(OhbLobby *l, int page, const char **under, int *alarm) {
-    static char text[160];
+    static char text[320];
+    char way[160];
     const OhbParty *p = l->party;
     const OhbSession *s = &p->session;
     switch (page) {
@@ -256,8 +278,9 @@ const char *ohb_lobby_title(OhbLobby *l, int page, const char **under, int *alar
         *under = p->finder ? "Looking for that address ..." : s->phase == OHB_KNOCKS ? "Knocking at the door ..." : "The fight is on: it is being loaded ...";
         return "Joining a game";
     case OHB_LOBBY_ROOM: case OHB_LOBBY_FLIGHT:
-        SDL_snprintf(text, sizeof text, "%s, %s%s", ohb_arena_name(s->set.level), s->set.sides == OHB_BY_TEAMS ? "team against team" : "each against all",
-                     page == OHB_LOBBY_FLIGHT ? ". The fight goes on." : s->hosts ? "" : ". The host begins the fight.");
+        way_in(l, way, sizeof way);
+        SDL_snprintf(text, sizeof text, "%s, %s.%s%s", ohb_arena_name(s->set.level), s->set.sides == OHB_BY_TEAMS ? "team against team" : "each against all",
+                     page == OHB_LOBBY_FLIGHT ? " The fight goes on." : s->hosts ? "" : " The host begins the fight.", way);
         *under = text;
         if (page == OHB_LOBBY_ROOM && p->why[0]) *under = p->why, *alarm = 1;
         return s->set.name;
@@ -279,7 +302,13 @@ static void bots(OhbLobby *l) {
     }
 }
 static int his_house(const OhbLobby *l) { const OhbParty *p = l->party; return p->on && !p->finder && p->session.hosts && p->session.phase != OHB_GONE; }
-void ohb_lobby_tends(OhbLobby *l) { if (his_house(l)) bots(l); }
+void ohb_lobby_tends(OhbLobby *l) {
+    const int house = his_house(l), internet = house && l->internet && !l->party->time;
+    if (house) bots(l);
+    if (internet && !l->router) l->router = ohb_router_ask(l->port);
+    if (!internet && l->router) ohb_router_leave(l->router), l->router = NULL;
+    if (l->router) l->router_says = ohb_router_says(l->router, l->way_in, sizeof l->way_in); else l->way_in[0] = 0;
+}
 static void tell_set_up(OhbLobby *l) {
     OhbSession *s = &l->party->session;
     if (!his_house(l)) return;
@@ -311,6 +340,8 @@ void ohb_lobby_set(OhbLobby *l, int id, int v) {
     case MINUTES: l->minutes = k_minutes[SDL_clamp(v, 0, COUNTS - 1)], tell_set_up(l); break;
     case BOTS: l->bots = v, tell_set_up(l); break;
     case SKILL: l->skill = v, tell_set_up(l); break;
+    case INTERNET: l->internet = v != 0; break;
+    case COPY: if (SDL_SetClipboardText(l->way_in)) SDL_strlcpy(l->copied, l->way_in, sizeof l->copied); break;
     case HOST: p->why[0] = 0, l->where = OHB_LOBBY_HOST; break;
     case JOIN: p->why[0] = 0, l->where = OHB_LOBBY_JOIN; break;
     case OPEN: ohb_lobby_opens(l); break;

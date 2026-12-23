@@ -11,16 +11,23 @@ int app_serve(App *a) {
     OhbSession *s = &p->session;
     const Uint64 until = a->args.run > 0 ? SDL_GetTicks() + (Uint64)(a->args.run * 1000) : 0;
     uint32_t said = 0;
+    OhbLobby *l = &a->host.lobby;
+    OhbRouterSays told = OHB_ROUTER_ASKED;
     char at[64];
-    p->flown = NULL, a->host.lobby.watches = 1;
+    p->flown = NULL, l->watches = 1;
     app_fight_opens(a);
     if (!p->on) { SDL_Log("%s", p->why); return 1; }
-    SDL_Log("%s: %s is open at UDP port %d", s->set.name, ohb_arena_name(s->set.level), a->host.lobby.port);
+    SDL_Log("%s: %s is open at UDP port %d", s->set.name, ohb_arena_name(s->set.level), l->port);
     for (int i = 0; ohb_udp_mine(i, at, sizeof at); i++) SDL_Log("%s", at);
     while (!a->quit && p->on && (!until || SDL_GetTicks() < until)) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) a->quit |= e.type == SDL_EVENT_QUIT;   /* Ctrl+C too */
-        ohb_lobby_tends(&a->host.lobby);
+        ohb_lobby_tends(l);
+        if (l->router && l->router_says != told) {
+            told = l->router_says;
+            SDL_Log(told == OHB_ROUTER_OPEN ? "From the internet: %s" : told == OHB_ROUTER_BEHIND ? "The router is behind another one: nobody can come in from the internet%s" : "The router lets nobody in by itself%s",
+                    told != OHB_ROUTER_OPEN ? "" : l->way_in[0] ? l->way_in : "yes, but the router has not said by which address");
+        }
         for (int due = ohb_party_hears(p); due > 0; due--) ohb_party_flies(p, (OhbAsk){ 0 });
         /* It rests while nobody is there, and begins anew for the first who comes. */
         const int there = players(s);

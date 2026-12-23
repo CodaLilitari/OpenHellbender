@@ -49,6 +49,10 @@ if(HELLBENDER_GEOMETRY_ONLY)
       target_link_libraries(test_display PRIVATE m)
     endif()
     add_test(NAME display COMMAND test_display)
+    # What is said to a router and read of its answers.
+    add_executable(test_gateway tools/test_gateway.c src/standalone/gateway.c)
+    target_include_directories(test_gateway PRIVATE src/standalone)
+    add_test(NAME gateway COMMAND test_gateway)
     # The world on a made-up map: heights, collisions, lamps, the ship's flight.
     add_executable(test_world tools/test_world.c src/engine/world/collide.c src/engine/world/ground.c src/engine/world/lamps.c
       src/engine/world/quakes.c src/engine/flight/ship.c src/engine/data/pod.c src/engine/data/lines.c src/engine/data/terrain.c

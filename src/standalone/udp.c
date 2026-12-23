@@ -1,30 +1,5 @@
 /* udp.c - see udp.h */
-#ifdef _WIN32
-#define _CRT_RAND_S
-#include <stdlib.h>
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#include <mswsock.h>
-#include <iphlpapi.h>
-#undef near                                              /* words of Windows 3.1's, and of ours */
-#undef far
-#undef small
-typedef SOCKET Socket;
-#else
-#define _DEFAULT_SOURCE
-#include <arpa/inet.h>
-#include <errno.h>
-#include <fcntl.h>
-#include <ifaddrs.h>
-#include <net/if.h>
-#include <netdb.h>
-#include <netinet/in.h>
-#include <sys/socket.h>
-#include <unistd.h>
-typedef int Socket;
-#define INVALID_SOCKET (-1)
-#define closesocket close
-#endif
+#include "sockets.h"
 #include <SDL3/SDL.h>
 #include "udp.h"
 
@@ -33,25 +8,6 @@ typedef int Socket;
 #endif
 
 struct OhbUdp { Socket s[2]; int port, turn; };          /* one for IPv4 and one for IPv6, at the same port; and which of them is looked at first */
-
-static int begin(void) {
-#ifdef _WIN32
-    static int on;
-    WSADATA d;
-    if (!on && WSAStartup(MAKEWORD(2, 2), &d)) return SDL_SetError("Windows has no network");
-    on = 1;
-#endif
-    return 1;
-}
-#ifdef _WIN32
-static int why(void) { return WSAGetLastError(); }
-static int nothing_there(void) { return why() == WSAEWOULDBLOCK; }
-static int no_ipv4(void) { return why() == WSAEAFNOSUPPORT; }
-#else
-static int why(void) { return errno; }
-static int nothing_there(void) { return errno == EAGAIN || errno == EWOULDBLOCK; }
-static int no_ipv4(void) { return errno == EAFNOSUPPORT; }
-#endif
 
 uint64_t ohb_udp_chance(void) {
     uint64_t is = SDL_GetPerformanceCounter() ^ (uint64_t)(uintptr_t)&is << 20;
@@ -117,15 +73,11 @@ static Socket open_one(int family, int port) {
     }
     setsockopt(s, SOL_SOCKET, SO_RCVBUF, (const char *)&room, sizeof room), setsockopt(s, SOL_SOCKET, SO_SNDBUF, (const char *)&room, sizeof room);
 #ifdef _WIN32
-    u_long busy = 1;
     DWORD done = 0;
     BOOL told = FALSE;                                   /* that nobody listened where a packet went is no reason to hear nothing more */
     WSAIoctl(s, SIO_UDP_CONNRESET, &told, sizeof told, NULL, 0, &done, NULL, NULL);
-    const int waits = ioctlsocket(s, FIONBIO, &busy);
-#else
-    const int waits = fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) | O_NONBLOCK);
 #endif
-    if (waits || bind(s, (struct sockaddr *)&at, size)) { closesocket(s); return INVALID_SOCKET; }
+    if (!socket_never_waits(s) || bind(s, (struct sockaddr *)&at, size)) { closesocket(s); return INVALID_SOCKET; }
     return s;
 }
 static int port_now(Socket s) {
@@ -135,18 +87,18 @@ static int port_now(Socket s) {
     return s != INVALID_SOCKET && !getsockname(s, (struct sockaddr *)&at, &size) && from_system((struct sockaddr *)&at, &a) ? port_of(&a) : 0;
 }
 OhbUdp *ohb_udp_open(int port, int any) {
-    OhbUdp *u = begin() ? (OhbUdp *)SDL_calloc(1, sizeof *u) : NULL;
+    OhbUdp *u = sockets_on() ? (OhbUdp *)SDL_calloc(1, sizeof *u) : NULL;
     if (!u) return NULL;
     for (int again = 0; again < 2 && !u->port; again++) {
         if (again && !any) break;
         const int at = again ? 0 : port;
         u->s[0] = open_one(AF_INET, at);
         u->port = port_now(u->s[0]);
-        u->s[1] = u->port || no_ipv4() ? open_one(AF_INET6, u->port ? u->port : at) : INVALID_SOCKET;   /* a machine may have only one of the two */
+        u->s[1] = u->port || is_no_ipv4() ? open_one(AF_INET6, u->port ? u->port : at) : INVALID_SOCKET;   /* a machine may have only one of the two */
         if (!u->port) u->port = port_now(u->s[1]);
     }
     if (u->port) return u;
-    SDL_SetError("Port %d is taken, or there is no network (%d)", port, why());
+    SDL_SetError("Port %d is taken, or there is no network (%d)", port, socket_error());
     ohb_udp_close(u);
     return NULL;
 }
@@ -170,7 +122,7 @@ int ohb_udp_next(OhbUdp *u, OhbAddress *from, uint8_t *bytes, int room) {
             socklen_t n = sizeof at;
             const int size = (int)recvfrom(s, (char *)bytes, (size_t)room, 0, (struct sockaddr *)&at, &n);
             if (size > 0 && from_system((struct sockaddr *)&at, from)) { u->turn += k; return size; }
-            if (size < 0 && nothing_there()) break;
+            if (size < 0 && is_nothing_there()) break;
         }
     }
     return 0;
@@ -188,7 +140,7 @@ int ohb_udp_find(const char *name, int port, OhbAddress *out, int most) {
         at = host + 1, *end = 0;
         if (end[1] == ':') port = SDL_atoi(end + 2);
     } else if (colon && colon == SDL_strchr(host, ':')) *colon = 0, port = SDL_atoi(colon + 1);   /* more than one of them: an IPv6 address alone */
-    if (!at[0] || port < 1 || port > 65535 || !begin()) return 0;
+    if (!at[0] || port < 1 || port > 65535 || !sockets_on()) return 0;
     SDL_snprintf(number, sizeof number, "%d", port);
     struct addrinfo wanted, *all = NULL;
     memset(&wanted, 0, sizeof wanted), wanted.ai_family = AF_UNSPEC, wanted.ai_socktype = SOCK_DGRAM;
@@ -217,7 +169,7 @@ static int owns(Own *out, int most) {
     int n = 0;
 #ifdef _WIN32
     ULONG size = 1 << 16;
-    IP_ADAPTER_ADDRESSES *all = begin() ? (IP_ADAPTER_ADDRESSES *)SDL_malloc(size) : NULL;
+    IP_ADAPTER_ADDRESSES *all = sockets_on() ? (IP_ADAPTER_ADDRESSES *)SDL_malloc(size) : NULL;
     if (all && GetAdaptersAddresses(AF_UNSPEC, GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER, NULL, all, &size) == NO_ERROR)
         for (IP_ADAPTER_ADDRESSES *i = all; i; i = i->Next) {
             if (i->OperStatus != IfOperStatusUp || i->IfType == IF_TYPE_SOFTWARE_LOOPBACK) continue;
