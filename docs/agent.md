@@ -153,8 +153,9 @@ by one move of the clock, and menus that draw nothing still answer. The game's
 stick is there for an agent as it is for the mouse, so the ship turns as far as
 `turn` says; `--no-pad` takes it away.
 
-Reading and looking change nothing in flight. A menu or a dialog is painted when
-its picture is asked for, as a window would. Reads are limited to the program's
+Reading and looking change nothing in flight. The menus and dialogs of an agent's
+game are its own of 1996; [the new ones](usage.md#menus) are for people. One is painted
+when its picture is asked for, as a window would. Reads are limited to the program's
 data (`0x4EB000` to `0x878360`) and the game's heap. A request that makes no
 sense is refused with a reason, and the game goes on; half a message ends it.
 

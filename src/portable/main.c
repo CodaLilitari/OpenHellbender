@@ -46,6 +46,8 @@
 int ohb_use_lifted(uint32_t va);   /* src/replace/replace.c */
 #include "wide_panel.h"
 #include "textures.h"
+#include "settings.h"
+#include "menus.h"
 #ifdef RECOMP_TRACE
 #include "recomp_trace.h"   /* the build with -DHELLBENDER_TRACE=ON */
 #include "profile.h"
@@ -58,6 +60,7 @@ int ohb_use_lifted(uint32_t va);   /* src/replace/replace.c */
 
 #define WM_SIZE       0x0005u
 #define WM_PAINT      0x000Fu
+#define WM_CLOSE      0x0010u
 #define WM_KEYDOWN    0x0100u
 #define WM_SYSKEYDOWN 0x0104u
 #define WM_COMMAND    0x0111u
@@ -76,30 +79,32 @@ extern void        hb_GetSaveFileNameA(void);
 int g_headless;
 /* --direct3d: the game's Direct3D renderer (DirectX 2 and 3, in pcrecomp's d3d.c)
  * in place of its software one. */
-static int g_direct3d;
+int g_direct3d;
 /* --hires WxH: the Direct3D batches drawn at that size (the window's size,
  * for a window made to match), the CPU's 2D laid over them. */
 static int g_hires_w, g_hires_h;
 /* Where it is drawn: --gpu, --no-gpu, else [display] gpu (never headless, so
  * that replays are the software's). g_card: there is a graphics card for it,
  * and the window's renderer is on it; g_card_on: it draws. */
-static int g_gpu = -1, g_card, g_card_on;
-static int g_antialias;               /* --antialias N, else [display] antialias */
-static const char *g_textures;        /* --textures NAME, else [display] textures */
+static int g_gpu = -1;
+int g_card, g_card_on;
+int g_antialias;                      /* --antialias N, else [display] antialias */
+const char *g_textures;               /* --textures NAME, else [display] textures */
 /* --hires window, and the settings': the picture is as large as the window's,
  * or [display] lines high, and in the wide view as wide as the window is. */
-static int g_follow;
+int g_follow;
 /* --wide: Hor+ widescreen with --direct3d (wider view, identical vertical FOV,
  * centred 640-wide cockpit with plain metallic side panels). */
-static int g_wide, g_wide_active;
+static int g_wide;
+int g_wide_active;
 static int g_view_given;              /* one of these, or --software: the saved view is not asked */
 static unsigned g_watchdog_s;
 static int g_w = 640, g_h = 480;
 static uint32_t *g_screen;
-static hb_config_t g_cfg_saved, g_cfg;
+hb_config_t g_cfg_saved, g_cfg;
 static int g_menu_bar_shown = -1;
 static int g_smack_active;
-static int g_cdda_on;
+int g_cdda_on;
 static char g_cue_path[PATH_MAX];
 static char g_mp_host[128];
 static char g_mp_bind[128];
@@ -115,7 +120,7 @@ static recomp_func_t hle_fn(const win32hle_shim *t, const char *name) {
 static recomp_func_t g_hle_ini, g_hle_ini_int, g_hle_create, g_hle_show, g_hle_move, g_hle_setpos, g_hle_clientrect,
                      g_hle_invalidate, g_hle_redraw, g_hle_dialog, g_hle_dialog_indirect, g_hle_bitblt, g_hle_stretchblt,
                      g_hle_stretchdib, g_hle_setmenu, g_hle_getmenu, g_hle_dispatch, g_hle_sendmsg,
-                     g_hle_translate_accel, g_hle_smack_open, g_hle_smack_close;
+                     g_hle_translate_accel, g_hle_smack_open, g_hle_smack_close, g_hle_smack_blit;
 static volatile uint32_t g_wnd;    /* the game's frame */
 static volatile uint32_t g_view;   /* MFC's view, where it draws */
 
@@ -142,7 +147,7 @@ static void update_menu_bar_visibility(void) {
         menu = call_shim(g_hle_getmenu, 1, a);
         g_eax = saved_eax;
     }
-    int show = (!fs && !g_smack_active && vis && menu != 0) ? 1 : 0;
+    int show = (!menus_on() && !fs && !g_smack_active && vis && menu != 0) ? 1 : 0;
     if (show != g_menu_bar_shown) {
         g_menu_bar_shown = show;
         hle_ui_paint_menu_bar_visible(show);
@@ -209,8 +214,8 @@ static void hb_GetPrivateProfileStringA(void) {             /* (sec, key, def, o
 }
 
 /* [Graphics] autoFullScreen is 0 (fullscreen is handled by SDL via F11 / F4).
- * [Help] showQuickHelpFlag is suppressed only in --headless runs so automated
- * flight scripts are not blocked; interactive runs match Windows.
+ * [Help] showQuickHelpFlag is 0 in --headless runs, so that no window waits
+ * for a script, and with the new menus, whose Keys page says the same.
  * [Control] joystickActive is JOYSTICK while the pad or the mouse is the
  * game's stick (pad.c). */
 static void hb_GetPrivateProfileIntA(void) {                /* (sec, key, def, file) */
@@ -219,7 +224,7 @@ static void hb_GetPrivateProfileIntA(void) {                /* (sec, key, def, f
     snprintf(key, sizeof key, "%s", A32(1) ? ASTR(1) : "");
     g_hle_ini_int();
     if (!strcasecmp(key, "autoFullScreen")) g_eax = g_direct3d;   /* Direct3D draws only in the game's own full screen */
-    if (g_headless && !strcasecmp(key, "showQuickHelpFlag")) g_eax = 0;
+    if ((g_headless || menus_on()) && !strcasecmp(key, "showQuickHelpFlag")) g_eax = 0;
     if (g_direct3d && !strcasecmp(key, "useDirect3D")) g_eax = 1;
     if (g_direct3d && !strcasecmp(key, "preferredDisplay")) g_eax = 2;   /* 640 x 480: the game's full screen needs it */
     if (!strcasecmp(key, "joystickActive") && pad_active()) g_eax = JOYSTICK;
@@ -237,7 +242,7 @@ static int host_answers(const char *sec, const char *key) {
         return !strcasecmp(key, "startupPodName") || !strcasecmp(key, "gamePodName") || !strcasecmp(key, "CDROMPath") ||
                !strcasecmp(key, "helpFileName");
     if (!strcasecmp(key, "autoFullScreen")) return 1;
-    if (g_headless && !strcasecmp(key, "showQuickHelpFlag")) return 1;
+    if ((g_headless || menus_on()) && !strcasecmp(key, "showQuickHelpFlag")) return 1;
     if (g_direct3d && (!strcasecmp(key, "useDirect3D") || !strcasecmp(key, "preferredDisplay"))) return 1;
     if (!strcasecmp(key, "joystickActive") && pad_active()) return 1;
     return 0;
@@ -284,6 +289,10 @@ static void hb_TranslateAcceleratorA(void) {                /* (hwnd, haccel, MS
     uint32_t t = A32(1), mp = A32(2);
     if (t && t != 0x1C000005u && mp) {
         uint32_t m = MEM32(mp + 4), k = MEM32(mp + 8);
+        /* F2, F3, and with Ctrl R, S, Esc and Pause: a new game, a pause, the
+         * saves and the end, in the game's own windows and even over a film.
+         * The new menus have them where they make sense. */
+        if (menus_on() && (k == 0x71u || k == 0x72u || k == 'R' || k == 'S' || k == 0x1Bu || k == 0x13u)) RET(0, 3);
         if ((m == WM_KEYDOWN || m == WM_SYSKEYDOWN) && k == 0x73u /* VK_F4 */ &&
             !(hle_input_vk(0x10) & 0x80) && !(hle_input_vk(0x11) & 0x80) && !(hle_input_vk(0x12) & 0x80) && fullscreen_is_ours()) {
             toggle_fullscreen_cmd();
@@ -299,6 +308,7 @@ static void hb_DispatchMessageA(void) {                     /* (const MSG*) */
         toggle_fullscreen_cmd();
         RET(0, 1);
     }
+    if (mp && MEM32(mp + 4) == WM_CLOSE && MEM32(mp) == hle_first_hwnd() && menus_closing()) RET(0, 1);
     g_hle_dispatch();
 }
 
@@ -360,9 +370,16 @@ static void hb_SmackOpen(void) {
     if (g_eax) {
         uint32_t r = g_eax;
         g_smack_active++;
+        menus_begun();
         update_menu_bar_visibility();
         g_eax = r;
     }
+}
+
+/* A film's frames go to the window by this and by no blit of GDI's. */
+static void hb_SmackBufferBlit(void) {
+    g_hle_smack_blit();
+    menus_picture();
 }
 
 static void hb_SmackClose(void) {
@@ -468,6 +485,7 @@ static void on_primary(void) {
     if (g_primary_log < 0) g_primary_log = getenv("OHB_PRIMARY_LOG") != NULL;
     if (g_primary_log) fprintf(stderr, "[primary] %s\n", flip ? "flip" : "changed");
     if (flip) {
+        menus_picture();
         replay_frame();
         d3d_log_frame();
         d3d_record_frame();
@@ -480,16 +498,19 @@ static void on_primary(void) {
 static void hb_BitBlt(void) {
     blitlog("BitBlt", A32(0), (int)A32(3), (int)A32(4), (int)A32(3), (int)A32(4));
     g_hle_bitblt();
+    menus_picture();
     replay_frame();
 }
 static void hb_StretchBlt(void) {
     blitlog("StretchBlt", A32(0), (int)A32(3), (int)A32(4), (int)A32(8), (int)A32(9));
     g_hle_stretchblt();
+    menus_picture();
     replay_frame();
 }
 static void hb_StretchDIBits(void) {
     blitlog("StretchDIBits", A32(0), (int)A32(3), (int)A32(4), (int)A32(7), (int)A32(8));
     g_hle_stretchdib();
+    menus_picture();
     replay_frame();
 }
 
@@ -719,74 +740,11 @@ static const win32hle_shim g_shims[] = {
     { "waveOutOpen", hb_waveOutOpen }, { "waveOutWrite", hb_waveOutWrite },
     { "smackw32.dll#22", hb_SmackOpen }, { "SmackOpen", hb_SmackOpen },
     { "smackw32.dll#14", hb_SmackClose }, { "SmackClose", hb_SmackClose },
+    { "smackw32.dll#1", hb_SmackBufferBlit }, { "SmackBufferBlit", hb_SmackBufferBlit },
     { 0, 0 }
 };
 
-/* ---- F10 Settings Menu & Presenter Hooks --------------------------------- */
-
-enum {
-    F10_SCALE_SHARP = 101,
-    F10_SCALE_SMOOTH,
-    F10_SCALE_CRT,
-    F10_SCALE_NEAREST,
-    F10_SCALE_INTEGER,
-    F10_BARS_BLUR = 201,
-    F10_BARS_BLACK,
-    F10_FULLSCREEN = 301,
-    F10_RES_640 = 401,
-    F10_RES_960,
-    F10_RES_1280,
-    F10_RES_1600,
-    F10_PAD_TOGGLE = 501,
-    F10_MOUSE_FLY = 551,
-    F10_MOUSE_POINT,
-    F10_MOUSE_LOOK,
-    F10_MOUSE_INVERT,
-    F10_MOUSE_SLOW,
-    F10_MOUSE_NORMAL,
-    F10_MOUSE_FAST,
-    F10_RESUME = 601,
-    F10_VIEW_CLASSIC = 701,
-    F10_VIEW_DIRECT3D,
-    F10_VIEW_WIDE,
-    F10_GPU = 751,
-    F10_ANTIALIAS = 760,              /* and so many samples */
-    F10_TEXTURES = 800,               /* the game's, smooth, and the packs */
-    F10_LINES = 10000                 /* and so many lines */
-};
-
-static const struct { int id; const char *name; const char *label; } k_f10_scales[] = {
-    { F10_SCALE_SHARP,   "sharp",   "Sharp bilinear" },
-    { F10_SCALE_SMOOTH,  "smooth",  "Smooth" },
-    { F10_SCALE_CRT,     "crt",     "CRT scanlines" },
-    { F10_SCALE_NEAREST, "nearest", "Nearest" },
-    { F10_SCALE_INTEGER, "integer", "Integer" }
-};
-static const struct { int id; int w, h; const char *label; } k_f10_res[] = {
-    { F10_RES_640,  640,  480,  "640x480 (classic)" },
-    { F10_RES_960,  960,  720,  "960x720" },
-    { F10_RES_1280, 1280, 960,  "1280x960 (2x)" },
-    { F10_RES_1600, 1600, 1200, "1600x1200" }
-};
-
-static hle_menu_item_t g_f10_scale[5];
-static hle_menu_item_t g_f10_bars[2];
-static hle_menu_item_t g_f10_res[4];
-static const char *const k_f10_views[] = { "classic", "direct3d", "wide" };
-static const struct { int lines; const char *label; } k_f10_lines[] = {
-    { 0, "As many lines as the window" }, { 480, "480 lines (the game's own)" }, { 720, "720 lines" },
-    { 1080, "1080 lines" }, { 1440, "1440 lines" }, { 2160, "2160 lines" }
-};
-static const struct { int samples; const char *label; } k_f10_antialias[] = {
-    { 1, "Off" }, { 2, "2 samples" }, { 4, "4 samples" }, { 8, "8 samples" }
-};
-static hle_menu_item_t g_f10_mouse[9];
-static hle_menu_item_t g_f10_view[14];
-enum { F10_PACKS = 12 };                                 /* as many as the menu lists */
-static char g_f10_pack[2 + F10_PACKS][TEXTURES_NAME] = { "game", "smooth" };
-static hle_menu_item_t g_f10_textures[3 + F10_PACKS];
-static hle_menu_item_t g_f10_antialias[4];
-static hle_menu_item_t g_f10_root[9];
+/* ---- the presenter's hooks ------------------------------------------------ */
 
 static void on_settings_changed(const char *scale, int bars, int fullscreen) {
     if (scale && hb_config_valid_scale(scale) && strcmp(scale, g_cfg.scale)) {
@@ -802,152 +760,10 @@ static void on_settings_changed(const char *scale, int bars, int fullscreen) {
     if (!g_headless) hb_config_save(&g_cfg_saved);
 }
 
-static void on_f10_chosen(int id) {
-    for (unsigned k = 0; k < sizeof k_f10_scales / sizeof *k_f10_scales; k++) {
-        if (id == k_f10_scales[k].id) {
-            hle_screen_scale(k_f10_scales[k].name);
-            snprintf(g_cfg.scale, sizeof g_cfg.scale, "%s", k_f10_scales[k].name);
-            snprintf(g_cfg_saved.scale, sizeof g_cfg_saved.scale, "%s", k_f10_scales[k].name);
-            hb_config_save(&g_cfg_saved);
-            return;
-        }
-    }
-    if (id == F10_BARS_BLUR || id == F10_BARS_BLACK) {
-        int blur = (id == F10_BARS_BLUR);
-        hle_screen_bars(blur);
-        g_cfg.bars_blur = blur;
-        g_cfg_saved.bars_blur = blur;
-        hb_config_save(&g_cfg_saved);
-        return;
-    }
-    if (id == F10_FULLSCREEN) {
-        int fs = 0;
-        hle_screen_settings(NULL, &fs);
-        hle_screen_fullscreen(!fs);
-        return;
-    }
-    for (unsigned k = 0; k < sizeof k_f10_res / sizeof *k_f10_res; k++) {
-        if (id == k_f10_res[k].id) {
-            g_cfg_saved.width = k_f10_res[k].w;
-            g_cfg_saved.height = k_f10_res[k].h;
-            hb_config_save(&g_cfg_saved);
-            fprintf(stderr, "[config] resolution set to %dx%d (takes effect on restart)\n",
-                    g_cfg_saved.width, g_cfg_saved.height);
-            return;
-        }
-    }
-    if (id == F10_PAD_TOGGLE) {
-        int on = !pad_enabled();
-        pad_set_enabled(on);
-        g_cfg.pad_enabled = on;
-        g_cfg_saved.pad_enabled = on;
-        hb_config_save(&g_cfg_saved);
-        return;
-    }
-    if (id >= F10_VIEW_CLASSIC && id <= F10_VIEW_WIDE) {
-        snprintf(g_cfg_saved.view, sizeof g_cfg_saved.view, "%s", k_f10_views[id - F10_VIEW_CLASSIC]);
-        hb_config_save(&g_cfg_saved);
-        fprintf(stderr, "[config] 3D view: %s (takes effect on restart)\n", g_cfg_saved.view);
-        return;
-    }
-    if (id >= F10_TEXTURES && id < F10_TEXTURES + 2 + F10_PACKS) {
-        const char *name = g_f10_pack[id - F10_TEXTURES];
-        textures_use(name);
-        snprintf(g_cfg.textures, sizeof g_cfg.textures, "%s", name);
-        snprintf(g_cfg_saved.textures, sizeof g_cfg_saved.textures, "%s", name);
-        g_textures = NULL;
-        hb_config_save(&g_cfg_saved);
-        return;
-    }
-    if (id >= F10_LINES || id == F10_GPU || (id > F10_ANTIALIAS && id <= F10_ANTIALIAS + 8)) {   /* at the next frame */
-        if (id >= F10_LINES) g_cfg_saved.lines = g_cfg.lines = id - F10_LINES, g_follow = g_direct3d;
-        else if (id == F10_GPU) g_cfg_saved.gpu = !g_card_on, g_card_on = !g_card_on;
-        else g_cfg_saved.antialias = g_antialias = id - F10_ANTIALIAS;
-        if (id < F10_LINES && g_card) hle_d3d_enhanced_gpu(g_card_on ? g_antialias : 0);
-        hb_config_save(&g_cfg_saved);
-        return;
-    }
-    if (id >= F10_MOUSE_FLY && id <= F10_MOUSE_FAST) {
-        pad_mouse_free();   /* taken again, the new way, at the game's next look at the stick */
-        if (id == F10_MOUSE_FLY) g_mouse_on = !g_mouse_on;
-        else if (id == F10_MOUSE_INVERT) g_mouse_invert = !g_mouse_invert;
-        else if (id <= F10_MOUSE_LOOK) g_mouse_look = id == F10_MOUSE_LOOK;
-        else g_mouse_speed = id == F10_MOUSE_SLOW ? 50 : id == F10_MOUSE_FAST ? 200 : 100;
-        g_cfg_saved.mouse = g_cfg.mouse = g_mouse_on;
-        g_cfg_saved.mouse_look = g_cfg.mouse_look = g_mouse_look;
-        g_cfg_saved.mouse_invert = g_cfg.mouse_invert = g_mouse_invert;
-        g_cfg_saved.mouse_speed = g_cfg.mouse_speed = g_mouse_speed;
-        hb_config_save(&g_cfg_saved);
-    }
-}
-
-static void open_f10_menu(void) {
-    int bars = 1, fs = 0;
-    const char *cur_scale = hle_screen_settings(&bars, &fs);
-    for (unsigned k = 0; k < 5; k++) {
-        g_f10_scale[k] = (hle_menu_item_t){
-            k_f10_scales[k].label, NULL, k_f10_scales[k].id,
-            cur_scale && !strcmp(cur_scale, k_f10_scales[k].name), NULL, 0
-        };
-    }
-    g_f10_bars[0] = (hle_menu_item_t){ "Blurred", NULL, F10_BARS_BLUR,  bars != 0, NULL, 0 };
-    g_f10_bars[1] = (hle_menu_item_t){ "Black",   NULL, F10_BARS_BLACK, bars == 0, NULL, 0 };
-    for (unsigned k = 0; k < 4; k++) {
-        g_f10_res[k] = (hle_menu_item_t){
-            k_f10_res[k].label, NULL, k_f10_res[k].id,
-            (g_cfg_saved.width == k_f10_res[k].w && g_cfg_saved.height == k_f10_res[k].h), NULL, 0
-        };
-    }
-    static const char *const views[2][3] = {
-        { "Classic, in software", "Direct3D, 4:3", "Direct3D, widescreen" },
-        { "Classic, in software (next run)", "Direct3D, 4:3 (next run)", "Direct3D, widescreen (next run)" }
-    };
-    int running = !g_direct3d ? 0 : g_wide_active ? 2 : 1;
-    const char *next = strcmp(g_cfg_saved.view, "auto") ? g_cfg_saved.view : k_f10_views[running];
-    for (int k = 0; k < 3; k++)
-        g_f10_view[k] = (hle_menu_item_t){ views[k != running][k], NULL, F10_VIEW_CLASSIC + k, !strcmp(next, k_f10_views[k]), NULL, 0 };
-    g_f10_view[3] = g_f10_view[10] = (hle_menu_item_t){ NULL, NULL, 0, 0, NULL, 0 };
-    for (int k = 0; k < 6; k++)
-        g_f10_view[4 + k] = (hle_menu_item_t){ k_f10_lines[k].label, NULL, g_direct3d ? F10_LINES + k_f10_lines[k].lines : 0,
-                                               g_cfg_saved.lines == k_f10_lines[k].lines, NULL, 0 };
-    for (int k = 0; k < 4; k++)
-        g_f10_antialias[k] = (hle_menu_item_t){ k_f10_antialias[k].label, NULL, g_card_on ? F10_ANTIALIAS + k_f10_antialias[k].samples : 0,
-                                                g_cfg_saved.antialias == k_f10_antialias[k].samples, NULL, 0 };
-    g_f10_view[11] = (hle_menu_item_t){ "Drawn by the graphics card", NULL, g_card ? F10_GPU : 0, g_card_on, NULL, 0 };
-    g_f10_view[12] = (hle_menu_item_t){ "Antialiasing", NULL, 0, 0, g_f10_antialias, 4 };
-    int packs = textures_packs(g_f10_pack + 2, F10_PACKS), rows = 0;
-    for (int k = 0; k < 2 + packs; k++) {
-        if (k == 2) g_f10_textures[rows++] = (hle_menu_item_t){ NULL, NULL, 0, 0, NULL, 0 };
-        g_f10_textures[rows++] = (hle_menu_item_t){ k == 0 ? "The game's own" : k == 1 ? "Smooth" : g_f10_pack[k], NULL, g_card_on ? F10_TEXTURES + k : 0,
-                                                    !strcmp(g_textures ? g_textures : g_cfg.textures, g_f10_pack[k]), NULL, 0 };
-    }
-    g_f10_view[13] = (hle_menu_item_t){ "Textures", NULL, 0, 0, g_f10_textures, rows };
-    /* The game asks for its controls once, as it starts: a mouse turned on after that flies the next run. */
-    g_f10_mouse[0] = (hle_menu_item_t){ pad_active() ? "Fly with the mouse" : "Fly with the mouse (next run)",
-                                        NULL, F10_MOUSE_FLY, g_mouse_on, NULL, 0 };
-    g_f10_mouse[1] = (hle_menu_item_t){ NULL,                      NULL, 0,                0, NULL, 0 };
-    g_f10_mouse[2] = (hle_menu_item_t){ "Steer toward the pointer", NULL, F10_MOUSE_POINT,  !g_mouse_look, NULL, 0 };
-    g_f10_mouse[3] = (hle_menu_item_t){ "Turn as the mouse moves", NULL, F10_MOUSE_LOOK,   g_mouse_look, NULL, 0 };
-    g_f10_mouse[4] = (hle_menu_item_t){ "Mouse up is nose down",   NULL, F10_MOUSE_INVERT, g_mouse_invert, NULL, 0 };
-    g_f10_mouse[5] = (hle_menu_item_t){ NULL,                      NULL, 0,                0, NULL, 0 };
-    g_f10_mouse[6] = (hle_menu_item_t){ "Speed: slow",             NULL, F10_MOUSE_SLOW,   g_mouse_speed < 100, NULL, 0 };
-    g_f10_mouse[7] = (hle_menu_item_t){ "Speed: normal",           NULL, F10_MOUSE_NORMAL, g_mouse_speed == 100, NULL, 0 };
-    g_f10_mouse[8] = (hle_menu_item_t){ "Speed: fast",             NULL, F10_MOUSE_FAST,   g_mouse_speed > 100, NULL, 0 };
-    g_f10_root[0] = (hle_menu_item_t){ "Scaling",            "F12",      0,              0, g_f10_scale, 5 };
-    g_f10_root[1] = (hle_menu_item_t){ "Sidebars",           NULL,       0,              0, g_f10_bars,  2 };
-    g_f10_root[2] = (hle_menu_item_t){ "Fullscreen",         "F11 / F4", F10_FULLSCREEN, fs != 0, NULL, 0 };
-    g_f10_root[3] = (hle_menu_item_t){ "Resolution (next run)", NULL,    0,              0, g_f10_res,   4 };
-    g_f10_root[4] = (hle_menu_item_t){ "3D view",            NULL,       0,              0, g_f10_view, 14 };
-    g_f10_root[5] = (hle_menu_item_t){ "Gamepad as joystick", NULL,      F10_PAD_TOGGLE, pad_enabled(), NULL, 0 };
-    g_f10_root[6] = (hle_menu_item_t){ "Mouse",              NULL,       0,              0, g_f10_mouse, 9 };
-    g_f10_root[7] = (hle_menu_item_t){ NULL,                 NULL,       0,              0, NULL, 0 };
-    g_f10_root[8] = (hle_menu_item_t){ "Resume",             "Esc",      F10_RESUME,     0, NULL, 0 };
-    hle_screen_menu(g_f10_root, 9, on_f10_chosen);
-}
-
 static int on_screen_key(int sdl_scancode, int down) {
-    if (sdl_scancode == SDL_SCANCODE_F10) {
-        if (down && !hle_screen_menu_open()) open_f10_menu();
+    if (menus_key(sdl_scancode, down)) return 1;
+    if (sdl_scancode == SDL_SCANCODE_F10 && !menus_on()) {
+        if (down && !hle_screen_menu_open()) settings_popup();
         return 1;
     }
     /* All other keys pass to screen.c (F11/F12/Alt+Enter) and user32's
@@ -957,6 +773,7 @@ static int on_screen_key(int sdl_scancode, int down) {
 
 static int want_cursor(void) {
     if (pad_mouse_taken()) return !g_mouse_look;             /* the cross it steers toward */
+    if (menus_on()) return hle_ui_paint_has_dialog();        /* there is nothing else to point at: no menu bar */
     return hle_ui_paint_has_dialog() || hle_cursor_shown();
 }
 void host_picture_size(int *w, int *h) {                     /* the game's own full screen, else its window */
@@ -981,8 +798,12 @@ void host_crosshair(int w, int h, int *x, int *y) {
     *x = (int)(cx * (uint32_t)w / gw), *y = (int)(cy * (uint32_t)h / gh);
 }
 
+int host_menu_open(void) { return menus_open(); }
+int host_pause(void) { return menus_pause(); }
+
 static void on_screen_poll(void) {
     pad_poll();
+    menus_poll();
     if (g_cdda_on) hle_cdda_tick();
     update_menu_bar_visibility();
     hle_ui_paint_flush();
@@ -1362,6 +1183,7 @@ static void usage(void) {
     printf("usage: hellbender [--run] [--game DIR] [--exe PATH] [--headless] [--mute] [--direct3d|--software]\n"
            "                  [--res WxH] [--scale sharp|smooth|crt|nearest|integer]\n"
            "                  [--bars blur|black] [--fullscreen|--windowed]\n"
+           "                  [--menus new|original]\n"
            "                  [--start dialog|menu|new|multiplayer|restore|demo|close] [--save NAME]\n"
            "                  [--cue FILE.cue] [--mp-host HOST] [--mp-port PORT] [--mp-bind ADDR]\n"
            "                  [--no-pad] [--fake-pad S MS BUTTONS LX LY RX RY LT RT]\n"
@@ -1500,7 +1322,9 @@ int main(int argc, char **argv) {
             if (!strcasecmp(br, "blur")) g_cfg.bars_blur = 1;
             else if (!strcasecmp(br, "black")) g_cfg.bars_blur = 0;
             else { fprintf(stderr, "invalid --bars (expect blur|black)\n"); return 1; }
-        } else if (!strcmp(argv[i], "--fullscreen")) g_cfg.fullscreen = 1;
+        } else if (!strcmp(argv[i], "--menus") && i + 1 < argc && (!strcmp(argv[i + 1], "new") || !strcmp(argv[i + 1], "original")))
+            g_cfg.old_menus = !strcmp(argv[++i], "original");
+        else if (!strcmp(argv[i], "--fullscreen")) g_cfg.fullscreen = 1;
         else if (!strcmp(argv[i], "--windowed")) g_cfg.fullscreen = 0;
         else if (!strcmp(argv[i], "--start") && i + 1 < argc && set_start(argv[i + 1])) i++;
         else if (!strcmp(argv[i], "--save") && i + 1 < argc) filedlg_set_save(argv[++i], 1);
@@ -1597,6 +1421,11 @@ int main(int argc, char **argv) {
         pad_set_enabled(g_cfg.pad_enabled);
     if (!pad_mouse_disabled()) g_mouse_on = g_cfg.mouse;
     g_mouse_look = g_cfg.mouse_look, g_mouse_invert = g_cfg.mouse_invert, g_mouse_speed = g_cfg.mouse_speed;
+    g_pad_invert = g_cfg.pad_invert;
+    memcpy(g_pad_does, g_cfg.pad_does, sizeof g_pad_does);
+    /* The new menus are for a player: scripts and agents find the game as it always was. */
+    menus_use(!g_headless && !replay_on() && !g_cfg.old_menus);
+    if (menus_on() && !g_start) g_start = 1240;          /* past Quick Configuration, to the title */
 
     g_w = g_cfg.width;
     g_h = g_cfg.height;
@@ -1644,6 +1473,7 @@ int main(int argc, char **argv) {
     g_hle_wavewrite       = hle_fn(win32hle_winmm,  "waveOutWrite");
     g_hle_smack_open      = hle_fn(win32hle_smack,  "smackw32.dll#22");
     g_hle_smack_close     = hle_fn(win32hle_smack,  "smackw32.dll#14");
+    g_hle_smack_blit      = hle_fn(win32hle_smack,  "smackw32.dll#1");
 
     /* Register Hellbender overrides and opt-in title subsystems before core win32hle. */
     replay_register();                                   /* --replay's answers come first */
@@ -1740,7 +1570,7 @@ int main(int argc, char **argv) {
     } else if (g_textures && strcmp(g_textures, "game")) fprintf(stderr, "[textures] --textures is for the graphics card (--gpu)\n");
     if (hle_screen_open("Hellbender", g_cfg.fullscreen, g_headless) != 0)
         return stopped("No window could be opened (%s).", SDL_GetError());
-    hle_screen_title("Hellbender - F10 for settings");
+    hle_screen_title(menus_on() ? "Hellbender" : "Hellbender - F10 for settings");
     if ((g_hires_w || g_follow) && !g_direct3d) fprintf(stderr, "[hires] --hires draws the Direct3D batches: add --direct3d\n");
     if (g_wide_active) {
         hle_d3d_render_wide(1);
@@ -1778,6 +1608,7 @@ int main(int argc, char **argv) {
     d3d_record_start();   /* after the log's: the recorder chains its hook */
     g_t0 = hle_ticks_ms();
     pad_init(g_t0, g_headless);
+    menus_start();
 #ifdef RECOMP_TRACE
     profile_start(g_t0, replay_on());   /* the same clock as the scripted events */
 #endif

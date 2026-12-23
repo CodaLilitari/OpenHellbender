@@ -171,10 +171,11 @@ flight runs these (profile):
   (or `BitBlt`) and `RealizePalette` (read): from 320 by 400 to the 640 by
   480 window in flight (log: `[blit] StretchBlt ... 640x480 from 320x400`).
 - **Other sizes**: with `gamePIXX=640`, `gamePIXY=480` in the settings, the
-  game still drew 320 by 400 (log), so the size is checked or chosen
-  elsewhere (`0x42DE90` reads the same keys too). With 1280 by 960 it faulted
-  while starting, in `0x4AE9F0` after `0x430920` (trace). Both need a closer
-  look before the software renderer can draw bigger pictures.
+  game still drew 320 by 400 (log): the preset of `preferredDisplay` overwrites
+  them. (`0x42DE90` names the same keys because it writes the settings.) With
+  1280 by 960 it faulted while starting, in `0x4AE9F0` after `0x430920`
+  (trace), which needs a closer look before the software renderer can draw bigger
+  pictures.
 
 ## Textures and data
 

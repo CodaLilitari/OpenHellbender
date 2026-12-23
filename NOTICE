@@ -7,7 +7,8 @@ OpenHellbender is developed by Andrei Kiralv with AI collaborators, credited by 
     windows, waveOut, the MFC exit path) and their tests, Windows 11 fixes
     (file dialogs, scripted keys, headless exit codes, the in-place call
     fix for pcrecomp issue #288), mouse flying and the game's joystick
-    path, Windows setup checks and project documentation
+    path, SDL3, drawing on the graphics card, texture packs, the MCP
+    server, the new menus, Windows setup checks and project documentation
   Vespera (Antigravity, Google DeepMind) — Windows and Linux parity: the
     drawn Win95 dialogs, menu bar, property sheet and file dialogs on Linux,
     the clean-room Smacker decoder, Redbook CD audio, the DirectPlay 1.0
@@ -39,6 +40,14 @@ Microsoft. It contains none of the game's files: no executables, data files,
 art, sound, music, movies or levels. Its code and documentation use the
 game's names for files, settings and missions where they need to identify
 them. All trademarks belong to their respective owners.
+
+The menus' typefaces, in assets/fonts and in the built program, are under the
+SIL Open Font License, Version 1.1, and not under the Apache License or the
+addendum:
+  Michroma — Copyright 2011 The Michroma Project Authors
+    (https://github.com/googlefonts/Michroma-font), assets/fonts/Michroma-OFL.txt
+  Barlow — Copyright 2017 The Barlow Project Authors
+    (https://github.com/jpt/barlow), assets/fonts/Barlow-OFL.txt
 
 The screenshots in docs/screenshots are not covered by the Apache License,
 Version 2.0, or by the addendum. They show Hellbender's art, which belongs to

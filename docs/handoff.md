@@ -2,14 +2,94 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
+## New menus, 23 December 2026
+
+The recompiled game has OpenHellbender's own menus now ([what they
+do](usage.md#menus)). They need pcrecomp `461e7a8` or later.
+
+- **Two pieces.** `src/engine/ui` (what the menus do, and how they are drawn) and
+  `src/engine/data` (the missions and briefings out of `GAME.POD`, the 51 controls)
+  know neither the recomp nor SDL nor Windows. The standalone program takes them as
+  they are. `src/portable/menus.c` opens them in the game, `settings.c` is one table
+  of every setting, `ui_sdl.c` is the canvas.
+- **The game does the work.** Five [hooks](replacements.md#menu-hooks) are all that
+  touches it. A choice becomes what the game's own menu would have noted: a command
+  for the title's loop, a flag for the next frame, the function that a settings
+  window calls on OK. The [symbol map](../symbols/hellbender_retail.csv) has 75 new
+  names from finding these.
+- **A pause is a hook that does not return**, on the game's own thread at the end of
+  a frame. Its clock leaves that time out, and its sound is held.
+- **The old windows** are there with `--menus original`, for multiplayer, and in
+  every replay and agent's game. `F10` over them is a list out of the same table.
+- **To look at a change** without the game: `tools/test_menu.c` (CTest's `menu`)
+  drives the menus with a made-up program behind them, `tools/menu_pictures.c`
+  draws each screen into a file.
+
+**Checked:** the references below have not moved. The short scripts give the same
+logs in seven builds (Linux and Windows, 32 and 64 bits, traced, checked, for
+agents), and so do the sweep of the 23 missions and the agents' tests. In windows,
+with real X input, on Linux and in part under Wine: every screen by keyboard, mouse and a
+scripted controller; new games, films and briefings; saving, loading and going on;
+a lost ship; the demo, by choice and after a minute; every setting that acts at
+once; sizes, full screen, minimising, another window in front; closing the window in
+each of these. The transitions were filmed and gone through frame by frame, which is
+how the old title was caught flashing by for one.
+
+**Found on the way**, all fixed:
+
+- **A disc's music was played once.** The game gives MCI its window's handle cut to
+  16 bits, for the notice at the end of a track; the runtime knew no window by that
+  (pcrecomp `ee11d40`).
+- **On X11 the pointer could not be moved** while the window held it, by SDL's own
+  doing: the middle button did nothing there, and full screen in flight left the
+  ship turning (`461e7a8`).
+- **The number pad's keys had no scan codes** (`a6a1ded`): nothing looked ahead or
+  back, and the rest of what they do was only on the arrows and the keys above them.
+- **The mouse's right button and wheel** went by the game's list for the buttons of
+  a joystick: they were the afterburner and the weapons, not the next weapon and
+  the throttle. Buttons hold down keys now, so any can be any control.
+
+**Not seen yet:** a real Windows, a real controller, a real card.
+
+### Next
+
+In this order, which is [Andrei's](roadmap.md):
+
+1. **OpenHellbender's own program**, up to its [first
+   milestone](roadmap.md#phase-4-standalone-next): fly through any of the 23 worlds
+   without `HELLBEND.EXE`. The camera, the menus and the `.POD` reader are there.
+   Missing: the level files, the terrain and what stands on it, the models, the sky,
+   drawing them with SDL3's GPU API, and the ship's flight model.
+2. **Play the recomp on Andrei's PC**, with him there. `Build OpenHellbender
+   64-bit.cmd` in his game folder updates both checkouts, builds, and flies the
+   three scripts, and the third twice more on the card, all hidden. Look at: the
+   start and `hellbender.log` (its `[gpu]` line names the card); the new menus, with
+   a controller if there is one; the movies and the sound; the three views; how fast
+   and how smooth widescreen is, in a window and in full screen, with 1, 4 and 8
+   samples; the mouse and the arrows; `F1`, `F4`, `F11`, Alt+Tab, the pause; saving,
+   loading, a setting that comes back, and leaving. Then the 32-bit program with its
+   new stick. When the 64-bit one holds up, `Setup.cmd` can build it, and
+   `src/runtime` can go.
+3. **The HD pack in flight** there, where it lies ready (**Settings > Picture >
+   Textures**, `hd`): several worlds, with Smoothed beside it. What it shows may want
+   changes: whether the ground's tiles still meet, faces and signs that the model
+   has spoilt (a pack may leave names out), what a loading level costs. `Make HD
+   textures.cmd` in his game folder brings the pack up to date after a new export.
+4. **Netcode**, on the standalone program.
+5. **pcrecomp's own main**, merged into `win32hle-d3d-dx3`. On 17 December it
+   took our pull requests #283 to #285 and fixed #286 and #288. Seven files
+   conflict. With its `disasm32` at `5c61db4`, `tools/catalog.py` finds 9,070
+   functions in the retail executable instead of 9,362, so the catalog, the lift
+   and the numbers that quote them all change: a pull request of its own, with
+   the replays compared across it.
+
 ## Pictures in the README, 22 December 2026
 
 - **Screenshots may be in the repository now**, in `docs/screenshots/` only and
   outside the project's license: Andrei's decision. [AGENTS.md](../AGENTS.md#never-commit-game-files)
   has the rule, and [their own page](screenshots/README.md) says how each was taken.
 - **Take them again when the look changes:** `tools/readme_screenshots.py` for
-  flight. The three of the new menus are from before the menus were connected to
-  the game; the first build that has them should replace these.
+  flight, and the three of the menus by hand.
 
 ## A first start, 22 December 2026
 
@@ -260,31 +340,7 @@ main has the fault too, since `8127b0d`), the shared variables, the `.ini` and
 overlay fixes, sockets on Windows, what the windows needed, and drawing on the
 graphics card.
 
-**Next, in order:**
-
-1. **Play it on Andrei's PC**, with him there, on the graphics card. `Build
-   OpenHellbender 64-bit.cmd` in his game folder updates both checkouts, builds,
-   and flies the three scripts, and the third twice more on the card, all hidden.
-   Look at: the start and `hellbender.log` (its
-   `[gpu]` line names the card); the movies and the sound; `F10`'s menus and
-   the three views; how fast and how smooth widescreen is, in a window and in
-   full screen, with 1, 4 and 8 samples; the mouse, the arrows, a pad if there
-   is one; `F1` and `F4`, `F11`, Alt+Tab, the pause; saving, resuming, a setting
-   that comes back, and leaving. Then the 32-bit program with its new stick.
-   When the 64-bit one holds up, `Setup.cmd` can build it, and `src/runtime` can
-   go. A first start is in widescreen on the card already (`view=auto`), with the
-   pack `hd` if it is there (`textures=auto`).
-2. **The HD pack in flight** on Andrei's PC, where it lies ready (`F10 > 3D view >
-   Textures > hd`): several worlds, with `smooth` beside it. What it shows may want
-   changes: whether the ground's tiles still meet, faces and signs that the model
-   has spoilt (a pack may leave names out), what a loading level costs. `Make HD
-   textures.cmd` in his game folder brings the pack up to date after a new export.
-3. **pcrecomp's own main**, merged into `win32hle-d3d-dx3`. On 17 December it
-   took our pull requests #283 to #285 and fixed #286 and #288. Seven files
-   conflict. With its `disasm32` at `5c61db4`, `tools/catalog.py` finds 9,070
-   functions in the retail executable instead of 9,362, so the catalog, the lift
-   and the numbers that quote them all change: a pull request of its own, with
-   the replays compared across it.
+**Next:** [the list at the top](#next).
 
 ## SDL3 and 64 bits on Linux, 21 December 2026
 

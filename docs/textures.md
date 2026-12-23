@@ -1,15 +1,15 @@
 # Textures and texture packs
 
 What Direct3D draws on the [graphics card](direct3d.md#on-the-graphics-card)
-(64-bit, `--direct3d` or `--wide`, `F10 > 3D view`) can have smoother textures
+(64-bit, `--direct3d` or `--wide`, **Settings > Picture**) can have smoother textures
 than in 1996, and bigger pictures in their place. The game knows nothing of
 it: its own picture, its data and every replay's log are the same with a pack
 and without.
 
 ## Choosing
 
-`F10 > 3D view > Textures`, at once and in flight; `[display] textures` in
-`hellbender-recomp.ini`; or `--textures NAME` for one run. Until you choose, the
+**Settings > Picture > Textures** (`F10`), at once and in flight; `[display] textures`
+in `hellbender-recomp.ini`; or `--textures NAME` for one run. Until you choose, the
 game takes the pack [`hd`](#an-hd-pack-in-one-step) if there is one, else
 `smooth`:
 

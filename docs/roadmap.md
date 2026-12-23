@@ -2,6 +2,12 @@
 
 The plan follows the path that worked for OpenJKDF2 and OpenOutwars: keep the game running while its code is replaced piece by piece, then drop the original executable entirely.
 
+**The order now** (Andrei's decision, 22 December 2026):
+
+1. **The new menus**, as a piece of their own that both programs can use. Done on 23 December ([usage](usage.md#menus)).
+2. **[OpenHellbender's own program](#phase-4-standalone-next)**, beside the recomp. Its first milestone: fly through any of the 23 worlds without `HELLBEND.EXE`.
+3. **[Netcode](#phase-3-modernise-started)**, on that program. Until then the game's own LAN play stays as it is. Playing online with someone soon would change the order.
+
 OpenHellbender starts further along that path than OpenOutwars did. OpenOutwars runs its C inside the original 32-bit program through a hook DLL. Here, sp00nznet's static recompilation already runs every function of `HELLBEND.EXE` as C on Windows and Linux ([bringup.md](bringup.md)), so the game is already ours to change, function by function, and the recomp's own builds are the reference to check each change against.
 
 ## Phase 0: survey (started)
@@ -23,19 +29,36 @@ Readable C takes the place of lifted functions one batch at a time. The build ke
 - **Traces:** scripted, headless runs of the unmodified recomp (`--key`, `--fake-pad`, `--fake-mouse`, `--shot`) recorded tick by tick, so a run with replacements can be compared with them, as OpenOutwars does with traces of its original game. Done on Linux: `--replay` and its frame logs ([traces.md](traces.md)).
 - [The ledger](replacements.md) records display list command 1, five [camera and projection](projection.md) entries, 23 [polygon, queue and scan](polygons.md) entries and the [software textured span drawer](spans.md). The geometry library builds independently on 32-bit and 64-bit systems. The game still needs the executable, the generated code and the 32-bit host.
 
-## Phase 3: modernise (planned)
+## Phase 3: modernise (started)
 
 Each subsystem moves behind a portable platform layer, as in OpenOutwars' Phase 3:
 
-- **Platform:** SDL3 for the window, the keyboard and raw mouse, controllers and rebinding, and audio; it takes the place of the Win32 the game runs on today (`native32` on Windows, `win32hle` on Linux). Started on 21 December: the host in `src/portable` is a 64-bit program on SDL3, for Linux and Windows alike. The 32-bit Windows host stays until that one has proved itself on real PCs. Rebinding is to come.
+- **Platform:** SDL3 for the window, the keyboard and raw mouse, controllers and rebinding, and audio; it takes the place of the Win32 the game runs on today (`native32` on Windows, `win32hle` on Linux). Started on 21 December: the host in `src/portable` is a 64-bit program on SDL3, for Linux and Windows alike. The 32-bit Windows host stays until that one has proved itself on real PCs. Keys and controller buttons are set in the new menus.
 - **Renderer:** the game draws its 3D in software into 8-bit pictures no larger than 640×480, or, with a 3D card, through its own Direct3D renderer. That one now runs on the runtime (`--direct3d`, [direct3d.md](direct3d.md)), and it is the road taken onto the graphics card (the SDL3 GPU API, since 22 December; the processor draws where there is no card for it). Its batches are drawn at higher resolutions there, with the 2D the CPU draws between them laid over them. [Texture packs](textures.md) replace its textures, by their file names, with bigger ones. Widescreen widens the game's own projection and view rectangle, so the view grows instead of stretching. A classic mode keeps the software look; an enhanced mode is the new one.
-- **Interface:** in-game menus in place of the Windows 95 dialogs (Quick Configuration, New Game, the Options property sheet, the file dialogs).
-- **Network:** internet play through a lobby, beside a DirectPlay-compatible transport, keeping the game's own way of staying in sync. Deeper changes, such as hiding lag, wait for Phase 4.
+- **Interface:** in-game menus in place of the Windows 95 dialogs (Quick Configuration, New Game, the Options property sheet, the file dialogs). Done on 23 December, but for multiplayer's windows, which wait for the netcode. The menus know nothing of the recomp (`src/engine/ui`), so the standalone program takes them over as they are.
+- **Network:** internet play through a lobby. It comes after the standalone program (above), which can change how the game stays in sync and hide lag. A DirectPlay-compatible transport beside it would keep the recomp's players together with it.
 - **Sound:** the 11 kHz mix and the CD music, with room for HD sound packs, as OpenOutwars plans them.
 
-## Phase 4: standalone (planned)
+## Phase 4: standalone (next)
 
-A 64-bit program (the portable host is one already) that needs no `HELLBEND.EXE`, reading the player's own game files, on Windows, Linux and more, once the game's code has been replaced.
+A 64-bit program that needs no `HELLBEND.EXE`, reading the player's own game files, on Windows, Linux and more: what OpenJKDF2 and OpenOutwars are. It grows beside the recomp and not after it, and the recomp is what it is measured with.
+
+**How a piece gets there:**
+
+1. It is written once, in plain C, in `src/engine`: no guest memory, no registers, no Windows.
+2. An adapter in `src/replace` puts it into the running recomp, where a replay has to give the same trace as the lifted function ([traces.md](traces.md)).
+3. The standalone program uses the same file.
+
+The camera, the polygon path and the textured span drawer went this way already. The menus and the reader of the game's `.POD` files are in `src/engine` too.
+
+**How far it is.** The game's own code is 2,331 functions, 590,789 bytes (`0x401000` to `0x4ABA10`); the rest of the executable is the C library and MFC. Two flights through all 23 missions, one in software and one in Direct3D, entered 800 of them, 287,630 bytes, so a campaign needs about half. The 30 replacements so far are 13,771 bytes, 2.3% of all and 4.8% of what those flights ran, and take 38% of its calls in flight. Drawing does not have to be repeated byte for byte: the graphics card has its own way of it.
+
+**Milestones:**
+
+1. **Fly through any of the 23 worlds**: the terrain, the sky, what stands in them, and the ship with the game's own flight model, from the player's files, on the graphics card.
+2. **Mission 1 from start to finish**: enemies, weapons, objectives, E.V.E., sound, winning and losing.
+3. **The campaign**: all 23 missions, films, saves.
+4. **Multiplayer**, with the [netcode](#phase-3-modernise-started).
 
 ## Alongside
 

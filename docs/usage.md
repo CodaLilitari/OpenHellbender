@@ -19,13 +19,14 @@ There are two programs, and most options are shared:
 --direct3d | --software            (64-bit) the game's own Direct3D renderer, or its software one
 --hires WxH | window, --wide       (64-bit) Direct3D's 3D at that size, and widescreen (below)
 --gpu | --no-gpu, --antialias N    (64-bit) those on the graphics card or not; 1, 2, 4 or 8 samples a pixel there
---start MODE                       (64-bit) dialog (default: drawn Quick Config 265) | menu | new |
-                                   multiplayer | restore | demo | close
---save NAME                        (64-bit) deterministic data/NAME.hel for Save/Restore (interactive
-                                   runs without --save open a drawn Win95 file dialog)
+--menus new | original             (64-bit) OpenHellbender's menus (default), or the game's own windows of 1996
+--start MODE                       (64-bit) menu (the title, the default) | new | multiplayer | restore | demo |
+                                   close | dialog (Quick Configuration; the default with --menus original)
+--save NAME                        (64-bit) deterministic data/NAME.hel for the game's own Save and Resume (an
+                                   interactive run without it opens a drawn Win95 file dialog for them)
 --cue FILE.cue                     Redbook BIN/CUE image for CD audio (also auto-detects *.cue in game/)
 --no-pad                           no gamepad
---no-mouse                         no flying with the mouse (F10 > Mouse; [hellbender] mouse=0)
+--no-mouse                         no flying with the mouse (Settings > Controls; [hellbender] mouse=0)
 --mp-host HOST                     DirectPlay 1.0 discovery/join host IP (or env HB_MP_HOST)
 --mp-port PORT                     DirectPlay 1.0 TCP port, UDP on port+1 (default 2300; env HB_MP_PORT)
 --mp-bind ADDR                     DirectPlay 1.0 host bind address (default 127.0.0.1; use 0.0.0.0 for LAN; env HB_MP_BIND)
@@ -34,24 +35,70 @@ There are two programs, and most options are shared:
 --wav FILE.wav                     record game audio to a WAV file (exact RIFF/data headers)
 ```
 
-In-game controls: `F2` New Game, `Enter` Begin Mission, `Esc` skip movie /
-End Game in flight, `Arrows` pitch/yaw, `X`/`Z` throttle, `Space` fire,
-`F3` pause, `Ctrl+S` save, `Ctrl+R` resume a saved game,
-`F4`/`F11`/`Alt+Enter` fullscreen, `F10` remaster settings, `F12` cycle
-scaling filter (of the game's own picture; in the bigger one from the graphics
-card only `Nearest` counts, which keeps the cockpit's pixels whole). The game
-stands still while one of its menus or windows is open, as on Windows.
+## Menus
 
-The mouse flies the ship (the retail game has no mouse control). In flight
+The 64-bit program opens at a title of its own, for the keyboard, the mouse and a
+controller. The game's Windows 95 windows are still there: **Settings > Game >
+Menus > Original**, from the next start on, or `--menus original` for one.
+
+- **New game** begins at any of the 23 missions, with the game's own briefing for
+  each, and with the difficulty beside it.
+- **Continue** goes on from the newest save, **Load game** from any. The saves are
+  the game's own, `data\*.hel`.
+- **The pause** is on `Esc`, `F3`, `Pause` and a controller's Start, and opens by
+  itself when another window comes to the front. The flight stands still, its clock
+  and its sound too. Beside the list is what the mission wants now. Save and load
+  from there, or with `Ctrl+S` and `Ctrl+R`.
+- **When the ship is lost** it asks whether to try again, load or leave.
+- **Multiplayer** goes on in the game's own windows, and a flight against others
+  does not stop for a menu.
+- `Esc`, or closing the window, never loses a flight without a question.
+
+| Key | |
+| --- | --- |
+| `Esc` | the pause; past a film or a briefing; back, in a menu |
+| `F10` | the settings, anywhere, a film included |
+| `Ctrl+S`, `Ctrl+R` | save and load, paused or in flight; there not while one of the ship's controls is on `Ctrl` |
+| `F2` | a new game, at the title |
+| `Ctrl+M` | no sound, and sound again |
+| `F11`, `F4`, `Alt+Enter` | full screen |
+| `F12` | the next scaling filter, of the game's own picture; in the bigger one from the graphics card only `Nearest` counts, which keeps the cockpit's pixels whole |
+
+An agent, a replay and any other `--headless` run have the game's own windows.
+
+## Flying
+
+**The keys** are the game's, all in **Settings > Keys**, and can be changed there.
+The arrows turn the ship, `X` and `Z` are the throttle, `Space` fires, `-` and `=`
+choose the weapon, or a number key does. On the number pad, `7` and `9` roll, `0` and
+`.` look left and right, and `-` and `+` ahead and back.
+
+**A controller** flies with the left stick and rolls with the right one. Its buttons
+hold any of the game's controls: choose one in **Settings > Keys** and press the
+button.
+
+| Button | In flight, at first | In a menu |
+| --- | --- | --- |
+| A, or the right trigger | fire | A: choose |
+| B | next weapon | back |
+| X | missile target | clear a key, or a letter of a name |
+| Y | cloak | |
+| the left trigger | afterburner | |
+| Right and left bumper | faster and slower | the next and the last page |
+| D-pad up, down | change view, next objective | up and down |
+| D-pad left, right | energy to shields, to weapons | left and right |
+| Left and right stick pressed | headlight, look back | |
+| Back | map | |
+| Start | the pause | out of the menu |
+
+**The mouse** flies the ship too (the retail game has no mouse control). In flight
 the pointer becomes a cross held in the window, and the
 ship turns toward it: on the crosshair it flies straight, and the farther the
 pointer is from it the faster it turns. The left button fires, the right one
 picks the next weapon, the wheel moves the throttle, and the middle button
 puts the pointer back on the crosshair. Menus, dialogs, Alt+Tab and the pause
-give the pointer back. `F10 > Mouse` turns it off, inverts it, sets its speed,
-or switches to turning as the mouse moves, with the pointer hidden (saved in
-`hellbender-recomp.ini`'s `[hellbender]`: `mouse`, `mouse_look`,
-`mouse_invert`, `mouse_speed` in percent).
+give the pointer back. **Settings > Controls** turns it off, inverts it, sets its
+speed, or switches to turning as the mouse moves, with the pointer hidden.
 
 The mouse and the pad fly through the game's own joystick code, as its
 Joystick controls (`[Control] joystickActive` 2), so the ship turns as far as
@@ -63,14 +110,17 @@ half a second.
 
 ## Settings
 
-`F10` in the game, or `hellbender-recomp.ini`: in the folder the 64-bit
-program is started from (its shortcut starts it in the repository's), and
-beside `build\hellbender.exe` for the 32-bit one. Options on the command line
+**Settings** is in the title's and the pause's menu, and `F10` opens it anywhere. A
+line below says what each does, and why one cannot be changed just now. The game's
+own settings are kept where it always had them, in `system\HELLBEND.INI`. The
+program's are in `hellbender-recomp.ini`: in the folder the 64-bit program is started
+from (its shortcut starts it in the repository's), and beside `build\hellbender.exe`
+for the 32-bit one, whose `F10` has a list of its own. Options on the command line
 count for that run only.
 
-- **Scaling, sidebars, full screen, resolution**, for the window's picture:
-  `[display] scale`, `bars`, `fullscreen` and `resolution`.
-- **3D view** (64-bit): `[display] view=classic` (the game's software
+- **The picture**: `[display] scale`, `bars`, `fullscreen` and `resolution`, for the
+  window.
+- **The view** (64-bit): `[display] view=classic` (the game's software
   renderer), `direct3d` (4:3) or `wide` (as wide as the window), from the next
   run. Until you choose, it is `auto`: widescreen where a [graphics
   card](#on-the-graphics-card) can draw it, else classic. The rest acts at once:
@@ -80,7 +130,13 @@ count for that run only.
   unless set; `textures`, `game`, `smooth` or a [texture pack](textures.md)'s
   name, and `auto` until you choose: the pack `hd` if there is one, else
   `smooth`.
-- **Gamepad and mouse**: `[pad] pad`, and `[hellbender]` as above.
+- **The mouse**: `[hellbender] mouse`, `mouse_look`, `mouse_invert` and
+  `mouse_speed`, in percent.
+- **A controller**: `[pad] pad` for whether it flies, `invert`, and a line for each
+  button, such as `a=fire` or `back=none`: `a`, `b`, `x`, `y`, `lb`, `rb`, `lt`,
+  `rt`, `ls` and `rs` (a stick pressed), `up`, `down`, `left`, `right` and `back`,
+  with the names of the controls in [controls.c](../src/engine/data/controls.c).
+- **The menus**: `[hellbender] menus`, `new` or `original`.
 
 Double-clicked, or started from its shortcut, the 64-bit Windows program has
 no console: it writes its log to `hellbender.log` in the folder it starts in,
@@ -119,11 +175,10 @@ runtime's flag (`hle_d3d_dx3`) and answers three of the game's settings as it
 reads them: `useDirect3D` 1, `autoFullScreen` 1 and `preferredDisplay` 2 (640
 × 480). `system\HELLBEND.INI` itself is not changed: the host does not write
 back the values it answers. The window shows the game's full
-screen scaled; F11 still toggles the window's own full screen. For its file
-windows the game goes to its window and back, but after a cancelled Resume
-Game, or after `F1`, it stays there, as the original does, and draws in
-software, in 4:3: `F4`, or Full Screen in its View menu, brings Direct3D and
-the wide view back.
+screen scaled; F11 still toggles the window's own full screen. After `F1` the game
+stays in its window, as the original does, and draws in software, in 4:3: `F4`
+brings Direct3D and the wide view back. With `--menus original` the same goes for a
+cancelled Resume Game.
 
 - Shots (`--shot`) and replays' pictures are the game's full screen when it
   has one: a Flip is a frame.
@@ -150,7 +205,7 @@ the wide view back.
   ([direct3d.md](direct3d.md#drawn-bigger-higher-resolutions)).
   `--hires window` follows the window: it opens at two thirds of the screen's
   height, the picture has as many lines as it, and with `--wide` it is as wide.
-  The `3D view` menu's settings do the same.
+  **Settings > Picture** does the same.
 - `--wide` (with `--direct3d`) enables true Hor+ widescreen: wider horizontal
   3D view with identical vertical FOV and zero stretching, the 640-wide
   cockpit centred with plain dark-steel side panels in full cockpit view,
@@ -175,7 +230,7 @@ the wide view back.
 What `--hires` and `--wide` draw goes to the graphics card when there is one
 with Vulkan, on Linux and Windows. The first lines of the log say so:
 `[gpu]`, the card, its driver and the samples a pixel. Edges are smoothed
-(`--antialias`, `F10 > 3D view > Antialiasing`), and dark tones are finer than
+(`--antialias`, **Settings > Picture**), and dark tones are finer than
 the game's 16 bits have them. The game's own 640 × 480 picture is still the
 processor's work, so the game, its replays and a `--shot` are the same either
 way ([how](direct3d.md#on-the-graphics-card)).
