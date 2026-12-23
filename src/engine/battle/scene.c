@@ -191,6 +191,18 @@ static void things(OhbScene *s, int only_look) {
         if (!t->kind || t->kind == 9) stands(s, a, t);
     }
 }
+void ohb_scene_again(OhbScene *s) {
+    OhbActors *all = &s->battle.actors;
+    all->nears = 0, s->solids = 0;
+    for (int i = 0; i < all->actors; i++) {
+        const OhbActor *a = &all->actor[i];
+        const OhbActorType *t = &all->type[a->type];
+        memcpy(s->was[i].at, a->at, sizeof a->at), memcpy(s->was[i].angle, a->angle, sizeof a->angle);
+        if (!a->near) continue;
+        s->near[all->nears++] = (uint32_t)i;
+        if (!t->kind || t->kind == 9) stands(s, a, t);
+    }
+}
 /* What lies there from the beginning, each two of its sizes over the ground (0x426540). */
 static void gifts(OhbScene *s) {
     static const char *const names[OHB_GIFT_KINDS] = {   /* 0x502288 */

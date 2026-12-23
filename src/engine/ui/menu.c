@@ -153,6 +153,27 @@ static void build(OhbMenu *m) {
     if (TOP->focus >= 0) while (TOP->focus < m->rows - 1 && !fits(m, TOP->focus)) TOP->focus++;
 }
 
+/* "kresh 2", then "kresh 2 b". */
+static char low(char c) { return c >= 'A' && c <= 'Z' ? (char)(c + 32) : c; }
+static void suggest(const OhbMenuHost *h, char *name, size_t size) {
+    char base[48] = "saved";
+    OhbMission w;
+    OhbSave s;
+    if (h->suggest) { h->suggest(h->ctx, name, size); return; }
+    if (h->mission(h->ctx, h->now(h->ctx), &w)) {
+        for (char *c = w.planet; *c; c++) *c = low(*c);
+        if (w.parts > 1) snprintf(base, sizeof base, "%.36s %d", w.planet, w.part); else snprintf(base, sizeof base, "%.36s", w.planet);
+    }
+    for (int k = 0, there = 1; there && k < 26; k++) {
+        if (k) snprintf(name, size, "%s %c", base, 'a' + k); else snprintf(name, size, "%s", base);
+        there = 0;
+        for (int i = 0; !there && h->save(h->ctx, i, &s); i++) {
+            for (char *c = s.name; *c; c++) *c = low(*c);
+            there = !strcmp(s.name, name);
+        }
+    }
+}
+
 /* ---- going about it ---------------------------------------------------------- */
 
 static void go(OhbMenu *m, int screen, int what, int page) {
@@ -249,7 +270,7 @@ static void choose(OhbMenu *m, int i) {
     case R_BEGIN:       done(m, OHB_DO_NEW, m->mission); break;
     case R_FRESH:
         if (m->naming) { if (m->name[0]) done(m, OHB_DO_SAVE, -1); break; }
-        h->suggest(h->ctx, m->name, sizeof m->name);
+        suggest(h, m->name, sizeof m->name);
         m->naming = m->fresh = 1;
         build(m);
         break;
@@ -705,6 +726,12 @@ void ohb_menu_draw(OhbMenu *m, const OhbCanvas *c, double seconds) {
         } else {
             heading(&q, 78 * u, s == S_LOAD ? "Load game" : "Save game");
             draw_rows(m, &q, (OhbBox){ q.l, 100 * u, q.r - q.l, bottom - 104 * u });
+            const int id = TOP->focus >= 0 && TOP->focus < m->rows ? m->row[TOP->focus].id - R_SAVES : -1;
+            const float x = b.x + b.w + 28 * u, shot = p.r - x, high = shot * 9 / 16, line = 2 * u;
+            if (id >= 0 && OHB_PICTURE_SAVE + id < OHB_PICTURE_COCKPIT && wide >= 1200 && c->picture(c->ctx, OHB_PICTURE_SAVE + id, x, b.y, shot, high, 1)) {
+                ohb_rect(c, x, b.y, shot, line, OHB_STEEL), ohb_rect(c, x, b.y + high - line, shot, line, OHB_STEEL);
+                ohb_rect(c, x, b.y, line, high, OHB_STEEL), ohb_rect(c, x + shot - line, b.y, line, high, OHB_STEEL);
+            }
         }
     } else if (s == S_ASK) {
         char ask[96];

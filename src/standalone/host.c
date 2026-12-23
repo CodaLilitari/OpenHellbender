@@ -1,5 +1,6 @@
 /* host.c - see host.h */
 #include "host.h"
+#include "ui_sdl.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -158,7 +159,29 @@ static int mission(void *ctx, int i, OhbMission *out) {
     out->part = l->part, out->parts = l->parts, out->briefing = p->briefing;
     return 1;
 }
-static int no_save(void *ctx, int i, OhbSave *out) { (void)ctx, (void)i, (void)out; return 0; }
+static void show_picture(OhbHost *h, int i) {            /* only of those that are asked about, and once */
+    if (h->pictured[i]) return;
+    h->pictured[i] = 1, ui_sdl_picture(OHB_PICTURE_SAVE + i, NULL, 0, 0);
+    SDL_Surface *png = ohb_saves_picture(&h->saves, i), *s = png ? SDL_ConvertSurface(png, SDL_PIXELFORMAT_ARGB8888) : NULL;
+    if (s && s->pitch == s->w * 4) ui_sdl_picture(OHB_PICTURE_SAVE + i, (const uint32_t *)s->pixels, s->w, s->h);
+    SDL_DestroySurface(png), SDL_DestroySurface(s);
+}
+static int save(void *ctx, int i, OhbSave *out) {
+    OhbHost *h = (OhbHost *)ctx;
+    OhbMission m;
+    if (i < 0 || i >= h->saves.saves) return 0;
+    const OhbSaved *s = &h->saves.save[i];
+    SDL_strlcpy(out->name, s->name, sizeof out->name), SDL_strlcpy(out->place, s->level, sizeof out->place);
+    for (int k = 0; k < OHB_LEVELS; k++) if (!SDL_strcasecmp(h->campaign.level[k].level, s->level) && mission(h, k, &m))
+        SDL_snprintf(out->place, sizeof out->place, m.parts > 1 ? "%s, mission %d of %d" : "%s", m.planet, m.part, m.parts);
+    ui_sdl_when(s->when, out->when, sizeof out->when);
+    show_picture(h, i);
+    return 1;
+}
+void ohb_host_look(OhbHost *h) {
+    if (h->home[0]) ohb_saves_find(&h->saves, h->saves.folder);
+    SDL_zeroa(h->pictured);
+}
 /* What there is to do, without the points between where nothing is done. */
 static int objective(void *ctx, int n, OhbObjective *out) {
     const OhbBattle *b = ((const OhbHost *)ctx)->battle;
@@ -175,7 +198,6 @@ static void counted(void *ctx, char *out, size_t n) {
     if (b) SDL_snprintf(out, n, "Destroyed: %d on the ground, %d in the air.", (int)(b->destroyed[0] + b->destroyed[2]), (int)b->destroyed[1]);
 }
 static int now(void *ctx) { return ((OhbHost *)ctx)->mission; }
-static void suggest(void *ctx, char *name, size_t n) { (void)ctx; if (n) name[0] = 0; }
 static int difficulty(void *ctx, int set, const char **shown) {
     static const char *const names[] = { "Easy", "Normal", "Hard", "Hellbent" };
     OhbHost *h = (OhbHost *)ctx;
@@ -183,8 +205,8 @@ static int difficulty(void *ctx, int set, const char **shown) {
     if (shown) *shown = names[h->difficulty];
     return h->difficulty;
 }
-/* What the program has not got yet is not in the menus: saves, multiplayer, the demo. */
-static int has(void *ctx, OhbMenuPart part) { (void)ctx; return part == OHB_PART_DIFFICULTY; }
+/* What the program has not got yet is not in the menus: multiplayer, the demo. */
+static int has(void *ctx, OhbMenuPart part) { return part == OHB_PART_DIFFICULTY || (part == OHB_PART_SAVES && ((OhbHost *)ctx)->home[0]); }
 
 /* ---- texture packs */
 int ohb_host_textures(OhbHost *h, const char *name) {
@@ -232,7 +254,9 @@ static int kept(OhbHost *h, Kept out[KEPT]) {
 static void read_settings(OhbHost *h) {
     Kept k[KEPT];
     const int n = kept(h, k);
-    char *text = h->file[0] ? (char *)SDL_LoadFile(h->file, NULL) : NULL, *save = NULL;
+    char file[1100], *save = NULL;
+    SDL_snprintf(file, sizeof file, "%sopenhellbender.ini", h->home);
+    char *text = h->home[0] ? (char *)SDL_LoadFile(file, NULL) : NULL;
     for (char *line = text ? SDL_strtok_r(text, "\r\n", &save) : NULL; line; line = SDL_strtok_r(NULL, "\r\n", &save)) {
         char *is = SDL_strchr(line, '=');
         if (!is) continue;
@@ -256,7 +280,9 @@ static void read_settings(OhbHost *h) {
 void ohb_host_end(OhbHost *h) {
     Kept k[KEPT];
     const int n = kept(h, k);
-    SDL_IOStream *f = h->file[0] ? SDL_IOFromFile(h->file, "w") : NULL;
+    char file[1100];
+    SDL_snprintf(file, sizeof file, "%sopenhellbender.ini", h->home);
+    SDL_IOStream *f = h->home[0] ? SDL_IOFromFile(file, "w") : NULL;
     for (int i = 0; f && i < n; i++) SDL_IOprintf(f, "%s=%d\n", k[i].name, *k[i].value);
     if (f) SDL_IOprintf(f, "textures=%s\n", h->set.textures);
     for (int i = 0; f && i < OHB_CONTROLS; i++)          /* only the keys that were changed */
@@ -265,8 +291,21 @@ void ohb_host_end(OhbHost *h) {
     ohb_campaign_free(&h->campaign);
 }
 
-void ohb_host_begin(OhbHost *h, OhbMenuHost *m, OhbInput *input, const OhbPod *game, const char *folder) {
+/* Beside the program; or where the system has a place for such things, when nothing can be written there. */
+static void find_home(OhbHost *h) {
+    const char *base = SDL_GetBasePath();
+    char file[1100];
+    SDL_strlcpy(h->home, base ? base : "./", sizeof h->home);
+    SDL_snprintf(file, sizeof file, "%sopenhellbender.ini", h->home);
+    SDL_IOStream *f = SDL_IOFromFile(file, "a");
+    if (f) { SDL_CloseIO(f); return; }
+    char *place = SDL_GetPrefPath(NULL, "OpenHellbender");
+    SDL_strlcpy(h->home, place ? place : "", sizeof h->home);
+    SDL_free(place);
+}
+void ohb_host_begin(OhbHost *h, OhbMenuHost *m, OhbInput *input, const OhbPod *game, const char *folder, int keeps) {
     h->input = input, h->mission = -1;
+    if (keeps) find_home(h), SDL_snprintf(h->saves.folder, sizeof h->saves.folder, "%ssaves/", h->home), ohb_host_look(h);
     ohb_campaign_load(&h->campaign, game);
     h->sync = 1, h->difficulty = 1, h->set.sight = 400, h->set.antialias = 4;
     h->sounds = 10, h->music = 6, h->speaks = h->words = h->crosshair = h->films = 1;
@@ -276,6 +315,6 @@ void ohb_host_begin(OhbHost *h, OhbMenuHost *m, OhbInput *input, const OhbPod *g
     if (!ohb_host_textures(h, h->set.textures)) ohb_host_textures(h, "auto");
     memset(m, 0, sizeof *m);
     m->ctx = h, m->version = "OpenHellbender, its own program";
-    m->page = page, m->setting = setting, m->set = set, m->bind = bind, m->save = no_save, m->mission = mission, m->objective = objective, m->count = counted;
-    m->now = now, m->suggest = suggest, m->difficulty = difficulty, m->has = has;
+    m->page = page, m->setting = setting, m->set = set, m->bind = bind, m->save = save, m->mission = mission, m->objective = objective, m->count = counted;
+    m->now = now, m->difficulty = difficulty, m->has = has;
 }

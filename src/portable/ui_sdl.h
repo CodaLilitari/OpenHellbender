@@ -17,6 +17,9 @@ void ui_sdl_end(void);
  * of the same picture may follow, and the one that fits is drawn. NULL: gone. */
 void ui_sdl_picture(int picture, const uint32_t *argb, int w, int h);
 
+/* When something was, as the menus say it: "yesterday, 23:41". */
+void ui_sdl_when(SDL_Time when, char *out, size_t size);
+
 /* Behind a pause: the game's picture where it is in the window, out of focus
  * and dark, as far as amount says (0 to 1). */
 void ui_sdl_backdrop(SDL_Texture *picture, const SDL_FRect *where, float amount);
