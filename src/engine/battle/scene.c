@@ -29,7 +29,7 @@ static void light(void *who, const int32_t at[3], int32_t reach, int32_t bright)
     OhbGlow *g = &s->glow[s->glows++];
     memcpy(g->at, at, sizeof g->at), g->reach = reach, g->bright = bright;
 }
-static void shaken(void *who) { scene(who)->shaken = 0x2000; }
+static void shaken(void *who) { scene(who)->shaken = 0x2000, scene(who)->shield = 0x4000; }
 static void trace(void *who, const int32_t from[3], const int32_t to[3], uint32_t look_at, OhbHit *hit) {
     const OhbSolids all = ohb_scene_solids(scene(who));
     ohb_trace(&all, from, to, look_at, hit);
@@ -277,6 +277,7 @@ void ohb_scene_step(OhbScene *s, OhbShip *ship, const OhbTriggers *t, int32_t se
     take(s, ship, seconds);
     if (s->shown_for) s->shown_for = s->shown_for < seconds ? 0 : s->shown_for - seconds;
     if (s->shaken) s->shaken = s->shaken < seconds ? 0 : s->shaken - seconds;
+    if (s->shield) s->shield = s->shield < seconds ? 0 : s->shield - seconds;
     if (t->to_weapons && b->arms.hull > 0) ohb_energy_moves(b, 0);
     if (t->to_shield && b->arms.hull > 0) ohb_energy_moves(b, 1);
     if (t->next_goal) ohb_goal_next(b);

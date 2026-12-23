@@ -157,6 +157,8 @@ static void mixer(void) {
     ohb_mixer_play(&m, &w, OHB_SOUND_MENU, NULL), both(&m, far), CHECK(far[0] > 0.2f);
     ohb_mixer_stop(&m, OHB_SOUND_MENU), m.held = 0, both(&m, far), both(&m, far), both(&m, far), CHECK(fabsf(far[0] - 0.25f) < 0.01f);
     m.sounds = 0, both(&m, far), both(&m, far), CHECK(far[0] == 0);
+    /* A film is as loud as it was made. */
+    ohb_mixer_begin(&m, RATE), ohb_mixer_play(&m, &w, OHB_SOUND_FILM, NULL), both(&m, loud), CHECK(fabsf(loud[0] - 0.5f) < 0.01f);
 }
 
 /* ---- E.V.E. */

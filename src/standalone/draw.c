@@ -380,8 +380,10 @@ int ohb_draw_level(OhbDraw *d, OhbWorld *w) {
     for (int i = 0; i < w->lamps.kinds; i++) for (int k = 0; k < 3; k++) d->lamp_layer[i][k] = layer(d, w->lamps.kind[i].name[k], 0, 0);
     ok = models(d, w, d->number, first, d->numbers) && numbers_now(d, w, 1) && lamps_near(d, &w->lamps);
     for (int i = 0; i < OHB_OF_SPRITES; i++) {
+        static const struct { const char *name; int from; } of[] = { { "blast%d.raw", OHB_OF_BLAST - 1 }, { "bigex%d.raw", OHB_OF_FIRE - 1 }, { "puff%d.raw", OHB_OF_PUFF - 1 }, { "sheild%d.raw", OHB_OF_SHIELD } };
+        const int k = i < OHB_OF_FIRE ? 0 : i < OHB_OF_PUFF ? 1 : i < OHB_OF_SHIELD ? 2 : 3;
         char name[16];
-        SDL_snprintf(name, sizeof name, i < OHB_OF_FIRE ? "blast%d.raw" : i < OHB_OF_PUFF ? "bigex%d.raw" : "puff%d.raw", (i < OHB_OF_FIRE ? i : i < OHB_OF_PUFF ? i - OHB_OF_FIRE : i - OHB_OF_PUFF) + 1);
+        SDL_snprintf(name, sizeof name, of[k].name, i - of[k].from);
         d->sprite_layer[i] = SDL_max(layer(d, name, 0, 0), 0);
     }
     d->clouds = w->palette.stars ? 0 : SDL_max(layer(d, w->file.sky, 0, 0), 0);

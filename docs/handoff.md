@@ -32,9 +32,8 @@ In this order, which is [Andrei's](roadmap.md):
 
 1. **[The campaign](roadmap.md#phase-4-standalone-started)**. Mission 1 is there from start to finish, and so are the others: the weapons
    ([how](standalone.md#the-battle)), what the things do ([things.md](things.md)), what there is to do and to pick up
-   ([objectives.md](objectives.md)), sound ([sound.md](sound.md)) and the cockpit ([cockpit.md](cockpit.md)). Next are the films: `system\Story\*.SMK`, which
-   pcrecomp's own decoder reads for the recompiled game (`win32hle`), and the ones that the game flies itself (`0x45A2A0`, `0x45BA50`, `0x45BC70` when a mission
-   is won, `0x45BAD0` when the ship is lost). Then saves: at least the campaign's place and the arms, as in `data\*.hel`.
+   ([objectives.md](objectives.md)), sound ([sound.md](sound.md)), the cockpit ([cockpit.md](cockpit.md)), the films and the scenes
+   between the missions ([films.md](films.md)). Next are saves: at least the campaign's place and the arms, as in `data\*.hel`.
 2. **Play both on Andrei's PC**, with him there. `Build OpenHellbender 64-bit.cmd` in his
    game folder updates both checkouts, builds the recompiled game, and flies the three
    scripts, and the third twice more on the card, all hidden. Look at: the start and

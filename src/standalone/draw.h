@@ -25,7 +25,7 @@ typedef struct {
     float    radius;                                     /* none of it is farther from there */
 } OhbGuest;
 /* ... pictures that look to the eye, */
-typedef enum { OHB_OF_BLAST = 0, OHB_OF_FIRE = 16, OHB_OF_PUFF = 32, OHB_OF_SPRITES = 36 } OhbSpriteOf;   /* and the picture's number from 0: 16, 16 and 4 of them */
+typedef enum { OHB_OF_BLAST = 0, OHB_OF_FIRE = 16, OHB_OF_PUFF = 32, OHB_OF_SHIELD = 36, OHB_OF_SPRITES = 40 } OhbSpriteOf;   /* and the picture's number from 0: 16, 16, 4 and 4 of them */
 typedef struct {
     int32_t at[3];
     float half, low, high;                               /* half its width, its lower and its upper edge, units */

@@ -88,7 +88,7 @@ typedef enum { OHB_KEY_UP, OHB_KEY_DOWN, OHB_KEY_LEFT, OHB_KEY_RIGHT, OHB_KEY_PA
                OHB_KEY_LEAVE /* Start, or Esc held: out of all of it */ } OhbKey;
 typedef enum { OHB_WITH_KEYS, OHB_WITH_PAD, OHB_WITH_PLAYSTATION, OHB_WITH_SWITCH } OhbWith;   /* what the hints are for */
 
-typedef enum { OHB_MENU_TITLE, OHB_MENU_PAUSE, OHB_MENU_SETTINGS, OHB_MENU_LOST, OHB_MENU_FAILED, OHB_MENU_WON } OhbMenuKind;   /* the ship is lost; the mission has failed, or is won */
+typedef enum { OHB_MENU_TITLE, OHB_MENU_PAUSE, OHB_MENU_SETTINGS, OHB_MENU_LOST, OHB_MENU_FAILED, OHB_MENU_WON, OHB_MENU_EJECTED } OhbMenuKind;   /* the ship is lost; the mission has failed, or is won; he got out, and goes on */
 
 enum { OHB_MENU_ROWS = 96, OHB_MENU_DEEP = 6 };
 typedef struct {
@@ -134,6 +134,7 @@ int   ohb_menu_first(const OhbMenu *m);                  /* it is where it began
 OhbDo ohb_menu_take(OhbMenu *m, int *index, const char **name);
 
 void  ohb_menu_key(OhbMenu *m, OhbKey key, OhbWith with);
+void  ohb_menu_skip(const OhbCanvas *c, OhbWith with, float alpha);   /* over a film: which key goes past it */
 void  ohb_menu_type(OhbMenu *m, const char *text);       /* UTF-8, for a name */
 int   ohb_menu_typing(const OhbMenu *m);                 /* it is a name being typed: letters are letters */
 int   ohb_menu_binding(const OhbMenu *m);                /* the next key or button is for ohb_menu_bind */

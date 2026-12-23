@@ -3,8 +3,8 @@
 `openhellbender` flies through the worlds of Hellbender without `HELLBEND.EXE`: it reads
 your copy's files and does the rest itself, on the graphics card. It is the [fourth phase
 of the plan](roadmap.md#phase-4-standalone-started), and it has reached the first of its milestones and
-the second: all 23 missions are there to fly, to fight in and to win, one after the other, from the original's cockpit, with their sounds and their
-music, but without the films, and nothing can be saved yet. To play the game as it was, take the recompiled one ([usage.md](usage.md)).
+the second: all 23 missions are there to fly, to fight in and to win, one after the other, from the original's cockpit, with their films, their sounds and their
+music, but nothing can be saved yet. To play the game as it was, take the recompiled one ([usage.md](usage.md)).
 
 <table>
 <tr>
@@ -43,6 +43,8 @@ taken](screenshots/README.md#openhellbenders-own-program))
   drops a beacon. What is destroyed leaves weapons, repairs and energy to pick up.
 - **A mission is won, failed or lost**, and a menu says so, with what was done of the list. After a victory one
   flies on into the next mission with the arms that are left; after the other two one can try again.
+- **[The story](films.md)**: all 32 films in their places, before the campaign, between the worlds and at its end, and the two
+  scenes that the game flies by itself, down to the ship as a mission begins and off into space from the jump zone. `Esc` goes past one.
 - **The ship can be lost**: when its hull is gone it falls, or is gone at once, and then the mission is
   over. Four levels of difficulty, in **New game**.
 - **[One hears it](sound.md)**: weapons, explosions, doors and whoever flies past, from where they are; thunder, some time
@@ -56,7 +58,7 @@ taken](screenshots/README.md#openhellbenders-own-program))
 - **[Texture packs](textures.md)**, the recompiled game's: `hd` is on by itself if it is there. The level
   begins with the game's textures, and the pack's take their places as they are read.
 
-**Missing**, in the order it is likely to come: films, saves, multiplayer.
+**Missing**, in the order it is likely to come: saves, multiplayer.
 
 ## Build and run
 
@@ -92,7 +94,7 @@ beside either. The card needs Vulkan. What is set in the menus stays in
 what is held, in milliseconds (the names are `engine/data/controls.c`'s: `faster`, `left`,
 `fire`, `viper`). `--start X,Y,Z,HEADING` begins the flight somewhere else, `--objective 5` as if
 what comes before that one in the list were done, `--difficulty 0` to `3`
-is this flight's, `--display` draws the display too, and `--wav FILE.wav` writes what one would hear. `--view cockpit`, `ship` (the same place without it) or `behind`; `--map 32` opens the map, so many cells wide; `--at X,Y,Z --look
+is this flight's, `--display` draws the display too, and `--wav FILE.wav` writes what one would hear. `--film NAME` is a film instead, and `--scene arrives` or `leaves` one of the [scenes](films.md#the-scenes). `--view cockpit`, `ship` (the same place without it) or `behind`; `--map 32` opens the map, so many cells wide; `--at X,Y,Z --look
 PITCH,BANK,HEADING --tall 0.75` takes the picture from anywhere else. On a machine without a
 screen, `SDL_VIDEODRIVER=offscreen`.
 
@@ -105,9 +107,9 @@ and `src/standalone` flies with the same file.
 
 | | |
 | --- | --- |
-| `engine/data` | the files: `.POD`, `.LVL`, heights, palettes, textures, models, what stands where, objectives |
+| `engine/data` | the files: `.POD`, `.LVL`, heights, palettes, textures, models, what stands where, objectives, sounds, films |
 | `engine/world` | a level as it is flown through: heights, caves, [collisions](#what-stops-the-ship), faces for the card, lamps, animations, weather |
-| `engine/flight` | the ship's flight, and the view from it |
+| `engine/flight` | the ship's flight, the view from it, and the [scenes](films.md#the-scenes) that fly by themselves |
 | `engine/battle` | [what is shot, what becomes of it](#the-battle), [what the things do](#the-things), and [what there is to do](#the-mission) |
 | `engine/sound` | [the mixer, the tunes, E.V.E.'s sentences](sound.md) |
 | `engine/ui` | the menus, the [cockpit](cockpit.md), and the small display |
@@ -115,6 +117,7 @@ and `src/standalone` flies with the same file.
 | `standalone/show.c` | what is in the picture besides the world: the ship, the things, shots, explosions |
 | `standalone/instruments.c` | the cockpit's pictures out of `STARTUP.POD`, and the map's |
 | `standalone/audio.c` | what is heard of a step, and the device |
+| `standalone/films.c` | [the films](films.md), one after the other |
 | `standalone/input.c`, `host.c`, `main.c` | keys, mouse, controller; settings; the window and its loop |
 
 **A picture.** The map is 128 × 128 cells of 8 units and goes round at its edges. Each 16 × 16

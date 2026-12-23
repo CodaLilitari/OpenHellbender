@@ -10,7 +10,7 @@
 #include "../battle/scene.h"
 
 typedef enum { OHB_FROM_SHIP, OHB_FROM_BEHIND, OHB_VIEWS } OhbViewFrom;
-typedef enum { OHB_FLIES_ON, OHB_HAS_WON, OHB_HAS_FAILED, OHB_HAS_LOST } OhbEnd;
+typedef enum { OHB_FLIES_ON, OHB_HAS_WON, OHB_HAS_EJECTED /* his ship is lost in ROID4's last fight, and he goes on without it */, OHB_HAS_FAILED, OHB_HAS_LOST } OhbEnd;
 
 typedef struct {
     OhbWorld *world;

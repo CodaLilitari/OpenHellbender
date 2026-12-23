@@ -105,7 +105,11 @@ pilot's arms, and without them (`0x426E90`; only ROID4's last fight leaves him t
   have stopped has got away. "Your mission failed" stands there for three seconds.
 - **Lost**: his hull is gone, and five seconds have passed.
 
-After the last two the game asks whether to try again.
+After the last two the game asks whether to try again. Before it asks, and between two missions, come the [films](films.md), and
+from the jump zone the ship leaps away.
+
+ROID4's last fight is won either way: with the hull the fight is over at once, he ejects (`eject.smk`), and the campaign goes on with
+the arms of a new pilot and the pieces of the super weapon (`0x4825B3`).
 
 ## What was checked
 

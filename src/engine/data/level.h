@@ -19,12 +19,12 @@ typedef struct {
     OhbName things, objectives, music, fog, light;           /* DATA\*.DEF .NAV, MUSIC\*.MOD, FOG\*.FOG .LTE */
     OhbSun  outside, inside;                             /* above the ground, and in the caves */
     int32_t fog_colour;                                  /* its number in the palette */
-    OhbName film[5];                                     /* before and after the missions here; "null" for none */
+    OhbName film[5];                                     /* 2, 0 and 3 before the mission, 1 and 4 when it is won (0x45B9F0, 0x45BA50); "null" for none */
     int32_t clouds;                                      /* how high they are, in half units */
     OhbName paths, lamps;                                /* .CRS .GLT */
     int32_t unknown;                                     /* 0, and 255 in JURASIC */
     int32_t track;                                       /* of the disc */
-    OhbName briefing_film, lost_film;
+    OhbName briefing_film, lost_film;                    /* after those before it; when the mission has failed */
     int32_t weather;                                     /* 1 snow, 2 rain, 4 lightning */
     int32_t wind[2];                                     /* the clouds' way in a second, 0x1000000 for a whole picture of them */
     int32_t lightning[2];                                /* seconds in 16.16: at least, and up to so much more */

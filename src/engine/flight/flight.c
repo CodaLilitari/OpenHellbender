@@ -49,7 +49,7 @@ OhbEnd ohb_flight_end(const OhbFlight *f) {
     if (b->failed) return f->failed_for > 3 * UNIT ? OHB_HAS_FAILED : OHB_FLIES_ON;
     if (b->won || b->all_done) return OHB_HAS_WON;
     if (b->arms.hull > 0) return OHB_FLIES_ON;
-    return b->goal[b->now].aim == OHB_DESTROY_ONE ? OHB_HAS_FAILED : !b->player.falls && b->player.gone > 5 * UNIT ? OHB_HAS_LOST : OHB_FLIES_ON;
+    return b->goal[b->now].aim == OHB_DESTROY_ONE ? OHB_HAS_EJECTED : !b->player.falls && b->player.gone > 5 * UNIT ? OHB_HAS_LOST : OHB_FLIES_ON;
 }
 void ohb_flight_step(OhbFlight *f, const OhbControls *c, const OhbTriggers *t, int32_t seconds) {
     OhbSolids all = ohb_scene_solids(f->scene);
