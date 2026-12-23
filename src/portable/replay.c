@@ -247,6 +247,11 @@ static void park(uint32_t ms) {
     hle_block_end();
 }
 
+#ifdef OHB_TEST_BOTH                                     /* tools/test_both.c: both runs of a call begin at the same time */
+uint64_t replay_clock(void) { return g_now_us; }
+void replay_clock_back(uint64_t us) { __atomic_store_n(&g_now_us, us, __ATOMIC_RELEASE); }
+#endif
+
 /* ---- the clock moves -------------------------------------------------------- */
 
 static uint64_t picture_hash(void);
