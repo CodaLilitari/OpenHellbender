@@ -138,8 +138,8 @@ int ohb_cockpit_draw(const OhbDisplay *d, const OhbCanvas *c) {
     if (!c->rows) return 0;
     if (d->look) return rows(&f, k_side[d->look - 1], OHB_PICTURE_COCKPIT + d->look, 0, HIGH, 0, c->h, tint);
     if (!rows(&f, k_top, OHB_PICTURE_COCKPIT, 0, 160, 0, 160 * s, tint)) return 0;
-    rows(&f, k_bottom, OHB_PICTURE_COCKPIT, 300, HIGH, c->h - (HIGH - 300) * s, (HIGH - 300) * s, tint);
-    whole(c, OHB_PICTURE_EVE + d->eve, c->w / 2 - 140 * s, c->h - 110 * s, 280 * s, 110 * s, tint);
+    rows(&f, k_bottom, OHB_PICTURE_COCKPIT, 300, HIGH, c->h - (HIGH - 300) * s, (HIGH - 300) * s + 1, tint);   /* past the edge, which not every renderer gets to */
+    whole(c, OHB_PICTURE_EVE + d->eve, c->w / 2 - 140 * s, c->h - 110 * s, 280 * s, 110 * s + 1, tint);
     const Slot slots[] = { { 21, "Hull", k_hull, 6 }, { 50, "Speed", k_throttle, 6 }, { 79, "Turbo", k_turbo, 5 },
                            { 547, "Guns", k_guns, 4 }, { 576, "Energy", k_energy, 5 }, { 605, "Shield", k_shield, 4 } };
     const float value[] = { d->hull, d->throttle, d->turbo, d->weapons, d->energy, d->shield };

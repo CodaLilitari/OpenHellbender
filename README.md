@@ -94,9 +94,9 @@ are in the place of the Windows 95 windows:
 - **Phase 4, [OpenHellbender's own program](docs/standalone.md), has begun:** it reads
   your copy's files and needs no `HELLBEND.EXE`. All 23 missions are there to fly
   and to win, with the original's flight, collisions, weapons,
-  [enemies](docs/things.md), [objectives](docs/objectives.md) and [sound](docs/sound.md), and its own drawing, on Linux
-  and Windows, and one sees [four times as far](docs/standalone.md). Next is its
-  cockpit, and with it [mission 1 is
+  [enemies](docs/things.md), [objectives](docs/objectives.md), [sound](docs/sound.md) and [cockpit](docs/cockpit.md), and its own drawing, on Linux
+  and Windows, and one sees [four times as far](docs/standalone.md). Next are the films and
+  the saves, and with them [the campaign is
   whole](docs/roadmap.md#phase-4-standalone-started).
 - **Upstream:** fixes the faithful recomp needs also go to
   [sp00nznet/hellbender](https://github.com/sp00nznet/hellbender) and
