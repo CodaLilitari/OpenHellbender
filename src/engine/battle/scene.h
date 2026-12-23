@@ -36,7 +36,7 @@ typedef struct {
     int32_t  shown_for;
     int      turbo;                                      /* it burns */
     int      hunted;                                     /* a missile is after him */
-    int32_t  shaken;                                     /* how long the picture shows that he was hit */
+    int32_t  shaken, shield;                             /* how long the picture shows that he was hit, and from outside his shield */
 
     OhbShot    shot[OHB_SHOTS];
     OhbMissile missile[OHB_MISSILES];

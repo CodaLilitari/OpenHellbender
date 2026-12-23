@@ -87,7 +87,7 @@ void ohb_mixer_mix(OhbMixer *m, float *out, int frames) {
     m->ducked = toward(m->ducked, duck, (float)frames * 5.0f / (float)m->rate);
     if (m->tune && m->music > 0) ohb_tune_mix(m->tune, out, frames, m->rate, m->music);
     for (OhbVoice *v = m->voice; v < m->voice + OHB_VOICES; v++)
-        if (v->wave) voice(v, out, frames, m->sounds * 0.5f * (v->of == OHB_SOUND_SPEECH ? 2.0f : m->ducked), slow, m->held && v->of != OHB_SOUND_MENU);
+        if (v->wave) voice(v, out, frames, m->sounds * 0.5f * (v->of == OHB_SOUND_SPEECH || v->of == OHB_SOUND_FILM ? 2.0f : m->ducked), slow, m->held && v->of != OHB_SOUND_MENU);
     for (int i = 0; i < 2 * frames; i++) out[i] = soft(out[i]);
     if (m->swapped) for (int i = 0; i < frames; i++) { const float t = out[2 * i]; out[2 * i] = out[2 * i + 1], out[2 * i + 1] = t; }
 }

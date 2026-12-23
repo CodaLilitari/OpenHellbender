@@ -59,6 +59,9 @@ const OhbShow *ohb_shown(OhbShown *s, const OhbFlight *f, const OhbCamera *camer
     s->pictures++;
     if (s->ship >= 0 && f->view != OHB_FROM_SHIP && (b->arms.hull > 0 || b->player.falls) && !b->hidden) guest(s, s->ship, ohb_flight_ship(f, part), 8.0f);
 
+    if (scene->shield && f->view != OHB_FROM_SHIP && b->arms.hull > 0)   /* 16 pictures a second (0x464FB0) */
+        sprite(s, ohb_flight_ship(f, part).at, 1, -1, 1, 1, OHB_OF_SHIELD + SDL_clamp((0x4000 - scene->shield) / 0x1000, 0, 3));
+
     const int guardians = b->goal[b->now].aim == OHB_GUARDIAN;
     for (int i = 0; i < b->actors.actors; i++) {
         const OhbActor *a = &b->actors.actor[i];

@@ -5,7 +5,7 @@
 #include <string.h>
 
 enum { PAGE_PICTURE, PAGE_SOUND, PAGE_CONTROLS, PAGE_KEYS, PAGES };
-enum { FULL_SCREEN = 1, SYNC, SIGHT, EDGES, TEXTURES, COLOURS, MOUSE, MOUSE_SPEED, MOUSE_INVERT, PAD_INVERT, LEVEL, KEYS_AS_USUAL, SOUNDS, MUSIC, SPEAKS, WORDS, INSTRUMENTS, KEYS = 100 };
+enum { FULL_SCREEN = 1, SYNC, SIGHT, EDGES, TEXTURES, COLOURS, MOUSE, MOUSE_SPEED, MOUSE_INVERT, PAD_INVERT, LEVEL, KEYS_AS_USUAL, SOUNDS, MUSIC, SPEAKS, WORDS, INSTRUMENTS, FILMS, KEYS = 100 };
 
 static const struct { float times; const char *name; } k_sight[] = {
     { 1.0f, "As in 1996" }, { 2.0f, "Twice as far" }, { 4.0f, "Four times as far" }, { 7.0f, "All the way" }
@@ -70,7 +70,8 @@ static int setting(void *ctx, int which, int i, OhbSetting *s) {
             choice(s, INSTRUMENTS, "Instruments", "What is about the view from the ship. In flight a key does the same.", h->instruments, OHB_INSTRUMENT_WAYS, n[h->instruments]);
             return 1;
         }
-        case 6: choice(s, SYNC, "Wait for the screen", "Pictures only when the screen is ready for one, so that none is torn.", h->sync, 2, k_yes[h->sync]); return 1;
+        case 6: choice(s, FILMS, "Films", "Before the campaign, on the way from world to world, and when you are lost.", h->films, 2, k_yes[h->films]); return 1;
+        case 7: choice(s, SYNC, "Wait for the screen", "Pictures only when the screen is ready for one, so that none is torn.", h->sync, 2, k_yes[h->sync]); return 1;
         default: return 0;
     }
     if (which == PAGE_SOUND) switch (i) {
@@ -126,6 +127,7 @@ static void set(void *ctx, int id, int v) {
         break;
     case COLOURS: h->set.artists_colours = h->draw.artists_colours = v != 0; break;
     case INSTRUMENTS: h->instruments = SDL_clamp(v, 0, OHB_INSTRUMENT_WAYS - 1); return;
+    case FILMS: h->films = v != 0; return;
     case SOUNDS: h->sounds = SDL_clamp(v, 0, 10), h->heard = 2; return;
     case MUSIC: h->music = SDL_clamp(v, 0, 10), h->heard = 1; return;
     case SPEAKS: h->speaks = v != 0, h->heard = 1; return;
@@ -224,7 +226,7 @@ static int kept(OhbHost *h, Kept out[KEPT]) {
     out[n++] = (Kept){ "level", &h->input->level }, out[n++] = (Kept){ "difficulty", &h->difficulty };
     out[n++] = (Kept){ "sounds", &h->sounds }, out[n++] = (Kept){ "music", &h->music }, out[n++] = (Kept){ "eve_speaks", &h->speaks }, out[n++] = (Kept){ "eve_words", &h->words };
     out[n++] = (Kept){ "view", &h->view }, out[n++] = (Kept){ "instruments", &h->instruments }, out[n++] = (Kept){ "crosshair", &h->crosshair };
-    out[n++] = (Kept){ "map", &h->map };
+    out[n++] = (Kept){ "map", &h->map }, out[n++] = (Kept){ "films", &h->films };
     return n;
 }
 static void read_settings(OhbHost *h) {
@@ -247,7 +249,7 @@ static void read_settings(OhbHost *h) {
     h->draw.sight = (float)h->set.sight / 100.0f, h->draw.antialias = h->set.antialias, h->draw.artists_colours = h->set.artists_colours;
     h->difficulty = SDL_clamp(h->difficulty, 0, 3);
     h->sounds = SDL_clamp(h->sounds, 0, 10), h->music = SDL_clamp(h->music, 0, 10), h->speaks = h->speaks != 0, h->words = h->words != 0;
-    h->view = SDL_clamp(h->view, 0, OHB_VIEWS - 1), h->instruments = SDL_clamp(h->instruments, 0, OHB_INSTRUMENT_WAYS - 1), h->crosshair = h->crosshair != 0, h->map = h->map != 0;
+    h->view = SDL_clamp(h->view, 0, OHB_VIEWS - 1), h->instruments = SDL_clamp(h->instruments, 0, OHB_INSTRUMENT_WAYS - 1), h->crosshair = h->crosshair != 0, h->map = h->map != 0, h->films = h->films != 0;
     h->input->mouse = SDL_clamp(h->input->mouse, 0, OHB_MOUSE_WAYS - 1), h->input->mouse_speed = SDL_clamp(h->input->mouse_speed, 25, 300);
     h->input->mouse_invert = h->input->mouse_invert != 0, h->input->pad_invert = h->input->pad_invert != 0, h->input->level = h->input->level != 0;
 }
@@ -267,7 +269,7 @@ void ohb_host_begin(OhbHost *h, OhbMenuHost *m, OhbInput *input, const OhbPod *g
     h->input = input, h->mission = -1;
     ohb_campaign_load(&h->campaign, game);
     h->sync = 1, h->difficulty = 1, h->set.sight = 400, h->set.antialias = 4;
-    h->sounds = 10, h->music = 6, h->speaks = h->words = h->crosshair = 1;
+    h->sounds = 10, h->music = 6, h->speaks = h->words = h->crosshair = h->films = 1;
     SDL_strlcpy(h->set.textures, "auto", sizeof h->set.textures);
     read_settings(h);
     find_packs(h, folder);

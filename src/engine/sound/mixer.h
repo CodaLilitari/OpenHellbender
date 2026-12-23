@@ -13,8 +13,8 @@
 #include "../data/wave.h"
 #include "../math/angle.h"
 
-/* Beside the kinds of an OhbSoundOf: what E.V.E. says, twice as loud as it is in her files, while all others are half as loud; a warning that goes round; and what the menus sound like. */
-enum { OHB_VOICES = 32, OHB_SOUND_SPEECH = 32, OHB_SOUND_WARNING, OHB_SOUND_MENU };
+/* Beside the kinds of an OhbSoundOf: what E.V.E. says, twice as loud as it is in her files, while all others are half as loud; a warning that goes round; what the menus sound like; and a film's, as loud as it is. */
+enum { OHB_VOICES = 32, OHB_SOUND_SPEECH = 32, OHB_SOUND_WARNING, OHB_SOUND_MENU, OHB_SOUND_FILM };
 typedef struct {
     const OhbWave *wave;                                 /* somebody else's, or NULL: nothing is heard here */
     double   at, step;                                   /* where in it, and how far with each of ours */

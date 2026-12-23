@@ -25,6 +25,8 @@ All notable changes to this project are documented here. The format follows
   next one or tries again.
 - **[The cockpit](docs/cockpit.md)** in our own program: the original's, as wide as the window is, with E.V.E. at the stick, its gauges, its horizon and
   the arrow to the objective; one can look to the sides and back. And a map of each world and its caves (`M`).
+- **[The films](docs/films.md)** in our own program: all 32 in their places, read with our own code, and the two scenes that the game flies by
+  itself, as a mission begins and as the ship leaps away from the jump zone. `Esc` goes past one; **Settings > Picture > Films** leaves them out.
 - **[Sound](docs/sound.md)** in our own program: weapons, explosions, doors and thunder from where they are, each
   world's tune and each guardian's, the warning of a missile, and E.V.E., whom one can read too. **Settings > Sound** sets how loud.
 - **Texture packs** in our own program, the same as in the recompiled game: `hd` by

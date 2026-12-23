@@ -292,6 +292,10 @@ static void won(void) {
     key(OHB_KEY_LAST, 1);
     key(OHB_KEY_CHOOSE, 1);
     assert(take(NULL, NULL) == OHB_DO_LEAVE);
+    open(OHB_MENU_EJECTED);                              /* the same, but for the words */
+    assert(on("Next mission"));
+    key(OHB_KEY_CHOOSE, 1);
+    assert(take(NULL, NULL) == OHB_DO_NEXT);
     g_made_now = 22;                                     /* the last one: there is nothing to go on to */
     open(OHB_MENU_WON);
     for (int i = 0; i < m.rows; i++) assert(strcmp(m.row[i].label, "Next mission"));

@@ -1,10 +1,11 @@
 /*
  * test_battle.c - a flight that shoots (src/engine/battle, src/engine/flight) in a
  * world made up here: what a weapon does to a thing, a missile that goes after
- * one, mines, the energy, the turbo, the cloak, and a ship that is lost.
+ * one, mines, the energy, the turbo, the cloak, a ship that is lost, and the
+ * scenes that the game flies by itself.
  * No game files; ctest runs it (HELLBENDER_GEOMETRY_ONLY).
  */
-#include "flight.h"
+#include "cinema.h"
 #include "map.h"
 
 #include <stdio.h>
@@ -168,6 +169,9 @@ static void lost(void) {
     b->all_done = 0, b->goal[0].aim = OHB_CHECKPOINT;       /* there is something left to do */
     while (ohb_flight_end(&g_f) == OHB_FLIES_ON && steps < 2000) fly(1, (OhbTriggers){ .fire = 1 }), steps++;
     CHECK(steps > 290 && steps < 2000 && ohb_flight_end(&g_f) == OHB_HAS_LOST);
+    b->goal[0].aim = OHB_DESTROY_ONE;                    /* the last fight at the asteroids: he goes on without the ship */
+    CHECK(ohb_flight_end(&g_f) == OHB_HAS_EJECTED);
+    b->goal[0].aim = OHB_CHECKPOINT;
     ohb_flight_again(&g_f);
     CHECK(ohb_flight_end(&g_f) == OHB_FLIES_ON && b->arms.hull == UNIT && about(g_f.ship.at[1], 26 * UNIT, UNIT) && about(g_f.ship.at[2], 0, UNIT));
     fly(60, (OhbTriggers){ .fire = 1 });
@@ -194,9 +198,35 @@ static void from_above(void) {
     t->cave[5][7] = was;
 }
 
+/* The eye comes down on a ship that waits, then goes round one that leaves for the stars. */
+static void by_itself(void) {
+    static OhbCinema c;
+    const OhbBattle *b = &g_s.battle;
+    int steps = 0, off = 0, bangs = 0, shields = 0;
+    begin();
+    CHECK(ohb_cinema_begin(&c, &g_f, OHB_ARRIVES) && about(ohb_cinema_eye(&c, 1).at[1], 110 * UNIT, 256) && ohb_cinema_eye(&c, 1).ahead[1] < -0.999f);
+    while (ohb_cinema_step(&c, &g_f, STEP)) steps++;
+    CHECK(about(steps, 82 * 60 / 16, 2) && about(ohb_cinema_eye(&c, 1).at[1], 28 * UNIT, UNIT / 2) && about(g_f.ship.at[1], 26 * UNIT, 256));
+    begin();
+    const int32_t shield = b->arms.shield;
+    CHECK(ohb_cinema_begin(&c, &g_f, OHB_LEAVES));
+    for (steps = 0; ohb_cinema_step(&c, &g_f, STEP); steps++) {
+        const OhbFrame eye = ohb_cinema_eye(&c, 1);
+        double far = 0;
+        for (int i = 0; i < 3; i++) { const double way = (eye.at[i] - g_f.ship.at[i]) / 65536.0; far += way * way; }
+        if (steps < 475) off += far < 3.9 || far > 4.1;  /* two units away, till he leaves the eye behind */
+        for (int i = 0; i < g_s.noises; i++) bangs += !strcmp(g_s.noise[i].name, "blast4.wav");
+        shields += g_s.shield != 0;
+    }
+    CHECK(about(steps, 11 * 60, 3) && !off && bangs == 1 && about(shields, 15, 2) && b->hidden);
+    CHECK(g_f.ship.at[1] > 150 * UNIT && b->arms.hull == UNIT && about(b->arms.shield, shield, 0x1000));
+    begin(), g_f.ship.at[1] = -50 * UNIT;
+    CHECK(!ohb_cinema_begin(&c, &g_f, OHB_ARRIVES) && !ohb_cinema_begin(&c, &g_f, OHB_LEAVES));   /* not in a cave */
+}
+
 int main(void) {
     make();
-    beginning(), rockets(), lasers(), missiles(), chosen(), lost(), from_above();
+    beginning(), rockets(), lasers(), missiles(), chosen(), lost(), from_above(), by_itself();
     ohb_scene_end(&g_s), free(g_w.shape->model.point), free(g_w.shape);
     puts(g_failed ? "battle: FAILED" : "battle: ok");
     return g_failed;

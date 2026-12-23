@@ -15,6 +15,7 @@ struct OhbAudio {
     Uint32   written;
     OhbMixer mixer;
     OhbTune  tune;
+    OhbWave  film;
     char     playing[40], level[40];                     /* the tune now, and the level's own */
     Kept     kept[WAVES];
     int      keeps;
@@ -92,6 +93,8 @@ static void write_step(OhbAudio *a) {                    /* a 60th of a second *
     a->written += (Uint32)SDL_WriteIO(a->file, s, sizeof s);
 }
 
+void ohb_audio_write(OhbAudio *a) { if (a && a->file) write_step(a); }
+
 OhbAudio *ohb_audio_open(const OhbPod *game, const OhbPod *startup, const char *folder, const char *file) {
     OhbAudio *a = (OhbAudio *)SDL_calloc(1, sizeof *a);
     if (!a) return NULL;
@@ -111,7 +114,7 @@ void ohb_audio_close(OhbAudio *a) {
     if (!a) return;
     if (a->stream) SDL_DestroyAudioStream(a->stream);
     if (a->file) header(a), SDL_CloseIO(a->file);
-    ohb_tune_free(&a->tune);
+    ohb_tune_free(&a->tune), ohb_wave_free(&a->film);
     for (int i = 0; i < a->keeps; i++) ohb_wave_free(&a->kept[i].wave);
     SDL_free(a);
 }
@@ -144,7 +147,18 @@ void ohb_audio_level(OhbAudio *a, const OhbWorld *w) {
     SDL_strlcpy(a->level, w->file.music, sizeof a->level);
     a->playing[0] = 0, tune(a, a->level);
 }
-void ohb_audio_over(OhbAudio *a) { if (a) quiet(a); }
+void ohb_audio_film(OhbAudio *a, int16_t *sample, int samples, int rate) {
+    if (!a) { free(sample); return; }
+    OhbWave was = a->film;
+    quiet(a), tune(a, "");
+    lock(a);
+    for (OhbVoice *v = a->mixer.voice; v < a->mixer.voice + OHB_VOICES; v++) if (v->wave == &a->film) v->wave = NULL;
+    a->film = (OhbWave){ sample, samples, rate };
+    ohb_mixer_play(&a->mixer, &a->film, OHB_SOUND_FILM, NULL);
+    unlock(a);
+    ohb_wave_free(&was);
+}
+void ohb_audio_film_over(OhbAudio *a) { if (a) lock(a), ohb_mixer_stop(&a->mixer, OHB_SOUND_FILM), unlock(a); }
 void ohb_audio_play(OhbAudio *a, const char *name, int menu) {
     if (!a) return;
     const OhbWave *w = wave(a, name);

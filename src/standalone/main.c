@@ -17,15 +17,19 @@
  *   --view cockpit|ship|behind   seen from there; the ship is the same place without the cockpit
  *   --map 32             the map too, so many cells of it
  *   --wav FILE.wav       what one hears of it
+ *   --film morbos1       this one, and no flight
+ *   --scene arrives|leaves   how the game flies there or away by itself, and --run so much of it
  *   --sight 4 --antialias 4 --textures hd    for this run, not the settings'; a pack's name or
  *                                            folder, or smooth for the game's own
  */
 #include "audio.h"
+#include "cinema.h"
 #include "cockpit.h"
 #include "display.h"
 #include "instruments.h"
 #include "draw.h"
 #include "emblem.h"
+#include "films.h"
 #include "flight.h"
 #include "host.h"
 #include "show.h"
@@ -37,10 +41,11 @@
 
 enum { STEPS = 60, HOLDS = 32 };                         /* the flight's steps in a second */
 static const int32_t STEP = 0x10000 / STEPS;
+enum { THEN_FLY = -1 };
 
 typedef struct {
-    const char *game, *level, *shot, *textures, *wav;
-    int    w, h, elsewhere, antialias, view, instruments, difficulty, display, placed, objective, map;
+    const char *game, *level, *shot, *textures, *wav, *film;
+    int    w, h, elsewhere, antialias, view, instruments, difficulty, display, placed, objective, map, scene;
     float  sight, tall, run, at[3], look[3], start[4];
     struct { int control; float from, to; } hold[HOLDS];
     int    holds;
@@ -56,12 +61,18 @@ typedef struct {
     SDL_Texture   *seen;                                 /* the last picture, as the renderer knows it */
     OhbDraw       *draw;
     OhbAudio      *audio;                                /* or NULL: there is no sound */
+    OhbFilms      films;
+    int           then;                                  /* what comes after them: a flight, or an OhbMenuKind */
+    int           away;                                  /* somebody else has the keyboard */
+    int           unseen;                                /* the mouse's pointer: it is for the menus */
+    double        skips;                                 /* the key that goes past a film is shown for so many seconds more */
     OhbHost       host;
     OhbMenuHost   answers;
     OhbMenu       menu;
     OhbInput      input;
     OhbWorld      world;
     OhbFlight     flight;
+    OhbCinema     cinema;                                /* the game flies by itself, while there is one */
     OhbScene      scene;                                 /* its battle */
     OhbShown      shown;                                 /* and what is seen of it */
     int           flying, quit;                          /* a world is there */
@@ -130,6 +141,8 @@ static int options(Args *a, int argc, char **argv) {
         else if (IS("--level")) a->level = s;
         else if (IS("--shot")) a->shot = s;
         else if (IS("--wav")) a->wav = s;
+        else if (IS("--film")) a->film = s;
+        else if (IS("--scene")) a->scene = !strcmp(s, "leaves") ? OHB_LEAVES : OHB_ARRIVES;
         else if (IS("--size")) ok = SDL_sscanf(s, "%dx%d", &a->w, &a->h) == 2 && a->w >= 64 && a->h >= 64 && a->w <= 16384 && a->h <= 16384;
         else if (IS("--sight")) a->sight = (float)SDL_atof(s);
         else if (IS("--antialias")) a->antialias = SDL_atoi(s);
@@ -153,7 +166,7 @@ static int options(Args *a, int argc, char **argv) {
 /* ---- a flight */
 static void land(App *a) {
     if (a->flying) ohb_scene_end(&a->scene), ohb_world_free(&a->world);
-    a->flying = 0, a->host.mission = -1, a->host.battle = NULL;
+    a->flying = 0, a->host.mission = -1, a->host.battle = NULL, a->cinema.kind = OHB_NO_CINEMA;
 }
 static int take_off(App *a, const char *level, const OhbArms *arms) {   /* arms: his from the mission before, or NULL */
     const char *missing = "";
@@ -184,18 +197,18 @@ static int take_off(App *a, const char *level, const OhbArms *arms) {   /* arms:
     ohb_shown_begin(&a->shown, &a->world);
     for (int i = 0; i < OHB_LEVELS; i++) if (!SDL_strcasecmp(a->host.campaign.level[i].level, level)) a->host.mission = i;
     if (!a->painted) ohb_instruments(&a->startup, &a->world.palette), a->painted = 1;
-    if (ohb_draw_level(a->draw, &a->world)) { ohb_audio_level(a->audio, &a->world); return 1; }
+    if (ohb_draw_level(a->draw, &a->world)) return 1;
     SDL_Log("%s: %s", level, SDL_GetError());
     land(a);
     return 0;
 }
 /* He sits in the cockpit, and it is there. */
 static int in_cockpit(const App *a) {
-    return a->painted && a->flight.view == OHB_FROM_SHIP && a->host.instruments == OHB_COCKPIT && !a->args.elsewhere && a->scene.battle.arms.hull > 0;
+    return a->painted && !a->cinema.kind && a->flight.view == OHB_FROM_SHIP && a->host.instruments == OHB_COCKPIT && !a->args.elsewhere && a->scene.battle.arms.hull > 0;
 }
 static OhbCamera camera(const App *a, float part) {
-    OhbCamera c = { ohb_flight_eye(&a->flight, part), a->args.tall, { 0 }, in_cockpit(a) ? OHB_COCKPIT_RISE : 0 };
-    for (int i = 0; i < 3; i++) c.velocity[i] = a->args.elsewhere ? 0 : (float)a->flight.ship.velocity[i] / 65536.0f;
+    OhbCamera c = { a->cinema.kind ? ohb_cinema_eye(&a->cinema, part) : ohb_flight_eye(&a->flight, part), a->args.tall, { 0 }, in_cockpit(a) ? OHB_COCKPIT_RISE : 0 };
+    for (int i = 0; i < 3; i++) c.velocity[i] = a->args.elsewhere || a->cinema.kind ? 0 : (float)a->flight.ship.velocity[i] / 65536.0f;
     if (a->args.elsewhere) {
         const float turn = 65536.0f / 360.0f, *l = a->args.look;
         int32_t at[3];
@@ -314,15 +327,37 @@ static void say_where(const OhbFlight *f, int steps) {
             s->at[0] / 65536.0, s->at[1] / 65536.0, s->at[2] / 65536.0, s->angle[0] * 360.0 / 65536, s->angle[1] * 360.0 / 65536,
             s->angle[2] * 360.0 / 65536, s->speed[2] / 65536.0);
 }
+/* One of its pictures, as the film has it but for its size, and what is heard of it till then, or of all of it. */
+static int film_alone(App *a) {
+    const Args *g = &a->args;
+    SDL_Surface *s = SDL_CreateSurface(g->w, g->h, SDL_PIXELFORMAT_XRGB8888);
+    SDL_Renderer *r = s ? SDL_CreateSoftwareRenderer(s) : NULL;
+    int n = 0;
+    while (r && ohb_films_step(&a->films, n ? 1.0 / STEPS : 0) && (g->run <= 0.0f || n < g->run * STEPS)) ohb_audio_write(a->audio), n++;
+    SDL_Log("%s: %.2f seconds", g->film, (double)n / STEPS);
+    if (r && g->shot) SDL_RenderClear(r), ohb_films_draw(&a->films, r, g->w, g->h), SDL_RenderPresent(r);
+    const int ok = r && (!g->shot || SDL_SavePNG(s, g->shot));
+    ohb_films_end(&a->films), SDL_DestroyRenderer(r), SDL_DestroySurface(s);
+    return !ok;
+}
 static int without_window(App *a) {
     const Args *g = &a->args;
     static const uint8_t turns[OHB_TURN_KEYS] = { OHB_LEFT, OHB_RIGHT, OHB_NOSE_DOWN, OHB_NOSE_UP, OHB_ROLL_LEFT, OHB_ROLL_RIGHT };
+    if (g->film) return film_alone(a);
     if (!take_off(a, g->level ? g->level : a->host.campaign.level[0].level, NULL)) return 1;
+    ohb_audio_level(a->audio, &a->world);
     OhbControls c = { { 0 }, 0, 0, 0, 0, 0, a->input.level, 1 };
     uint64_t was = 0;
     const char *said = NULL;
     int n = 0;
-    for (; (float)n < g->run * STEPS; n++) {
+    if (g->scene) {
+        int on = ohb_cinema_begin(&a->cinema, &a->flight, (OhbCinemaKind)g->scene);
+        for (; on && (float)n < g->run * STEPS; n++) {
+            on = ohb_cinema_step(&a->cinema, &a->flight, STEP);
+            if (g->scene == OHB_LEAVES) ohb_audio_step(a->audio, &a->flight); else ohb_audio_write(a->audio);
+        }
+        SDL_Log("scene: %s after %.2f seconds", on ? "still on" : "over", (double)n / STEPS);
+    } else for (; (float)n < g->run * STEPS; n++) {
         uint64_t held = 0;
         for (int i = 0; i < g->holds; i++) if ((float)n / STEPS >= g->hold[i].from && (float)n / STEPS < g->hold[i].to) held |= (uint64_t)1 << g->hold[i].control;
         for (int i = 0; i < OHB_TURN_KEYS; i++) c.held[i] = ohb_key_way(c.held[i], (int)(held >> turns[i] & 1), STEP);
@@ -332,7 +367,7 @@ static int without_window(App *a) {
         const OhbEnd end = step(a, &c, &t);
         if (ohb_audio_words(a->audio) != said && (said = ohb_audio_words(a->audio))) SDL_Log("step %d: E.V.E.: %s", n, said);
         if (end == OHB_FLIES_ON) continue;
-        SDL_Log("step %d: %s", n, end == OHB_HAS_WON ? "won" : end == OHB_HAS_FAILED ? "failed" : "lost");
+        SDL_Log("step %d: %s", n, end == OHB_HAS_WON ? "won" : end == OHB_HAS_EJECTED ? "ejected" : end == OHB_HAS_FAILED ? "failed" : "lost");
         break;
     }
     if (n) say_where(&a->flight, n);
@@ -355,18 +390,67 @@ static int without_window(App *a) {
 }
 
 /* ---- the menus */
-static void open_menu(App *a, OhbMenuKind kind) {        /* once it is over, and in the title, only a tune is heard */
+static int films(const App *a) { return a->films.film || a->films.nexts; }
+static int looks_on(const App *a) { return films(a) || a->cinema.kind; }   /* he has nothing to do but to see it */
+static void open_menu(App *a, OhbMenuKind kind) {        /* once a mission is over the title's tune is heard, as in 1996 */
+    const int waits = kind == OHB_MENU_PAUSE || kind == OHB_MENU_SETTINGS;
     ohb_menu_open(&a->menu, &a->answers, kind);
-    ohb_audio_pause(a->audio, kind == OHB_MENU_PAUSE || kind == OHB_MENU_SETTINGS);
-    if (kind == OHB_MENU_TITLE) ohb_audio_title(a->audio); else if (kind != OHB_MENU_PAUSE && kind != OHB_MENU_SETTINGS) ohb_audio_over(a->audio);
+    ohb_audio_pause(a->audio, waits);
+    if (!waits) ohb_audio_title(a->audio);
     a->opened = SDL_GetTicksNS();
     ohb_input_fly(&a->input, 0);
 }
-static void fly_on(App *a) {
+static void fly_on(App *a) {                             /* or the film goes on */
     ohb_menu_close(&a->menu);
     ohb_audio_pause(a->audio, 0);
-    ohb_input_fly(&a->input, 1);
+    ohb_input_fly(&a->input, !looks_on(a));
     a->last = 0;
+}
+/* The last film is over, or there was none. */
+static void after_films(App *a) {
+    if (a->then != THEN_FLY) { open_menu(a, (OhbMenuKind)a->then); return; }
+    ohb_audio_level(a->audio, &a->world);
+    if (a->host.films) ohb_cinema_begin(&a->cinema, &a->flight, OHB_ARRIVES);
+    fly_on(a);
+}
+static void film(App *a, const char *name) { if (a->host.films) ohb_films_add(&a->films, name); }
+/* The films before a mission (0x4834C0, 0x4813E0): the campaign's beginning, the way to this world, and what is to be done there. */
+static void set_out(App *a, int begins) {
+    static const char *const opening[] = { "mslogo.smk", "tri.smk", "hell.smk", "intro.smk" };
+    const OhbLevelFile *l = &a->world.file;
+    for (size_t i = 0; begins && i < SDL_arraysize(opening); i++) film(a, opening[i]);
+    film(a, l->film[2]), film(a, l->film[0]), film(a, l->film[3]), film(a, l->briefing_film);
+    a->then = THEN_FLY;
+    if (films(a)) fly_on(a); else after_films(a);
+}
+/* And those after one (0x482468, 0x4824DC, 0x45BAD0, 0x49A490). */
+static void come_back(App *a, OhbEnd end) {
+    static const char *const ours[] = { "eyrdie.smk", "iowahdie.smk", "kreshdie.smk" };   /* where one sees what became of the others, and not of him */
+    const OhbLevelFile *l = &a->world.file;
+    if (end == OHB_HAS_WON) {
+        film(a, l->film[1]), film(a, l->film[4]);
+        if (a->host.mission == OHB_LEVELS - 1) film(a, "ending.smk"), film(a, "credits.smk");
+    } else {
+        int him = end == OHB_HAS_LOST;
+        if (!him) film(a, l->lost_film);
+        for (size_t i = 0; !him && i < SDL_arraysize(ours); i++) him = !SDL_strcasecmp(l->lost_film, ours[i]);
+        if (him) film(a, "youdie.smk");
+    }
+    a->then = end == OHB_HAS_WON ? OHB_MENU_WON : end == OHB_HAS_EJECTED ? OHB_MENU_EJECTED : end == OHB_HAS_FAILED ? OHB_MENU_FAILED : OHB_MENU_LOST;
+    if (!films(a)) after_films(a);
+}
+/* A scene is over, or he has seen enough of it. */
+static void after_scene(App *a, OhbCinemaKind was) {
+    a->cinema.kind = OHB_NO_CINEMA, a->late = 0;
+    if (was == OHB_LEAVES) { come_back(a, OHB_HAS_WON); return; }
+    a->flight.view = (OhbViewFrom)a->host.view;
+    fly_on(a);
+}
+/* The flight is over; from a jump zone he leaves for space first. */
+static void flight_over(App *a, OhbEnd end) {
+    ohb_input_fly(&a->input, 0);
+    a->late = 0;
+    if (end != OHB_HAS_WON || !a->scene.battle.won || !a->host.films || !ohb_cinema_begin(&a->cinema, &a->flight, OHB_LEAVES)) come_back(a, end);
 }
 static void do_as_chosen(App *a) {
     int index = -1;
@@ -374,7 +458,7 @@ static void do_as_chosen(App *a) {
     switch (what) {
     case OHB_DO_RESUME: fly_on(a); break;
     case OHB_DO_NEW:
-        if (index >= 0 && index < OHB_LEVELS && take_off(a, a->host.campaign.level[index].level, NULL)) fly_on(a);
+        if (index >= 0 && index < OHB_LEVELS && take_off(a, a->host.campaign.level[index].level, NULL)) set_out(a, !index);
         else open_menu(a, OHB_MENU_TITLE);
         break;
     case OHB_DO_RETRY: case OHB_DO_NEXT: {               /* again with what a new pilot has, as in 1996; and on with what is left */
@@ -382,8 +466,8 @@ static void do_as_chosen(App *a) {
         const OhbBattle *b = &a->scene.battle;
         const int32_t parts = b->goal[b->now].aim == OHB_DESTROY_ONE ? b->arms.parts : 0;   /* the super weapon's stay then (0x426F60) */
         if (a->host.mission >= 0 && next < OHB_LEVELS && take_off(a, a->host.campaign.level[next].level, what == OHB_DO_NEXT ? &b->arms : NULL)) {
-            if (what == OHB_DO_RETRY) a->scene.battle.arms.parts = parts;
-            fly_on(a);
+            if (what == OHB_DO_NEXT) set_out(a, 0);
+            else a->scene.battle.arms.parts = parts, a->then = THEN_FLY, after_films(a);   /* he has seen them */
         }
         else land(a), open_menu(a, OHB_MENU_TITLE);
         break;
@@ -464,23 +548,37 @@ static void menu_pad(App *a) {
 }
 
 /* ---- the window */
+static void skip(App *a) {
+    a->skips = 0;
+    if (!films(a)) { after_scene(a, a->cinema.kind); return; }
+    ohb_films_skip(&a->films);
+    if (!films(a)) after_films(a);                       /* it was the last */
+}
+static void looking_event(App *a, const SDL_Event *e) {
+    const int key = e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat ? (int)e->key.scancode : 0, button = e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ? e->gbutton.button : -1;
+    if (key == SDL_SCANCODE_ESCAPE || key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER || key == SDL_SCANCODE_SPACE || e->type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+        button == SDL_GAMEPAD_BUTTON_SOUTH || button == SDL_GAMEPAD_BUTTON_EAST || button == SDL_GAMEPAD_BUTTON_START) skip(a);
+    else if (key == SDL_SCANCODE_F10) open_menu(a, OHB_MENU_SETTINGS);
+    else if (key || button >= 0 || (e->type == SDL_EVENT_MOUSE_MOTION && SDL_fabsf(e->motion.xrel) + SDL_fabsf(e->motion.yrel) > 2)) a->skips = 2.5;
+}
 static void full_screen(App *a) { SDL_SetWindowFullscreen(a->window, a->host.full_screen); }
 static void event(App *a, const SDL_Event *e) {
     const int menu = ohb_menu_is_open(&a->menu);
     ohb_input_event(&a->input, e);
     if (e->type == SDL_EVENT_QUIT) {
-        if (!a->flying) a->quit = 1;
+        if (!a->flying || looks_on(a)) a->quit = 1;
         else { if (!menu) open_menu(a, OHB_MENU_PAUSE); ohb_menu_go(&a->menu, OHB_DO_QUIT); }
         return;
     }
-    if (e->type == SDL_EVENT_WINDOW_FOCUS_LOST || e->type == SDL_EVENT_WINDOW_FOCUS_GAINED) ohb_audio_away(a->audio, e->type == SDL_EVENT_WINDOW_FOCUS_LOST);
-    if (e->type == SDL_EVENT_WINDOW_FOCUS_LOST && !menu) { open_menu(a, OHB_MENU_PAUSE); return; }   /* the ship does not fly on alone */
+    if (e->type == SDL_EVENT_WINDOW_FOCUS_LOST || e->type == SDL_EVENT_WINDOW_FOCUS_GAINED) ohb_audio_away(a->audio, a->away = e->type == SDL_EVENT_WINDOW_FOCUS_LOST);
+    if (e->type == SDL_EVENT_WINDOW_FOCUS_LOST && !menu && !looks_on(a)) { open_menu(a, OHB_MENU_PAUSE); return; }   /* the ship does not fly on alone */
     if (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat &&
         (e->key.scancode == SDL_SCANCODE_F11 || (e->key.scancode == SDL_SCANCODE_RETURN && (e->key.mod & SDL_KMOD_ALT)))) {
         a->host.full_screen = !a->host.full_screen, full_screen(a);
         return;
     }
     if (menu) { menu_event(a, e); return; }
+    if (looks_on(a)) { looking_event(a, e); return; }
     if ((e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat && (e->key.scancode == SDL_SCANCODE_ESCAPE || e->key.scancode == SDL_SCANCODE_PAUSE)) ||
         (e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e->gbutton.button == SDL_GAMEPAD_BUTTON_START)) open_menu(a, OHB_MENU_PAUSE);
     if (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat && e->key.scancode == SDL_SCANCODE_F10) open_menu(a, OHB_MENU_SETTINGS);
@@ -535,8 +633,9 @@ static void show(App *a, float part) {
     SDL_Texture *t = NULL;
     SDL_GetRenderOutputSize(a->renderer, &w, &h);
     if (w < 1 || h < 1) { SDL_Delay(20); return; }       /* the window is put away */
-    if (a->flying) {
-        const OhbFrame ear = ohb_flight_eye(&a->flight, part);
+    const int film = films(a), looks = looks_on(a), menu = ohb_menu_is_open(&a->menu);
+    if (a->flying && !film) {
+        const OhbFrame ear = a->cinema.kind ? ohb_cinema_eye(&a->cinema, part) : ohb_flight_eye(&a->flight, part);
         SDL_GPUTexture *p = picture(a, part, w, h);
         ohb_audio_hear(a->audio, &ear);
         t = p ? for_renderer(a, p, w, h) : NULL;
@@ -545,10 +644,11 @@ static void show(App *a, float part) {
     SDL_RenderClear(a->renderer);
     const SDL_FRect all = { 0, 0, (float)w, (float)h };
     if (t) SDL_RenderTexture(a->renderer, t, NULL, &all);
-    const int menu = ohb_menu_is_open(&a->menu);
-    if (menu || t) {
+    if (film) ohb_films_draw(&a->films, a->renderer, w, h);
+    if (menu || t || (film && a->skips > 0)) {
         const OhbCanvas *c = ui_sdl_begin(a->renderer, w, h);
-        if (c && !menu) {
+        if (c && looks && !menu && a->skips > 0) ohb_menu_skip(c, a->menu.with, (float)SDL_min(a->skips * 2, 1.0));
+        if (c && !looks && !menu) {
             const OhbDisplay d = display(a, part, (float)w, (float)h);
             if (a->host.instruments != OHB_NO_INSTRUMENTS) ohb_display_draw(&d, c);
             if (a->scene.battle.arms.hull > 0 && a->host.crosshair && !a->flight.look) crosshair(c, &a->input, SDL_GetWindowPixelDensity(a->window), in_cockpit(a) ? OHB_COCKPIT_RISE : 0);
@@ -556,6 +656,7 @@ static void show(App *a, float part) {
         if (c && menu) {
             const float amount = (float)((double)(SDL_GetTicksNS() - a->opened) / 1.4e8);
             if (t) ui_sdl_backdrop(t, &all, SDL_min(amount, 1.0f));
+            else if (film) ohb_rect(c, 0, 0, c->w, c->h, ohb_fade(0xFF000000u, 0.55f * SDL_min(amount, 1.0f)));
             ohb_menu_draw(&a->menu, c, (double)SDL_GetTicksNS() / 1e9);
         }
         if (c) ui_sdl_end();
@@ -584,12 +685,17 @@ static int with_window(App *a) {
     settings_changed(a);
     SDL_ShowWindow(a->window);
     emblem(&a->startup);
-    if (a->args.level && take_off(a, a->args.level, NULL)) ohb_input_fly(&a->input, 1);
-    else open_menu(a, OHB_MENU_TITLE);
+    a->then = OHB_MENU_TITLE;
+    if (!a->args.film) {
+        if (a->args.level && take_off(a, a->args.level, NULL)) a->then = THEN_FLY;
+        after_films(a);
+    }
     while (!a->quit) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) event(a, &e);
         menu_pad(a);
+        const int unseen = !ohb_menu_is_open(&a->menu);
+        if (unseen != a->unseen) (a->unseen = unseen) ? SDL_HideCursor() : SDL_ShowCursor();
         const int typing = ohb_menu_typing(&a->menu);
         if (typing != a->typing) (a->typing = typing) ? SDL_StartTextInput(a->window) : SDL_StopTextInput(a->window);
         if (a->host.changed && !settings_changed(a)) return 1;
@@ -599,10 +705,21 @@ static int with_window(App *a) {
             a->host.heard = 0;
         }
         do_as_chosen(a);
-        const Uint64 now = SDL_GetTicksNS();
-        if (a->flying && !ohb_menu_is_open(&a->menu)) {
-            a->late += a->last ? (double)(now - a->last) / 1e9 : 0;
-            if (a->late > 0.25) a->late = 0.25;
+        Uint64 now = SDL_GetTicksNS();
+        const double since = a->last ? (double)(now - a->last) / 1e9 : 0;
+        a->skips = SDL_max(a->skips - since, 0);
+        if (looks_on(a) && (ohb_menu_is_open(&a->menu) || a->away)) {}   /* it waits for him */
+        else if (films(a)) {
+            const int seen = ohb_films_step(&a->films, since);
+            if (!seen) after_films(a);
+            if (seen == 2) now = SDL_GetTicksNS();       /* a new one, and its time begins now */
+        } else if (a->cinema.kind) {
+            const OhbCinemaKind is = a->cinema.kind;
+            for (a->late = SDL_min(a->late + since, 0.25); a->cinema.kind && a->late >= 1.0 / STEPS; a->late -= 1.0 / STEPS)
+                if (ohb_cinema_step(&a->cinema, &a->flight, STEP) && is == OHB_LEAVES) ohb_audio_step(a->audio, &a->flight);
+            if (!a->cinema.kind) after_scene(a, is);
+        } else if (a->flying && !ohb_menu_is_open(&a->menu)) {
+            a->late = SDL_min(a->late + since, 0.25);
             uint64_t asked = 0;                          /* what has gone down in these steps */
             for (; a->late >= 1.0 / STEPS; a->late -= 1.0 / STEPS) {
                 OhbControls c;
@@ -614,7 +731,7 @@ static int with_window(App *a) {
                 a->flight.look = looks(held);
                 const OhbEnd end = step(a, &c, &t);
                 if (end == OHB_FLIES_ON) continue;
-                a->late = 0, open_menu(a, end == OHB_HAS_WON ? OHB_MENU_WON : end == OHB_HAS_FAILED ? OHB_MENU_FAILED : OHB_MENU_LOST);
+                flight_over(a, end);
                 break;
             }
             #define ASKED(control) (asked >> (control) & 1)
@@ -641,7 +758,7 @@ int main(int argc, char **argv) {
     a.map_cells = 64;
     a.args = (Args){ .w = 1280, .h = 720, .tall = 1.0f, .view = -1, .difficulty = -1 };
     if (!options(&a.args, argc, argv)) return 2;
-    const int window = !a.args.shot && a.args.run <= 0.0f;
+    const int window = !a.args.shot && a.args.run <= 0.0f && !(a.args.film && a.args.wav);
     if (!SDL_Init(SDL_INIT_VIDEO | (window ? SDL_INIT_GAMEPAD : 0))) { SDL_Log("SDL: %s", SDL_GetError()); return 1; }
     int failed = 1;
     if (!find_game(&a)) {
@@ -663,9 +780,16 @@ int main(int argc, char **argv) {
     a.flight.view = (OhbViewFrom)a.host.view;
     if (window || a.args.wav) a.audio = ohb_audio_open(&a.game, &a.startup, a.folder, window ? NULL : a.args.wav);
     ohb_audio_set(a.audio, (float)a.host.sounds / 10.0f, (float)a.host.music / 10.0f, a.host.speaks);
+    ohb_films_find(&a.films, a.folder, a.audio);
+    if (a.args.film) {
+        char name[32];
+        SDL_snprintf(name, sizeof name, "%s%s", a.args.film, SDL_strrchr(a.args.film, '.') ? "" : ".smk");
+        if (!ohb_films_add(&a.films, name)) SDL_Log("no film %s", name);
+    }
     a.card = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, NULL);
     if (!a.card) SDL_Log("No graphics card: %s", SDL_GetError());
     else if (open_draw(&a)) failed = window ? with_window(&a) : without_window(&a);
+    ohb_films_end(&a.films);
     ohb_audio_close(a.audio);
     if (a.seen) SDL_DestroyTexture(a.seen);
     ohb_draw_close(a.draw);

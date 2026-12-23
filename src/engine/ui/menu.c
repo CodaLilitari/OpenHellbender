@@ -181,7 +181,7 @@ void ohb_menu_open(OhbMenu *m, const OhbMenuHost *host, OhbMenuKind kind) {
     memset(m, 0, sizeof *m);
     m->host = host, m->kind = kind, m->with = with, m->mission = mission, m->mouse = mouse;
     m->binding = m->dragging = -1;
-    go(m, kind == OHB_MENU_TITLE ? S_TITLE : kind == OHB_MENU_PAUSE ? S_PAUSE : kind == OHB_MENU_LOST || kind == OHB_MENU_FAILED ? S_LOST : kind == OHB_MENU_WON ? S_WON : S_SETTINGS, 0, 0);
+    go(m, kind == OHB_MENU_TITLE ? S_TITLE : kind == OHB_MENU_PAUSE ? S_PAUSE : kind == OHB_MENU_LOST || kind == OHB_MENU_FAILED ? S_LOST : kind == OHB_MENU_WON || kind == OHB_MENU_EJECTED ? S_WON : S_SETTINGS, 0, 0);
 }
 void ohb_menu_go(OhbMenu *m, OhbDo what) {
     if (!m->depth) return;
@@ -393,6 +393,7 @@ void ohb_menu_wheel(OhbMenu *m, float notches) {
 /* ---- drawing ----------------------------------------------------------------- */
 
 typedef struct { const OhbCanvas *c; float u, l, r, h, dt; } Page;   /* a unit, the sides, the height, in pixels */
+static float unit(const OhbCanvas *c) { return c->h / 720 < c->w / 960 ? c->h / 720 : c->w / 960; }
 
 static float row_height(int kind) {
     return kind == K_SIGN ? 46 : kind == K_SPACE ? 14 : kind == K_SAVE || kind == K_NAME ? 54 : kind == K_HEADING ? 42 : 34;
@@ -568,6 +569,15 @@ static void draw_hints(OhbMenu *m, const Page *p) {
     }
 }
 
+void ohb_menu_skip(const OhbCanvas *c, OhbWith with, float alpha) {
+    const float u = unit(c), y = c->h - 38 * u;
+    const float w = ohb_width(c, OHB_FONT_TEXT, 15 * u, "Skip"), cap = ohb_width(c, OHB_FONT_TEXT, 13 * u, k_keys[with][1]) + 12 * u, x = c->w - 28 * u - w;
+    const OhbColor color = ohb_fade(OHB_BONE, alpha);
+    ohb_rect(c, x - cap - 17 * u, y - 7 * u, cap + w + 27 * u, 34 * u, ohb_fade(0xFF000000u, 0.6f * alpha));
+    ohb_text(c, OHB_FONT_TEXT, 15 * u, x, ohb_middle(OHB_FONT_TEXT, 15 * u, y, 20 * u), color, "Skip");
+    ohb_keycap(c, x - cap - 7 * u, y, u, k_keys[with][1], color);
+}
+
 static void draw_tabs(OhbMenu *m, const Page *p, float y) {
     const OhbCanvas *c = p->c;
     float u = p->u, x = p->l, size = 15 * u, h = 40 * u;
@@ -663,7 +673,7 @@ static void heading(const Page *p, float y, const char *s) { ohb_text(p->c, OHB_
 
 void ohb_menu_draw(OhbMenu *m, const OhbCanvas *c, double seconds) {
     if (!m->depth) return;
-    float w = c->w, h = c->h, u = h / 720 < w / 960 ? h / 720 : w / 960;
+    float w = c->w, h = c->h, u = unit(c);
     float wide = w / u, side = wide >= 1200 ? 72 : 44, room = wide > 1500 ? 1500 : wide, dt = (float)(seconds - m->now);
     dt = dt < 0 || dt > 0.25f ? 0.016f : dt;
     m->now = seconds;
@@ -710,7 +720,7 @@ void ohb_menu_draw(OhbMenu *m, const OhbCanvas *c, double seconds) {
         if (s == S_LOST) heading(&p, top, m->kind == OHB_MENU_FAILED ? "Mission failed" : "Your ship is lost");
         if (s == S_WON) {
             char line[96] = "";
-            heading(&p, top, m->rows > 1 ? "Mission accomplished" : "The war is won");
+            heading(&p, top, m->kind == OHB_MENU_EJECTED ? "You got out in time" : m->rows > 1 ? "Mission accomplished" : "The war is won");
             if (m->host->count) m->host->count(m->host->ctx, line, sizeof line);
             ohb_text(c, OHB_FONT_TEXT, 17 * u, p.l, top + 28 * u, OHB_BONE, line);
         }

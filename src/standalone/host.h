@@ -25,6 +25,7 @@ typedef struct {
     int  changed;                                        /* the picture's settings, since the last look */
     int  sounds, music;                                  /* how loud, 0 to 10 */
     int  speaks, words;                                  /* whether E.V.E. is heard, and read */
+    int  films;                                          /* whether they are shown */
     int  view, instruments, crosshair, map;              /* an OhbViewFrom, one of the above, and whether these two are shown */
     int  heard;                                          /* the sound's settings have changed; 2: how loud sounds are */
     char file[1024];                                     /* where they are kept, or empty */
