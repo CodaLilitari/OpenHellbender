@@ -16,8 +16,9 @@ it does, how to build it, how it is made, and what was checked.
   gives the shape of a function faster, and the truth decides where it is vague.
 - **The quickest check of a new piece** is [both, one after the
   other](replacements.md#both-one-after-the-other): `tools/test_both.py`, which takes any replacement as it is.
-- **Tests without the game:** CTest's `world`, `battle`, `things`, `goals`, `display`, `models` and `sound` (`tools/test_world.c` and so on).
-  **With it:** `tools/test_flight.c` (the ship at random through every world, shooting),
+- **Tests without the game:** CTest's `world`, `battle`, `things`, `goals`, `display`, `models`, `sound` and `film` (`tools/test_world.c` and so on).
+  **With it:** `tools/test_flight.c` (the ship at random through every world, shooting), `test_campaign.c` (every mission won),
+  `test_keep.c` (a flight that is saved, and one that goes on from there),
   `test_world_data.py` (the readers against the original's memory), `test_traces.py` and
   `test_quakes.py` (collisions, and ground that moves, against the original's code, on a build with
   `-DHELLBENDER_TEST_TRACES=ON` or `-DHELLBENDER_TEST_QUAKES=ON`).

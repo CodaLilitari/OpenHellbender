@@ -235,14 +235,20 @@ static void kept(void) {
     choose(OHB_ARM_VIPER), fly(200, (OhbTriggers){ .fire = 1 }), g_w.terrain.ground[3][20].height = 5 * 256, g_w.changes[0][1]++;
     const size_t n = ohb_keep(&g_f, NULL, 0);
     uint8_t *a = malloc(n), *b = malloc(n);
-    CHECK(ohb_keep(&g_f, a, n) == n && ohb_keep(&g_f, b, n / 2) == n && !memcmp(a, b, n / 2 - 256));
+    int past = 0;
+    memset(b, 0xA5, n);
+    CHECK(ohb_keep(&g_f, a, n) == n && ohb_keep(&g_f, b, n / 2) == n);
+    for (size_t i = n / 2; i < n; i++) past += b[i] != 0xA5;
+    CHECK(!past);                                        /* no more than there is room for */
     world = g_w, world.terrain.ground[3][20].height = 10 * 256, memset(world.changes, 0, sizeof world.changes);
     CHECK(ohb_flight_begin(&f, &world, &scene, 1, NULL) && ohb_keep_back(&f, a, n) && world.changes[0][1] == 1 && world.terrain.ground[3][20].height == 5 * 256);
     for (int i = 0; i < 300; i++) ohb_flight_step(&g_f, &c, &(OhbTriggers){ .fire = i % 100 < 50 }, STEP), ohb_flight_step(&f, &c, &(OhbTriggers){ .fire = i % 100 < 50 }, STEP);
     const size_t m = ohb_keep(&g_f, NULL, 0);
     a = realloc(a, m), b = realloc(b, m);
     CHECK(ohb_keep(&g_f, a, m) == m && ohb_keep(&f, b, m) == m && !memcmp(a, b, m));
-    CHECK(!ohb_keep_back(&f, a, m - 1)), a[0] ^= 1, CHECK(!ohb_keep_back(&f, a, m));
+    CHECK(!ohb_keep_back(&f, a, m - 1));
+    a[0] ^= 1;
+    CHECK(!ohb_keep_back(&f, a, m));
     ohb_scene_end(&scene), free(a), free(b);
 }
 
