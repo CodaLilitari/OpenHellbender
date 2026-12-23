@@ -1,0 +1,100 @@
+/*
+ * app.h - our own program as a whole, for the files that it is made of: main.c
+ * has the window, its loop and the menus, options.c the command line, flying.c
+ * a flight's beginning and its steps, view.c what is seen and read of it,
+ * others.c a fight with others, and stills.c what it does without a window.
+ */
+#ifndef OHB_APP_H
+#define OHB_APP_H
+
+#include "audio.h"
+#include "cinema.h"
+#include "cockpit.h"
+#include "display.h"
+#include "draw.h"
+#include "films.h"
+#include "host.h"
+#include "party.h"
+#include "show.h"
+
+enum { STEPS = 60, STEP = 0x10000 / STEPS, HOLDS = 32 };   /* the flight's steps in a second, and how long one is */
+enum { THEN_FLY = -1 };
+
+typedef struct {
+    const char *game, *level, *shot, *textures, *wav, *film, *frames;
+    int    w, h, elsewhere, antialias, view, instruments, difficulty, display, placed, objective, map, scene;
+    float  sight, tall, run, at[3], look[3], start[4];
+    struct { int control; float from, to; } hold[HOLDS];
+    int    holds;
+} Args;
+
+typedef struct {
+    Args          args;
+    OhbPod        game, startup;
+    char          folder[1024];                          /* where they are */
+    SDL_GPUDevice *card;
+    SDL_Window    *window;
+    SDL_Renderer  *renderer;
+    SDL_Texture   *seen;                                 /* the last picture, as the renderer knows it */
+    OhbDraw       *draw;
+    OhbAudio      *audio;                                /* or NULL: there is no sound */
+    OhbFilms      films;
+    int           then;                                  /* what comes after them: a flight, or an OhbMenuKind */
+    int           away;                                  /* somebody else has the keyboard */
+    int           armed;                                 /* he came with these arms from the mission before */
+    OhbArms       arms;
+    char          level[16];                             /* being flown */
+    int           unseen;                                /* the mouse's pointer: it is for the menus */
+    double        skips;                                 /* the key that goes past a film is shown for so many seconds more */
+    OhbHost       host;
+    OhbMenuHost   answers;
+    OhbMenu       menu;
+    OhbInput      input;
+    OhbWorld      world;                                 /* a mission's, */
+    OhbFlight     flight;
+    OhbScene      scene;                                 /* its battle, */
+    int           alone;                                 /* and they are there */
+    OhbParty      party;                                 /* or a fight with others */
+    OhbFlight    *now;                                   /* the one of the two that is flown and seen */
+    OhbFrame      ship[OHB_PILOTS];                      /* where all of them are seen in this picture */
+    OhbCinema     cinema;                                /* the game flies by itself, while there is one */
+    OhbShown      shown;                                 /* what is seen of it all */
+    int           flying, quit;                          /* a world is there */
+    int           goal, tells;                           /* what he was to do in the last step; and he wants to read of it all the time */
+    int           eve;                                   /* how E.V.E. holds the stick: ohb_eve_holds */
+    int           painted;                               /* the cockpit's pictures are there */
+    int           mapped, map_cells;                     /* a bit for each of the level's two maps that is; and how much of it is shown */
+    double        goal_since;                            /* the flight's seconds when that began */
+    int           typing;
+    double        late;                                  /* seconds the flight is behind the clock */
+    Uint64        last, opened;
+} App;
+
+/* options.c */
+int  app_options(Args *a, int argc, char **argv);        /* 0: it has said what it does not understand */
+int  app_find_game(App *a);                              /* its archives: the folder that was named, else this one, the program's, and one called game beside either */
+
+/* flying.c */
+void app_land(App *a);                                   /* the mission's flight is over, and its world is gone */
+int  app_lay_out(App *a);                                /* the world that is flown in now, to the card */
+/* A mission begins. arms: his from the one before, or NULL. kept: a flight to go on with, or NULL; 0 when that cannot be. */
+int  app_take_off(App *a, const char *level, const OhbArms *arms, const void *kept, size_t size);
+OhbTriggers app_triggers(uint64_t held, uint64_t pressed, int back);   /* of a bit for each control. back: Shift, for the objective before */
+int  app_looks(uint64_t held);                           /* where he looks from the ship while he holds one of these: quarter turns to the left */
+void app_tell(App *a);                                   /* what he is to do is written out for him */
+OhbEnd app_step(App *a, const OhbControls *c, const OhbTriggers *t);   /* and whether the mission is over with it */
+
+/* view.c */
+int  app_in_cockpit(const App *a);                       /* he sits in it, and it is there */
+OhbFrame app_eye(const App *a, float part);              /* once the picture is made: where one looks from */
+OhbCamera app_camera(const App *a, float part);
+SDL_GPUTexture *app_picture(App *a, float part, int w, int h);
+/* Whether a place is in a picture of that size, where, and how many pixels a unit is there. */
+int  app_in_picture(const OhbCamera *c, const int32_t at[3], float width, float height, float out[2], float *scale);
+OhbDisplay app_display(App *a, float part, float width, float height);   /* what he reads while he flies */
+void app_crosshair(const OhbCanvas *c, const OhbInput *in, float density, float rise);
+
+/* stills.c */
+int  app_without_window(App *a);
+
+#endif

@@ -89,8 +89,7 @@ typedef struct {
     OhbSetUp  set;
     OhbSeat   seat[OHB_PILOTS];
     OhbLine   line[OHB_PILOTS];                          /* the host's: by their seats; else only the first */
-    uint32_t  chance;                                    /* for tokens and the like */
-    uint32_t  secret[2];
+    uint32_t  secret[2], anys, id;                       /* what tokens and the like are made of */
 
     uint32_t  fight;                                     /* how many there have been */
     OhbRules  rules;
@@ -118,9 +117,9 @@ typedef struct {
     uint64_t  bytes_out, bytes_in, packets_out, packets_in;
 } OhbSession;
 
-/* now: microseconds, from any beginning. chance: not the same twice. */
-void ohb_session_host(OhbSession *s, const OhbSessionHost *h, const OhbSetUp *set, const OhbSeat *me, uint32_t chance, int64_t now);
-void ohb_session_join(OhbSession *s, const OhbSessionHost *h, const OhbAddress *to, const OhbSeat *me, uint32_t chance, int64_t now);
+/* now: microseconds, from any beginning. chance: not the same twice, and nobody else's to know. */
+void ohb_session_host(OhbSession *s, const OhbSessionHost *h, const OhbSetUp *set, const OhbSeat *me, uint64_t chance, int64_t now);
+void ohb_session_join(OhbSession *s, const OhbSessionHost *h, const OhbAddress *to, const OhbSeat *me, uint64_t chance, int64_t now);
 void ohb_session_end(OhbSession *s, const char *why);    /* in any case, OHB_GONE too: its memory. The others are told; the flights are the program's to end */
 
 void ohb_session_heard(OhbSession *s, const OhbAddress *from, const uint8_t *bytes, int size, int64_t now);
@@ -148,7 +147,7 @@ uint32_t ohb_packet_sum(const uint8_t *bytes, int size); /* the last four bytes 
 int32_t ohb_session_trouble(const OhbSession *s);        /* for how many milliseconds nothing has come from the host, or 0 */
 
 /* Who hosts near by: a question for everybody in the house, and what an answer says. Any packet may be given to ohb_sought: 0 when it is no answer. */
-typedef struct { char name[OHB_NAME], level[16]; uint8_t sides, players, fights, same; } OhbFound;   /* same: his program flies as this one does */
+typedef struct { char name[OHB_NAME], level[16]; uint8_t sides, players, fights, same; uint32_t id; } OhbFound;   /* same: his program flies as this one does; id: the same from all of his addresses */
 int ohb_seek(uint8_t *out, int room, uint32_t question);
 int ohb_sought(const uint8_t *bytes, int size, uint32_t question, OhbFound *found);
 

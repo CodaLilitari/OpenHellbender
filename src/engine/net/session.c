@@ -11,8 +11,26 @@ enum { KNOCK = 1, COOKIE, COME_IN, NO, PLAY, BYE, SEEK, FOUND };                
 enum { SETUP = 1, ROSTER, GO, HALT, STATE, PART, LINE, TAUNT, ME, LOADED, STATE_AGAIN };   /* letters */
 static const uint8_t k_magic[4] = { 'O', 'H', 'B', OHB_FLIGHTS_VERSION };
 
+/* HalfSipHash: a number of an address and another number that only this machine can make, and nobody finds the secret out from it. Never 0. */
+static uint32_t hidden(const OhbSession *s, const OhbAddress *at, uint32_t number) {
+    uint32_t v[4] = { s->secret[0], s->secret[1], 0x6C796765u ^ s->secret[0], 0x74656462u ^ s->secret[1] }, words[10] = { number, at->size };
+    #define TURN(a, b) ((a) << (b) | (a) >> (32 - (b)))
+    memcpy(words + 2, at->is, sizeof at->is);
+    for (int i = 0; i < 12; i++) {
+        const uint32_t word = i < 10 ? words[i] : 0;
+        if (i == 10) v[2] ^= 0xFF;
+        v[3] ^= word;
+        for (int k = 0; k < 2; k++) {
+            v[0] += v[1], v[1] = TURN(v[1], 5) ^ v[0], v[0] = TURN(v[0], 16), v[2] += v[3], v[3] = TURN(v[3], 8) ^ v[2];
+            v[0] += v[3], v[3] = TURN(v[3], 7) ^ v[0], v[2] += v[1], v[1] = TURN(v[1], 13) ^ v[2], v[2] = TURN(v[2], 16);
+        }
+        v[0] ^= word;
+    }
+    #undef TURN
+    return (v[1] ^ v[3]) | 1;
+}
 static double step_time(void) { return (double)SECOND / OHB_STEPS; }
-static uint32_t any(OhbSession *s) { s->chance ^= s->chance << 13, s->chance ^= s->chance >> 17, s->chance ^= s->chance << 5; return s->chance; }
+static uint32_t any(OhbSession *s) { static const OhbAddress nowhere; return hidden(s, &nowhere, ++s->anys); }   /* another one each time, and nobody can tell the next from the last */
 static void name_of(char *to, const char *from, size_t room) { memset(to, 0, room), snprintf(to, room, "%s", from); }
 static uint8_t card(const OhbSeat *a) { return (uint8_t)((a->looks < 1 || a->looks > OHB_LOOKS ? 1 : a->looks) | (a->team & 3) << 4); }
 static void tells(const OhbSession *s, OhbTold what, int who, int number, const char *text) { if (s->host.told) s->host.told(s->host.ctx, what, who, number, text); }
@@ -372,25 +390,6 @@ static void leaves(OhbSession *s, int seat, const char *why, int tell_him) {
     memset(&s->seat[seat], 0, sizeof s->seat[seat]);
     send_roster(s);
 }
-/* HalfSipHash: nobody finds the secret out from what it makes of his address. */
-static uint32_t cookie_of(const OhbSession *s, const OhbAddress *at, uint32_t question) {
-    uint32_t v[4] = { s->secret[0], s->secret[1], 0x6C796765u ^ s->secret[0], 0x74656462u ^ s->secret[1] }, words[10] = { question, at->size };
-    #define TURN(a, b) ((a) << (b) | (a) >> (32 - (b)))
-    memcpy(words + 2, at->is, sizeof at->is);
-    for (int i = 0; i < 12; i++) {
-        const uint32_t word = i < 10 ? words[i] : 0;
-        if (i == 10) v[2] ^= 0xFF;
-        v[3] ^= word;
-        for (int k = 0; k < 2; k++) {
-            v[0] += v[1], v[1] = TURN(v[1], 5) ^ v[0], v[0] = TURN(v[0], 16), v[2] += v[3], v[3] = TURN(v[3], 8) ^ v[2];
-            v[0] += v[3], v[3] = TURN(v[3], 7) ^ v[0], v[2] += v[1], v[1] = TURN(v[1], 13) ^ v[2], v[2] = TURN(v[2], 16);
-        }
-        v[0] ^= word;
-    }
-    #undef TURN
-    return (v[1] ^ v[3]) | 1;                            /* never 0: that is a knock without one */
-}
-
 /* ---- the host's door --------------------------------------------------- */
 static void at_the_door(OhbSession *s, const OhbAddress *from, OhbReader *r) {
     uint8_t out[OHB_PACKET];
@@ -398,9 +397,9 @@ static void at_the_door(OhbSession *s, const OhbAddress *from, OhbReader *r) {
     OhbSeat him = { .of = OHB_SEAT_PLAYER, .ping = -1 };
     ohb_get_text(r, him.name, sizeof him.name), him.looks = (uint8_t)ohb_get(r, 1), him.team = (uint8_t)ohb_get(r, 1);
     if (r->bad || s->phase == OHB_GONE) return;
-    if (cookie != cookie_of(s, from, question)) {        /* is he where he says he is? The answer is no longer than the question */
+    if (cookie != hidden(s, from, question)) {        /* is he where he says he is? The answer is no longer than the question */
         OhbWriter w = packet(out, COOKIE);
-        ohb_put(&w, question, 4), ohb_put(&w, cookie_of(s, from, question), 4);
+        ohb_put(&w, question, 4), ohb_put(&w, hidden(s, from, question), 4);
         posts(s, from, out, &w);
         return;
     }
@@ -435,7 +434,7 @@ static void answers_seeker(OhbSession *s, const OhbAddress *from, OhbReader *r) 
     OhbWriter w = packet(out, FOUND);
     int players = 0;
     for (int i = 0; i < OHB_PILOTS; i++) players += s->seat[i].of == OHB_SEAT_PLAYER;
-    ohb_put(&w, question, 4), ohb_put_text(&w, s->set.name), ohb_put_text(&w, s->set.level), ohb_put(&w, s->set.sides, 1), ohb_put(&w, (uint32_t)players, 1), ohb_put(&w, s->phase == OHB_FIGHTS, 1);
+    ohb_put(&w, question, 4), ohb_put_text(&w, s->set.name), ohb_put_text(&w, s->set.level), ohb_put(&w, s->set.sides, 1), ohb_put(&w, (uint32_t)players, 1), ohb_put(&w, s->phase == OHB_FIGHTS, 1), ohb_put(&w, s->id, 4);
     posts(s, from, out, &w);
 }
 int ohb_seek(uint8_t *out, int room, uint32_t question) {
@@ -451,7 +450,7 @@ int ohb_sought(const uint8_t *bytes, int size, uint32_t question, OhbFound *foun
     if (ohb_get(&r, 4) != question) return 0;
     memset(found, 0, sizeof *found);
     ohb_get_text(&r, found->name, sizeof found->name), ohb_get_text(&r, found->level, sizeof found->level);
-    found->sides = (uint8_t)(ohb_get(&r, 1) % 3), found->players = (uint8_t)ohb_get(&r, 1), found->fights = (uint8_t)ohb_get(&r, 1), found->same = bytes[3] == k_magic[3];
+    found->sides = (uint8_t)(ohb_get(&r, 1) % 3), found->players = (uint8_t)ohb_get(&r, 1), found->fights = (uint8_t)ohb_get(&r, 1), found->id = ohb_get(&r, 4), found->same = bytes[3] == k_magic[3];
     return !r.bad;
 }
 
@@ -752,21 +751,20 @@ void ohb_session_tell(OhbSession *s, int64_t now) {
 }
 
 /* ---- the program's side ------------------------------------------------ */
-static void begins(OhbSession *s, const OhbSessionHost *h, const OhbSeat *me, uint32_t chance, int64_t now) {
+static void begins(OhbSession *s, const OhbSessionHost *h, const OhbSeat *me, uint64_t chance, int64_t now) {
     memset(s, 0, sizeof *s);
-    s->host = *h, s->chance = chance ? chance : 1, s->now = s->clock = now, s->me = -1;
-    for (int i = 0; i < 8; i++) any(s);
-    s->secret[0] = any(s), s->secret[1] = any(s);
+    s->host = *h, s->now = s->clock = now, s->me = -1;
+    s->secret[0] = (uint32_t)chance, s->secret[1] = (uint32_t)(chance >> 32), s->id = any(s);
     takes_seat(&s->seat[0], me), s->seat[0].of = OHB_SEAT_PLAYER;
 }
-void ohb_session_host(OhbSession *s, const OhbSessionHost *h, const OhbSetUp *set, const OhbSeat *me, uint32_t chance, int64_t now) {
+void ohb_session_host(OhbSession *s, const OhbSessionHost *h, const OhbSetUp *set, const OhbSeat *me, uint64_t chance, int64_t now) {
     begins(s, h, me, chance, now);
     s->hosts = 1, s->me = me->of == OHB_SEAT_FREE ? -1 : 0, s->phase = OHB_LOBBY, s->set = *set;
     if (s->me < 0) memset(&s->seat[0], 0, sizeof s->seat[0]);   /* he only keeps the house */
 }
-void ohb_session_join(OhbSession *s, const OhbSessionHost *h, const OhbAddress *to, const OhbSeat *me, uint32_t chance, int64_t now) {
+void ohb_session_join(OhbSession *s, const OhbSessionHost *h, const OhbAddress *to, const OhbSeat *me, uint64_t chance, int64_t now) {
     begins(s, h, me, chance, now);
-    s->secret[1] = 0, s->phase = OHB_KNOCKS;
+    s->secret[0] = any(s), s->secret[1] = 0, s->phase = OHB_KNOCKS;   /* his question, and the host's cookie, once he has it */
     s->line[0].used = 1, s->line[0].at = *to, s->line[0].heard = now, ohb_post_begin(&s->line[0].post);
 }
 void ohb_session_end(OhbSession *s, const char *why) {
