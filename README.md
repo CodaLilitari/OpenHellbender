@@ -99,11 +99,17 @@ are in the place of the Windows 95 windows:
   [sp00nznet/hellbender](https://github.com/sp00nznet/hellbender) and
   [sp00nznet/pcrecomp](https://github.com/sp00nznet/pcrecomp) as pull requests.
 
+## Build OpenHellbender's own program
+
+[docs/standalone.md](docs/standalone.md#build-and-run) has the few lines for Linux and Windows.
+It needs a compiler, CMake, Ninja, git, and your copy's `GAME.POD` and `STARTUP.POD`.
+
 ## Build just the geometry library
 
 The camera, projection, polygon and span code builds on its own with CMake 3.20+
-and a C11 compiler. This also works on a 64-bit machine without game files,
-SDL or pcrecomp. Use a fresh directory for this build.
+and a C11 compiler, with tests of it, of the menus and of the world's collisions.
+This also works on a 64-bit machine without game files, SDL or pcrecomp. Use a
+fresh directory for this build.
 
 ```sh
 cmake -S . -B ../ohb-geometry -DHELLBENDER_GEOMETRY_ONLY=ON

@@ -1,6 +1,7 @@
 # OpenHellbender's own program (src/standalone, docs/standalone.md): the engine
 # in src/engine on SDL3's GPU interface. No lifted code, no pcrecomp and no
 # Python: a C compiler, and SDL3 and SDL3_ttf (cmake/sdl3.cmake).
+set(OHB_SDL_OLDEST 3.4)        # the menus and the world on one graphics card
 include(cmake/sdl3.cmake)
 include(cmake/embed.cmake)
 if(NOT CMAKE_BUILD_TYPE)

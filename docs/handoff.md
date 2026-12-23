@@ -2,6 +2,59 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
+## OpenHellbender's own program, 23 December 2026
+
+`openhellbender` flies through all 23 worlds from the player's `GAME.POD` and
+`STARTUP.POD`: no `HELLBEND.EXE`, no lift, no pcrecomp. [standalone.md](standalone.md) has what
+it does, how to build it, how it is made, and what was checked.
+
+- **How a piece gets into it.** It is written once, in `src/engine`, in plain C with its
+  state passed in. Then `src/replace` puts it into the recompiled game, where the reference
+  replays must end with the same data; or, if it only reads files, the running
+  original's memory is compared with what it read. Then `src/standalone` uses it.
+- **Reading the original.** The lifted C in `src/recomp/gen` is the truth. A decompiler
+  gives the shape of a function faster, and the truth decides where it is vague.
+- **Tests without the game:** CTest's `world` (`tools/test_world.c`). **With it:**
+  `tools/test_flight.c` (the ship at random through every world), `test_world_data.py`
+  (the readers against the original's memory), `test_traces.py` (collisions against the
+  original's code, on a build with `-DHELLBENDER_TEST_TRACES=ON`).
+- **After a change to a shader:** `sh src/standalone/shaders/spv.sh`, with glslang 15.1.0;
+  what it makes is committed.
+
+**Not seen yet:** a real Windows, a real controller, a real card.
+
+### Next
+
+In this order, which is [Andrei's](roadmap.md):
+
+1. **The rest of the worlds**, one pull request each: quakes, which are doors, lifts and
+   ground that moves (`DATA\*.QKE`, loader `0x40F970`, step `0x4122A0`); what one picks
+   up (`DATA\*.PUP`, `0x426540`, `0x426CF0`); texture packs, whose files `src/portable/textures.c`
+   already reads.
+2. **[Mission 1 from start to finish](roadmap.md#phase-4-standalone-started)**: things that move and
+   fight, weapons, the cockpit, sound, objectives.
+3. **Play both on Andrei's PC**, with him there. `Build OpenHellbender 64-bit.cmd` in his
+   game folder updates both checkouts, builds the recompiled game, and flies the three
+   scripts, and the third twice more on the card, all hidden. Look at: the start and
+   `hellbender.log` (its `[gpu]` line names the card); the new menus, with a controller if
+   there is one; the movies and the sound; the three views; how fast and how smooth
+   widescreen is, in a window and in full screen, with 1, 4 and 8 samples; the mouse and the
+   arrows; `F1`, `F4`, `F11`, Alt+Tab, the pause; saving, loading, a setting that comes back,
+   and leaving. Then our own program, the same way, and the 32-bit program with its new
+   stick. When the 64-bit one holds up, `Setup.cmd` can build it, and `src/runtime` can go.
+4. **The HD pack in flight** there, where it lies ready (**Settings > Picture >
+   Textures**, `hd`): several worlds, with Smoothed beside it. What it shows may want
+   changes: whether the ground's tiles still meet, faces and signs that the model
+   has spoilt (a pack may leave names out), what a loading level costs. `Make HD
+   textures.cmd` in his game folder brings the pack up to date after a new export.
+5. **Netcode**, on the standalone program.
+6. **pcrecomp's own main**, merged into `win32hle-d3d-dx3`. On 17 December it
+   took our pull requests #283 to #285 and fixed #286 and #288. Seven files
+   conflict. With its `disasm32` at `5c61db4`, `tools/catalog.py` finds 9,070
+   functions in the retail executable instead of 9,362, so the catalog, the lift
+   and the numbers that quote them all change: a pull request of its own, with
+   the replays compared across it.
+
 ## New menus, 23 December 2026
 
 The recompiled game has OpenHellbender's own menus now ([what they
@@ -50,38 +103,6 @@ how the old title was caught flashing by for one.
   the throttle. Buttons hold down keys now, so any can be any control.
 
 **Not seen yet:** a real Windows, a real controller, a real card.
-
-### Next
-
-In this order, which is [Andrei's](roadmap.md):
-
-1. **OpenHellbender's own program**, up to its [first
-   milestone](roadmap.md#phase-4-standalone-started): fly through any of the 23 worlds
-   without `HELLBEND.EXE`. The camera, the menus and the `.POD` reader are there.
-   Missing: the level files, the terrain and what stands on it, the models, the sky,
-   drawing them with SDL3's GPU API, and the ship's flight model.
-2. **Play the recomp on Andrei's PC**, with him there. `Build OpenHellbender
-   64-bit.cmd` in his game folder updates both checkouts, builds, and flies the
-   three scripts, and the third twice more on the card, all hidden. Look at: the
-   start and `hellbender.log` (its `[gpu]` line names the card); the new menus, with
-   a controller if there is one; the movies and the sound; the three views; how fast
-   and how smooth widescreen is, in a window and in full screen, with 1, 4 and 8
-   samples; the mouse and the arrows; `F1`, `F4`, `F11`, Alt+Tab, the pause; saving,
-   loading, a setting that comes back, and leaving. Then the 32-bit program with its
-   new stick. When the 64-bit one holds up, `Setup.cmd` can build it, and
-   `src/runtime` can go.
-3. **The HD pack in flight** there, where it lies ready (**Settings > Picture >
-   Textures**, `hd`): several worlds, with Smoothed beside it. What it shows may want
-   changes: whether the ground's tiles still meet, faces and signs that the model
-   has spoilt (a pack may leave names out), what a loading level costs. `Make HD
-   textures.cmd` in his game folder brings the pack up to date after a new export.
-4. **Netcode**, on the standalone program.
-5. **pcrecomp's own main**, merged into `win32hle-d3d-dx3`. On 17 December it
-   took our pull requests #283 to #285 and fixed #286 and #288. Seven files
-   conflict. With its `disasm32` at `5c61db4`, `tools/catalog.py` finds 9,070
-   functions in the retail executable instead of 9,362, so the catalog, the lift
-   and the numbers that quote them all change: a pull request of its own, with
-   the replays compared across it.
 
 ## Pictures in the README, 22 December 2026
 

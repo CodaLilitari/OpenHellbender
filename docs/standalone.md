@@ -25,8 +25,9 @@ multiplayer.
 
 ## Build and run
 
-It needs a C compiler, CMake, Ninja and git; no Python, no lift, no pcrecomp. SDL3 and SDL3_ttf
-are the system's if it has 3.4 and 3.2, and built in otherwise.
+It needs a C compiler, CMake, Ninja and git; no lift, no pcrecomp, and no Python except for the
+Windows script. SDL3 and SDL3_ttf are the system's if it has 3.4 and 3.2 of them, and built in
+otherwise.
 
 ```sh
 cmake -S . -B build-standalone -G Ninja -DOHB_STANDALONE=ON      # Linux
@@ -102,9 +103,9 @@ a list of the lamps that reach each cell, with the edge as soft as the original'
 ## What was checked
 
 - **The files:** the readers against the original's memory in all 23 levels
-  (`tools/test_world_data.c`): level file, heights, boxes, caves, textures' names, kinds of thing,
-  1,000s of things, models' boxes, objectives, and every lamp. Different is only what the running
-  game has moved or added by then.
+  (`tools/test_world_data.py`), about 1.7 million numbers: level file, heights, boxes, caves, textures'
+  names, kinds of thing, things, models' boxes, objectives, and every lamp. In 12 levels nothing
+  differs, and in the others only ground, boxes and flying things that have moved by then.
 - **The flight:** the recompiled game with the engine's ship, heights and collisions in it ends the
   reference flights with the same data, and so do 120 random steps in two missions.
 - **The collisions:** 5.2 million random ways in all 23 missions, 286,000 of which hit something: the
@@ -116,6 +117,7 @@ a list of the lamps that reach each cell, with the edge as soft as the original'
 
 ### Beside the original
 
-With `--sight 1` the two agree in the ground, the boxes, the sky, the fog, the models and the light, above and
-in the caves. Known differences: the fog goes by distance here and by depth there; the original
-leaves out what is more than 10 cells away.
+With `--sight 1` the two agree in the ground, the boxes, the sky, the fog, the models and the light,
+above and in the caves. The original's fog goes by depth, so that things at the picture's sides come
+out of it as one turns; ours does with `--sight 1`, and goes by distance when it sees farther. The
+original also leaves out what is more than 10 cells away, which its fog hides anyway.

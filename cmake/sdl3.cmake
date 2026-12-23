@@ -5,10 +5,14 @@
 #   -DOHB_SDL=auto     the system's if it has both, else from source (default)
 #   -DOHB_SDL=system   the system's only
 #   -DOHB_SDL=build    from source, whatever the system has
+# OHB_SDL_OLDEST is the oldest SDL3 that will do; src/standalone wants 3.4.
 set(OHB_SDL auto CACHE STRING "SDL3 and SDL3_ttf: auto, system or build")
+if(NOT OHB_SDL_OLDEST)
+  set(OHB_SDL_OLDEST 3.2)
+endif()
 
 if(NOT OHB_SDL STREQUAL "build")
-  find_package(SDL3 3.2 CONFIG QUIET)
+  find_package(SDL3 ${OHB_SDL_OLDEST} CONFIG QUIET)
   find_package(SDL3_ttf 3.2 CONFIG QUIET)
 endif()
 
@@ -18,7 +22,7 @@ if(SDL3_FOUND AND SDL3_ttf_FOUND)
     message(STATUS "  no graphics card with it: SDL 3.4 is the first that can draw Direct3D's bigger pictures there. -DOHB_SDL=build builds 3.4.22 in")
   endif()
 elseif(OHB_SDL STREQUAL "system")
-  message(FATAL_ERROR "SDL3 and SDL3_ttf are not both installed (README, Linux), or -DOHB_SDL=build")
+  message(FATAL_ERROR "SDL3 ${OHB_SDL_OLDEST} and SDL3_ttf 3.2 are not both installed (README, Linux), or -DOHB_SDL=build")
 else()
   message(STATUS "SDL3 3.4.22 and SDL3_ttf 3.2.2: from source")
   include(FetchContent)
