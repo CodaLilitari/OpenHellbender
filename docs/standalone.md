@@ -63,7 +63,7 @@ taken](screenshots/README.md#openhellbenders-own-program))
 - **[Texture packs](textures.md)**, the recompiled game's: `hd` is on by itself if it is there. The level
   begins with the game's textures, and the pack's take their places as they are read.
 
-**Missing**: multiplayer.
+**Missing**: [multiplayer](multiplayer.md), which has begun.
 
 ## Build and run
 

@@ -37,7 +37,7 @@ typedef struct { OhbLampKind *kind; OhbLamp *lamp; int kinds, lamps; } OhbLamps;
 int  ohb_lamps_load(OhbLamps *l, const OhbPod *game, const char *name, const OhbTerrain *t);
 void ohb_lamps_free(OhbLamps *l);
 /* As in the original, those farther than 10 cells away stand still. */
-void ohb_lamps_step(OhbLamps *l, const int32_t eye[3], int32_t seconds);
+void ohb_lamps_step(OhbLamps *l, const int32_t eye[3], int32_t seconds);   /* those near the eye, or with NULL all of them */
 /* The texture word of a lamp's face. */
 /* A shot has come from one place to another, and met something there: 1 when a lamp is broken by it (0x48C800). */
 int  ohb_lamps_shot(OhbLamps *l, OhbTerrain *t, const int32_t at[3], const int32_t was[3]);

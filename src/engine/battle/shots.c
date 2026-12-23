@@ -11,25 +11,28 @@ static void place(int32_t to[3], const int32_t from[3]) { for (int i = 0; i < 3;
 static int inside(const OhbBattle *b, const int32_t at[3]) {   /* neither in the ground nor in what is above */
     return ohb_below(&b->ground, at[0], at[1], at[2]) <= at[1] && ohb_above(&b->ground, at[0], at[1], at[2]) >= at[1];
 }
-/* Who is hit there: the things by the player's, the player by theirs; the one to keep safe by both. */
+/* Who is hit there: the things by the player's, the player by theirs; the one to keep safe by both; and, of several who fly, one by another's. */
 static OhbActor *hits(OhbBattle *b, const int32_t at[3], int32_t damage, int32_t weapon, int32_t owner, int *player) {
     OhbActor *a = ohb_ward_hit(b, at, damage, weapon);
     *player = 0;
     if (a) return a;
-    if (!owner) return ohb_actors_hit(b, at, damage, weapon);
-    *player = ohb_player_at(b, at, damage);
+    if (owner <= 0) {
+        *player = b->pilot && ohb_rival_at(b, at, damage, -owner);
+        return *player ? NULL : ohb_actors_hit(b, at, damage, weapon);
+    }
+    *player = b->pilot ? ohb_pilots_at(b, at, damage) : ohb_player_at(b, at, damage);
     return NULL;
 }
 
 /* ---- bolts ------------------------------------------------------------- */
 OhbShot *ohb_shot(OhbBattle *b, const int32_t at[3], const int32_t angle[3], const int32_t axis[3][3], int32_t damage, int32_t speed, int32_t owner, int32_t weapon) {
-    const int first = owner > 0 ? OHB_SHOTS / 2 : 0;
+    const int first = owner > 0 ? b->ours : 0, end = owner > 0 ? b->shots : b->ours;
     int slot = first;
-    for (int i = first; i < first + OHB_SHOTS / 2; i++) if (!b->shot[i].speed) { slot = i; break; }
+    for (int i = first; i < end; i++) if (!b->shot[i].speed) { slot = i; break; }
     OhbShot *s = &b->shot[slot];
     place(s->at, at), place(s->angle, angle), memcpy(s->axis, axis, sizeof s->axis);
     s->damage = damage, s->speed = speed, s->owner = owner, s->weapon = weapon, s->life = 0x20000;
-    s->fresh = !owner, s->heard = 0, s->away = INT32_MAX;
+    s->fresh = owner <= 0, s->heard = 0, s->away = INT32_MAX;
     return s;
 }
 /* Another's flies past: heard as it comes within 16 units (0x4768A0). */
@@ -54,10 +57,10 @@ static void lands(OhbBattle *b, OhbShot *s, const int32_t before[3]) {
         b->host.trace(b->host.who, s->was, s->at, 251, &hit);
         if (hit.hit == 1) ohb_burst(b, hit.at, hit.normal, 20, 500000, 0x20000, 1);
     } else ohb_blast(b, before, 60000, OHB_BLAST_AIR, OHB_BLAST_QUIET);
-    if (!s->owner) b->host.struck(b->host.who, s->at, s->weapon);
+    if (s->owner <= 0) b->host.struck(b->host.who, s->at, s->weapon);
 }
 void ohb_shots_step(OhbBattle *b) {
-    for (OhbShot *s = b->shot; s < b->shot + OHB_SHOTS; s++) {
+    for (OhbShot *s = b->shot; s < b->shot + b->shots; s++) {
         const int32_t speed = s->speed;
         for (int part = 0; part < 8 && s->speed; part++) {
             int32_t before[3];
@@ -76,9 +79,9 @@ void ohb_shots_step(OhbBattle *b) {
             if (s->damage) lands(b, s, before);
         }
     }
-    for (OhbShot *s = b->shot; s < b->shot + OHB_SHOTS; s++) {
+    for (OhbShot *s = b->shot; s < b->shot + b->shots; s++) {
         if (!s->speed && !s->fresh) continue;
-        whizzes(b, s);
+        if (!b->pilot) whizzes(b, s);                    /* each of several hears others: ohb_scene_heard */
         seen(b, OHB_SEEN_SHOT, s);
         if (!(b->lit++ & 3) && b->host.light) b->host.light(b->host.who, s->at, 92662, 0x3FFF);
         s->life -= b->seconds;
@@ -91,15 +94,15 @@ void ohb_shots_step(OhbBattle *b) {
 OhbMissile *ohb_missile(OhbBattle *b, const int32_t at[3], const int32_t angle[3], int32_t target, int32_t damage, int32_t full, int32_t owner, int32_t speed,
                         int32_t weapon, int32_t agility) {
     int slot = 0;
-    for (int i = 0; i < OHB_MISSILES; i++) if (!b->missile[i].speed) { slot = i; break; }
+    for (int i = 0; i < b->missiles; i++) if (!b->missile[i].speed) { slot = i; break; }
     OhbMissile *m = &b->missile[slot];
     m->weapon = weapon, place(m->at, at), place(m->angle, angle), m->damage = damage, m->life = weapon == OHB_ARM_CRUISE ? 0xA0000 : 0x60000;
     m->agility = agility, m->speed = speed, m->full = full, m->owner = owner, m->target = target, m->age = 0, m->puff_in = 0x3000, place(m->puff_at, at);
-    if (owner) b->host.sound(b->host.who, ohb_weapon[weapon].sound, OHB_SOUND_THEIRS, m->at);
+    if (owner > 0) b->host.sound(b->host.who, ohb_weapon[weapon].sound, OHB_SOUND_THEIRS, m->at);
     return m;
 }
 const OhbMissile *ohb_missile_after(const OhbBattle *b, int32_t one) {
-    for (const OhbMissile *m = b->missile; m < b->missile + OHB_MISSILES; m++) if (m->speed && m->target == one && m->owner != one) return m;
+    for (const OhbMissile *m = b->missile; m < b->missile + b->missiles; m++) if (m->speed && m->target == one && m->owner != one) return m;
     return NULL;
 }
 /* Where it wants to go: its target's place, or on as it is (0x477F20). */
@@ -107,7 +110,8 @@ static void aims(const OhbBattle *b, OhbMissile *m, int32_t *pitch, int32_t *hea
     *pitch = m->angle[0], *heading = m->angle[2];
     if (m->target == -1) return;
     int32_t to[3];
-    if (m->owner) place(to, b->quarry->at);
+    if (m->owner > 0) place(to, b->pilot ? b->pilot[m->target].quarry.at : b->quarry->at);
+    else if (m->target >= OHB_RIVAL) place(to, b->pilot[m->target - OHB_RIVAL].ship.at);
     else {
         const OhbActor *a = &b->actors.actor[m->target];
         if (a->toughness <= 0) { m->target = -1; return; }
@@ -137,7 +141,7 @@ static void bursts(OhbBattle *b, OhbMissile *m);
 /* A cruise missile keeps to the ground, and to what is above; when it dives at one of them, it goes off (0x4780B0). */
 static void cruises(OhbBattle *b, OhbMissile *m, int32_t pitch, int32_t heading) {
     const int32_t fall = flies(b, m, pitch, heading);
-    const OhbActor *a = m->target < 0 ? NULL : &b->actors.actor[m->target];
+    const OhbActor *a = m->target < 0 || m->target >= OHB_RIVAL ? NULL : &b->actors.actor[m->target];
     const int32_t off = b->actors.type[a ? a->type : 0].size / 2;
     const int32_t floor = off + ohb_below(&b->ground, m->at[0], m->at[1], m->at[2]);
     const int low = m->at[1] < floor;
@@ -153,6 +157,7 @@ static void cruises(OhbBattle *b, OhbMissile *m, int32_t pitch, int32_t heading)
     OhbHit hit = { .when = 0x10000 };
     if (a) b->host.trace(b->host.who, m->at, a->at, 251, &hit);
     if (!hit.hit) ohb_actors_about(b, at, 0x100000, m->damage, OHB_ARM_CRUISE);
+    if (!hit.hit && b->pilot) ohb_rivals_about(b, at, 0x100000, m->damage, -m->owner);
 }
 
 /* A MIRV bursts into ten that fly on by themselves; the guided one into eight, as many of which have targets as there are near. */
@@ -168,6 +173,14 @@ static void bursts(OhbBattle *b, OhbMissile *m) {        /* 0x477B90, 0x477D10 *
         for (int i = 0; i < 10; i++) apart(b, m, -1, OHB_ARM_DEAD_ON, 0);
         m->speed = 0;
         ohb_actors_about(b, at, 0x200000, 0x8000, OHB_ARM_MIRV);
+        if (b->pilot) ohb_rivals_about(b, at, 0x200000, 0x8000, -m->owner);
+        return;
+    }
+    if (b->pilot && b->sides != OHB_TOGETHER) {          /* one for each whom he is against */
+        int left = 8;
+        for (int32_t i = 0; i < OHB_PILOTS; i++) if (ohb_against(b, -m->owner, i) && ohb_flies(b, i)) apart(b, m, OHB_RIVAL + i, OHB_ARM_VIPER, 0x30000), left--;
+        while (left-- > 0) apart(b, m, -1, OHB_ARM_DEAD_ON, 0);
+        m->speed = 0;
         return;
     }
     const int near = b->actors.nears;
@@ -192,7 +205,7 @@ static void bursts_at_once(OhbBattle *b, OhbMissile *m) {
     m->age = 0x1FFFFF;
     bursts(b, m);
 }
-static void lost(OhbBattle *b, OhbMissile *m) { if (!m->target) m->target = -1, b->host.followed(b->host.who); }
+static void lost(OhbBattle *b, OhbMissile *m) { if (!m->target && !b->pilot) m->target = -1, b->host.followed(b->host.who); }
 static void meets(OhbBattle *b, OhbMissile *m) {         /* 0x478C10 */
     const int32_t at[3] = { m->at[0], m->at[1], m->at[2] };
     int player;
@@ -209,7 +222,7 @@ static int crashes(OhbBattle *b, OhbMissile *m) {        /* 0x478910 */
     const int lamp = b->host.lamp(b->host.who, m->at, m->was);
     ohb_blast(b, at, 0x10000, OHB_BLAST_AIR, OHB_BLAST_PIECES);
     if (!lamp) ohb_blast_cloud(b, at, 0x10000, 3);
-    if (!m->owner) b->host.struck(b->host.who, m->at, m->weapon);
+    if (m->owner <= 0) b->host.struck(b->host.who, m->at, m->weapon);
     lost(b, m);
     return 1;
 }
@@ -231,22 +244,29 @@ static void trails(OhbBattle *b, OhbMissile *m) {        /* 0x478D90 */
         break;
     }
 }
+/* Its target has hidden itself, or, one of several who fly, is not there any more. */
+static int out_of_sight(const OhbBattle *b, const OhbMissile *m) {
+    const int32_t pilot = !b->pilot ? -1 : m->owner > 0 ? m->target : m->target - OHB_RIVAL;
+    if (pilot >= 0) return b->pilot[pilot].hidden || !ohb_flies(b, pilot);
+    return m->owner > 0 ? b->hidden : b->actors.actor[m->target].hidden;
+}
 void ohb_missiles_step(OhbBattle *b) {
-    for (OhbMissile *m = b->missile; m < b->missile + OHB_MISSILES; m++) for (int part = 0; part < 4 && m->speed; part++) {
+    for (OhbMissile *m = b->missile; m < b->missile + b->missiles; m++) for (int part = 0; part < 4 && m->speed; part++) {
         int32_t pitch, heading;
         if (m->weapon == OHB_ARM_MIRV || m->weapon == OHB_ARM_GUIDED_MIRV) bursts(b, m);
         else if (m->weapon == OHB_ARM_SUPER) {
             const int32_t at[3] = { m->at[0], m->at[1], m->at[2] };
             ohb_actors_about(b, at, 0x100000, m->damage / 4, OHB_ARM_SUPER);
+            if (b->pilot) ohb_rivals_about(b, at, 0x100000, m->damage / 4, -m->owner);
         }
         if (!m->speed) break;
-        if (m->target >= 0 && (m->owner ? b->hidden : b->actors.actor[m->target].hidden)) m->target = -1;
+        if (m->target >= 0 && out_of_sight(b, m)) m->target = -1;
         aims(b, m, &pitch, &heading);
         if (m->weapon == OHB_ARM_CRUISE) cruises(b, m, pitch, heading); else flies(b, m, pitch, heading);
         meets(b, m);
         crashes(b, m);
     }
-    for (OhbMissile *m = b->missile; m < b->missile + OHB_MISSILES; m++) {
+    for (OhbMissile *m = b->missile; m < b->missile + b->missiles; m++) {
         if (!m->speed) continue;
         seen(b, OHB_SEEN_MISSILE, m);
         if (m->life < m->age) m->speed = 0; else m->age += b->seconds;
@@ -261,14 +281,29 @@ static int32_t felt(const OhbMine *m, const int32_t at[3]) {   /* the nearer the
     d = (int32_t)((int64_t)(d < 0 ? -d : d) * 0x10000 / m->reach);
     return mul16(d < 0x4000 ? 0x4000 : d, m->damage);
 }
+/* Several who fly: anyone who has once been away from it sets it off, he who has laid it as well. */
+static void met(OhbBattle *b, OhbMine *m, const int32_t at[3]) {
+    for (int32_t i = 0; i < OHB_PILOTS && m->on; i++) {
+        const int32_t there[3] = { b->pilot[i].ship.at[0], b->pilot[i].ship.at[1], b->pilot[i].ship.at[2] };
+        if (!ohb_flies(b, i)) m->armed &= ~(1 << i);
+        else if (!ohb_within(m->at, there, m->reach)) m->armed |= 1 << i;
+        else if (m->armed >> i & 1) {
+            ohb_actors_about(b, at, 0x200000, m->damage, OHB_ARM_MIRV);
+            ohb_pilot_hurt(b, i, felt(m, there), -m->owner);
+            ohb_rivals_about(b, at, 0x200000, m->damage, -m->owner);
+            m->on = 0;
+        }
+    }
+}
 void ohb_mines_step(OhbBattle *b) {
     for (OhbMine *m = b->mine; m < b->mine + OHB_MINES; m++) {
         if (!m->on) continue;
         const int32_t at[3] = { m->at[0], m->at[1], m->at[2] };
         seen(b, OHB_SEEN_MINE, m);
         if (m->armed) m->angle[0] += mul16(0x4000, b->seconds), m->angle[1] += mul16(0x2000, b->seconds);
-        else m->armed = !ohb_within(m->at, b->ship.at, m->reach);
-        if (m->armed && ohb_within(m->at, b->ship.at, m->reach)) {
+        else if (!b->pilot) m->armed = !ohb_within(m->at, b->ship.at, m->reach);
+        if (b->pilot) met(b, m, at);
+        else if (m->armed && ohb_within(m->at, b->ship.at, m->reach)) {
             const int32_t damage = felt(m, b->ship.at);
             ohb_actors_about(b, at, 0x200000, m->damage, OHB_ARM_MIRV);
             ohb_player_hurt(b, damage);
@@ -300,7 +335,11 @@ void ohb_laid_step(OhbBattle *b) {
         if (!m->on) continue;
         const int32_t at[3] = { m->at[0], m->at[1], m->at[2] };
         seen(b, OHB_SEEN_MINE, m);
-        if (ohb_within(m->at, b->ship.at, m->reach)) ohb_player_hurt(b, felt(m, b->ship.at)), m->on = 0;
+        for (int32_t i = 0; b->pilot && i < OHB_PILOTS && m->on; i++) {
+            const int32_t there[3] = { b->pilot[i].ship.at[0], b->pilot[i].ship.at[1], b->pilot[i].ship.at[2] };
+            if (ohb_flies(b, i) && ohb_within(m->at, there, m->reach)) ohb_pilot_hurt(b, i, felt(m, there), -1), m->on = 0;
+        }
+        if (!b->pilot && ohb_within(m->at, b->ship.at, m->reach)) ohb_player_hurt(b, felt(m, b->ship.at)), m->on = 0;
         if (!m->on) ohb_blast(b, at, 100000, OHB_BLAST_AIR, OHB_BLAST_PIECES);
         m->age += b->seconds;
         if (m->life < m->age) ohb_blast(b, at, 100000, OHB_BLAST_AIR, OHB_BLAST_PIECES), m->on = m->life = 0;

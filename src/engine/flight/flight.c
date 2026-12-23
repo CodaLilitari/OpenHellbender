@@ -26,12 +26,12 @@ int ohb_flight_begin(OhbFlight *f, OhbWorld *w, OhbScene *s, int32_t difficulty,
     return ohb_scene_begin(s, w, &f->ship, difficulty, arms);
 }
 
-static void look(void *ctx, const int32_t from[3], const int32_t to[3], uint32_t at, OhbHit *hit) {
-    ohb_trace((const OhbSolids *)ctx, from, to, at, hit);
+void ohb_flight_looks(void *solids, const int32_t from[3], const int32_t to[3], uint32_t at, OhbHit *hit) {
+    ohb_trace((const OhbSolids *)solids, from, to, at, hit);
 }
 /* A unit off the ground and off what is above, or off the sky's end, 256 units
  * up (0x429980). Between a floor and a ceiling that close, 1: it is crushed. */
-static int squeeze(const OhbHeights *h, int32_t at[3]) {
+int ohb_flight_squeeze(const OhbHeights *h, int32_t at[3]) {
     int pushed = 0;
     const int32_t above = ohb_above(h, at[0], at[1] - UNIT, at[2]);
     if (at[1] + UNIT > above) at[1] = above - UNIT, pushed++;
@@ -60,11 +60,16 @@ void ohb_flight_step(OhbFlight *f, const OhbControls *c, const OhbTriggers *t, i
     f->last = f->ship;
     if (flies) {
         ohb_ship_step(&f->ship, &now, seconds);
-        f->touching = ohb_collide(look, &all, f->ship.at, f->last.at, &f->hit);
+        f->touching = ohb_collide(ohb_flight_looks, &all, f->ship.at, f->last.at, &f->hit);
         ohb_scene_player(f->scene, &f->ship, seconds, t->cloak);
     } else ohb_scene_lost(f->scene, &f->ship, seconds);   /* it falls, or is gone */
-    ohb_world_quakes(f->world, f->ship.at, seconds);
-    if (flies) f->crushed = squeeze(&all.ground, f->ship.at);
+    ohb_world_quakes(f->world, (const int32_t (*)[3])&f->ship.at, 1, seconds);
+    if (flies) f->crushed = ohb_flight_squeeze(&all.ground, f->ship.at);
+    if (flies && f->crushed && arms->hull > 0) {
+        OhbBattle *b = &f->scene->battle;
+        memcpy(b->ship.at, f->ship.at, sizeof b->ship.at);
+        b->host.show(f->scene, "You have been crushed", 3 * UNIT), ohb_player_hurt(b, 3 * UNIT);
+    }
     ohb_world_step(f->world, f->ship.at, seconds);
     f->scene->battle.outside = f->view != OHB_FROM_SHIP;
     ohb_scene_step(f->scene, &f->ship, t, seconds);
@@ -76,20 +81,21 @@ void ohb_flight_step(OhbFlight *f, const OhbControls *c, const OhbTriggers *t, i
 static int32_t between(int32_t from, int32_t to, float part) {
     return from + (int32_t)((double)round_map((int32_t)((uint32_t)to - (uint32_t)from)) * part);
 }
-OhbFrame ohb_flight_ship(const OhbFlight *f, float part) {
+OhbFrame ohb_flight_between(const OhbShip *last, const OhbShip *ship, float part) {
     OhbFrame s;
     float *const axis[3] = { s.right, s.up, s.ahead };
-    for (int i = 0; i < 3; i++) s.at[i] = between(f->last.at[i], f->ship.at[i], part);
+    for (int i = 0; i < 3; i++) s.at[i] = between(last->at[i], ship->at[i], part);
     for (int k = 0; k < 3; k++) {
         float length = 0;
         for (int i = 0; i < 3; i++) {
-            const double was = f->last.attitude[3 * i + k], is = f->ship.attitude[3 * i + k];
+            const double was = last->attitude[3 * i + k], is = ship->attitude[3 * i + k];
             axis[k][i] = (float)(was + (is - was) * part), length += axis[k][i] * axis[k][i];
         }
         for (int i = 0; i < 3; i++) axis[k][i] /= sqrtf(length > 0 ? length : 1);
     }
     return s;
 }
+OhbFrame ohb_flight_ship(const OhbFlight *f, float part) { return ohb_flight_between(&f->last, &f->ship, part); }
 OhbFrame ohb_flight_eye(const OhbFlight *f, float part) {
     OhbFrame eye = ohb_flight_ship(f, part);
     if (f->view == OHB_FROM_SHIP && f->look & 3) {

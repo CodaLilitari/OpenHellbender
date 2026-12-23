@@ -33,7 +33,7 @@ extern const OhbWeapon ohb_weapon[OHB_WEAPONS];
 
 typedef struct {                                         /* 104 bytes, at 0x614570: a bolt. The first half are the player's */
     int32_t damage, life, speed;                         /* speed 0: there is none here */
-    int32_t owner;                                       /* 0 the player, else one of the things */
+    int32_t owner;                                       /* 0 the player, else one of the things; and with several who fly, 0, -1, -2 ... */
     int32_t weapon;
     int32_t at[3], angle[3];
     int32_t axis[3][3];                                  /* as a ship's */
@@ -45,7 +45,7 @@ typedef struct {                                         /* 104 bytes, at 0x6145
 
 typedef struct {                                         /* 88 bytes, at 0x613700 */
     int32_t damage, life, speed;                         /* speed 0: there is none here */
-    int32_t owner, target, weapon;                       /* -1: after nobody */
+    int32_t owner, target, weapon;                       /* -1: after nobody; one of the things, or, from OHB_RIVAL on, of those who fly */
     int32_t at[3], angle[3];
     int32_t agility;                                     /* how fast it turns to its target */
     int32_t full;                                        /* the speed that it gets to */
@@ -77,7 +77,7 @@ typedef struct { int32_t life, at[3], size; } OhbFlash;  /* 20 bytes, at 0x6144D
 typedef struct {                                         /* 48 bytes, at 0x61BDE0 */
     int32_t on, at[3], angle[2];
     int32_t reach, owner, damage, life, age;
-    int32_t armed;                                       /* the ship has been farther away from it than its reach */
+    int32_t armed;                                       /* the ship has been farther away from it than its reach; with several, a bit for each */
 } OhbMine;
 
 typedef struct { int32_t on, at[3], velocity[3], age, life, look; } OhbSpark;
@@ -136,6 +136,23 @@ typedef struct {                                         /* ... and how he is */
     int32_t *rate;                                       /* his ship's: pitch, bank and heading in a second */
 } OhbPlayer;
 
+/* With several who fly (../flight/match.h), each is the player of all that is above in his turn, and is kept in one of these when it is about
+ * another one: ohb_as. While nobody is, all of them are here. */
+enum { OHB_PILOTS = 8, OHB_RIVAL = 0x10000 };            /* OHB_RIVAL + his number: the target that he is for a missile */
+typedef enum { OHB_EACH, OHB_BY_TEAMS, OHB_TOGETHER } OhbSides;   /* who is against whom: each against all, a team against the others, nobody */
+typedef struct {
+    int32_t here;                                        /* he flies with them: 1, and the number of his ship's looks; 0: nobody */
+    int32_t team;
+    int32_t size;                                        /* a shot of another's hits his ship from so near */
+    int32_t kills, deaths;                               /* whom he has destroyed, and how often it was he */
+    int32_t shield;                                      /* how long the others see that he was hit */
+    int32_t turbo, headlight;                            /* they are on */
+    OhbBody ship, quarry;                                /* the battle's, for him */
+    int32_t ahead, velocity[3], hidden;
+    OhbArms arms;
+    OhbPlayer player;
+} OhbPilot;
+
 /* What he asks of his weapons, in this step. */
 typedef struct {
     int fire, turbo, cloak;                              /* held down */
@@ -173,11 +190,14 @@ typedef struct {
     void (*turbo)(void *who, int on);                    /* it burns, for this step (0x47D6A0); or does not */
     void (*armed)(void *who);                            /* he has chosen another weapon: the display shows it (0x420490) */
     int  (*in_sight)(void *who, const int32_t at[3]);    /* the player's view has that place in it (0x42F710) */
+    int32_t (*flicker)(void *who);                       /* as chance, for what is only seen and heard; NULL: it is the same */
+    void (*lost)(void *who, int32_t pilot, int32_t by);  /* one of several has lost his ship, by one of them or by nobody (-1) */
 } OhbBattleHost;
 
 typedef struct {
     OhbShot *shot;
     OhbMissile *missile;
+    int32_t shots, ours, missiles;                       /* how many places those have; the first of the shots are for whoever flies */
     OhbBlast *blast;
     OhbPiece *piece;
     OhbPuff  *puff;
@@ -193,6 +213,10 @@ typedef struct {
     OhbBody *quarry;                                    /* where the others think that he is: ohb_quarry */
     int32_t  clouds;                                     /* how high they are */
     int32_t alone;                                       /* nobody else plays */
+    OhbPilot *pilot;                                     /* several who fly: OHB_PILOTS of them, or NULL; */
+    int32_t me;                                          /* which of them is the player just now, or -1; 0 when he is alone */
+    int32_t by;                                          /* ... who does him the harm, or -1 */
+    OhbSides sides;
     OhbArms arms;
     OhbPlayer player;
     int32_t lit;                                         /* every fourth bolt lights up what is near: how many there were */
@@ -257,6 +281,20 @@ void ohb_target_step(OhbBattle *b, int another);         /* once a frame: he has
 int32_t ohb_weapon_energy(OhbBattle *b, int32_t more);
 int32_t ohb_ship_energy(OhbBattle *b, int32_t more);     /* 0x4659F0 */
 void ohb_energy_moves(OhbBattle *b, int to_shield);      /* an eighth of the ship's goes to its weapons (0x465BA0), or to its shield (0x465A70) */
+
+/* others.c, for several who fly. That one is the player from here on; -1: nobody, and all of them are in their places. */
+void ohb_as(OhbBattle *b, int32_t pilot);
+int  ohb_against(const OhbBattle *b, int32_t one, int32_t other);                      /* they shoot at each other */
+int  ohb_flies(const OhbBattle *b, int32_t pilot);       /* he is there, and has a ship */
+void ohb_pilot_hurt(OhbBattle *b, int32_t who, int32_t damage, int32_t by);           /* ohb_player_hurt for that one, and whose doing it is, or -1 */
+void ohb_pilot_lost(OhbBattle *b);                       /* the player has lost his ship: that counts, for him and for b->by */
+/* A shot of one of them is there: 1 when it has hit somebody that he is against (0x435770). One of the things': 1 when it has hit any. */
+int  ohb_rival_at(OhbBattle *b, const int32_t at[3], int32_t damage, int32_t by);
+int  ohb_pilots_at(OhbBattle *b, const int32_t at[3], int32_t damage);
+/* Everybody within so much of a place whom he is against (0x435A20). */
+void ohb_rivals_about(OhbBattle *b, const int32_t at[3], int32_t reach, int32_t damage, int32_t by);
+int32_t ohb_nearest(const OhbBattle *b, const int32_t at[3], int32_t against);         /* the nearest who flies; or whom that one is against and can see; -1 */
+const OhbMissile *ohb_missile_after_pilot(const OhbBattle *b, int32_t pilot);         /* the first that is after him */
 
 /* player.c. What he begins with, and after his ship was lost (0x426E90). */
 void ohb_player_begin(OhbBattle *b);

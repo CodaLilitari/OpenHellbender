@@ -67,7 +67,7 @@ void ohb_doing_launches(OhbBattle *b, OhbActor *a, const OhbActorType *t) {
     const int32_t angle[3] = { a->angle[0], 0, a->angle[2] };
     int32_t at[3];
     if (!muzzle(b, a, t, at)) return;
-    ohb_missile(b, at, angle, 0, 0x4000, 0x400000, 1, a->quick[0] + t->speed + 1, OHB_ARM_VIPER, 0x40000);
+    ohb_missile(b, at, angle, b->pilot ? b->me : 0, 0x4000, 0x400000, 1, a->quick[0] + t->speed + 1, OHB_ARM_VIPER, 0x40000);
     heard(b, a, t->sound[0]);
 }
 void ohb_doing_fires(OhbBattle *b, OhbActor *a, const OhbActorType *t, int32_t away, int32_t bolt) {

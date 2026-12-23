@@ -1,5 +1,6 @@
 /* keep.c - see keep.h */
 #include "keep.h"
+#include "match.h"
 
 #include <stddef.h>
 #include <string.h>
@@ -9,6 +10,7 @@ typedef struct {
     const uint8_t *in;                                   /* or read, or, with neither, counted */
     size_t at, size;
     int bad;
+    int several, shared;                                 /* it is a flight of several (match.h); and only what is the same for all of them */
 } Keeper;
 
 static void bytes(Keeper *k, void *data, size_t size) {
@@ -33,17 +35,36 @@ static void part(Keeper *k, const char *name, void *data, size_t size) {
 /* ---- the world */
 /* Heights and lights may be any; a texture is the one that was there, or another one of the level's. */
 static int known(const OhbTerrain *t, uint16_t is, uint16_t was) { return is == was || OHB_TEXTURE(is) < t->textures; }
-static void patch(Keeper *k, OhbTerrain *t, int pz, int px) {
-    for (int z = pz * OHB_PATCH; z < (pz + 1) * OHB_PATCH; z++) for (int x = px * OHB_PATCH; x < (px + 1) * OHB_PATCH; x++) {
-        const OhbGround ground = t->ground[z][x];
-        const OhbCave cave = t->cave[z][x];
-        const OhbBlock box = t->box[z][x], cave_box = t->cave_box[z][x];
-        bytes(k, &t->ground[z][x], sizeof ground), bytes(k, &t->cave[z][x], sizeof cave), bytes(k, &t->box[z][x], sizeof box), bytes(k, &t->cave_box[z][x], sizeof cave_box);
+static void patch(Keeper *k, const OhbTerrain *t, OhbPatch *p, const OhbPatch *first) {
+    for (int z = 0; z < OHB_PATCH; z++) for (int x = 0; x < OHB_PATCH; x++) {
+        const OhbGround *ground = &p->ground[z][x];
+        const OhbCave *cave = &p->cave[z][x];
+        bytes(k, &p->ground[z][x], sizeof *ground), bytes(k, &p->cave[z][x], sizeof *cave), bytes(k, &p->box[z][x], sizeof p->box[z][x]), bytes(k, &p->cave_box[z][x], sizeof p->cave_box[z][x]);
         if (!k->in || k->bad) continue;
-        int ok = known(t, t->ground[z][x].texture, ground.texture) && known(t, t->cave[z][x].floor_texture, cave.floor_texture) && known(t, t->cave[z][x].ceiling_texture, cave.ceiling_texture);
-        for (int i = 0; i < 6; i++) ok &= known(t, t->box[z][x].texture[i], box.texture[i]) && known(t, t->cave_box[z][x].texture[i], cave_box.texture[i]);
+        int ok = known(t, ground->texture, first->ground[z][x].texture) && known(t, cave->floor_texture, first->cave[z][x].floor_texture) && known(t, cave->ceiling_texture, first->cave[z][x].ceiling_texture);
+        for (int i = 0; i < 6; i++) ok &= known(t, p->box[z][x].texture[i], first->box[z][x].texture[i]) && known(t, p->cave_box[z][x].texture[i], first->cave_box[z][x].texture[i]);
         if (!ok) k->bad = 1;
     }
+}
+/* Those that are not as they were when the level began. */
+static void patches(Keeper *k, OhbWorld *w) {
+    uint8_t moved[OHB_PATCHES][OHB_PATCHES] = { { 0 } };
+    uint32_t cell[4] = { sizeof(OhbGround), sizeof(OhbCave), sizeof(OhbBlock), sizeof(OhbBlock) };
+    OhbPatch is;
+    int marked = 0;
+    for (int i = 0; i < w->firsts; i++) ohb_world_patch(w, w->first[i].x, w->first[i].z, &is), moved[is.z][is.x] = memcmp(&is, &w->first[i], sizeof is) != 0;
+    PART("patches", moved), PART("a cell's", cell);
+    for (int i = 0; i < OHB_PATCHES * OHB_PATCHES; i++) marked += moved[i / OHB_PATCHES][i % OHB_PATCHES] != 0;
+    for (int i = 0; i < w->firsts && !k->bad; i++) {
+        const OhbPatch *first = &w->first[i];
+        is = *first;
+        if (moved[first->z][first->x]) {
+            if (!k->in) ohb_world_patch(w, first->x, first->z, &is);
+            patch(k, &w->terrain, &is, first), marked--;
+        }
+        if (k->in && !k->bad) ohb_world_patch_back(w, &is);
+    }
+    if (marked) k->bad = 1;                              /* one where nothing moves */
 }
 typedef struct { int32_t on, state, since, bottom, top, lit, ways; } Quake;
 static void quake(Keeper *k, OhbQuake *q) {
@@ -53,8 +74,8 @@ static void quake(Keeper *k, OhbQuake *q) {
 }
 typedef struct { int32_t blinks, since, left, state; } Lamp;
 static void world(Keeper *k, OhbWorld *w) {
-    uint8_t moved[OHB_PATCHES][OHB_PATCHES];
-    PART("seconds", w->seconds), PART("drift", w->drift), PART("weather", w->weather);
+    PART("seconds", w->seconds), PART("drift", w->drift);
+    if (!k->several) PART("weather", w->weather);
     for (int i = 0; i < w->quakes.grounds; i++) quake(k, &w->quakes.ground[i]);
     for (int i = 0; i < w->quakes.boxes; i++) quake(k, &w->quakes.box[i]);
     for (int i = 0; i < w->lamps.lamps; i++) {
@@ -63,14 +84,7 @@ static void world(Keeper *k, OhbWorld *w) {
         PART("lamp", is);
         l->blinks = is.blinks, l->since = is.since, l->left = is.left, l->state = (OhbLampState)is.state;
     }
-    for (int z = 0; z < OHB_PATCHES; z++) for (int x = 0; x < OHB_PATCHES; x++) moved[z][x] = w->changes[z][x] != 0;
-    PART("patches", moved);
-    uint32_t cell[4] = { sizeof(OhbGround), sizeof(OhbCave), sizeof(OhbBlock), sizeof(OhbBlock) };
-    PART("a cell's", cell);
-    for (int z = 0; z < OHB_PATCHES; z++) for (int x = 0; x < OHB_PATCHES; x++) if (moved[z][x]) {
-        patch(k, &w->terrain, z, x);
-        if (k->in) w->changes[z][x]++;
-    }
+    patches(k, w);
 }
 
 /* ---- the battle */
@@ -83,52 +97,69 @@ static void bursts(Keeper *k, OhbBurst *all) {           /* they are large, and 
         else if (sparks[i] >= 0) part(k, "burst", &all[i], offsetof(OhbBurst, spark)), ALL("sparks", all[i].spark, sparks[i]);
     }
 }
+static void player(Keeper *k, OhbPlayer *p) { part(k, "player", p, offsetof(OhbPlayer, rate)); }   /* not whose rate it is: the ship's, wherever that is */
+/* The one who flies alone, and his cockpit. */
+static void alone(Keeper *k, OhbScene *s) {
+    OhbBattle *b = &s->battle;
+    PART("arms", b->arms), player(k, &b->player);
+    PART("ship's place", b->ship), PART("quarry", s->quarry), PART("ahead", b->ahead), PART("velocity", b->velocity), PART("outside", b->outside), PART("hidden", b->hidden);
+    PART("heading", b->eye_heading), PART("steps", s->steps), PART("headlight", s->headlight), PART("turbo", s->turbo);
+    PART("there", b->there), PART("distance", b->distance), PART("bearing", b->bearing), PART("close", b->close);
+}
+/* What is only seen, heard and read. */
+static void shows(Keeper *k, OhbScene *s) {
+    OhbBattle *b = &s->battle;
+    PART("blasts", s->blast), PART("pieces", s->piece), PART("puffs", s->puff), PART("flashes", s->flash), bursts(k, s->burst);
+    PART("next piece", b->next_piece), PART("next puff", b->next_puff), PART("next burst", b->next_burst), PART("lit", b->lit), PART("flicker", s->flicker);
+    PART("shown", s->shown), PART("shown for", s->shown_for), PART("hunted", s->hunted), PART("shaken", s->shaken), PART("shield", s->shield), PART("map", s->map);
+}
 static void battle(Keeper *k, OhbScene *s) {
     OhbBattle *b = &s->battle;
     int32_t hit = b->hit ? (int32_t)(b->hit - b->actors.actor) : -1;
-    OhbPlayer player = b->player;
-    player.rate = NULL;                                  /* the ship's, wherever that is */
     ALL("things", b->actors.actor, b->actors.actors);
-    PART("shots", s->shot), PART("missiles", s->missile), PART("blasts", s->blast), PART("pieces", s->piece), PART("puffs", s->puff);
-    PART("mines", s->mine), PART("laid", s->laid), PART("flashes", s->flash), bursts(k, s->burst);
+    ALL("shots", s->shot, b->shots), ALL("missiles", s->missile, b->missiles), PART("mines", s->mine), PART("laid", s->laid);
     PART("gifts", s->gift), PART("gifts of it", b->gifts), PART("goals", s->goal), PART("goals of it", b->goals), PART("goal now", b->now);
-    PART("arms", b->arms);
-    PART("player", player);
-    PART("next piece", b->next_piece), PART("next puff", b->next_puff), PART("next burst", b->next_burst);
-    PART("ship's place", b->ship), PART("quarry", s->quarry), PART("ahead", b->ahead), PART("velocity", b->velocity), PART("outside", b->outside), PART("hidden", b->hidden);
-    PART("lit", b->lit), PART("aside", b->aside), PART("swarm", b->swarm), PART("heading", b->eye_heading), PART("hit", hit);
+    PART("aside", b->aside), PART("swarm", b->swarm), PART("hit", hit);
     PART("destroyed", b->destroyed), PART("wards lost", b->wards_lost), PART("failed", b->failed), PART("won", b->won), PART("all done", b->all_done);
-    PART("there", b->there), PART("distance", b->distance), PART("bearing", b->bearing), PART("close", b->close);
-    PART("steps", s->steps), PART("difficulty", s->difficulty), PART("chance", s->chance), PART("shown", s->shown), PART("shown for", s->shown_for);
-    PART("headlight", s->headlight), PART("turbo", s->turbo), PART("hunted", s->hunted), PART("shaken", s->shaken), PART("shield", s->shield), PART("music", s->music);
-    PART("map", s->map), PART("route", s->route);
-    if (!k->in || k->bad) return;
-    player.rate = b->player.rate, b->player = player;
-    b->hit = hit >= 0 && hit < b->actors.actors ? &b->actors.actor[hit] : NULL;
+    PART("difficulty", s->difficulty), PART("chance", s->chance), PART("music", s->music), PART("route", s->route);
+    if (!k->several) alone(k, s);
+    for (int i = 0; i < OHB_PILOTS && k->several; i++) part(k, "pilot", &s->pilot[i], offsetof(OhbPilot, player)), player(k, &s->pilot[i].player);
+    if (!k->shared) shows(k, s);
+    if (k->in && !k->bad) b->hit = hit >= 0 && hit < b->actors.actors ? &b->actors.actor[hit] : NULL;
 }
+static void ship(Keeper *k, OhbShip *s) { part(k, "ship", s, offsetof(OhbShip, throttle) + sizeof s->throttle), PART("attitude", s->attitude); }
 
 /* ---- both ways */
 static void all(Keeper *k, OhbFlight *f) {
-    PART("ship", f->ship), PART("ship before", f->last), PART("crushed", f->crushed), PART("failed for", f->failed_for);
+    OhbSeveral *m = &f->several;
+    if (!k->several) ship(k, &f->ship), ship(k, &f->last), PART("crushed", f->crushed), PART("failed for", f->failed_for);
+    else PART("steps", m->steps), PART("round", m->round), PART("time", m->time), PART("over", m->over);
+    for (int i = 0; i < OHB_PILOTS && k->several; i++) {
+        ship(k, &m->ship[i]);
+        if (!k->shared) ship(k, &m->last[i]); else if (k->in) m->last[i] = m->ship[i];
+    }
     world(k, f->world), battle(k, f->scene);
 }
 size_t ohb_keep(const OhbFlight *f, uint8_t *out, size_t room) {
     OhbFlight same = *f;                                 /* nothing is written into it */
-    Keeper k = { out, NULL, 0, out ? room : 0, 0 };
+    Keeper k = { out, NULL, 0, out ? room : 0, 0, 0, 0 };
     all(&k, &same);
     return k.at;
 }
 
 static int in(int32_t n, int32_t low, int32_t high) { return n >= low && n < high; }
 #define ENDS(text) (memchr(text, 0, sizeof(text)) != NULL)
+static int armed(const OhbArms *a, int32_t things, int several) {
+    return in(a->weapon, 0, OHB_WEAPONS) && in(a->weapon_before, 0, OHB_WEAPONS) && (in(a->target, -1, things) || (several && in(a->target, OHB_RIVAL, OHB_RIVAL + OHB_PILOTS))) &&
+           in(a->spread, 0, 5) && in(a->pick, 0, things + 1);
+}
 /* Every number that something is looked up by. */
 static int sound(const OhbFlight *f) {
     const OhbScene *s = f->scene;
     const OhbBattle *b = &s->battle;
     const OhbWorld *w = f->world;
     const int32_t things = b->actors.actors;
-    int ok = in(b->gifts, 0, OHB_GIFTS + 1) && in(b->goals, 0, OHB_GOALS + 1) && in(b->now, 0, OHB_GOALS) && in(b->arms.weapon, 0, OHB_WEAPONS) && in(b->arms.weapon_before, 0, OHB_WEAPONS) &&
-             in(b->arms.target, -1, things) && in(b->next_piece, 0, OHB_PIECES) && in(b->next_puff, 0, OHB_PUFFS) && in(b->next_burst, 0, OHB_BURSTS) && ENDS(s->shown) && ENDS(s->music) &&
+    int ok = in(b->gifts, 0, OHB_GIFTS + 1) && in(b->goals, 0, OHB_GOALS + 1) && in(b->now, 0, OHB_GOALS) && (b->pilot || armed(&b->arms, things, 0)) && in(b->next_piece, 0, OHB_PIECES) && in(b->next_puff, 0, OHB_PUFFS) && in(b->next_burst, 0, OHB_BURSTS) && ENDS(s->shown) && ENDS(s->music) &&
              in(s->difficulty, 0, 4);
     for (int i = 0; i < things && ok; i++) {
         const OhbActor *a = &b->actors.actor[i];
@@ -136,8 +167,15 @@ static int sound(const OhbFlight *f) {
         const int32_t path = ok ? ohb_actor_type(&b->actors, a)->path : -1;
         if (in(path, 0, OHB_PATHS) && b->path[path].points) ok &= in(a->point, 0, b->path[path].points);
     }
-    for (int i = 0; i < OHB_SHOTS; i++) ok &= !s->shot[i].speed || (in(s->shot[i].weapon, 0, OHB_WEAPONS) && in(s->shot[i].owner, 0, things + 1));
-    for (int i = 0; i < OHB_MISSILES; i++) ok &= !s->missile[i].speed || (in(s->missile[i].weapon, 0, OHB_WEAPONS) && in(s->missile[i].owner, 0, things + 1) && in(s->missile[i].target, -1, things));
+    const int32_t first = b->pilot ? 1 - OHB_PILOTS : 0;
+    for (int i = 0; i < b->shots; i++) ok &= !s->shot[i].speed || (in(s->shot[i].weapon, 0, OHB_WEAPONS) && in(s->shot[i].owner, first, things + 1));
+    for (int i = 0; i < b->missiles; i++) {
+        const OhbMissile *m = &s->missile[i];
+        const int32_t end = b->pilot && m->owner > 0 ? OHB_PILOTS : things;
+        ok &= !m->speed || (in(m->weapon, 0, OHB_WEAPONS) && in(m->owner, first, things + 1) && (in(m->target, -1, end) || (b->pilot && m->owner <= 0 && in(m->target, OHB_RIVAL, OHB_RIVAL + OHB_PILOTS))));
+    }
+    for (int i = 0; i < OHB_MINES; i++) ok &= !s->mine[i].on || in(s->mine[i].owner, first, 1);
+    for (int i = 0; i < OHB_PILOTS && b->pilot; i++) ok &= armed(&s->pilot[i].arms, things, 1) && in(s->pilot[i].here, 0, OHB_LOOKS + 1);
     for (int i = 0; i < OHB_PIECES; i++) ok &= !s->piece[i].life || in(s->piece[i].model, 0, 5);
     for (int i = 0; i < OHB_BURSTS; i++) ok &= in(s->burst[i].sparks, 0, OHB_SPARKS + 1);
     for (int i = 0; i < OHB_GIFTS; i++) ok &= s->gift[i].kind < OHB_GIFT_KINDS;
@@ -156,7 +194,36 @@ static int sound(const OhbFlight *f) {
     return ok;
 }
 int ohb_keep_back(OhbFlight *f, const uint8_t *from, size_t size) {
-    Keeper k = { NULL, from, 0, size, 0 };
+    Keeper k = { NULL, from, 0, size, 0, 0, 0 };
     all(&k, f);
     return !k.bad && k.at == size && sound(f) && (ohb_scene_again(f->scene), 1);
+}
+
+/* ---- several who fly */
+size_t ohb_match_keep(OhbFlight *f, OhbKept what, uint8_t *out, size_t room) {
+    Keeper k = { out, NULL, 0, out ? room : 0, 0, 1, what == OHB_SAME_FLIGHT };
+    ohb_as(&f->scene->battle, -1);                       /* all of them are in their places */
+    all(&k, f);
+    ohb_as(&f->scene->battle, f->scene->local);
+    return k.at;
+}
+int ohb_match_keep_back(OhbFlight *f, OhbKept what, const uint8_t *from, size_t size) {
+    OhbScene *s = f->scene;
+    Keeper k = { NULL, from, 0, size, 0, 1, what == OHB_SAME_FLIGHT };
+    ohb_as(&s->battle, -1);
+    all(&k, f);
+    const int ok = !k.bad && k.at == size && sound(f);
+    for (int i = 0; i < OHB_PILOTS; i++) s->pilot[i].player.rate = f->several.ship[i].rate;
+    if (ok) ohb_scene_again(s), ohb_match_look(f, s->local);
+    return ok;
+}
+uint32_t ohb_match_sum(OhbFlight *f, uint8_t *room, size_t size) {
+    const size_t n = ohb_match_keep(f, OHB_SAME_FLIGHT, room, size);
+    uint64_t sum = 0xCBF29CE484222325u;
+    for (size_t i = 0; i < n && i < size; i += 4) {
+        uint32_t four = 0;
+        memcpy(&four, room + i, n - i < 4 ? n - i : 4);
+        sum = (sum ^ four) * 0x100000001B3u, sum ^= sum >> 29;
+    }
+    return (uint32_t)(sum ^ sum >> 32);
 }

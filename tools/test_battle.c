@@ -243,9 +243,11 @@ static void headlight(void) {
 static void kept(void) {
     static OhbWorld world;
     static OhbScene scene;
+    static OhbPatch first;                               /* where something can move */
     OhbFlight f;
     const OhbControls c = { { 0, UNIT / 3, 0, 0, 0, 0 }, 0, 0, 0, 1, 0, 1, 1 };
     begin();
+    ohb_world_patch(&g_w, 1, 0, &first), g_w.first = &first, g_w.firsts = 1;
     choose(OHB_ARM_VIPER), fly(200, (OhbTriggers){ .fire = 1 }), g_w.terrain.ground[3][20].height = 5 * 256, g_w.changes[0][1]++;
     const size_t n = ohb_keep(&g_f, NULL, 0);
     uint8_t *a = malloc(n), *b = malloc(n);

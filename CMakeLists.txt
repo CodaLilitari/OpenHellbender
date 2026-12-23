@@ -20,7 +20,7 @@ set(OHB_WORLD_SOURCES src/engine/data/pod.c src/engine/data/art.c src/engine/dat
     src/engine/world/ground.c src/engine/world/caves.c src/engine/world/collide.c src/engine/world/quakes.c
     src/engine/battle/blasts.c src/engine/battle/shots.c src/engine/battle/weapons.c src/engine/battle/actors.c
     src/engine/battle/player.c src/engine/battle/doings.c src/engine/battle/fighters.c src/engine/battle/swarm.c src/engine/battle/gunners.c src/engine/battle/pilots.c
-    src/engine/battle/lurkers.c src/engine/battle/walkers.c src/engine/battle/gifts.c src/engine/battle/goals.c
+    src/engine/battle/lurkers.c src/engine/battle/walkers.c src/engine/battle/gifts.c src/engine/battle/goals.c src/engine/battle/others.c
     src/engine/flight/ship.c src/engine/math/angle.c src/engine/math/trig.c)
 option(HELLBENDER_GEOMETRY_ONLY "Build portable geometry and tests without a game install" OFF)
 if(HELLBENDER_GEOMETRY_ONLY)
@@ -58,13 +58,13 @@ if(HELLBENDER_GEOMETRY_ONLY)
       target_compile_options(test_world PRIVATE -ffp-contract=off)
     endif()
     add_test(NAME world COMMAND test_world)
-    # A flight that shoots, and what the things of a mission do, in made-up worlds too.
+    # A flight that shoots, what the things of a mission do, and several who fly against each other, in made-up worlds too.
     file(GLOB FLOWN src/engine/battle/*.c src/engine/flight/*.c src/engine/world/*.c)
-    foreach(test IN ITEMS battle things goals)
+    foreach(test IN ITEMS battle things goals match)
       add_executable(test_${test} tools/test_${test}.c ${FLOWN} src/engine/data/pod.c src/engine/data/lines.c src/engine/data/level.c
         src/engine/data/terrain.c src/engine/data/art.c src/engine/data/things.c src/engine/data/model.c src/engine/data/objectives.c
         src/engine/data/paths.c src/engine/data/pickups.c src/engine/math/angle.c src/engine/math/projection.c src/engine/math/trig.c)
-      target_include_directories(test_${test} PRIVATE src/engine/battle src/engine/data src/engine/flight src/engine/math src/engine/world)
+      target_include_directories(test_${test} PRIVATE src/engine/battle src/engine/data src/engine/flight src/engine/math src/engine/world tools)
       if(UNIX)
         target_link_libraries(test_${test} PRIVATE m)
         target_compile_options(test_${test} PRIVATE -ffp-contract=off)

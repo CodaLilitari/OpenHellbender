@@ -145,7 +145,7 @@ static void quakes(void) {
     h.first = q.box;
     CHECK(q.box[0].x == 61 && q.box[0].z == 60 && q.box[0].both && q.box[1].is_switch && !strcmp(q.box[1].face[1], "ON.RAW") && q.box[3].breaks);
     for (int i = 0; i < 5; i++) g_t.box[60][61 + 2 * i].bottom = 10 * 256, g_t.box[60][61 + 2 * i].top = 20 * 256;
-    #define STEPS(n) for (int i = 0; i < (n); i++) ohb_quakes_step(&q, &e, away, UNIT / 64, &host)
+    #define STEPS(n) for (int i = 0; i < (n); i++) ohb_quakes_step(&q, &e, (const int32_t (*)[3])away, 1, UNIT / 64, &host)
     #define TOP(x) g_t.box[60][x].top
     STEPS(1 + 32);                                       /* half way up, both corners, and nothing beside them */
     CHECK(near_to(g_t.ground[50][50].height, 15 * 256, 80) && g_t.ground[50][51].height == g_t.ground[50][50].height && g_t.ground[50][52].height == 10 * 256);

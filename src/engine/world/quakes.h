@@ -67,7 +67,7 @@ typedef struct {
 int  ohb_quakes_read(OhbQuakes *q, const char *text);    /* a .QKE file's */
 int  ohb_quakes_load(OhbQuakes *q, const OhbPod *game, const char *name);   /* a level without the file has none: 1. 0 only without memory */
 void ohb_quakes_free(OhbQuakes *q);
-void ohb_quakes_step(OhbQuakes *q, const OhbEarth *e, const int32_t ship[3], int32_t seconds, const OhbQuakeHost *host);
+void ohb_quakes_step(OhbQuakes *q, const OhbEarth *e, const int32_t (*ship)[3], int ships, int32_t seconds, const OhbQuakeHost *host);
 /* A shot has hit the ground or a box there (0x410B80). Which quakes that set off: a box's and a ground's, or -1. */
 void ohb_quakes_shot(OhbQuakes *q, const OhbEarth *e, const int32_t at[3], int32_t weapon, const OhbQuakeHost *host, int which[2]);
 /* The objective with this number is done (0x410C60). */

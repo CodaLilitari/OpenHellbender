@@ -11,6 +11,13 @@ void ohb_player_begin(OhbBattle *b) {
     for (int i = 0; i < 32; i++) a->ammunition[i][0] = 0;
     a->weapon = OHB_ARM_VALKYRIE;
     a->ammunition[OHB_ARM_VALKYRIE][0] = a->ammunition[OHB_ARM_SERVO_KINETIC][0] = -1;
+    if (b->pilot && b->sides != OHB_TOGETHER) {          /* against each other: the more, the more missiles */
+        int32_t all = 0;
+        for (int i = 0; i < OHB_PILOTS; i++) all += b->pilot[i].here != 0;
+        a->ammunition[OHB_ARM_DEAD_ON][0] = 5 * all, a->ammunition[OHB_ARM_VIPER][0] = all, a->ammunition[OHB_ARM_MINE][0] = 10, a->ammunition[OHB_ARM_TURBO][0] = 0x7FFF;
+        a->energy = 0x8000, a->weapon_energy = a->shield = 0x4000;
+        return;
+    }
     a->ammunition[OHB_ARM_DEAD_ON][0] = 20, a->ammunition[OHB_ARM_CRUISE][0] = 2, a->ammunition[OHB_ARM_VIPER][0] = 5;
     a->ammunition[OHB_ARM_TURBO][0] = OHB_FULL;
     a->energy = a->weapon_energy = a->shield = 0x8000;
@@ -39,8 +46,9 @@ void ohb_player_hurt(OhbBattle *b, int32_t damage) {
     a->hull = hull - harm;
     if (a->hull <= 0) {
         a->hull = 0, p->gone = 0;
+        if (b->pilot) ohb_pilot_lost(b);
         const int32_t high = b->ship.at[1] - ohb_below(&b->ground, b->ship.at[0], b->ship.at[1], b->ship.at[2]);
-        if (chance(b) > 0x4000 && b->clouds / 2 > high) { p->falls = 1; return; }
+        if (chance(b) > 0x4000 && b->clouds / 2 > high && !b->pilot) { p->falls = 1; return; }
         p->falls = p->look[0] = p->look[1] = 0;
         ohb_blast_cloud(b, b->ship.at, 0x20000, 10);
         ohb_player_begin(b);
@@ -98,6 +106,7 @@ void ohb_player_step(OhbBattle *b, int cloak) {
     for (int i = 0; i < 3; i++) b->ship.at[i] = ohb_less(b->ship.at[i], 0);
     if (b->outside) ohb_player_exhaust(b);
     ohb_player_meets(b, mul16(0x2000, b->seconds), 0x1000);
+    if (b->pilot) ohb_rival_at(b, b->ship.at, 0x444, b->me);   /* he flies through another one */
     cloak_step(b, cloak);
     if (p->safe) p->safe = p->safe < b->seconds ? 0 : p->safe - b->seconds;
 }

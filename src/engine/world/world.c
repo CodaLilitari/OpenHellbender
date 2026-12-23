@@ -48,14 +48,47 @@ static void radii(OhbWorld *w) {
 }
 
 /* ---- what moves the ground */
-/* A corner of the map belongs to the four cells about it. */
-static void changed(OhbWorld *w, const OhbQuake *q, int box) {
+/* Which patches it moves something in, a bit for each: a corner of the map belongs to the four cells about it. */
+static void patches(uint32_t in[OHB_PATCHES], const OhbQuake *q, int box) {
     const int across = (q->x1 - q->x) & (OHB_CELLS - 1), along = (q->z1 - q->z) & (OHB_CELLS - 1);
-    uint32_t seen[OHB_PATCHES] = { 0 };
-    for (int z = box ? 0 : -1; z <= along; z++) for (int x = box ? 0 : -1; x <= across; x++) {
-        const int pz = ((q->z + z) & (OHB_CELLS - 1)) / OHB_PATCH, px = ((q->x + x) & (OHB_CELLS - 1)) / OHB_PATCH;
-        if (!(seen[pz] >> px & 1)) seen[pz] |= 1u << px, w->changes[pz][px]++;
+    for (int z = box ? 0 : -1; z <= along; z++) for (int x = box ? 0 : -1; x <= across; x++)
+        in[((q->z + z) & (OHB_CELLS - 1)) / OHB_PATCH] |= 1u << ((q->x + x) & (OHB_CELLS - 1)) / OHB_PATCH;
+}
+static void changed(OhbWorld *w, const OhbQuake *q, int box) {
+    uint32_t in[OHB_PATCHES] = { 0 };
+    patches(in, q, box);
+    for (int z = 0; z < OHB_PATCHES; z++) for (int x = 0; x < OHB_PATCHES; x++) w->changes[z][x] += in[z] >> x & 1;
+}
+void ohb_world_patch(const OhbWorld *w, int x, int z, OhbPatch *out) {
+    const OhbTerrain *t = &w->terrain;
+    out->x = x, out->z = z;
+    for (int k = 0; k < OHB_PATCH; k++) {
+        const int row = z * OHB_PATCH + k, from = x * OHB_PATCH;
+        memcpy(out->ground[k], &t->ground[row][from], sizeof out->ground[k]), memcpy(out->cave[k], &t->cave[row][from], sizeof out->cave[k]);
+        memcpy(out->box[k], &t->box[row][from], sizeof out->box[k]), memcpy(out->cave_box[k], &t->cave_box[row][from], sizeof out->cave_box[k]);
     }
+}
+void ohb_world_patch_back(OhbWorld *w, const OhbPatch *p) {
+    OhbTerrain *t = &w->terrain;
+    OhbPatch is;
+    ohb_world_patch(w, p->x, p->z, &is);
+    if (!memcmp(&is, p, sizeof is)) return;
+    for (int k = 0; k < OHB_PATCH; k++) {
+        const int row = p->z * OHB_PATCH + k, from = p->x * OHB_PATCH;
+        memcpy(&t->ground[row][from], p->ground[k], sizeof p->ground[k]), memcpy(&t->cave[row][from], p->cave[k], sizeof p->cave[k]);
+        memcpy(&t->box[row][from], p->box[k], sizeof p->box[k]), memcpy(&t->cave_box[row][from], p->cave_box[k], sizeof p->cave_box[k]);
+    }
+    w->changes[p->z][p->x]++;
+}
+int ohb_world_firsts(OhbWorld *w) {
+    uint32_t in[OHB_PATCHES] = { 0 };
+    int n = 0;
+    for (int i = 0; i < w->quakes.grounds; i++) patches(in, &w->quakes.ground[i], 0);
+    for (int i = 0; i < w->quakes.boxes; i++) patches(in, &w->quakes.box[i], 1);
+    for (int i = 0; i < OHB_PATCHES * OHB_PATCHES; i++) n += in[i / OHB_PATCHES] >> i % OHB_PATCHES & 1;
+    w->first = (OhbPatch *)malloc((size_t)(n + 1) * sizeof *w->first);
+    for (int i = 0; i < OHB_PATCHES * OHB_PATCHES && w->first; i++) if (in[i / OHB_PATCHES] >> i % OHB_PATCHES & 1) ohb_world_patch(w, i % OHB_PATCHES, i / OHB_PATCHES, &w->first[w->firsts++]);
+    return w->first != NULL;
 }
 static void heard(void *who, const char *name, const int32_t at[3]) {
     OhbWorld *w = (OhbWorld *)who;
@@ -74,7 +107,7 @@ static void face(void *who, OhbQuake *q, int on) {
     for (int i = 0; i < 4 && t >= 0; i++) b->texture[i] = (uint16_t)t;
     changed(w, q, 1);
 }
-void ohb_world_quakes(OhbWorld *w, const int32_t ship[3], int32_t seconds) {
+void ohb_world_quakes(OhbWorld *w, const int32_t (*ship)[3], int ships, int32_t seconds) {
     const OhbQuakeHost host = { w, heard, face, burst };
     const OhbEarth e = ohb_earth(&w->terrain);
     for (int i = 0; i < w->quakes.grounds + w->quakes.boxes; i++) {
@@ -82,7 +115,7 @@ void ohb_world_quakes(OhbWorld *w, const int32_t ship[3], int32_t seconds) {
         const OhbQuake *q = box ? &w->quakes.box[i - w->quakes.grounds] : &w->quakes.ground[i];
         if (q->on && (q->high || q->low) && (q->state == OHB_QUAKE_UP || q->state == OHB_QUAKE_DOWN)) changed(w, q, box);
     }
-    ohb_quakes_step(&w->quakes, &e, ship, seconds, &host);
+    ohb_quakes_step(&w->quakes, &e, ship, ships, seconds, &host);
 }
 void ohb_world_shot(OhbWorld *w, const int32_t at[3], int32_t weapon) {
     const OhbQuakeHost host = { w, heard, face, burst };
@@ -122,11 +155,11 @@ int ohb_world_load(OhbWorld *w, const OhbPod *game, const OhbPod *startup, const
     for (int i = 0; i < w->things.things; i++) settle(&h, w->things.thing[i].at);
     if (missing) *missing = "room in memory";
     radii(w);
-    return quakes(w) && ohb_lamps_load(&w->lamps, game, w->file.lamps, &w->terrain) && ohb_animations_load(&w->animations, game, w->file.animations, &w->terrain);
+    return quakes(w) && ohb_world_firsts(w) && ohb_lamps_load(&w->lamps, game, w->file.lamps, &w->terrain) && ohb_animations_load(&w->animations, game, w->file.animations, &w->terrain);
 }
 void ohb_world_free(OhbWorld *w) {
     for (int i = 0; i < w->shapes; i++) ohb_model_free(&w->shape[i].model);
-    free(w->shape);
+    free(w->shape), free(w->first);
     ohb_quakes_free(&w->quakes), ohb_animations_free(&w->animations), ohb_lamps_free(&w->lamps), ohb_objectives_free(&w->objectives), ohb_things_free(&w->things), ohb_terrain_free(&w->terrain), ohb_palette_free(&w->palette);
     memset(w, 0, sizeof *w);
 }
@@ -135,6 +168,9 @@ void ohb_world_step(OhbWorld *w, const int32_t eye[3], int32_t step) {
     w->seconds += seconds;
     for (int i = 0; i < 2; i++) w->drift[i] = fmod(w->drift[i] + w->file.wind[i] / 16777216.0 * seconds, 1.0);
     ohb_lamps_step(&w->lamps, eye, step);
+    if (eye) ohb_world_weather(w, eye, step);
+}
+void ohb_world_weather(OhbWorld *w, const int32_t eye[3], int32_t step) {
     const int sounds = ohb_weather_step(&w->weather, &w->file, eye, step);
     if (sounds & 1) heard(w, "lghtng.wav", (const int32_t[3]){ w->weather.bolt[0], eye[1], w->weather.bolt[2] });
     if (sounds & 2) heard(w, "thun-c.wav", w->weather.bolt);

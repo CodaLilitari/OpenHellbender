@@ -107,10 +107,10 @@ void ohb_lamps_free(OhbLamps *l) { free(l->kind), free(l->lamp), memset(l, 0, si
 
 /* ---- blinking (0x48AE30) */
 void ohb_lamps_step(OhbLamps *l, const int32_t eye[3], int32_t seconds) {
-    const int ex = (int)((uint32_t)eye[0] >> 19 & M), ez = (int)((uint32_t)eye[2] >> 19 & M);
+    const int ex = eye ? (int)((uint32_t)eye[0] >> 19 & M) : 0, ez = eye ? (int)((uint32_t)eye[2] >> 19 & M) : 0;
     for (int i = 0; i < l->lamps; i++) {
         OhbLamp *o = &l->lamp[i];
-        const int dx = (ex - o->x) & M, dz = (ez - o->z) & M;
+        const int dx = eye ? (ex - o->x) & M : 0, dz = eye ? (ez - o->z) & M : 0;
         if (!o->blinks || o->state == OHB_LAMP_BROKEN || (dx > 10 && dx < 118) || (dz > 10 && dz < 118)) continue;
         o->since += seconds;
         if (o->since <= (o->state == OHB_LAMP_ON ? l->kind[o->kind].on : l->kind[o->kind].off)) continue;

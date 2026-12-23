@@ -5,8 +5,8 @@ The plan follows the path that worked for OpenJKDF2 and OpenOutwars: keep the ga
 **The order now** (Andrei's decision, 22 December 2026):
 
 1. **The new menus**, as a piece of their own that both programs can use. Done on 23 December ([usage](usage.md#menus)).
-2. **[OpenHellbender's own program](#phase-4-standalone-started)**, beside the recomp. Its first milestone, flying through any of the 23 worlds without `HELLBEND.EXE`, was reached on 23 December ([standalone.md](standalone.md)), and its second, a mission from start to finish, the same day. Next: the campaign.
-3. **[Netcode](#phase-3-modernise-started)**, on that program. Until then the game's own LAN play stays as it is. Playing online with someone soon would change the order.
+2. **[OpenHellbender's own program](#phase-4-standalone-started)**, beside the recomp. Its first milestone, flying through any of the 23 worlds without `HELLBEND.EXE`, was reached on 23 December ([standalone.md](standalone.md)), and its second and third, a mission from start to finish and the campaign, the same day.
+3. **[Netcode](#phase-3-modernise-started)**, on that program: [multiplayer.md](multiplayer.md). Until then the game's own LAN play stays as it is.
 
 OpenHellbender starts further along that path than OpenOutwars did. OpenOutwars runs its C inside the original 32-bit program through a hook DLL. Here, sp00nznet's static recompilation already runs every function of `HELLBEND.EXE` as C on Windows and Linux ([bringup.md](bringup.md)), so the game is already ours to change, function by function, and the recomp's own builds are the reference to check each change against.
 
@@ -58,7 +58,7 @@ The camera, the polygon path and the textured span drawer went this way first, t
 1. **Fly through any of the 23 worlds**: the terrain, the sky, what stands in them, and the ship with the game's own flight model, from the player's files, on the graphics card. Done on 23 December, with doors, ground that moves and [texture packs](textures.md).
 2. **Mission 1 from start to finish**: weapons, what its things do, what one picks up, objectives, winning and losing, sound and E.V.E., [the cockpit](cockpit.md). Done on 23 December, for all missions.
 3. **The campaign**: all 23 missions, [films](films.md), saves. Done on 23 December: the films and the scenes between the missions, and [saved games](saves.md) of a flight as it is.
-4. **Multiplayer**, with the [netcode](#phase-3-modernise-started).
+4. **Multiplayer**, with the [netcode](#phase-3-modernise-started). Started on 23 December: [several pilots in one world](multiplayer.md).
 
 ## Alongside
 

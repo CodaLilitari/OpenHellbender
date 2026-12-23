@@ -195,7 +195,7 @@ static inline void battle_seen(void *who, OhbSeen what, const void *record) {
 
 static inline void battle_take(OhbBattle *b) {
     *b = (OhbBattle){
-        .shot = (OhbShot *)ADDR(0x614570u), .missile = (OhbMissile *)ADDR(0x613700u), .blast = (OhbBlast *)ADDR(0x612230u), .piece = (OhbPiece *)ADDR(0x613CD0u),
+        .shot = (OhbShot *)ADDR(0x614570u), .missile = (OhbMissile *)ADDR(0x613700u), .shots = OHB_SHOTS, .ours = OHB_SHOTS / 2, .missiles = OHB_MISSILES, .blast = (OhbBlast *)ADDR(0x612230u), .piece = (OhbPiece *)ADDR(0x613CD0u),
         .puff = (OhbPuff *)ADDR(0x612430u), .mine = (OhbMine *)ADDR(0x61BDE0u), .laid = (OhbMine *)ADDR(0x5C00E0u), .flash = (OhbFlash *)ADDR(0x6144D0u), .burst = (OhbBurst *)ADDR(0x7B3550u),
         .gift = (OhbGift *)ADDR(0x66FD60u), .goal = (OhbGoal *)ADDR(0x625140u),
         .pieces = (int32_t)MEM32(0x5126C8u), .ahead = (int32_t)MEM32(0x50CC50u), .outside = MEM32(0x512568u) != 0, .quarry = (OhbBody *)ADDR(0x59D160u),

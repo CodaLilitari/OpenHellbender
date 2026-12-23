@@ -162,8 +162,10 @@ static int16_t *corner(const OhbEarth *e, const OhbQuake *q, int x, int z) {
     default:                return NULL;
     }
 }
+/* Where the ship is: that kind of them goes by it. */
+typedef struct { const int32_t (*at)[3]; int ships; } Ships;
 /* One corner of the map (0x411B80; for the kind that goes by the ship, 0x411530). */
-static void step_corner(OhbQuakes *all, OhbQuake *q, const OhbEarth *e, int x, int z, int last, const int32_t ship[3], int32_t step, const OhbQuakeHost *host) {
+static void step_corner(OhbQuakes *all, OhbQuake *q, const OhbEarth *e, int x, int z, int last, const Ships *ship, int32_t step, const OhbQuakeHost *host) {
     const Here h = { host, q, { (int32_t)((uint32_t)x << 19), 0, (int32_t)((uint32_t)z << 19) } };
     const int by_ship = q->on == 3, sounds_only = !by_ship && !q->low && !q->high, may = by_ship || last;
     int16_t none = 0, *p = corner(e, q, x, z);
@@ -173,8 +175,12 @@ static void step_corner(OhbQuakes *all, OhbQuake *q, const OhbEarth *e, int x, i
     switch (q->state) {
     case OHB_QUAKE_STILL:
         if (by_ship) {
-            const int32_t sx = ship[0] >> 19 & M, sz = ship[2] >> 19 & M;
-            if (!sx || z != sz || (q->layer == OHB_QUAKE_GROUND ? 1 : 2) != (ship[1] > 0 ? 1 : 2)) return;   /* in its row; the original forgets the column */
+            int32_t sx = 0;
+            for (int i = 0; i < ship->ships && !sx; i++) {   /* in its row; the original forgets the column */
+                const int32_t *at_it = ship->at[i];
+                if (z == (at_it[2] >> 19 & M) && (q->layer == OHB_QUAKE_GROUND ? 1 : 2) == (at_it[1] > 0 ? 1 : 2)) sx = at_it[0] >> 19 & M;
+            }
+            if (!sx) return;
             begin(&h, q->high <= at, q->low >= at, 1);
             follow(all->ground, all->grounds, z, sx, q->layer, q->number);
             follow(all->box, all->boxes, -1, -1, -1, q->number);
@@ -222,7 +228,7 @@ static void step_corner(OhbQuakes *all, OhbQuake *q, const OhbEarth *e, int x, i
     }
 }
 /* 0x4121D0. The last corner is told by its numbers as the file has them. */
-static void step_ground(OhbQuakes *all, OhbQuake *q, const OhbEarth *e, const int32_t ship[3], int32_t step, const OhbQuakeHost *host) {
+static void step_ground(OhbQuakes *all, OhbQuake *q, const OhbEarth *e, const Ships *ship, int32_t step, const OhbQuakeHost *host) {
     const int across = (q->x1 - q->x) & M, along = (q->z1 - q->z) & M;
     for (int32_t z = q->z; z <= q->z + along; z++) for (int32_t x = q->x; x <= q->x + across; x++)
         if (q->on == 1 || q->on == 3) step_corner(all, q, e, x & M, z & M, q->z1 == (z & M) && q->x1 == (x & M), ship, step, host);
@@ -290,8 +296,9 @@ static void step_box(OhbQuakes *all, OhbQuake *q, const OhbEarth *e, int32_t ste
     }
 }
 
-void ohb_quakes_step(OhbQuakes *q, const OhbEarth *e, const int32_t ship[3], int32_t seconds, const OhbQuakeHost *host) {
-    for (int i = 0; i < q->grounds; i++) if (q->ground[i].on) step_ground(q, &q->ground[i], e, ship, seconds, host);
+void ohb_quakes_step(OhbQuakes *q, const OhbEarth *e, const int32_t (*ship)[3], int ships, int32_t seconds, const OhbQuakeHost *host) {
+    const Ships there = { ship, ships };
+    for (int i = 0; i < q->grounds; i++) if (q->ground[i].on) step_ground(q, &q->ground[i], e, &there, seconds, host);
     for (int i = 0; i < q->boxes; i++) if (q->box[i].on) step_box(q, &q->box[i], e, seconds, host);
 }
 

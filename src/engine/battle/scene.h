@@ -11,11 +11,12 @@
 #include "../world/caves.h"
 #include "../world/world.h"
 
-enum { OHB_NOISES = 64, OHB_GLOWS = 256, OHB_SAYS = 8 };
+enum { OHB_NOISES = 64, OHB_GLOWS = 256, OHB_SAYS = 8, OHB_LOSSES = 8, OHB_ALL_SHOTS = 640, OHB_ALL_MISSILES = 96 };   /* as many shots when several fly */
 typedef struct { char name[24]; OhbSoundOf of; int32_t at[3]; int here; } OhbNoise;   /* here: in the cockpit, and at does not count */
 typedef struct { int32_t number; char file[20]; } OhbSaid;                           /* one of E.V.E.'s sentences, by its number or, where that is -1, by its file */
 typedef struct { int32_t at[3], reach, bright; } OhbGlow;                            /* what shines for this step alone */
 typedef struct { int32_t at[3], angle[3]; } OhbStand;
+typedef struct { int32_t who, by; } OhbLoss;                                         /* of several who fly: one has lost his ship, by another or by nobody (-1) */
 
 typedef struct {
     OhbBattle battle;
@@ -38,9 +39,15 @@ typedef struct {
     int      headlight;                                  /* it is on */
     int      hunted;                                     /* a missile is after him */
     int32_t  shaken, shield;                             /* how long the picture shows that he was hit, and from outside his shield */
+    int      local;                                      /* of several who fly: whose cockpit this is. What only he hears and reads is his; none of the flight goes by it */
+    uint32_t flicker;                                    /* where the chances of what is only seen have got to, then */
+    OhbLoss  loss[OHB_LOSSES];                           /* the last step's */
+    int      losses;
 
-    OhbShot    shot[OHB_SHOTS];
-    OhbMissile missile[OHB_MISSILES];
+    OhbShot    shot[OHB_ALL_SHOTS];
+    OhbMissile missile[OHB_ALL_MISSILES];
+    OhbPilot   pilot[OHB_PILOTS];
+    OhbSight   sights[OHB_PILOTS];
     OhbBlast   blast[OHB_BLASTS];
     OhbPiece   piece[OHB_PIECES];
     OhbPuff    puff[OHB_PUFFS];
@@ -69,5 +76,15 @@ OhbSolids ohb_scene_solids(const OhbScene *s);
 void ohb_scene_player(OhbScene *s, OhbShip *ship, int32_t seconds, int cloak);
 void ohb_scene_lost(OhbScene *s, OhbShip *ship, int32_t seconds);   /* in place of the first when he has no hull left */
 void ohb_scene_step(OhbScene *s, OhbShip *ship, const OhbTriggers *t, int32_t seconds);
+
+/* Several who fly (../flight/match.h): from here on they do, and nobody is there yet. */
+void ohb_scene_several(OhbScene *s, OhbSides sides, uint32_t chance);
+/* The same step in parts: it begins; then for each of them who has a ship ohb_scene_moved, after his ship has moved, and later ohb_scene_asks, what he asks
+ * for; for all at once; and once more for each what goes by all that. Before the ones for each he is made the player with ohb_as. */
+void ohb_scene_begins(OhbScene *s, int32_t seconds);
+void ohb_scene_moved(OhbScene *s, OhbShip *ship, int32_t seconds, int cloak);
+void ohb_scene_asks(OhbScene *s, OhbShip *ship, const OhbTriggers *t, int32_t seconds);
+void ohb_scene_all(OhbScene *s, int32_t seconds);
+void ohb_scene_sees(OhbScene *s, const OhbTriggers *t);
 
 #endif

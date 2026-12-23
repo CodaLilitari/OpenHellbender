@@ -5,7 +5,7 @@
 
 #include <stddef.h>
 
-static int32_t chance(const OhbBattle *b) { return b->host.chance(b->host.who); }
+static int32_t chance(const OhbBattle *b) { return (b->host.flicker ? b->host.flicker : b->host.chance)(b->host.who); }   /* all of this is only seen and heard */
 static void seen(const OhbBattle *b, OhbSeen what, const void *record) { if (b->host.seen) b->host.seen(b->host.who, what, record); }
 static void light(const OhbBattle *b, const int32_t at[3], int32_t bright) { if (b->host.light) b->host.light(b->host.who, at, 92662, bright); }
 static void place(int32_t to[3], const int32_t from[3]) { for (int i = 0; i < 3; i++) to[i] = from[i]; }
@@ -72,7 +72,7 @@ void ohb_piece(OhbBattle *b, const int32_t at[3], int any_way) {
 }
 static void bounce(OhbBattle *b, OhbPiece *p) {          /* 0x47EA10 */
     const int32_t roof = above(b, p->at);
-    if (roof < b->eye[1] && roof > p->at[1]) { p->life = 0; return; }   /* in the caves, and he is not */
+    if (!b->pilot && roof < b->eye[1] && roof > p->at[1]) { p->life = 0; return; }   /* in the caves, and he is not */
     const int32_t ground = below(b, p->at);
     if (p->at[1] >= ground) return;
     p->at[1] = ground;
