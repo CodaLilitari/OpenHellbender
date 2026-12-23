@@ -38,7 +38,9 @@ typedef struct {
     uint8_t ways;                                        /* 1 it has been up, 2 down again */
     int8_t  often;                                       /* an OhbQuakeOften */
     uint8_t at_once, both;                               /* goes as the level begins (for ever); there and back is once */
-    uint8_t breaks;                                      /* a box that is gone when it is shot */
+    uint8_t breaks;                                      /* a box that is gone when it is shot. In the caves the original left something there that nobody saw, a
+                                                          * lid at height 0: over mission 10's only way out, and only who flew up two units in a single frame got
+                                                          * past it, with the turbo at 24 frames a second, or without it at 8. We leave nothing. */
     char    sound[OHB_QUAKE_SOUNDS][16];
     /* A box alone. */
     int32_t bottom_now, top_now;                         /* where it is, 1/256 */

@@ -93,10 +93,10 @@ void ohb_quakes_shot(OhbQuakes *q, const OhbEarth *e, const int32_t at[3], int32
         if (!(o->by == OHB_BY_A_SHOT && o->state == OHB_QUAKE_STILL) && !o->breaks) continue;
         if (o->whom[0] >= 0 && o->whom[0] != weapon) continue;
         which[0] = i;
-        if (o->breaks) {                                 /* 0x410AD0 */
+        if (o->breaks) {                                 /* 0x410AD0. It leaves 0 in the caves, too, and what is above there is a lid at 0 then: see OhbQuake's breaks */
             host->burst(host->who, at);
             OhbBlock *b = block(e, o);
-            b->bottom = b->top = 0;
+            b->bottom = b->top = o->layer == 1 ? 0 : OHB_NO_CAVE_BOX;
             o->on = 0, o->state = OHB_QUAKE_STILL, o->bottom_now = o->top_now = 0;
         } else set_off(o);
         break;

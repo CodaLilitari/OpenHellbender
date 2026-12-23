@@ -28,6 +28,7 @@ enum { OHB_CELLS = 128, OHB_CELL = 8 << 16 };              /* cells a side; a ce
 /* The light falling on a corner, 0 to 255; or, with the bit in `dark`, none but
  * what is everywhere. The layouts are the original's (0x73BCC0, 0x675FA0,
  * 0x6BDFB0 and 0x6EDFC0). */
+enum { OHB_NO_CAVE_BOX = -32640 };                       /* below every floor */
 typedef struct { int16_t height; uint16_t texture; uint8_t light, dark; } OhbGround;
 typedef struct {
     int16_t  floor, ceiling;                             /* solid where the ceiling is not above the floor */
@@ -35,7 +36,7 @@ typedef struct {
     uint8_t  floor_light, ceiling_light, dark, unused;   /* dark: 1 the floor's, 2 the ceiling's */
 } OhbCave;
 typedef struct {
-    int16_t  bottom, top;                                /* none where they are the same */
+    int16_t  bottom, top;                                /* none where they are the same: 0 on the ground, OHB_NO_CAVE_BOX in the caves */
     uint16_t texture[6];                                 /* of its sides at z, z + 1, x + 1 and x, its top and its bottom */
     uint8_t  dark, unused;                               /* a bit for each corner that no light falls on, bottom then top:
                                                           * (x, z), (x + 1, z), (x + 1, z + 1), (x, z + 1) */
