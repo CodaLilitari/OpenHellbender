@@ -15,9 +15,11 @@
  * Where the original itself takes what nobody has written, there is nothing to
  * compare: those calls are only counted.
  */
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include "../src/replace/replace.h"
 #include "../src/engine/battle/doings.h"
 #include "../src/engine/flight/ship.h"
@@ -29,11 +31,17 @@ void *replay_heap_used(size_t *size);
 size_t replay_heap_lists(void *keep, int back);
 extern int ohb_all_lifted;
 
-/* The game's memory as it was before the call, and the pages that the original's left otherwise. */
-typedef struct { uint32_t va, pages; uint8_t *was; uint32_t *left; } Part;    /* left: 0, or the number of the copy, from 1 */
+/* The game's memory, a page at a time. While a call is compared it may only be read; the first that writes to a page has it kept as it was, and
+ * then it may be written. So a call costs what it touches, and not what there is. */
+enum { WRITTEN = 1, BY_OURS = 2 };
+typedef struct { uint32_t va, pages; uint8_t *was, *left, *how; } Part;       /* of each page: as it was, what the original's left, and who wrote */
 static Part g_part[2];
-static uint8_t (*g_copy)[PAGE];
-static uint32_t g_copies, g_room;
+typedef struct { uint8_t part; uint32_t page; } Touched;
+static Touched *g_touched;
+static volatile uint32_t g_touches;
+static volatile int g_by;                                /* WRITTEN: the original's runs, BY_OURS: ours, 0: neither */
+static unsigned long g_pages;
+static struct sigaction g_others;
 static struct { uint32_t va, arguments; unsigned long calls, moved, bad, chance; } g_n[32];
 static int g_list, g_said;
 
@@ -42,40 +50,69 @@ static void *need(void *p) {
     if (!p) fprintf(stderr, "[both] no memory\n"), exit(1);
     return p;
 }
+static void on_write(int sig, siginfo_t *what, void *context) {
+    const uint8_t *a = (const uint8_t *)what->si_addr;
+    for (int i = 0; g_by && i < 2; i++) {
+        const Part *p = &g_part[i];
+        if (a < at(p->va) || a >= at(p->va) + (size_t)p->pages * PAGE) continue;
+        const uint32_t k = (uint32_t)((size_t)(a - at(p->va)) / PAGE);
+        if (p->how[k]) break;                            /* it may be written already: something else is wrong */
+        uint8_t *now = at(p->va) + (size_t)k * PAGE;
+        memcpy(p->was + (size_t)k * PAGE, now, PAGE);
+        p->how[k] = (uint8_t)g_by, g_touched[g_touches++] = (Touched){ (uint8_t)i, k };
+        if (!mprotect(now, PAGE, PROT_READ | PROT_WRITE)) return;
+    }
+    (void)context;
+    sigaction(sig, &g_others, NULL);                     /* not ours: whoever had it before gets it again */
+}
+static void may_write(int may) {
+    for (int i = 0; i < 2; i++) if (g_part[i].pages && mprotect(at(g_part[i].va), (size_t)g_part[i].pages * PAGE, may ? PROT_READ | PROT_WRITE : PROT_READ))
+        fprintf(stderr, "[both] mprotect failed\n"), exit(1);
+}
 static void take(void) {
     size_t used;
     if (!replay_heap_used(&used)) used = 0;
-    if (!g_part[0].was) {
-        g_part[0] = (Part){ DATA, (DATA_END - DATA) / PAGE, need(calloc(DATA_END - DATA, 1)), need(calloc((DATA_END - DATA) / PAGE, 4)) };
-        g_part[1] = (Part){ HEAP, 0, need(calloc(HEAP_ROOM, 1)), need(calloc(HEAP_ROOM / PAGE, 4)) };
+    if (!g_touched) {
+        const uint32_t data = (DATA_END - DATA) / PAGE, heap = HEAP_ROOM / PAGE;
+        for (int i = 0; i < 2; i++) {                    /* what is not used of it takes no memory */
+            const size_t pages = i ? heap : data;
+            uint8_t *room = mmap(NULL, pages * (2 * PAGE + 1), PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+            if (room == MAP_FAILED) need(NULL);
+            g_part[i] = (Part){ i ? HEAP : DATA, i ? 0 : data, room, room + pages * PAGE, room + 2 * pages * PAGE };
+        }
+        g_touched = need(calloc(data + heap, sizeof *g_touched));
+        struct sigaction mine;
+        memset(&mine, 0, sizeof mine), mine.sa_sigaction = on_write, mine.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_NODEFER;
+        sigaction(SIGSEGV, &mine, &g_others);
     }
     g_part[1].pages = (uint32_t)((used + PAGE - 1) / PAGE);
-    for (int i = 0; i < 2; i++) for (uint32_t k = 0; k < g_part[i].pages; k++) {
-        const uint8_t *now = at(g_part[i].va + k * PAGE);
-        uint8_t *was = g_part[i].was + (size_t)k * PAGE;
-        if (memcmp(now, was, PAGE)) memcpy(was, now, PAGE);
-    }
+    g_touches = 0;
+    may_write(0), g_by = WRITTEN;
 }
-/* What the original's made of it, kept; and all of it back as it was. */
-static void keep_and_put_back(void) {
-    g_copies = 0;
-    for (int i = 0; i < 2; i++) for (uint32_t k = 0; k < g_part[i].pages; k++) {
-        uint8_t *now = at(g_part[i].va + k * PAGE);
-        const uint8_t *was = g_part[i].was + (size_t)k * PAGE;
-        g_part[i].left[k] = 0;
-        if (!memcmp(now, was, PAGE)) continue;
-        if (g_copies == g_room) g_copy = need(realloc(g_copy, (size_t)(g_room = g_room ? g_room * 2 : 256) * PAGE));
-        memcpy(g_copy[g_copies], now, PAGE), g_part[i].left[k] = ++g_copies;
-        memcpy(now, was, PAGE);
+/* What the original's made of it, kept; and all of it back as it was. How many pages it changed. */
+static unsigned keep_and_put_back(void) {
+    unsigned moved = 0;
+    for (uint32_t n = 0; n < g_touches; n++) {
+        const Part *p = &g_part[g_touched[n].part];
+        const size_t k = (size_t)g_touched[n].page * PAGE;
+        uint8_t *now = at(p->va) + k;
+        memcpy(p->left + k, now, PAGE);
+        if (memcmp(now, p->was + k, PAGE)) moved++, memcpy(now, p->was + k, PAGE);
     }
+    g_by = BY_OURS;
+    return moved;
 }
 /* The ship's attitude begins with a number that means nothing: what the stack held where it was reckoned (docs/replacements.md, 0x463AA0). */
 static int may_differ(uint32_t va) { return va == 0x62D5E4u; }
 static unsigned compare(uint32_t who) {
     unsigned bad = 0;
-    for (int i = 0; i < 2; i++) for (uint32_t k = 0; k < g_part[i].pages; k++) {
-        const uint32_t va = g_part[i].va + k * PAGE;
-        const uint8_t *now = at(va), *was = g_part[i].was + (size_t)k * PAGE, *left = g_part[i].left[k] ? g_copy[g_part[i].left[k] - 1] : was;
+    g_by = 0, may_write(1), g_pages += g_touches;
+    for (uint32_t n = 0; n < g_touches; n++) {
+        const Part *p = &g_part[g_touched[n].part];
+        const size_t k = (size_t)g_touched[n].page * PAGE;
+        const uint32_t va = p->va + (uint32_t)k;
+        const uint8_t *now = at(va), *was = p->was + k, *left = p->how[g_touched[n].page] == WRITTEN ? p->left + k : was;
+        p->how[g_touched[n].page] = 0;
         if (!memcmp(now, left, PAGE)) continue;
         for (uint32_t b = 0; b < PAGE; b += 4) {
             uint32_t is, theirs, before;
@@ -139,11 +176,12 @@ int ohb_both(uint32_t va, void (*lifted)(void)) {
     const Registers before = registers();
     const uint32_t above = before.sp + 4u, own = 4u * g_n[who].arguments;
     g_n[who].calls++;
-    take(), replay_heap_lists(lists, 0), memcpy(stack, at(above), STACK);
+    replay_heap_lists(lists, 0), memcpy(stack, at(above), STACK), take();
     ohb_all_lifted = 1, lifted(), ohb_all_lifted = 0;
     const Registers theirs = registers();
     memcpy(left, at(above), STACK);
-    keep_and_put_back(), replay_heap_lists(lists, 1), memcpy(at(above), stack, STACK), set(before);
+    const unsigned moved = keep_and_put_back();
+    replay_heap_lists(lists, 1), memcpy(at(above), stack, STACK), set(before);
     recomp_lookup(va)();
     const Registers ours = registers();
     unsigned bad = compare(va);
@@ -158,7 +196,7 @@ int ohb_both(uint32_t va, void (*lifted)(void)) {
             if (is != was) said++, fprintf(stderr, "    0 esp+%X: %08X, the original %08X, before %08X\n", k + 4u, is, was, then);
         }
     }
-    g_n[who].bad += bad != 0, g_n[who].moved += g_copies != 0;
+    g_n[who].bad += bad != 0, g_n[who].moved += moved != 0;
     const unsigned long n = g_n[who].calls;
     if (n % 2000 == 0) __gcov_dump(), __gcov_reset();      /* which lines of ours have run, in a build with --coverage */
     if (n % 500 == 0 || n == 1 || n == 10 || n == 50 || n == 100 || n == 200 || (bad && g_n[who].bad <= 20))
