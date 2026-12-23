@@ -415,6 +415,7 @@ static void at_the_door(OhbSession *s, const OhbAddress *from, OhbReader *r) {
     for (int i = 0; i < OHB_PILOTS; i++) if (s->line[i].used && same_place(&s->line[i].at, from)) seat = i;   /* he did not hear that he may */
     if (seat >= 0 && s->line[seat].stamp) leaves(s, seat, "", 0), seat = -1;                                 /* or he has begun anew */
     for (int i = 0; i < OHB_PILOTS && seat < 0; i++) if (s->seat[i].of == OHB_SEAT_FREE) seat = i, fresh = 1;
+    for (int i = OHB_PILOTS - 1; i >= 0 && seat < 0; i--) if (s->seat[i].of == OHB_SEAT_BOT) leaves(s, i, "", 0), seat = i, fresh = 1;   /* a program makes room for him */
     if (seat < 0) {
         OhbWriter w = packet(out, NO);
         ohb_put(&w, question, 4), ohb_put_text(&w, "All eight seats are taken.");

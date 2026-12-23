@@ -80,6 +80,15 @@ static OhbChart chart(App *a) {
         m.mark[m.marks].at[0] = UNITS(g->at[0]), m.mark[m.marks++].at[1] = UNITS(g->at[2]);
     }
     if (b->goals) m.mark[m.marks].at[0] = UNITS(b->there[0]), m.mark[m.marks].at[1] = UNITS(b->there[2]), m.mark[m.marks++].now = 1;   /* over the others */
+    /* With others: his side, and the one that the arrow points to. */
+    const int me = a->now->scene->local, who = b->pilot ? app_tracked(a) : -1;
+    for (int i = 0; b->pilot && me >= 0 && i < OHB_PILOTS; i++) {
+        const int mate = a->now->several.rules.sides != OHB_EACH && b->pilot[i].team == b->pilot[me].team;
+        if (i == me || !ohb_flies(b, i) || (i != who && !mate)) continue;
+        const int32_t *at = a->now->several.ship[i].at;
+        m.mark[m.marks].at[0] = UNITS(at[0]), m.mark[m.marks].at[1] = UNITS(at[2]), m.mark[m.marks].now = i == who;
+        m.mark[m.marks++].color = ohb_team_color(a->now->several.rules.sides == OHB_BY_TEAMS ? b->pilot[i].team : -1);
+    }
     return m;
 }
 static OhbDisplay display(App *a, const OhbCamera *from, float width, float height) {

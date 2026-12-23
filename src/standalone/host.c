@@ -26,8 +26,8 @@ static const char *key_name(int code) {
     return "none";
 }
 
-/* What nothing here answers to: the gauges have their names on them always, he looks ahead when he does not look elsewhere, and there is nobody to talk to yet. */
-static int idle(int control) { return control == OHB_LABELS || control == OHB_LOOK_AHEAD || control == OHB_END_GAME || (control >= OHB_TALK && control <= OHB_TAUNT_7); }
+/* What nothing here answers to: the gauges have their names on them always, he looks ahead when he does not look elsewhere, and Esc is the menus'. */
+static int idle(int control) { return control == OHB_LABELS || control == OHB_LOOK_AHEAD || control == OHB_END_GAME; }
 
 /* ---- what the menus ask */
 static const char *page(void *ctx, int i) {
@@ -46,6 +46,7 @@ static void loudness(OhbSetting *s, int id, const char *label, const char *help,
 static int setting(void *ctx, int which, int i, OhbSetting *s) {
     OhbHost *h = (OhbHost *)ctx;
     const OhbInput *in = h->input;
+    if (which >= OHB_OWN) return ohb_lobby_row(&h->lobby, which, i, s);
     if (which == PAGE_PICTURE) switch (i) {
         case 0: choice(s, FULL_SCREEN, "Full screen", "Alt+Enter does the same.", h->full_screen, 2, k_yes[h->full_screen]); return 1;
         case 1: {
@@ -109,6 +110,7 @@ static int setting(void *ctx, int which, int i, OhbSetting *s) {
                 if (idle(k->control[n]) || i--) continue;
                 const OhbControl *c = &ohb_controls[k->control[n]];
                 s->kind = OHB_SET_KEY, s->id = KEYS + k->control[n], s->label = c->label, s->help = c->help;
+                if (k->control[n] >= OHB_TAUNT_1 && k->control[n] <= OHB_TAUNT_7) s->help = ohb_taunt(1 + k->control[n] - OHB_TAUNT_1);
                 SDL_strlcpy(s->shown, key_name(in->key[k->control[n]]), sizeof s->shown);
                 return 1;
             }
@@ -123,6 +125,7 @@ static int setting(void *ctx, int which, int i, OhbSetting *s) {
 static void set(void *ctx, int id, int v) {
     OhbHost *h = (OhbHost *)ctx;
     OhbInput *in = h->input;
+    if (id >= OHB_LOBBY_IDS || id == OHB_OWN_BACK) { ohb_lobby_set(&h->lobby, id, v); return; }
     switch (id) {
     case FULL_SCREEN: h->full_screen = v != 0; break;
     case SYNC: h->sync = v != 0; break;
@@ -216,8 +219,13 @@ static int difficulty(void *ctx, int set, const char **shown) {
     if (shown) *shown = names[h->difficulty];
     return h->difficulty;
 }
-/* What the program has not got yet is not in the menus: multiplayer, the demo. */
-static int has(void *ctx, OhbMenuPart part) { return part == OHB_PART_DIFFICULTY || (part == OHB_PART_SAVES && ((OhbHost *)ctx)->home[0]); }
+/* What the program has not got is not in the menus: the demo. */
+static int has(void *ctx, OhbMenuPart part) { return part == OHB_PART_DIFFICULTY || part == OHB_PART_MULTIPLAYER || (part == OHB_PART_SAVES && ((OhbHost *)ctx)->home[0]); }
+static const char *title(void *ctx, int page, const char **under, int *alarm) { return ohb_lobby_title(&((OhbHost *)ctx)->lobby, page, under, alarm); }
+static int beside(void *ctx, int page, int on, int i, OhbBeside *out) { return ohb_lobby_beside(&((OhbHost *)ctx)->lobby, page, on, i, out); }
+static void draws(void *ctx, int page, const OhbCanvas *c, OhbBox b, double seconds) { (void)page, ohb_lobby_draws(&((OhbHost *)ctx)->lobby, c, b, seconds); }
+static void typed(void *ctx, int id, const char *text) { ohb_lobby_typed(&((OhbHost *)ctx)->lobby, id, text); }
+static int where(void *ctx) { return ((OhbHost *)ctx)->lobby.where; }
 
 /* ---- texture packs */
 int ohb_host_textures(OhbHost *h, const char *name) {
@@ -246,9 +254,10 @@ static void find_packs(OhbHost *h, const char *game) {
     }
 }
 
-/* ---- openhellbender.ini: a name, =, a number on each line; the textures' is a name */
+/* ---- openhellbender.ini: a name, =, and a number on each line, or some words */
 typedef struct { const char *name; int *value; } Kept;
-enum { KEPT = 24 };
+typedef struct { const char *name; char *text; size_t size; } Words;
+enum { KEPT = 40, WORDS_KEPT = 5 };
 static int kept(OhbHost *h, Kept out[KEPT]) {
     int n = 0;
     out[n++] = (Kept){ "full_screen", &h->full_screen }, out[n++] = (Kept){ "sync", &h->sync };
@@ -260,12 +269,22 @@ static int kept(OhbHost *h, Kept out[KEPT]) {
     out[n++] = (Kept){ "sounds", &h->sounds }, out[n++] = (Kept){ "music", &h->music }, out[n++] = (Kept){ "eve_speaks", &h->speaks }, out[n++] = (Kept){ "eve_words", &h->words };
     out[n++] = (Kept){ "view", &h->view }, out[n++] = (Kept){ "instruments", &h->instruments }, out[n++] = (Kept){ "crosshair", &h->crosshair };
     out[n++] = (Kept){ "map", &h->map }, out[n++] = (Kept){ "films", &h->films };
+    out[n++] = (Kept){ "pilot_ship", &h->lobby.looks }, out[n++] = (Kept){ "pilot_team", &h->lobby.team };
+    out[n++] = (Kept){ "host_teams", &h->lobby.by_teams }, out[n++] = (Kept){ "host_kills", &h->lobby.kills }, out[n++] = (Kept){ "host_minutes", &h->lobby.minutes };
+    out[n++] = (Kept){ "host_bots", &h->lobby.bots }, out[n++] = (Kept){ "host_skill", &h->lobby.skill }, out[n++] = (Kept){ "host_port", &h->lobby.port };
     return n;
+}
+static void words(OhbHost *h, Words out[WORDS_KEPT]) {
+    out[0] = (Words){ "textures", h->set.textures, sizeof h->set.textures }, out[1] = (Words){ "pilot_name", h->lobby.name, sizeof h->lobby.name };
+    out[2] = (Words){ "host_name", h->lobby.game, sizeof h->lobby.game }, out[3] = (Words){ "join", h->lobby.address, sizeof h->lobby.address };
+    out[4] = (Words){ "host_arena", h->lobby.level, sizeof h->lobby.level };
 }
 static void read_settings(OhbHost *h) {
     Kept k[KEPT];
+    Words w[WORDS_KEPT];
     const int n = kept(h, k);
     char file[1100], *save = NULL;
+    words(h, w);
     SDL_snprintf(file, sizeof file, "%sopenhellbender.ini", h->home);
     char *text = h->home[0] ? (char *)SDL_LoadFile(file, NULL) : NULL;
     for (char *line = text ? SDL_strtok_r(text, "\r\n", &save) : NULL; line; line = SDL_strtok_r(NULL, "\r\n", &save)) {
@@ -273,7 +292,7 @@ static void read_settings(OhbHost *h) {
         if (!is) continue;
         *is++ = 0;
         const int v = SDL_atoi(is);
-        if (!SDL_strcmp(line, "textures")) SDL_strlcpy(h->set.textures, is, sizeof h->set.textures);
+        for (int i = 0; i < WORDS_KEPT; i++) if (!SDL_strcmp(line, w[i].name)) SDL_strlcpy(w[i].text, is, w[i].size);
         for (int i = 0; i < n; i++) if (!SDL_strcmp(line, k[i].name)) *k[i].value = v;
         const int c = !SDL_strncmp(line, "key_", 4) ? ohb_control_named(line + 4) : -1;
         if (c >= 0) h->input->key[c] = (uint8_t)SDL_clamp(v, 0, 127);
@@ -286,16 +305,20 @@ static void read_settings(OhbHost *h) {
     h->sounds = SDL_clamp(h->sounds, 0, 10), h->music = SDL_clamp(h->music, 0, 10), h->speaks = h->speaks != 0, h->words = h->words != 0;
     h->view = SDL_clamp(h->view, 0, OHB_VIEWS - 1), h->instruments = SDL_clamp(h->instruments, 0, OHB_INSTRUMENT_WAYS - 1), h->crosshair = h->crosshair != 0, h->map = h->map != 0, h->films = h->films != 0;
     h->input->mouse = SDL_clamp(h->input->mouse, 0, OHB_MOUSE_WAYS - 1), h->input->mouse_speed = SDL_clamp(h->input->mouse_speed, 25, 300);
+    ohb_lobby_check(&h->lobby);
     h->input->mouse_invert = h->input->mouse_invert != 0, h->input->pad_invert = h->input->pad_invert != 0, h->input->level = h->input->level != 0;
 }
 void ohb_host_end(OhbHost *h) {
+    ohb_lobby_end(&h->lobby);
     Kept k[KEPT];
+    Words w[WORDS_KEPT];
     const int n = kept(h, k);
     char file[1100];
+    words(h, w);
     SDL_snprintf(file, sizeof file, "%sopenhellbender.ini", h->home);
     SDL_IOStream *f = h->home[0] ? SDL_IOFromFile(file, "w") : NULL;
     for (int i = 0; f && i < n; i++) SDL_IOprintf(f, "%s=%d\n", k[i].name, *k[i].value);
-    if (f) SDL_IOprintf(f, "textures=%s\n", h->set.textures);
+    for (int i = 0; f && i < WORDS_KEPT; i++) SDL_IOprintf(f, "%s=%s\n", w[i].name, w[i].text);
     for (int i = 0; f && i < OHB_CONTROLS; i++)          /* only the keys that were changed */
         if (h->input->key[i] != ohb_controls[i].key) SDL_IOprintf(f, "key_%s=%d\n", ohb_controls[i].name, h->input->key[i]);
     if (f) SDL_CloseIO(f);
@@ -314,8 +337,8 @@ static void find_home(OhbHost *h) {
     SDL_strlcpy(h->home, place ? place : "", sizeof h->home);
     SDL_free(place);
 }
-void ohb_host_begin(OhbHost *h, OhbMenuHost *m, OhbInput *input, const OhbPod *game, const char *folder, int keeps) {
-    h->input = input, h->mission = -1;
+void ohb_host_begin(OhbHost *h, OhbMenuHost *m, OhbInput *input, OhbParty *party, const OhbPod *game, const char *folder, int keeps) {
+    h->input = input, h->mission = -1, ohb_lobby_begin(&h->lobby, party);
     if (keeps) find_home(h), SDL_snprintf(h->saves.folder, sizeof h->saves.folder, "%ssaves/", h->home), ohb_host_look(h);
     ohb_campaign_load(&h->campaign, game);
     h->sync = 1, h->difficulty = 1, h->set.sight = 400, h->set.antialias = 4;
@@ -327,5 +350,5 @@ void ohb_host_begin(OhbHost *h, OhbMenuHost *m, OhbInput *input, const OhbPod *g
     memset(m, 0, sizeof *m);
     m->ctx = h, m->version = "OpenHellbender, its own program";
     m->page = page, m->setting = setting, m->set = set, m->bind = bind, m->save = save, m->mission = mission, m->objective = objective, m->count = counted, m->forget = forget;
-    m->now = now, m->difficulty = difficulty, m->has = has;
+    m->now = now, m->difficulty = difficulty, m->has = has, m->title = title, m->beside = beside, m->draws = draws, m->typed = typed, m->where = where;
 }

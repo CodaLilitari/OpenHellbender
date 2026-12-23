@@ -324,11 +324,17 @@ int main(int argc, char **argv) {
     for (int i = 1; i <= MACHINES; i++) flying += g_m[i].flies && g_m[i].session.phase == OHB_FIGHTS;
     same(flying);
     CHECK(flying >= 5);
-    /* Nobody else gets in, and one hears why. */
+    /* When eight players are there nobody else gets in, and one hears why; but a program makes room for him. */
+    OhbSeat *seat = g_m[0].session.seat;
     g_m[8].wire = (Wire){ 5, 0, 0, 0 };
     while (ohb_session_bot(&g_m[0].session, "Bot", 7, 1, 3) >= 0) { }
+    for (int i = 0; i < OHB_PILOTS; i++) if (seat[i].of == OHB_SEAT_BOT) seat[i].of = OHB_SEAT_PLAYER;
     switch_on(8, "Late"), run(1);
     CHECK(g_m[8].session.phase == OHB_GONE && strstr(g_m[8].session.why, "taken"));
+    for (int i = 1; i < OHB_PILOTS; i++) if (!g_m[0].session.line[i].used) seat[i].of = OHB_SEAT_BOT;
+    switch_off(8, ""), switch_on(8, "Later"), run(4);
+    CHECK(g_m[8].session.phase == OHB_FIGHTS && g_m[8].session.truth.scene->pilot[g_m[8].session.me].here && g_m[8].session.me == OHB_PILOTS - 1);
+    switch_off(8, ""), run(1);
     run(g_seconds), same(flying);
     /* Packets that were damaged count as lost. */
     g_damage = 50, run(g_seconds), g_damage = 0, run(3), same(flying);

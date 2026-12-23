@@ -94,11 +94,11 @@ static void chart(const OhbChart *m, const OhbCanvas *c, float u, OhbBox b) {
     for (int i = 0; i < m->marks; i++) {
         float mx = beside(m->mark[i].at[0], m->at[0]) * s, my = -beside(m->mark[i].at[1], m->at[1]) * s;
         const float room = 7 * u, over = fmaxf(fabsf(mx) / (w / 2 - room), fabsf(my) / (h / 2 - room)), r = (m->mark[i].now ? 5.5f : 3.5f) * u;
-        if (over > 1 && !m->mark[i].now) continue;       /* the present one is at the edge when it is farther */
+        if (over > 1 && !m->mark[i].now && !m->mark[i].color) continue;   /* the present one is at the edge when it is farther, and so are those who fly */
         if (over > 1) mx /= over, my /= over;
         const float at[8] = { cx + mx - r, cy + my, cx + mx, cy + my - r, cx + mx + r, cy + my, cx + mx, cy + my + r };
-        c->poly(c->ctx, at, 4, m->mark[i].now ? OHB_EMBER_HOT : ohb_fade(OHB_LIT, 0.8f));
-        if (m->mark[i].now && c->line) c->line(c->ctx, at, 4, 1, 1.5f * u, 0xE0101010u);
+        c->poly(c->ctx, at, 4, m->mark[i].color ? m->mark[i].color : m->mark[i].now ? OHB_EMBER_HOT : ohb_fade(OHB_LIT, 0.8f));
+        if ((m->mark[i].now || m->mark[i].color) && c->line) c->line(c->ctx, at, 4, 1, 1.5f * u, 0xE0101010u);
     }
     const float sx = sinf(m->heading), sy = -cosf(m->heading), r = 9 * u;   /* he: an arrow, light with a dark edge */
     const float he[8] = { cx + sx * r, cy + sy * r, cx - sx * r * 0.85f - sy * r * 0.55f, cy - sy * r * 0.85f + sx * r * 0.55f, cx - sx * r * 0.45f, cy - sy * r * 0.45f,

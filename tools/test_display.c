@@ -1,10 +1,13 @@
 /*
- * test_display.c - what one reads in flight (src/engine/ui/display.c and
- * cockpit.c) on a canvas that only looks at what it is asked for: in windows of
- * every shape, with every reading there can be. No game files, no SDL.
+ * test_display.c - what one reads in flight (src/engine/ui/display.c, cockpit.c
+ * and others.c), and a ship of light (hologram.c), on a canvas that only looks at
+ * what it is asked for: in windows of every shape, with every reading there can
+ * be. No game files, no SDL.
  */
 #undef NDEBUG                                            /* a release build must not leave the tests out */
 #include "cockpit.h"
+#include "hologram.h"
+#include "others.h"
 
 #include <assert.h>
 #include <math.h>
@@ -53,6 +56,77 @@ static void draw(const OhbDisplay *d, float w, float h) {
 }
 static int says(const char *s) { return strstr(g_said, s) != NULL; }
 
+static float ANY(float least, float most) {              /* the same ones each time */
+    static unsigned r = 1;
+    r = r * 1103515245u + 12345u;
+    return least + (float)(r >> 16 & 0x7FFF) / 32767.0f * (most - least);
+}
+
+/* ---- with others ---- */
+static void draw_others(const OhbOthers *o, float w, float h) {
+    const OhbCanvas c = { NULL, w, h, quad, poly, text, width, clip, picture, rows, line };
+    g_w = w, g_h = h, g_words = g_shapes = 0, g_said[0] = 0;
+    ohb_others_draw(o, &c);
+}
+static void others(const float shape[7][2]) {
+    static const char *const name[] = { "Ada", "Boris", "Clio", "Dmitri", "Edda", "Falk", "A name that is long, wow", "Zo\xC3\xAB" };
+    OhbOthers o = { .now = 0.2, .time_left = -1 };
+    draw_others(&o, 1280, 720), assert(!g_words && !g_shapes);     /* nobody is there and nothing has happened */
+    o.tag[o.tags++] = (OhbTag){ "Ada", 1, 1, { 300, 200 }, 1 };
+    o.news[o.newses++] = (OhbNews){ "Ada: Nice shot!", 0, 1 }, o.news[o.newses++] = (OhbNews){ "Long ago", 1, 0 };
+    o.typing = "I will", o.time_left = 95, o.trouble = "Nothing from the host for 3 seconds";
+    draw_others(&o, 1280, 720), assert(says("Ada|") && says("Ada: Nice shot!") && !says("Long ago") && says("I will") && !says("1:35") && says("Nothing from the host"));
+    o.time_left = 59, draw_others(&o, 1280, 720), assert(says("0:59"));   /* the last minute is for everybody */
+    o.time_left = 95;
+    o.rank[o.ranks++] = (OhbRank){ "Ada", "Nemesis", 0, 7, 2, 12, 34, 0, 0 }, o.rank[o.ranks++] = (OhbRank){ "Boris", "Sun Fire", 1, 3, 4, 2, -2, 1, 1 };
+    o.title = "Killed by Ada", o.under = "Another ship in 3.", o.rules = "Box Forest: each against all, to 10";
+    draw_others(&o, 1280, 720), assert(!says("Killed by Ada"));    /* he does not want to see it */
+    o.shown = 1;
+    draw_others(&o, 1280, 720), assert(says("Killed by Ada") && says("Nemesis") && says("12|") && says("34|") && says("bot") && says("1:35") && says("Another ship in 3.") && says("Box Forest: each against all, to 10") && !says("Red"));
+    o.by_teams = 1, o.sum[0] = 12, o.sum[1] = 2;
+    draw_others(&o, 1280, 720), assert(says("Red") && says("Blue") && !says("Gold"));
+    for (int i = 0; i < 20000; i++) {
+        const float *s = shape[i % 7];
+        o = (OhbOthers){ .now = ANY(0, 100), .shown = i % 3 > 0, .by_teams = i % 2, .cockpit = i % 5 > 2, .time_left = (int)ANY(-1, 4000), .trouble = i % 11 ? NULL : "Nothing from the host for 9 seconds",
+                         .typing = i % 4 ? NULL : "A line that goes on and on, as they do when one has all the time in the world and nobody shoots, but somebody always does",
+                         .title = "Somebody's game", .under = i % 6 ? "Another ship in 1." : "", .rules = "Pariah: team against team, 20 minutes", .sum = { (int)ANY(-99, 99), 1, -2, 1000 } };
+        o.tags = i % (OHB_TAGS + 1), o.newses = i % (OHB_NEWS + 1), o.ranks = i % (OHB_RANKS + 1);
+        for (int k = 0; k < o.tags; k++) o.tag[k] = (OhbTag){ name[k], k & 3, k & 1, { ANY(0, 1) * s[0], ANY(0, 1) * s[1] }, ANY(0, 1) };
+        for (int k = 0; k < o.newses; k++) o.news[k] = (OhbNews){ name[7 - k], k % 3, ANY(0, 1) };
+        for (int k = 0; k < o.ranks; k++) o.rank[k] = (OhbRank){ name[k], "Silver Hornet", k & 3, (int)ANY(0, 200), (int)ANY(0, 200), (int)ANY(-200, 400), (int)ANY(-2, 1500), k == 2, k == 5 };
+        draw_others(&o, s[0], s[1]);
+    }
+}
+
+/* ---- a box of light ---- */
+static int g_lines;
+static void counts(void *x, const float *xy, int n, int closed, float width, OhbColor k) { line(x, xy, n, closed, width, k), g_lines++; }
+static void hologram(void) {
+    static const int side[6][4] = { { 0, 1, 3, 2 }, { 5, 4, 6, 7 }, { 4, 0, 2, 6 }, { 1, 5, 7, 3 }, { 2, 3, 7, 6 }, { 4, 5, 1, 0 } }, cut[6] = { 0, 1, 2, 0, 2, 3 };
+    static const int16_t normal[6][3] = { { 0, 0, -32767 }, { 0, 0, 32767 }, { -32767, 0, 0 }, { 32767, 0, 0 }, { 0, 32767, 0 }, { 0, -32767, 0 } };
+    OhbModelCorner corner[39] = { { { 0 }, 0, 0, { 0 }, 0 } };
+    OhbHologram h;
+    const OhbCanvas c = { NULL, 1280, 720, quad, poly, text, width, clip, picture, rows, counts };
+    for (int s = 0; s < 6; s++) for (int k = 0; k < 6; k++) {
+        const int at = side[s][cut[k]];
+        OhbModelCorner *o = &corner[s * 6 + k];
+        for (int a = 0; a < 3; a++) o->at[a] = at >> a & 1 ? 1.0f : -1.0f, o->normal[a] = normal[s][a];
+    }
+    assert(ohb_hologram_of(&h, corner, 39, 2) && h.facets == 12 && fabsf(h.radius - 2 * sqrtf(3)) < 1e-3f);   /* the thirteenth is no larger than a point */
+    int edges = 0;
+    for (int i = 0; i < h.facets; i++) for (int k = 0; k < 3; k++) edges += h.facet[i].edges >> k & 1;
+    assert(edges == 24);                                 /* each of the box's twelve from both of its sides, and no diagonal */
+    g_w = 1280, g_h = 720;
+    for (int i = 0; i < 5000; i++) {
+        g_shapes = g_lines = 0;
+        ohb_hologram_draw(&h, &c, (OhbBox){ 700, 100, 400, 230 }, 30, ANY(-7, 7), ANY(-1.5f, 1.5f), OHB_PHOSPHOR);
+        assert(g_lines >= 4 && g_lines <= 12 && (g_shapes - g_lines) % 2 == 0 && g_shapes - g_lines <= 6);   /* one to three of its sides */
+    }
+    g_lines = 0, ohb_hologram_draw(&h, &c, (OhbBox){ 700, 100, 400, 230 }, 30, 0, 0, OHB_PHOSPHOR), assert(g_lines == 4);
+    ohb_hologram_free(&h), g_lines = 0, ohb_hologram_draw(&h, &c, (OhbBox){ 0, 0, 10, 10 }, 30, 0, 0, OHB_PHOSPHOR), assert(!g_lines);
+    assert(!ohb_hologram_of(&h, corner, 2, 1));
+}
+
 int main(void) {
     static const float shape[][2] = { { 1280, 720 }, { 640, 480 }, { 3440, 1440 }, { 1024, 1280 }, { 320, 200 }, { 3840, 2160 }, { 800, 300 } };
     OhbDisplay d = { .hull = 1, .shield = 0.5f, .energy = 0.5f, .weapons = 0.5f, .turbo = 1, .weapon = "Viper missile", .left = 12, .goal = "Destroy Target", .goal_far = 315,
@@ -79,9 +153,9 @@ int main(void) {
     d.lost = 0, g_there = 0, draw(&d, 1280, 720), assert(says("Shield") && says("Viper missile"));   /* no pictures: the display in its place */
     g_there = 1;
 
+    others(shape), hologram();
+
     /* Whatever the numbers are. */
-    unsigned r = 1;
-    #define ANY(least, most) ((least) + (float)((r = r * 1103515245u + 12345u) >> 16 & 0x7FFF) / 32767.0f * ((most) - (least)))
     for (int i = 0; i < 20000; i++) {
         d = (OhbDisplay){ .hull = ANY(-0.2f, 1.2f), .shield = ANY(0, 1), .energy = ANY(0, 1), .weapons = ANY(0, 1), .turbo = ANY(0, 1), .weapon = "Mine", .left = (int)ANY(-1, 200),
                           .goal = i % 5 ? "Fly to Beacon" : NULL, .goal_far = (int)ANY(0, 900), .goal_way = ANY(-3.2f, 3.2f), .goal_time = (int)ANY(-1, 300), .goal_text = "Go.",

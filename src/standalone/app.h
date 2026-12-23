@@ -2,7 +2,8 @@
  * app.h - our own program as a whole, for the files that it is made of: main.c
  * has the window, its loop and the menus, options.c the command line, flying.c
  * a flight's beginning and its steps, view.c what is seen and read of it,
- * fight.c a fight with others, and stills.c what it does without a window.
+ * fight.c a fight with others, stills.c what it does without a window, and
+ * server.c a game for others without anything to see.
  */
 #ifndef OHB_APP_H
 #define OHB_APP_H
@@ -27,7 +28,7 @@ typedef struct {
     float  sight, tall, run, at[3], look[3], start[4];
     struct { int control; float from, to; } hold[HOLDS];
     int    holds;
-    const char *host, *join, *name;                      /* a fight with others: a game's name, or where one is */
+    const char *host, *serve, *join, *name;              /* a fight with others: a game's name, or where one is */
     int    port, bots, skill, kills, minutes, teams, looks, autopilot;
 } Args;
 
@@ -61,6 +62,7 @@ typedef struct {
     OhbFlight    *now;                                   /* the one of the two that is flown and seen */
     OhbFrame      ship[OHB_PILOTS];                      /* where all of them are seen in this picture, */
     float         tag[OHB_PILOTS];                       /* and how much of their names */
+    int           with;                                  /* where the menus think that he is with them: an OhbWithOthers of main.c's */
     int           tracks, scores;                        /* whom the arrow points to, or -1: whoever is nearest; and the list stays there */
     int           talks;                                 /* he is typing a line to the others: */
     char          says[OHB_LINE];
@@ -108,7 +110,10 @@ void app_readings(App *a, const OhbCanvas *c, float part);              /* what 
 void app_crosshair(const OhbCanvas *c, const OhbInput *in, float density, float rise);
 
 /* fight.c */
-int  app_fight_begins(App *a);                           /* as the options say; 0, and why: a->party.why */
+void app_hears(App *a);                                  /* what a fight sounds like */
+void app_fight_opens(App *a);                            /* as the options say: a game of his own, or on the way to somebody else's; whether it is so, a->party knows */
+int  app_fight_begins(App *a);                           /* and his own fight begins at once; 0: a->party.why */
+int  app_tracked(const App *a);                          /* whom the arrow points to, or -1 */
 void app_with_others(App *a);                            /* each time round, whatever else there is: what came, this machine's steps, and what goes out */
 void app_talk(App *a);
 int  app_talk_event(App *a, const SDL_Event *e);         /* 1: it was for the line that he is typing */
@@ -116,5 +121,8 @@ OhbOthers app_read_others(App *a, OhbDisplay *d, const OhbCamera *c, float width
 
 /* stills.c */
 int  app_without_window(App *a);
+
+/* server.c */
+int  app_serve(App *a);
 
 #endif

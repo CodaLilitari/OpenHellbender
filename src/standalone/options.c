@@ -75,6 +75,7 @@ int app_options(Args *a, int argc, char **argv) {
         else if (IS("--map")) a->map = SDL_atoi(s), ok = a->map >= 8 && a->map <= OHB_CELLS;
         else if (IS("--objective")) a->objective = SDL_atoi(s);
         else if (IS("--host")) a->host = s;
+        else if (IS("--serve")) a->serve = s;
         else if (IS("--join")) a->join = s;
         else if (IS("--port")) a->port = SDL_atoi(s), ok = a->port > 0 && a->port < 65536;
         else if (IS("--name")) a->name = s;

@@ -133,5 +133,5 @@ static void made_count(void *ctx, char *out, size_t size) { (void)ctx; snprintf(
 static int g_made_gone = -1;
 static void made_forget(void *ctx, int index) { (void)ctx; g_made_gone = index, g_made_saves--; }
 static const OhbMenuHost g_made_up = { NULL, "OpenHellbender", made_page, made_setting, made_save, made_mission, made_objective, made_now,
-                                       made_set, made_bind, made_suggest, made_difficulty, NULL, made_count, made_forget };
+                                       made_set, made_bind, made_suggest, made_difficulty, NULL, made_count, made_forget, NULL, NULL, NULL, NULL, NULL };
 #endif

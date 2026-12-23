@@ -10,7 +10,7 @@ static const OhbBattle *battle(const App *a) { return &a->now->scene->battle; }
 
 /* ---- whom the arrow points to ------------------------------------------- */
 static int may_be_tracked(const App *a, int i) { return i >= 0 && i < OHB_PILOTS && i != me(a) && ohb_flies(battle(a), i) && !battle(a)->pilot[i].hidden; }
-static int tracked(const App *a) {
+int app_tracked(const App *a) {
     if (may_be_tracked(a, a->tracks)) return a->tracks;
     return me(a) >= 0 ? ohb_nearest(battle(a), a->now->several.ship[me(a)].at, me(a)) : -1;
 }
@@ -28,22 +28,23 @@ static void heard(void *who, const OhbFlight *f, int again) {
     App *a = (App *)who;
     if (again) ohb_audio_again(a->audio, f, again); else ohb_audio_step(a->audio, f);
 }
-int app_fight_begins(App *a) {
-    static const char *const names[] = { "Ada", "Boris", "Clio", "Dmitri", "Edda", "Falk", "Gita" };
+void app_hears(App *a) { a->party.hears = a, a->party.flown = heard; }
+void app_fight_opens(App *a) {
     const Args *g = &a->args;
-    OhbParty *p = &a->party;
-    OhbSetUp set = { { 0 }, "NETLVL1", g->teams ? OHB_BY_TEAMS : OHB_EACH, g->kills, g->minutes * 60 };
-    p->hears = a, p->flown = heard;
-    if (g->name) SDL_strlcpy(p->me.name, g->name, sizeof p->me.name);
-    if (g->looks) p->me.looks = (uint8_t)g->looks;
-    ohb_bot_begin(&a->hand, 1996, g->skill);
-    if (g->join) { ohb_party_join(p, g->join); return p->on; }
-    SDL_strlcpy(set.name, g->host, sizeof set.name);
-    if (g->level) SDL_strlcpy(set.level, g->level, sizeof set.level);
-    if (!ohb_party_host(p, &set, g->port ? g->port : OHB_PORT)) return 0;
-    for (int i = 0; i < g->bots; i++) ohb_session_bot(&p->session, names[i % 7], 2 + i, g->teams ? (i + 1) & 1 : 0, g->skill);
-    return ohb_session_start(&p->session);
+    OhbLobby *l = &a->host.lobby;
+    if (g->name) SDL_strlcpy(l->name, g->name, sizeof l->name);
+    if (g->level) SDL_strlcpy(l->level, g->level, sizeof l->level);
+    if (g->looks) l->looks = g->looks;
+    if (g->teams) l->by_teams = 1;
+    if (g->port) l->port = g->port;
+    if (g->bots >= 0) l->bots = g->bots;
+    if (g->skill >= 0) l->skill = g->skill;
+    if (g->kills >= 0) l->kills = g->kills;
+    if (g->minutes >= 0) l->minutes = g->minutes;
+    ohb_lobby_check(l), ohb_bot_begin(&a->hand, 1996, l->skill);
+    if (g->join) ohb_lobby_goes(l, g->join); else SDL_strlcpy(l->game, g->host, sizeof l->game), ohb_lobby_opens(l);
 }
+int app_fight_begins(App *a) { return app_fight_opens(a), a->party.on && (a->args.join || ohb_session_start(&a->party.session)); }
 static void begins(App *a) {
     app_land(a);
     a->party.fresh = 0, a->now = ohb_party_flight(&a->party), a->tracks = -1, a->scores = 0;
@@ -170,7 +171,7 @@ OhbOthers app_read_others(App *a, OhbDisplay *d, const OhbCamera *c, float width
         o.news[o.newses++] = (OhbNews){ p->line[i].text, (int)p->line[i].of, a->talks ? 1.0f : seen };
     }
     /* Whom the arrow points to, and whom his missiles go for. */
-    const int who = tracked(a);
+    const int who = app_tracked(a);
     d->goal = NULL, d->target = NULL, d->goal_time = -1, d->goal_text = NULL, d->goal_in_view = 0;
     if (who >= 0 && me(a) >= 0) {
         const OhbShip *own = &a->now->ship, *his = &m->ship[who];
