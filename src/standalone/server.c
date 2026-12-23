@@ -12,8 +12,7 @@ int app_serve(App *a) {
     const Uint64 until = a->args.run > 0 ? SDL_GetTicks() + (Uint64)(a->args.run * 1000) : 0;
     uint32_t said = 0;
     char at[64];
-    p->flown = NULL, a->args.host = a->args.serve;
-    a->host.lobby.watches = 1;
+    p->flown = NULL, a->host.lobby.watches = 1;
     app_fight_opens(a);
     if (!p->on) { SDL_Log("%s", p->why); return 1; }
     SDL_Log("%s: %s is open at UDP port %d", s->set.name, ohb_arena_name(s->set.level), a->host.lobby.port);

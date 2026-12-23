@@ -29,11 +29,12 @@ static void heard(void *who, const OhbFlight *f, int again) {
     if (again) ohb_audio_again(a->audio, f, again); else ohb_audio_step(a->audio, f);
 }
 void app_hears(App *a) { a->party.hears = a, a->party.flown = heard; }
-void app_fight_opens(App *a) {
+void app_fight_options(App *a) {
     const Args *g = &a->args;
     OhbLobby *l = &a->host.lobby;
     if (g->name) SDL_strlcpy(l->name, g->name, sizeof l->name);
-    if (g->level) SDL_strlcpy(l->level, g->level, sizeof l->level);
+    if (g->level && (g->host || g->serve)) SDL_strlcpy(l->level, g->level, sizeof l->level);
+    if (g->host || g->serve) SDL_strlcpy(l->game, g->host ? g->host : g->serve, sizeof l->game);
     if (g->looks) l->looks = g->looks;
     if (g->teams) l->by_teams = 1;
     if (g->port) l->port = g->port;
@@ -42,8 +43,8 @@ void app_fight_opens(App *a) {
     if (g->kills >= 0) l->kills = g->kills;
     if (g->minutes >= 0) l->minutes = g->minutes;
     ohb_lobby_check(l), ohb_bot_begin(&a->hand, 1996, l->skill);
-    if (g->join) ohb_lobby_goes(l, g->join); else SDL_strlcpy(l->game, g->host, sizeof l->game), ohb_lobby_opens(l);
 }
+void app_fight_opens(App *a) { if (a->args.join) ohb_lobby_goes(&a->host.lobby, a->args.join); else ohb_lobby_opens(&a->host.lobby); }
 int app_fight_begins(App *a) { return app_fight_opens(a), a->party.on && (a->args.join || ohb_session_start(&a->party.session)); }
 static void begins(App *a) {
     app_land(a);
@@ -68,12 +69,11 @@ static OhbAsk asks(App *a, uint64_t *asked) {
 void app_with_others(App *a) {
     OhbParty *p = &a->party;
     uint64_t asked = 0;
-    if (!p->on) return;
-    const int due = ohb_party_hears(p);
+    const int due = p->on ? ohb_party_hears(p) : 0;
     if (ohb_party_fights(p) && (p->fresh || a->now == &a->flight)) begins(a);
     for (int i = 0; i < due && ohb_party_fights(p); i++) ohb_party_flies(p, asks(a, &asked));
     ohb_party_tells(p);
-    if (!ohb_party_fights(p)) { if (a->now != &a->flight) ends(a); return; }
+    if (!ohb_party_fights(p)) { if (a->now != &a->flight) ends(a); return; }   /* he has left it, too: its worlds are gone by then */
     #define ASKED(control) (asked >> (control) & 1)
     if (ASKED(OHB_NEXT_OBJECTIVE)) track_next(a, SDL_GetModState() & SDL_KMOD_SHIFT ? -1 : 1);
     if (ASKED(OHB_NAV_COMPUTER)) a->scores = !a->scores, ohb_audio_play(a->audio, a->scores ? "scrn2u.wav" : "scrn2d.wav", 0);

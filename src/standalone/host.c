@@ -110,6 +110,8 @@ static int setting(void *ctx, int which, int i, OhbSetting *s) {
                 if (idle(k->control[n]) || i--) continue;
                 const OhbControl *c = &ohb_controls[k->control[n]];
                 s->kind = OHB_SET_KEY, s->id = KEYS + k->control[n], s->label = c->label, s->help = c->help;
+                if (k->control[n] == OHB_NAV_COMPUTER) s->help = "What you are to do now, in full. With others: who is how far.";
+                if (k->control[n] == OHB_NEXT_OBJECTIVE) s->help = "The arrow points to another objective, or with others to the next of them. With Shift, back.";
                 if (k->control[n] >= OHB_TAUNT_1 && k->control[n] <= OHB_TAUNT_7) s->help = ohb_taunt(1 + k->control[n] - OHB_TAUNT_1);
                 SDL_strlcpy(s->shown, key_name(in->key[k->control[n]]), sizeof s->shown);
                 return 1;
@@ -269,7 +271,7 @@ static int kept(OhbHost *h, Kept out[KEPT]) {
     out[n++] = (Kept){ "sounds", &h->sounds }, out[n++] = (Kept){ "music", &h->music }, out[n++] = (Kept){ "eve_speaks", &h->speaks }, out[n++] = (Kept){ "eve_words", &h->words };
     out[n++] = (Kept){ "view", &h->view }, out[n++] = (Kept){ "instruments", &h->instruments }, out[n++] = (Kept){ "crosshair", &h->crosshair };
     out[n++] = (Kept){ "map", &h->map }, out[n++] = (Kept){ "films", &h->films };
-    out[n++] = (Kept){ "pilot_ship", &h->lobby.looks }, out[n++] = (Kept){ "pilot_team", &h->lobby.team };
+    out[n++] = (Kept){ "pilot_ship", &h->lobby.looks };
     out[n++] = (Kept){ "host_teams", &h->lobby.by_teams }, out[n++] = (Kept){ "host_kills", &h->lobby.kills }, out[n++] = (Kept){ "host_minutes", &h->lobby.minutes };
     out[n++] = (Kept){ "host_bots", &h->lobby.bots }, out[n++] = (Kept){ "host_skill", &h->lobby.skill }, out[n++] = (Kept){ "host_port", &h->lobby.port };
     return n;

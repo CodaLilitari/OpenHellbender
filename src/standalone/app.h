@@ -111,8 +111,9 @@ void app_crosshair(const OhbCanvas *c, const OhbInput *in, float density, float 
 
 /* fight.c */
 void app_hears(App *a);                                  /* what a fight sounds like */
-void app_fight_opens(App *a);                            /* as the options say: a game of his own, or on the way to somebody else's; whether it is so, a->party knows */
-int  app_fight_begins(App *a);                           /* and his own fight begins at once; 0: a->party.why */
+void app_fight_options(App *a);                          /* who he is, and what he hosts */
+void app_fight_opens(App *a);                            /* a game of his own, or on the way to somebody else's; whether it is so, a->party knows */
+int  app_fight_begins(App *a);                           /* ... and his own fight begins at once; 0: a->party.why */
 int  app_tracked(const App *a);                          /* whom the arrow points to, or -1 */
 void app_with_others(App *a);                            /* each time round, whatever else there is: what came, this machine's steps, and what goes out */
 void app_talk(App *a);

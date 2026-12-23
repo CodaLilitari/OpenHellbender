@@ -379,6 +379,12 @@ static void takes_seat(OhbSeat *a, const OhbSeat *from) {
     a->of = from->of, name_of(a->name, from->name[0] ? from->name : "Pilot", sizeof a->name);
     a->looks = from->looks < 1 || from->looks > OHB_LOOKS ? 1 : from->looks, a->team = from->team & 3, a->ready = from->ready, a->skill = from->skill & 3;
 }
+static int team_for(const OhbSession *s, int seat) {     /* the one that has the fewest; there are at least two */
+    int in[4] = { 0 }, best = 0;
+    for (int i = 0; i < OHB_PILOTS; i++) if (i != seat && s->seat[i].of != OHB_SEAT_FREE) in[s->seat[i].team & 3]++;
+    for (int t = 1; t < 4; t++) if ((t < 2 || in[t]) && in[t] < in[best]) best = t;
+    return best;
+}
 static void only_name(OhbSession *s, int seat) {         /* no two of the same */
     OhbSeat *a = &s->seat[seat];
     for (int n = 2, i = 0; i < OHB_PILOTS; i++) {
@@ -428,6 +434,7 @@ static void at_the_door(OhbSession *s, const OhbAddress *from, OhbReader *r) {
         l->used = 1, l->at = *from, l->token = any(s) | 1, l->heard = s->now, ohb_post_begin(&l->post);
         memset(&s->seat[seat], 0, sizeof s->seat[seat]);
         takes_seat(&s->seat[seat], &him), only_name(s, seat), s->seat[seat].ping = -1;
+        if (s->set.sides == OHB_BY_TEAMS) s->seat[seat].team = (uint8_t)team_for(s, seat);
         send_set(s, l), send_roster(s);
         if (s->phase == OHB_FIGHTS) send_go(s, l);
         tells(s, OHB_TOLD_COMES, seat, 0, s->seat[seat].name);
@@ -785,12 +792,18 @@ void ohb_session_end(OhbSession *s, const char *why) {
     free(s->state), free(s->room), s->state = s->room = NULL, s->room_size = 0;
     s->phase = OHB_GONE;
 }
-void ohb_session_set(OhbSession *s, const OhbSetUp *set) { if (s->hosts) s->set = *set, send_set(s, NULL); }
+void ohb_session_set(OhbSession *s, const OhbSetUp *set) {
+    if (!s->hosts) return;
+    const int teams = set->sides == OHB_BY_TEAMS && s->set.sides != OHB_BY_TEAMS;
+    s->set = *set, send_set(s, NULL);
+    for (int i = 0, n = 0; teams && i < OHB_PILOTS; i++) if (s->seat[i].of != OHB_SEAT_FREE) s->seat[i].team = (uint8_t)(n++ & 1);   /* two of them, to begin with */
+    if (teams) send_roster(s);
+}
 int ohb_session_bot(OhbSession *s, const char *name, int looks, int team, int skill) {
     if (!s->hosts) return -1;
     for (int i = 0; i < OHB_PILOTS; i++) {
         if (s->seat[i].of != OHB_SEAT_FREE || i == s->me) continue;
-        OhbSeat bot = { .of = OHB_SEAT_BOT, .looks = (uint8_t)looks, .team = (uint8_t)team, .skill = (uint8_t)skill, .ready = 1 };
+        OhbSeat bot = { .of = OHB_SEAT_BOT, .looks = (uint8_t)looks, .team = (uint8_t)(team < 0 ? team_for(s, i) : team), .skill = (uint8_t)skill, .ready = 1 };
         name_of(bot.name, name, sizeof bot.name);
         memset(&s->seat[i], 0, sizeof s->seat[i]), takes_seat(&s->seat[i], &bot), only_name(s, i), s->seat[i].ping = 0;
         ohb_bot_begin(&s->bot[i], any(s), skill);
@@ -828,7 +841,8 @@ void ohb_session_me(OhbSession *s, const OhbSeat *me) {
     if (s->phase == OHB_KNOCKS) { takes_seat(&s->seat[0], me); return; }
     if (s->me < 0 || s->phase == OHB_GONE) return;
     OhbSeat *a = &s->seat[s->me];
-    if (s->hosts) { takes_seat(a, me), a->of = OHB_SEAT_PLAYER, only_name(s, s->me), send_roster(s); return; }
+    takes_seat(a, me), a->of = OHB_SEAT_PLAYER;          /* for him at once; the others hear it from the host */
+    if (s->hosts) { only_name(s, s->me), send_roster(s); return; }
     Letter l;
     OhbWriter *w = letter(&l, ME);
     ohb_put_text(w, me->name), ohb_put(w, me->looks, 1), ohb_put(w, me->team, 1), ohb_put(w, me->ready, 1);

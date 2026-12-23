@@ -130,7 +130,7 @@ void ohb_session_tell(OhbSession *s, int64_t now);
 
 /* The host's: what is chosen; a seat for a program, or free again (whoever sat there is sent away); and the fight begins, or ends. */
 void ohb_session_set(OhbSession *s, const OhbSetUp *set);
-int  ohb_session_bot(OhbSession *s, const char *name, int looks, int team, int skill);     /* its seat, or -1 */
+int  ohb_session_bot(OhbSession *s, const char *name, int looks, int team, int skill);     /* its seat, or -1. team -1: the one that has the fewest */
 void ohb_session_clear(OhbSession *s, int seat);
 int  ohb_session_start(OhbSession *s);
 void ohb_session_stop(OhbSession *s);                    /* back to the lobby */

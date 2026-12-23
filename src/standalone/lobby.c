@@ -18,7 +18,7 @@ void ohb_lobby_begin(OhbLobby *l, OhbParty *p) {
 }
 void ohb_lobby_end(OhbLobby *l) { for (int i = 0; i <= OHB_LOOKS; i++) ohb_hologram_free(&l->ship[i]); }
 void ohb_lobby_check(OhbLobby *l) {
-    l->looks = SDL_clamp(l->looks, 1, OHB_LOOKS), l->team = SDL_clamp(l->team, 0, OHB_TEAMS - 1), l->by_teams = l->by_teams != 0;
+    l->looks = SDL_clamp(l->looks, 1, OHB_LOOKS), l->by_teams = l->by_teams != 0;
     l->kills = SDL_clamp(l->kills, 0, 999), l->minutes = SDL_clamp(l->minutes, 0, 999);
     l->bots = SDL_clamp(l->bots, 0, OHB_PILOTS - 1), l->skill = SDL_clamp(l->skill, 0, 3), l->port = SDL_clamp(l->port, 1, 65535);
     if (!l->name[0]) SDL_strlcpy(l->name, "Pilot", sizeof l->name);
@@ -31,8 +31,13 @@ static OhbSetUp set_up(const OhbLobby *l) {
     SDL_strlcpy(s.level, l->level, sizeof s.level);
     return s;
 }
+/* The host has given him a team, and he may choose another one. */
+static int team(const OhbLobby *l) {
+    const OhbParty *p = l->party;
+    return p->on && !p->finder && p->session.me >= 0 && p->session.phase != OHB_KNOCKS ? p->session.seat[p->session.me].team : 0;
+}
 static OhbSeat him(const OhbLobby *l) {
-    OhbSeat a = { .of = l->watches ? OHB_SEAT_FREE : OHB_SEAT_PLAYER, .looks = (uint8_t)l->looks, .team = (uint8_t)l->team, .ready = 1 };
+    OhbSeat a = { .of = l->watches ? OHB_SEAT_FREE : OHB_SEAT_PLAYER, .looks = (uint8_t)l->looks, .team = (uint8_t)team(l), .ready = 1 };
     SDL_strlcpy(a.name, l->name, sizeof a.name);
     return a;
 }
@@ -71,7 +76,7 @@ static int rules(const OhbLobby *l, int i, OhbSetting *s) {
     }
 }
 static int ship_row(const OhbLobby *l, OhbSetting *s, const char *help) { choice(s, SHIP, "Your ship", help, l->looks - 1, OHB_LOOKS, ohb_ship_name(l->looks)); return 1; }
-static int team_row(const OhbLobby *l, OhbSetting *s) { choice(s, TEAM, "Your team", "Two teams or up to four.", l->team, OHB_TEAMS, ohb_team_name[l->team]); return 1; }
+static int team_row(const OhbLobby *l, OhbSetting *s) { choice(s, TEAM, "Your team", "Two teams, or up to four.", team(l), OHB_TEAMS, ohb_team_name[team(l) % OHB_TEAMS]); return 1; }
 static int say_row(OhbSetting *s) { text(s, SAY, "Say", "A line to all of them.", "", 90), s->value = 1; return 1; }
 
 static int home(const OhbLobby *l, int i, OhbSetting *s) {
@@ -101,7 +106,7 @@ static int join(const OhbLobby *l, int i, OhbSetting *s) {
     if (i < p->founds) {
         const OhbGame *g = &p->found[i];
         row(s, OHB_SET_ENTRY, FOUND + i, g->is.name, g->is.same ? "Go there." : NULL);
-        SDL_snprintf(s->shown, sizeof s->shown, "%s, %s, %d %s%s", ohb_arena_name(g->is.level), g->is.sides == OHB_BY_TEAMS ? "teams" : "each against all", g->is.players, g->is.players == 1 ? "player" : "players", g->is.fights ? ", being flown" : "");
+        SDL_snprintf(s->shown, sizeof s->shown, "%s, %s, %d %s%s, %d ms", ohb_arena_name(g->is.level), g->is.sides == OHB_BY_TEAMS ? "teams" : "each against all", g->is.players, g->is.players == 1 ? "player" : "players", g->is.fights ? ", being flown" : "", g->ping);
         SDL_strlcpy(s->button, g->where, sizeof s->button);
         if (!g->is.same) s->off = "It is another version of OpenHellbender: they cannot fly together.";
         return 1;
@@ -156,7 +161,7 @@ int ohb_lobby_row(OhbLobby *l, int page, int i, OhbSetting *s) {
 
 /* ---- beside them -------------------------------------------------------- */
 static int line(OhbBeside *b, OhbBesideOf of, const char *text) { b->of = of, SDL_strlcpy(b->text, text, sizeof b->text); return 1; }
-static int pilots(const OhbLobby *l, int i, OhbBeside *b) {
+static int pilots(const OhbLobby *l, int i, OhbBeside *b, int and_news) {
     const OhbParty *p = l->party;
     const OhbSession *s = &p->session;
     const int teams = s->set.sides == OHB_BY_TEAMS;
@@ -175,7 +180,7 @@ static int pilots(const OhbLobby *l, int i, OhbBeside *b) {
         return 1;
     }
     if (!i--) { b->of = OHB_BESIDE_ROOM; return 1; }
-    if (i < p->lines) return line(b, p->line[i].of == OHB_LINE_SAID ? OHB_BESIDE_SAID : OHB_BESIDE_FAINT, p->line[i].text);
+    if (and_news && i < p->lines) return line(b, p->line[i].of == OHB_LINE_SAID ? OHB_BESIDE_SAID : OHB_BESIDE_FAINT, p->line[i].text);
     return 0;
 }
 /* How the others get here. */
@@ -218,15 +223,14 @@ void ohb_lobby_draws(OhbLobby *l, const OhbCanvas *c, OhbBox b, double seconds) 
     const float side = b.w < b.h * 1.5f ? b.w / 1.5f : b.h;
     ohb_hologram_draw(his(l), c, b, side / 7.0f, 0.7f + (float)SDL_fmod(seconds * 0.6, 6.283185307), 0.42f, OHB_PHOSPHOR);
 }
-/* Who is there; and while he chooses his ship, that. */
+/* Who is there, and what they say; or while he chooses his ship, that. */
 static int pilots_and_ship(OhbLobby *l, int on, int i, OhbBeside *b) {
     OhbBeside none;
     int n = 0;
     if (!l->party->on) return 0;
-    if (pilots(l, i, b)) return 1;
-    if (on != SHIP) return 0;
-    while (pilots(l, n, &none)) n++;
-    return i == n ? (b->of = OHB_BESIDE_ROOM, 1) : ship(l, i - n - 1, b, 150);
+    if (on != SHIP || pilots(l, i, b, 0)) return pilots(l, i, b, on != SHIP);
+    while (pilots(l, n, &none, 0)) n++;
+    return ship(l, i - n, b, 150);
 }
 int ohb_lobby_beside(OhbLobby *l, int page, int on, int i, OhbBeside *b) {
     switch (page) {
@@ -269,7 +273,7 @@ static void bots(OhbLobby *l) {
     while (there < l->bots) {
         int who = 0;
         for (int i = 0; i < OHB_PILOTS && who < OHB_PILOTS - 1; i++) if (s->seat[i].of == OHB_SEAT_BOT && !SDL_strcmp(s->seat[i].name, k_bot[who])) who++, i = -1;
-        if (who == OHB_PILOTS - 1 || ohb_session_bot(s, k_bot[who], 1 + (l->looks + who) % 8, l->by_teams ? (who + 1) & 1 : 0, l->skill) < 0) return;
+        if (who == OHB_PILOTS - 1 || ohb_session_bot(s, k_bot[who], 1 + (l->looks + who) % 8, l->by_teams ? -1 : 0, l->skill) < 0) return;
         there++;
     }
 }
@@ -280,8 +284,8 @@ static void tell_set_up(OhbLobby *l) {
     SDL_strlcpy(now.name, s->set.name, sizeof now.name);   /* that stays as it was when they found it */
     ohb_session_set(s, &now), bots(l);
 }
-static void tell_him(OhbLobby *l) {
-    l->party->me = him(l);
+static void tell_him(OhbLobby *l, int team_now) {
+    l->party->me = him(l), l->party->me.team = (uint8_t)team_now;
     if (l->party->on && !l->party->finder) ohb_session_me(&l->party->session, &l->party->me);
 }
 void ohb_lobby_opens(OhbLobby *l) {
@@ -296,8 +300,8 @@ void ohb_lobby_set(OhbLobby *l, int id, int v) {
     l->where = OHB_STAY;
     if (id >= FOUND && id < FOUND + p->founds) { ohb_lobby_goes(l, p->found[id - FOUND].where); return; }
     switch (id) {
-    case SHIP: l->looks = SDL_clamp(v, 0, OHB_LOOKS - 1) + 1, tell_him(l); break;
-    case TEAM: l->team = SDL_clamp(v, 0, OHB_TEAMS - 1), tell_him(l); break;
+    case SHIP: l->looks = SDL_clamp(v, 0, OHB_LOOKS - 1) + 1, tell_him(l, team(l)); break;
+    case TEAM: tell_him(l, SDL_clamp(v, 0, OHB_TEAMS - 1)); break;
     case ARENA: SDL_strlcpy(l->level, k_arena[SDL_clamp(v, 0, ARENAS - 1)], sizeof l->level), tell_set_up(l); break;
     case SIDES: l->by_teams = v != 0, tell_set_up(l); break;
     case KILLS: l->kills = k_kills[SDL_clamp(v, 0, COUNTS - 1)], tell_set_up(l); break;
@@ -322,7 +326,7 @@ void ohb_lobby_set(OhbLobby *l, int id, int v) {
 void ohb_lobby_typed(OhbLobby *l, int id, const char *text) {
     l->where = OHB_STAY;
     switch (id) {
-    case NAME: if (text[0]) SDL_strlcpy(l->name, text, sizeof l->name), tell_him(l); break;
+    case NAME: if (text[0]) SDL_strlcpy(l->name, text, sizeof l->name), tell_him(l, team(l)); break;
     case GAME: SDL_strlcpy(l->game, text, sizeof l->game); break;
     case ADDRESS: SDL_strlcpy(l->address, text, sizeof l->address); break;
     case SAY: if (l->party->on) ohb_session_says(&l->party->session, text); break;

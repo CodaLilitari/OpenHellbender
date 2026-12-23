@@ -16,7 +16,7 @@ typedef struct {
     OhbParty *party;
     /* What he has set, kept in the settings. */
     char name[OHB_NAME], game[OHB_NAME], address[96], level[16];
-    int  looks, team, by_teams, kills, minutes, bots, skill, port;
+    int  looks, by_teams, kills, minutes, bots, skill, port;
     int  watches;                                        /* he only keeps the house, and does not fly */
     int  where;                                          /* the menus go there next */
     char mine[6][64];                                    /* this machine's addresses, */

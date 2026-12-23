@@ -507,6 +507,7 @@ int main(int argc, char **argv) {
     ohb_input_begin(&a.input, NULL);
     ohb_party_begin(&a.party, &a.game, &a.startup), app_hears(&a);
     ohb_host_begin(&a.host, &a.answers, &a.input, &a.party, &a.game, a.folder, window);
+    app_fight_options(&a);
     if (a.args.sight > 0) a.host.draw.sight = a.args.sight;
     if (a.args.antialias > 0) a.host.draw.antialias = a.args.antialias;
     if (a.args.textures && !ohb_host_textures(&a.host, a.args.textures)) SDL_Log("no texture pack %s in %s", a.args.textures, a.host.packs_in);

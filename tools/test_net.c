@@ -308,6 +308,26 @@ int main(int argc, char **argv) {
     /* Back to the lobby, and a full house. */
     ohb_session_stop(&g_m[0].session), run(1);
     CHECK(g_m[3].session.phase == OHB_LOBBY);
+    /* In teams: two of them as large as each other, and who comes goes to the smaller one; he may change over. */
+    {
+        OhbSetUp by_teams = g_m[0].session.set, each = by_teams;
+        const OhbSeat *a = g_m[0].session.seat;
+        int in[4] = { 0 };
+        by_teams.sides = OHB_BY_TEAMS, ohb_session_set(&g_m[0].session, &by_teams);
+        for (int i = 0; i < OHB_PILOTS; i++) if (a[i].of != OHB_SEAT_FREE) in[a[i].team]++;
+        CHECK(abs(in[0] - in[1]) <= 1 && !in[2] && !in[3]);
+        const int bot = ohb_session_bot(&g_m[0].session, "Bot", 5, -1, 2);
+        CHECK(bot >= 0 && a[bot].team == (in[1] < in[0]));
+        run(1);
+        const int me = g_m[3].session.me;
+        for (int i = 0; i < OHB_PILOTS; i++) CHECK(g_m[3].session.seat[i].team == a[i].team && g_m[3].session.set.sides == OHB_BY_TEAMS);
+        OhbSeat green = g_m[3].session.seat[me];
+        green.team = 2, ohb_session_me(&g_m[3].session, &green);
+        CHECK(g_m[3].session.seat[me].team == 2 && a[me].team != 2);
+        run(1);
+        CHECK(a[me].team == 2 && g_m[4].session.seat[me].team == 2);
+        ohb_session_clear(&g_m[0].session, bot), ohb_session_set(&g_m[0].session, &each), run(1);
+    }
     ohb_session_clear(&g_m[0].session, 1);               /* whoever sits there */
     for (int i = 5; i <= 7; i++) g_m[i].wire = (Wire){ 10 * i, 8, 10, 5 }, switch_on(i, "More");
     CHECK(ohb_session_start(&g_m[0].session));
