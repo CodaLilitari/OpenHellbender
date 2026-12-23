@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Screenshots in the README**: the same moments of flight as in 1996 and
+  enhanced (`tools/readme_screenshots.py` takes them), and a first look at the new
+  menus. They are in `docs/screenshots`, outside the project's license.
 - **[HD texture packs](docs/textures.md)** on the graphics card (64-bit): a
   folder of PNG files named like the game's textures, of any size, chosen in
   `F10 > 3D view > Textures` while the game runs, or with `[display] textures`

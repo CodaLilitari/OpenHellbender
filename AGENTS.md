@@ -6,7 +6,7 @@ Where the work stands and what to pick up next: [docs/handoff.md](docs/handoff.m
 
 ## Never commit game files
 
-No executables or DLLs from the game, no data files, music, movies or extracted assets, and no screenshots or recordings of the game's art committed to the repository (`docs/screenshots/` is ignored). Short recordings attached to the README or a pull request (uploaded to GitHub, not committed) are fine. The lifted C (`src/recomp/gen/`) and the catalog (`work/`) are generated from the player's own copy and are never committed. Code, documentation, hashes, addresses and short identifying strings are fine. `.gitignore` blocks the common extensions, but check what you stage anyway.
+No executables or DLLs from the game, no data files, music, movies or extracted assets, textures and pictures scaled up from them among those. A few screenshots may be committed, in `docs/screenshots/` and nowhere else, to show what the project does: under 1 MB each, and listed in [its README](docs/screenshots/README.md), which says that they are not under the project's license. No recordings: a short one can be attached to the README or a pull request (uploaded to GitHub, not committed). The lifted C (`src/recomp/gen/`) and the catalog (`work/`) are generated from the player's own copy and are never committed. Code, documentation, hashes, addresses and short identifying strings are fine. `.gitignore` blocks the common extensions, but check what you stage anyway.
 
 ## Addresses
 

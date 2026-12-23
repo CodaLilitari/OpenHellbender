@@ -2,6 +2,15 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
+## Pictures in the README, 22 December 2026
+
+- **Screenshots may be in the repository now**, in `docs/screenshots/` only and
+  outside the project's license: Andrei's decision. [AGENTS.md](../AGENTS.md#never-commit-game-files)
+  has the rule, and [their own page](screenshots/README.md) says how each was taken.
+- **Take them again when the look changes:** `tools/readme_screenshots.py` for
+  flight. The three of the new menus are from before the menus were connected to
+  the game; the first build that has them should replace these.
+
 ## A first start, 22 December 2026
 
 - **Widescreen on the graphics card is what a new player sees**, at the window's

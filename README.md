@@ -16,6 +16,52 @@ modernised: SDL3, a renderer on the graphics card with higher resolutions and
 HD texture packs, in-game menus, and new netcode. The
 [roadmap](docs/roadmap.md) has the plan.
 
+## Then and now
+
+The same moments of the same flights. Open a picture to see it in full.
+
+<table>
+<tr>
+<th width="43%">The original, 640 × 480</th>
+<th width="57%">OpenHellbender, 1920 × 1080</th>
+</tr>
+<tr>
+<td><img src="docs/screenshots/chimera-1996.png" alt="Chimera in the original's picture: a ship between two volcanoes under an orange sky, in large blocks"></td>
+<td><img src="docs/screenshots/chimera.jpg" alt="The same moment in widescreen: cracked rock, lava and clouds are sharp, and edges are smooth"></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/morbos-1996.png" alt="Morbos in the original's picture: the ship fires over a landing field, beside a hillside of coarse blocks"></td>
+<td><img src="docs/screenshots/morbos.jpg" alt="The same moment in widescreen, with a whole tower in view and the field's pattern in clear lines"></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/iowah-1996.png" alt="Iowah in the original's picture: the ship over an island with buildings, in the rain"></td>
+<td><img src="docs/screenshots/iowah.jpg" alt="The same moment in widescreen, with more of the island, its totem and the sea in view"></td>
+</tr>
+</table>
+
+On the left is the game's own software picture. On the right is the 64-bit
+program's widescreen, on the graphics card, with 8 samples of antialiasing and
+the [HD textures](docs/textures.md#an-hd-pack-in-one-step) that it makes out of your
+own copy.
+
+**New menus** are being made to take the place of the Windows 95 dialogs. They
+are not in the program yet, and what they list in these pictures is made up:
+
+<table>
+<tr>
+<td width="43%"><img src="docs/screenshots/menu-settings-1996.png" alt="The original's settings: a gray Windows 95 dialog with tabs and drop-down lists"></td>
+<td width="57%"><img src="docs/screenshots/menu-settings.png" alt="The new settings: large rows on a dark panel, with a line below that explains the one chosen"></td>
+</tr>
+</table>
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/menu-title.png" alt="The new title: Continue, New game, Load game, Multiplayer, Demo, Settings and Quit beside the game's emblem"></td>
+<td width="50%"><img src="docs/screenshots/menu-pause.png" alt="The new pause: Resume, Save, Load, Settings and Leave beside the mission's objectives"></td>
+</tr>
+</table>
+
+[How the pictures were taken](docs/screenshots/README.md)
+
 ## Project status
 
 - **Runs today (the recomp, extended):** from a fresh clone it catalogs and
@@ -70,10 +116,11 @@ color tables. The game host still binds materials and selects drawers.
 
 ## Bring your own copy
 
-This repository contains **code, documentation and hashes only**. It never
-ships the game's executable or DLLs, its data files, art, sound, music, movies
-or levels, or screenshots of them. The lifted C is generated on your machine,
-from your own copy, into the gitignored `src/recomp/gen/`. You need your own
+This repository contains **code, documentation, hashes** and a few
+[screenshots](docs/screenshots/README.md). It never ships the game's executable
+or DLLs, its data files, art, sound, music, movies or levels. The lifted C is
+generated on your machine, from your own copy, into the gitignored
+`src/recomp/gen/`. You need your own
 Hellbender CD, or its files copied out:
 
 - `HELLBEND.EXE` (and `SMACKW32.DLL` for the 32-bit Windows program);
@@ -314,4 +361,6 @@ OpenHellbender is licensed under the Apache License, Version 2.0
 sp00nznet's Hellbender recompilation, under the MIT License
 ([LICENSE-MIT](LICENSE-MIT), Copyright (c) 2026 sp00nz), whose notice it
 keeps. Hellbender is © 1996 Microsoft Corporation and Terminal Reality, Inc.
-None of its files, and nothing generated from them, is in this repository.
+None of its files is in this repository, nor any code generated from them. The
+[screenshots](docs/screenshots/README.md) show its art: they are **not** under the
+Apache License, and no license to them is granted.
