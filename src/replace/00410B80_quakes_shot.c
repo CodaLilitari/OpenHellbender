@@ -9,7 +9,7 @@
 static void tell(int which, int box, const int32_t at[3]) {
     const uint32_t esp = g_esp;
     if (which < 0 || !MEM32(0x5B3340u)) return;
-    QUAKE_PUSH(at[2]), QUAKE_PUSH(at[1]), QUAKE_PUSH(at[0]), QUAKE_PUSH(box), QUAKE_PUSH(which), QUAKE_PUSH(0);
+    quake_push((uint32_t)at[2]), quake_push((uint32_t)at[1]), quake_push((uint32_t)at[0]), quake_push((uint32_t)box), quake_push((uint32_t)which), quake_push(0);
     sub_00432570();
     g_esp = esp;
 }

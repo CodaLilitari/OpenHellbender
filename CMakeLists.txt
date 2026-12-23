@@ -16,7 +16,8 @@ project(hellbender C)
 set(OHB_GEOMETRY_SOURCES src/engine/math/projection.c
     src/engine/renderer/polygon.c src/engine/renderer/scan.c src/engine/renderer/span.c)
 # What else of the engine the replacements in src/replace use.
-set(OHB_WORLD_SOURCES src/engine/data/pod.c src/engine/data/art.c src/engine/world/ground.c src/engine/world/collide.c
+set(OHB_WORLD_SOURCES src/engine/data/pod.c src/engine/data/art.c src/engine/data/lines.c
+    src/engine/world/ground.c src/engine/world/collide.c src/engine/world/quakes.c
     src/engine/flight/ship.c src/engine/math/angle.c src/engine/math/trig.c)
 option(HELLBENDER_GEOMETRY_ONLY "Build portable geometry and tests without a game install" OFF)
 if(HELLBENDER_GEOMETRY_ONLY)
@@ -167,6 +168,11 @@ if(NOT MSVC)
   if(HELLBENDER_TEST_TRACES)
     list(APPEND WRITTEN_SOURCES tools/test_trace_live.c)
     target_link_options(hellbender PRIVATE -Wl,--wrap=sub_004279B0)
+  endif()
+  option(HELLBENDER_TEST_QUAKES "Compare moving ground, shot at at random, with the local lift" OFF)
+  if(HELLBENDER_TEST_QUAKES)
+    list(APPEND WRITTEN_SOURCES tools/test_quake_live.c)
+    target_link_options(hellbender PRIVATE -Wl,--wrap=sub_004122A0)
   endif()
   option(HELLBENDER_TEST_SPANS "Compare each software mode 5 span with the local lift" OFF)
   if(HELLBENDER_TEST_SPANS)

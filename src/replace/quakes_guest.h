@@ -70,7 +70,7 @@ static inline uint32_t quake_place(const int32_t at[3]) {
     memcpy((void *)ADDR(g_esp), at, 12);
     return g_esp;
 }
-#define QUAKE_PUSH(v) do { const uint32_t pushed = (uint32_t)(v); g_esp -= 4u; MEM32(g_esp) = pushed; } while (0)
+static inline void quake_push(uint32_t v) { g_esp -= 4u, MEM32(g_esp) = v; }
 
 /* 0x41F0B0(name, 4, place) */
 static inline void quake_sound(void *who, const char *name, const int32_t at[3]) {
@@ -81,7 +81,7 @@ static inline void quake_sound(void *who, const char *name, const int32_t at[3])
     const size_t i = (size_t)(name - (const char *)first) / sizeof *first, k = (size_t)(name - first[i].sound[0]) / sizeof first[i].sound[0];
     const uint32_t guest = (box ? (uint32_t)BOX_AT + 0x4Cu : (uint32_t)GROUND_AT + 0x4Au) + (uint32_t)i * (uint32_t)(box ? BOX_SIZE : GROUND_SIZE) + 13u * (uint32_t)k;
     const uint32_t place = quake_place(at);
-    QUAKE_PUSH(place), QUAKE_PUSH(4), QUAKE_PUSH(guest), QUAKE_PUSH(0);
+    quake_push(place), quake_push(4), quake_push(guest), quake_push(0);
     sub_0041F0B0();
     g_esp = esp;
 }
@@ -89,7 +89,7 @@ static inline void quake_sound(void *who, const char *name, const int32_t at[3])
 static inline void quake_face(void *who, OhbQuake *box, int on) {
     const uint32_t esp = g_esp;
     if (on < 0) return;
-    QUAKE_PUSH(on), QUAKE_PUSH((uint32_t)BOX_AT + (uint32_t)BOX_SIZE * (uint32_t)(box - ((const OhbGuestQuakes *)who)->box)), QUAKE_PUSH(0);
+    quake_push((uint32_t)on), quake_push((uint32_t)BOX_AT + (uint32_t)BOX_SIZE * (uint32_t)(box - ((const OhbGuestQuakes *)who)->box)), quake_push(0);
     sub_00412A50();
     g_esp = esp;
 }
@@ -97,7 +97,7 @@ static inline void quake_face(void *who, OhbQuake *box, int on) {
 static inline void quake_burst(void *who, const int32_t at[3]) {
     const uint32_t esp = g_esp, place = quake_place(at);
     (void)who;
-    QUAKE_PUSH(1), QUAKE_PUSH(0), QUAKE_PUSH(0x10000), QUAKE_PUSH(place), QUAKE_PUSH(0);
+    quake_push(1), quake_push(0), quake_push(0x10000), quake_push(place), quake_push(0);
     sub_00476F90();
     g_esp = esp;
 }
