@@ -167,11 +167,12 @@ void ohb_goals_step(OhbBattle *b) {
     case OHB_BEACON_HERE: if (beacon_at(b, g)) say_of(b, g->done_sound), ohb_goal_done(b); break;
     default: break;
     }
+    memcpy(b->there, there, sizeof b->there);
     const int32_t x = ohb_less(b->ship.at[0], there[0]), up = ohb_less(b->ship.at[1], there[1]), z = ohb_less(b->ship.at[2], there[2]);
     const double far = sqrt((double)x * x + (double)z * z);
     b->close = far < 60 * UNITS;
     b->bearing = (ohb_whole(ohb_fpatan(x, z) * 10430.378350768575) - b->ship.angle[2]) & 0xFFFF, b->distance = ohb_whole((float)far / 65536.0);
-    if (g->aim == OHB_JUMP && far < 15 * UNITS && b->ship.at[1] > g->at[1] && ohb_add(g->at[1], 20 * UNITS) > b->ship.at[1]) b->won = 1;
+    if (g->aim == OHB_JUMP && (float)far < 15 * UNITS && b->ship.at[1] > g->at[1] && ohb_add(g->at[1], 20 * UNITS) > b->ship.at[1]) b->won = 1;
     if ((float)far < 80 * UNITS) {
         if (g->near_sound[0]) say_of(b, g->near_sound);
         g->near_sound[0] = 0;

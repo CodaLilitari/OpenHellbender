@@ -142,7 +142,7 @@ typedef struct {
     uint32_t chosen;                                     /* a bit for each weapon whose key went down */
     int next, previous, target;                          /* ... and for these: another weapon, another target, */
     int to_weapons, to_shield;                           /* an eighth of the ship's energy there */
-    int next_goal, beacon;                               /* another of the things to do; and a mark where he is */
+    int next_goal, previous_goal, beacon;                /* another of the things to do; and a mark where he is */
 } OhbTriggers;
 
 /* What the battle cannot do itself. */
@@ -209,7 +209,7 @@ typedef struct {
     int32_t  gifts;
     OhbGoal *goal;                                       /* OHB_GOALS of them, those after the last empty */
     int32_t  goals, now;                                 /* how many there are, and the one that he is after */
-    int32_t  distance, bearing;                          /* to it: whole units; and how far round from where the ship looks */
+    int32_t  there[3], distance, bearing;                /* where that is; whole units to it; and which way: 0x8000 is straight ahead, more is to the right */
     int32_t  close;                                      /* it is within 60 */
     OhbHeights ground;
     const OhbPath *path;                                 /* the level's, OHB_PATHS of them */
@@ -259,6 +259,7 @@ void ohb_energy_moves(OhbBattle *b, int to_shield);      /* an eighth of the shi
 
 /* player.c. What he begins with, and after his ship was lost (0x426E90). */
 void ohb_player_begin(OhbBattle *b);
+void ohb_player_goes_on(OhbBattle *b, const OhbArms *with);                           /* into the next mission with what he has, and a whole ship */
 /* So much harm; as much less as the shield has (0x4653A0). Without anything left the ship falls, or is gone at once. */
 void ohb_player_hurt(OhbBattle *b, int32_t damage);
 int  ohb_player_at(OhbBattle *b, const int32_t at[3], int32_t damage);                /* 1 when that was within two units of him: it has hurt him (0x465650) */

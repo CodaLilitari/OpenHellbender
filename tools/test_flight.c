@@ -58,8 +58,8 @@ int main(int argc, char **argv) {
         OhbFlight f;
         OhbControls c = { { 0 }, 0, 0, 0, 0, 0, 1, 1 };
         OhbTriggers t = { 0 };
-        int gone = 0, held = 0, touched = 0, stuck = 0, wrong = 0, through = 0, caves = 0;
-        ohb_flight_begin(&f, &world, &scene, 1);
+        int ends = 0, gone = 0, held = 0, touched = 0, stuck = 0, wrong = 0, through = 0, caves = 0;
+        ohb_flight_begin(&f, &world, &scene, 1, NULL);
         for (int s = 0; s < steps; s++) {
             if (!(s % 30)) {
                 held = (int)rnd(64) & (int)rnd(64);
@@ -78,10 +78,11 @@ int main(int argc, char **argv) {
              * the way does not always see. */
             if (in && f.ship.speed[2] > 80 << 16) through++;
             else if (in && wrong++ < 3) printf("%s: in %s at step %d, %.3f %.3f %.3f\n", name, in, s, f.ship.at[0] / 65536.0, f.ship.at[1] / 65536.0, f.ship.at[2] / 65536.0);
-            if (in) { ohb_scene_end(&scene); ohb_flight_begin(&f, &world, &scene, 1); }
+            if (in) { ohb_scene_end(&scene); ohb_flight_begin(&f, &world, &scene, 1, NULL); }
+            if (ohb_flight_end(&f) != OHB_FLIES_ON) ends++, scene.battle.won = scene.battle.all_done = 0, ohb_flight_again(&f);
         }
         for (int i = 0; i < scene.battle.actors.actors; i++) gone += scene.battle.actors.actor[i].toughness <= 0;
-        printf("%-9s %d steps, %d touching something, %d held fast, %d in the caves, %d things destroyed, %d inside something, %d at nine times the speed\n", name, steps, touched, stuck, caves, gone, wrong, through);
+        printf("%-9s %d steps, %d touching something, %d held fast, %d in the caves, %d things destroyed, %d ships lost or missions over, %d inside something, %d at nine times the speed\n", name, steps, touched, stuck, caves, gone, ends, wrong, through);
         bad += wrong != 0;
         ohb_scene_end(&scene), ohb_world_free(&world);
     }

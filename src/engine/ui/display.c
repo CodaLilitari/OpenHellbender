@@ -11,6 +11,38 @@ static void gauge(const OhbCanvas *c, float x, float y, float u, const char *nam
     ohb_text(c, OHB_FONT_TEXT, 15 * u, x, y + 11 * u, OHB_BONE, name);
     ohb_gauge(c, (OhbBox){ x + 66 * u, y, 150 * u, 12 * u }, u, part(v), lit);
 }
+/* What there is to do, over the middle: which way, what, and how far. */
+static void goal(const OhbDisplay *d, const OhbCanvas *c, float u) {
+    char far[16];
+    const float size = 17 * u, r = 11 * u, words = ohb_width(c, OHB_FONT_TEXT, size, d->goal);
+    snprintf(far, sizeof far, "%d", d->goal_far);
+    const float number = ohb_width(c, OHB_FONT_SIGN, 15 * u, far), w = 12 * u + 2 * r + 12 * u + words + 18 * u + number + 14 * u, x = (c->w - w) / 2, y = 12 * u, h = 36 * u;
+    const float cx = x + 12 * u + r, cy = y + h / 2, s = sinf(d->goal_way), k = -cosf(d->goal_way);
+    const float arrow[8] = { cx + s * r, cy + k * r, cx - s * r * 0.7f - k * r * 0.72f, cy - k * r * 0.7f + s * r * 0.72f, cx - s * r * 0.25f, cy - k * r * 0.25f, cx - s * r * 0.7f + k * r * 0.72f, cy - k * r * 0.7f - s * r * 0.72f };
+    ohb_panel(c, (OhbBox){ x, y, w, h }, u, 0.72f);
+    c->poly(c->ctx, arrow, 4, OHB_PHOSPHOR);
+    ohb_text(c, OHB_FONT_TEXT, size, x + 24 * u + 2 * r, ohb_middle(OHB_FONT_TEXT, size, y, h), OHB_LIT, d->goal);
+    ohb_text_right(c, OHB_FONT_SIGN, 15 * u, x + w - 14 * u, ohb_middle(OHB_FONT_SIGN, 15 * u, y, h), OHB_COPPER, far);
+    float under = y + h;
+    if (d->goal_time >= 0) {
+        snprintf(far, sizeof far, "%d:%02d", d->goal_time / 60, d->goal_time % 60);
+        const float wide = ohb_width(c, OHB_FONT_SIGN, 22 * u, far);
+        ohb_text(c, OHB_FONT_SIGN, 22 * u, (c->w - wide) / 2, under + 28 * u, d->goal_time <= 10 ? OHB_EMBER_HOT : OHB_COPPER, far), under += 34 * u;
+    }
+    if (d->goal_text && d->goal_text_seen > 0) {
+        const float wide = ohb_width(c, OHB_FONT_TEXT, 16 * u, d->goal_text), most = 560 * u;
+        ohb_wrap(c, OHB_FONT_TEXT, 16 * u, (c->w - (wide < most ? wide : most)) / 2, under + 22 * u, most, 20 * u, ohb_fade(OHB_PHOSPHOR, part(d->goal_text_seen)), d->goal_text, -1, 3, 1);
+    }
+    if (d->goal_in_view) {                               /* two small corners, over it and under it */
+        const float gx = d->goal_at[0], gy = d->goal_at[1], a = 9 * u, b = 4 * u, thin = 1.6f * u;
+        const OhbColor lit = ohb_fade(OHB_PHOSPHOR, 0.85f);
+        for (int i = -1; i < 2; i += 2) {
+            const float left[8] = { gx - a, gy + (float)i * b, gx, gy + (float)i * (b + a), gx, gy + (float)i * (b + a + thin * 1.5f), gx - a - thin, gy + (float)i * b };
+            const float right[8] = { gx + a, gy + (float)i * b, gx, gy + (float)i * (b + a), gx, gy + (float)i * (b + a + thin * 1.5f), gx + a + thin, gy + (float)i * b };
+            c->poly(c->ctx, left, 4, lit), c->poly(c->ctx, right, 4, lit);
+        }
+    }
+}
 void ohb_display_draw(const OhbDisplay *d, const OhbCanvas *c) {
     const float u = c->h / 720.0f, edge = 18 * u;
     char text[96];
@@ -27,6 +59,7 @@ void ohb_display_draw(const OhbDisplay *d, const OhbCanvas *c) {
         ohb_text(c, OHB_FONT_TEXT, 22 * u, (c->w - w) / 2, c->h * 0.22f, OHB_LIT, d->line);
     }
     if (d->lost) return;
+    if (d->goal) goal(d, c, u);
     if (d->locked[2] > 0) {                              /* four corners about the target */
         const float r = d->locked[2] < 12 * u ? 12 * u : d->locked[2] > c->h ? c->h : d->locked[2], long_ = r * 0.4f, thin = 2 * u;
         const OhbColor lit = ohb_fade(OHB_EMBER_HOT, 0.9f);

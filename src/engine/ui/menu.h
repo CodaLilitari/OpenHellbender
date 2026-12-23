@@ -21,6 +21,7 @@ typedef enum {                                           /* what the player chos
     OHB_DO_MULTIPLAYER,
     OHB_DO_DEMO,
     OHB_DO_RETRY,                                        /* the lost mission, from its beginning */
+    OHB_DO_NEXT,                                         /* the mission after the one that is won */
     OHB_DO_LEAVE,                                        /* the mission, for the title */
     OHB_DO_QUIT
 } OhbDo;
@@ -78,6 +79,8 @@ typedef struct {
     /* Whether the program has this at all: what it has not is not in the menus.
      * NULL for one that has all of it. */
     int  (*has)(void *ctx, OhbMenuPart part);
+    /* What he has destroyed in the mission that is over, in a line; NULL where that is not known. */
+    void (*count)(void *ctx, char *out, size_t size);
 } OhbMenuHost;
 
 typedef enum { OHB_KEY_UP, OHB_KEY_DOWN, OHB_KEY_LEFT, OHB_KEY_RIGHT, OHB_KEY_PAGE_UP, OHB_KEY_PAGE_DOWN, OHB_KEY_FIRST,
@@ -85,7 +88,7 @@ typedef enum { OHB_KEY_UP, OHB_KEY_DOWN, OHB_KEY_LEFT, OHB_KEY_RIGHT, OHB_KEY_PA
                OHB_KEY_LEAVE /* Start, or Esc held: out of all of it */ } OhbKey;
 typedef enum { OHB_WITH_KEYS, OHB_WITH_PAD, OHB_WITH_PLAYSTATION, OHB_WITH_SWITCH } OhbWith;   /* what the hints are for */
 
-typedef enum { OHB_MENU_TITLE, OHB_MENU_PAUSE, OHB_MENU_SETTINGS, OHB_MENU_LOST } OhbMenuKind;   /* lost: the ship is */
+typedef enum { OHB_MENU_TITLE, OHB_MENU_PAUSE, OHB_MENU_SETTINGS, OHB_MENU_LOST, OHB_MENU_FAILED, OHB_MENU_WON } OhbMenuKind;   /* the ship is lost; the mission has failed, or is won */
 
 enum { OHB_MENU_ROWS = 96, OHB_MENU_DEEP = 6 };
 typedef struct {

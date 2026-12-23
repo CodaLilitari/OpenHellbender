@@ -136,7 +136,21 @@ static int mission(void *ctx, int i, OhbMission *out) {
     return 1;
 }
 static int no_save(void *ctx, int i, OhbSave *out) { (void)ctx, (void)i, (void)out; return 0; }
-static int no_objective(void *ctx, int i, OhbObjective *out) { (void)ctx, (void)i, (void)out; return 0; }
+/* What there is to do, without the points between where nothing is done. */
+static int objective(void *ctx, int n, OhbObjective *out) {
+    const OhbBattle *b = ((const OhbHost *)ctx)->battle;
+    for (int i = 0; b && i < b->goals; i++) {
+        const OhbGoal *g = &b->goal[i];
+        if (g->aim == OHB_START || g->aim == OHB_SYNC || g->aim == OHB_LAST || g->aim == OHB_BEACON || (g->optional && g->done) || n--) continue;
+        SDL_strlcpy(out->text, g->text, sizeof out->text), out->done = g->done, out->current = i == b->now;
+        return 1;
+    }
+    return 0;
+}
+static void counted(void *ctx, char *out, size_t n) {
+    const OhbBattle *b = ((const OhbHost *)ctx)->battle;
+    if (b) SDL_snprintf(out, n, "Destroyed: %d on the ground, %d in the air.", (int)(b->destroyed[0] + b->destroyed[2]), (int)b->destroyed[1]);
+}
 static int now(void *ctx) { return ((OhbHost *)ctx)->mission; }
 static void suggest(void *ctx, char *name, size_t n) { (void)ctx; if (n) name[0] = 0; }
 static int difficulty(void *ctx, int set, const char **shown) {
@@ -232,6 +246,6 @@ void ohb_host_begin(OhbHost *h, OhbMenuHost *m, OhbInput *input, const OhbPod *g
     if (!ohb_host_textures(h, h->set.textures)) ohb_host_textures(h, "auto");
     memset(m, 0, sizeof *m);
     m->ctx = h, m->version = "OpenHellbender, its own program";
-    m->page = page, m->setting = setting, m->set = set, m->bind = bind, m->save = no_save, m->mission = mission, m->objective = no_objective;
+    m->page = page, m->setting = setting, m->set = set, m->bind = bind, m->save = no_save, m->mission = mission, m->objective = objective, m->count = counted;
     m->now = now, m->suggest = suggest, m->difficulty = difficulty, m->has = has;
 }

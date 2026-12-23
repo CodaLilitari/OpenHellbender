@@ -12,7 +12,7 @@ void ohb_shown_begin(OhbShown *s, OhbWorld *w) {
     static const char *const muzzle[3] = { "muzzle.bin", "muzzle2.bin", "muzzle3.bin" };
     static const char *const piece[5] = { "frag1.bin", "frag2.bin", "frag3.bin", "pipe.bin", "chunk.bin" };
     s->pictures = 0;
-    s->ship = ohb_world_shape(w, "SHIP.BIN");
+    s->ship = ohb_world_shape(w, "SHIP.BIN"), s->gate = ohb_world_shape(w, "JUMP-PNT.BIN");
     for (int i = 0; i < OHB_WEAPONS; i++) s->bolt[i] = bolt[i] ? ohb_world_shape(w, bolt[i]) : -1;
     for (int i = 0; i < 3; i++) s->muzzle[i] = ohb_world_shape(w, muzzle[i]);
     for (int i = 0; i < 5; i++) s->piece[i] = ohb_world_shape(w, piece[i]);
@@ -96,6 +96,10 @@ const OhbShow *ohb_shown(OhbShown *s, const OhbFlight *f, const OhbCamera *camer
         guest(s, s->bolt[OHB_ARM_MINE], ohb_frame(b->mine[i].at, (uint32_t)b->mine[i].angle[0], 0, (uint32_t)b->mine[i].angle[1]), 4.0f);
     for (int i = 0; i < OHB_MINES; i++) if (b->laid[i].on) guest(s, s->bolt[OHB_ARM_MINE], ohb_frame(b->laid[i].at, 0, 0, 0), 4.0f);
 
+    if (b->goal[b->now].aim == OHB_JUMP) {               /* the way out, on the ground; it is there only then (0x472CD0) */
+        const int32_t *at = b->goal[b->now].at;
+        guest(s, s->gate, ohb_frame((const int32_t[3]){ at[0], ohb_ground_at(&b->ground, at[0], at[2]), at[2] }, 0, 0, 0), 12.0f);
+    }
     for (int i = 0; i < b->gifts; i++) if (b->gift[i].kind >= 0 && b->gift[i].kind < OHB_GIFT_KINDS)
         guest(s, scene->gift_shape[b->gift[i].kind], frame(b->gift[i].at, to_eye), units(b->gift[i].size));
 

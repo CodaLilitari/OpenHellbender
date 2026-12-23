@@ -54,8 +54,8 @@ typedef struct {
     uint8_t    map[OHB_CELLS][OHB_CELLS];                /* the caves that he has been in */
 } OhbScene;
 
-/* 0 without memory; ohb_scene_end either way. The ship is where the mission begins. */
-int  ohb_scene_begin(OhbScene *s, OhbWorld *w, OhbShip *ship, int32_t difficulty);
+/* 0 without memory; ohb_scene_end either way. The ship is where the mission begins, with the arms that he has from the one before, or NULL. */
+int  ohb_scene_begin(OhbScene *s, OhbWorld *w, OhbShip *ship, int32_t difficulty, const OhbArms *arms);
 void ohb_scene_end(OhbScene *s);
 /* What the ship meets in its way (ohb_trace). */
 OhbSolids ohb_scene_solids(const OhbScene *s);

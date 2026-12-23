@@ -213,7 +213,8 @@ static void take(OhbScene *s, OhbShip *ship, int32_t seconds) {
     memcpy(b->velocity, ship->velocity, sizeof b->velocity);
     b->ahead = ship->speed[2], b->player.rate = ship->rate, b->seconds = seconds, b->eye_heading = ship->angle[2];
 }
-int ohb_scene_begin(OhbScene *s, OhbWorld *w, OhbShip *ship, int32_t difficulty) {
+int ohb_scene_begin(OhbScene *s, OhbWorld *w, OhbShip *ship, int32_t difficulty, const OhbArms *arms) {
+    const OhbArms has = arms ? *arms : (OhbArms){ 0 };   /* it may be this scene's own */
     memset(s, 0, sizeof *s);
     const size_t types = (size_t)w->things.types + 1, all = (size_t)w->things.things + 1;
     OhbBattle *b = &s->battle;
@@ -237,6 +238,7 @@ int ohb_scene_begin(OhbScene *s, OhbWorld *w, OhbShip *ship, int32_t difficulty)
     take(s, ship, 0);
     b->arms.hull = OHB_FULL, b->arms.target = -1;
     ohb_player_begin(b);
+    if (arms) ohb_player_goes_on(b, &has);
     s->quarry = b->ship;
     looks(s, ship), things(s, 1);
     return 1;
@@ -273,6 +275,7 @@ void ohb_scene_step(OhbScene *s, OhbShip *ship, const OhbTriggers *t, int32_t se
     if (t->to_weapons && b->arms.hull > 0) ohb_energy_moves(b, 0);
     if (t->to_shield && b->arms.hull > 0) ohb_energy_moves(b, 1);
     if (t->next_goal) ohb_goal_next(b);
+    if (t->previous_goal) ohb_goal_previous(b);
     looks(s, ship);
     ohb_weapons_step(b, t);
     ohb_shots_step(b), ohb_blasts_step(b), ohb_missiles_step(b), ohb_pieces_step(b), ohb_flashes_step(b);

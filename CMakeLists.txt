@@ -54,7 +54,7 @@ if(HELLBENDER_GEOMETRY_ONLY)
     add_test(NAME world COMMAND test_world)
     # A flight that shoots, and what the things of a mission do, in made-up worlds too.
     file(GLOB FLOWN src/engine/battle/*.c src/engine/flight/*.c src/engine/world/*.c)
-    foreach(test IN ITEMS battle things)
+    foreach(test IN ITEMS battle things goals)
       add_executable(test_${test} tools/test_${test}.c ${FLOWN} src/engine/data/pod.c src/engine/data/lines.c src/engine/data/level.c
         src/engine/data/terrain.c src/engine/data/art.c src/engine/data/things.c src/engine/data/model.c src/engine/data/objectives.c
         src/engine/data/paths.c src/engine/data/pickups.c src/engine/math/angle.c src/engine/math/projection.c src/engine/math/trig.c)

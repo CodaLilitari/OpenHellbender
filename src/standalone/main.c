@@ -58,6 +58,8 @@ typedef struct {
     OhbScene      scene;                                 /* its battle */
     OhbShown      shown;                                 /* and what is seen of it */
     int           flying, quit;                          /* a world is there */
+    int           goal, tells;                           /* what he was to do in the last step; and he wants to read of it all the time */
+    double        goal_since;                            /* the flight's seconds when that began */
     int           typing;
     double        late;                                  /* seconds the flight is behind the clock */
     Uint64        last, opened;
@@ -138,10 +140,11 @@ static int options(Args *a, int argc, char **argv) {
 /* ---- a flight */
 static void land(App *a) {
     if (a->flying) ohb_scene_end(&a->scene), ohb_world_free(&a->world);
-    a->flying = 0, a->host.mission = -1;
+    a->flying = 0, a->host.mission = -1, a->host.battle = NULL;
 }
-static int take_off(App *a, const char *level) {
+static int take_off(App *a, const char *level, const OhbArms *arms) {   /* arms: his from the mission before, or NULL */
     const char *missing = "";
+    const OhbArms has = arms ? *arms : (OhbArms){ 0 };
     land(a);
     if (!ohb_world_load(&a->world, &a->game, &a->startup, level, &missing)) {
         SDL_Log("%s: no .%s", level, missing);
@@ -150,12 +153,12 @@ static int take_off(App *a, const char *level) {
     }
     const OhbViewFrom view = a->flight.view;
     a->flying = 1, a->late = 0;
-    if (!ohb_flight_begin(&a->flight, &a->world, &a->scene, a->args.difficulty >= 0 ? a->args.difficulty : a->host.difficulty)) {
+    if (!ohb_flight_begin(&a->flight, &a->world, &a->scene, a->args.difficulty >= 0 ? a->args.difficulty : a->host.difficulty, arms ? &has : NULL)) {
         SDL_Log("%s: no room in memory", level);
         land(a);
         return 0;
     }
-    a->flight.view = view;
+    a->flight.view = view, a->host.battle = &a->scene.battle, a->goal = -1;
     if (a->args.placed) {                                /* the ship begins somewhere else */
         const int32_t at[3] = { (int32_t)(a->args.start[0] * 65536.0f), (int32_t)(a->args.start[1] * 65536.0f), (int32_t)(a->args.start[2] * 65536.0f) };
         const int32_t angle[3] = { 0, 0, (int32_t)(a->args.start[3] * 65536.0f / 360.0f) & 0xFFFF };
@@ -185,7 +188,7 @@ static SDL_GPUTexture *picture(App *a, float part, int w, int h) {
     return ohb_draw_picture(a->draw, &a->world, &c, ohb_shown(&a->shown, &a->flight, &c, part, 1.0f / STEPS), w, h);
 }
 /* What the weapons' controls ask for, of those that are held and those that have just gone down. */
-static OhbTriggers triggers(uint64_t held, uint64_t pressed) {
+static OhbTriggers triggers(uint64_t held, uint64_t pressed, int back) {   /* back: Shift, for the objective before */
     static const uint8_t arm[][2] = { { OHB_VALKYRIE, OHB_ARM_VALKYRIE }, { OHB_DISPERSION, OHB_ARM_DISPERSION }, { OHB_SERVO_KINETIC, OHB_ARM_SERVO_KINETIC },
         { OHB_RAPID_FIRE, OHB_ARM_RAPID_FIRE }, { OHB_SLEDGEHAMMER, OHB_ARM_DEAD_ON }, { OHB_SCORCHER, OHB_ARM_CRUISE }, { OHB_VIPER, OHB_ARM_VIPER },
         { OHB_LEGION, OHB_ARM_CLUSTER }, { OHB_INDEPENDENCE, OHB_ARM_MIRV }, { OHB_HELLION, OHB_ARM_GUIDED_MIRV }, { OHB_MINE, OHB_ARM_MINE } };
@@ -193,13 +196,31 @@ static OhbTriggers triggers(uint64_t held, uint64_t pressed) {
                       .next = (int)(pressed >> OHB_NEXT_WEAPON & 1), .previous = (int)(pressed >> OHB_PREVIOUS_WEAPON & 1),
                       .target = (int)(pressed >> OHB_MISSILE_TARGET & 1), .to_weapons = (int)(pressed >> OHB_TO_WEAPONS & 1),
                       .to_shield = (int)(pressed >> OHB_TO_SHIELDS & 1),
-                      .next_goal = (int)(pressed >> OHB_NEXT_OBJECTIVE & 1), .beacon = (int)(pressed >> OHB_DROP_BEACON & 1) };
+                      .next_goal = !back && (pressed >> OHB_NEXT_OBJECTIVE & 1), .previous_goal = back && (pressed >> OHB_NEXT_OBJECTIVE & 1), .beacon = (int)(pressed >> OHB_DROP_BEACON & 1) };
     for (size_t i = 0; i < SDL_arraysize(arm); i++) if (pressed >> arm[i][0] & 1) t.chosen |= 1u << arm[i][1];
     return t;
 }
 
+/* One of the flight's steps, and whether the mission is over with it. */
+static OhbEnd step(App *a, const OhbControls *c, const OhbTriggers *t) {
+    ohb_flight_step(&a->flight, c, t, STEP);
+    if (a->goal != a->scene.battle.now) a->goal = a->scene.battle.now, a->goal_since = a->world.seconds;
+    return ohb_flight_end(&a->flight);
+}
+
 /* ---- without a window: a flight by the options, and a picture */
 /* What he reads while he flies. */
+static int in_picture(const OhbCamera *c, const int32_t at[3], float width, float height, float out[2], float *scale) {
+    float to[3] = { 0, 0, 0 };
+    for (int i = 0; i < 3; i++) {
+        const uint32_t from = (uint32_t)at[i] - (uint32_t)c->from.at[i];
+        const float way = (float)(i == 1 ? (int32_t)from : (int32_t)(from << 6) >> 6) / 65536.0f;
+        to[0] += way * c->from.right[i], to[1] += way * c->from.up[i], to[2] += way * c->from.ahead[i];
+    }
+    *scale = to[2] > 0.1f ? height / 2 / c->tall / to[2] : 0;
+    out[0] = width / 2 + to[0] * *scale, out[1] = height / 2 - to[1] * *scale;
+    return *scale > 0 && out[0] > 0 && out[0] < width && out[1] > 0 && out[1] < height;
+}
 static OhbDisplay display(const App *a, float part, float width, float height) {
     static const struct { int arm, control; } name[] = { { OHB_ARM_VALKYRIE, OHB_VALKYRIE }, { OHB_ARM_DISPERSION, OHB_DISPERSION }, { OHB_ARM_SERVO_KINETIC, OHB_SERVO_KINETIC },
         { OHB_ARM_RAPID_FIRE, OHB_RAPID_FIRE }, { OHB_ARM_DEAD_ON, OHB_SLEDGEHAMMER }, { OHB_ARM_CRUISE, OHB_SCORCHER }, { OHB_ARM_VIPER, OHB_VIPER }, { OHB_ARM_CLUSTER, OHB_LEGION },
@@ -213,18 +234,22 @@ static OhbDisplay display(const App *a, float part, float width, float height) {
     for (size_t i = 0; i < SDL_arraysize(name); i++) if (name[i].arm == arms->weapon) d.weapon = ohb_controls[name[i].control].label;
     if (arms->weapon == OHB_ARM_TURBO) d.left = -1;
     if (b->hit && b->hit->toughness > 0) d.target = ohb_actor_type(&b->actors, b->hit)->said, d.target_left = (float)b->hit->toughness / (float)SDL_max(b->hit->whole, 1);
+    const OhbCamera c = camera(a, part);
+    static char words[48];
+    if (ohb_goal_words(b, b->now, words) || strcpy(words, "Fly to Beacon")) {
+        const OhbGoal *g = &b->goal[b->now];
+        const float since = (float)(a->world.seconds - a->goal_since);
+        float scale;
+        d.goal = words, d.goal_far = b->distance, d.goal_way = (float)(int16_t)(b->bearing - 0x8000) * 9.587379924e-05f, d.goal_time = g->time > 0 ? g->time / 65536 : -1;
+        d.goal_text = g->text, d.goal_text_seen = a->tells ? 1.0f : SDL_clamp(9.0f - since, 0.0f, 1.0f);
+        d.goal_in_view = in_picture(&c, b->there, width, height, d.goal_at, &scale);
+    }
     if (arms->target >= 0) {
-        const OhbCamera c = camera(a, part);
         const OhbActor *t = &b->actors.actor[arms->target];
         const OhbActorType *k = ohb_actor_type(&b->actors, t);
-        float to[3] = { 0, 0, 0 };
-        for (int i = 0; i < 3; i++) {
-            const uint32_t from = (uint32_t)t->at[i] + (uint32_t)k->middle[i] - (uint32_t)c.from.at[i];
-            const float way = (float)(i == 1 ? (int32_t)from : (int32_t)(from << 6) >> 6) / 65536.0f;
-            to[0] += way * c.from.right[i], to[1] += way * c.from.up[i], to[2] += way * c.from.ahead[i];
-        }
-        const float scale = to[2] > 0.1f ? height / 2 / c.tall / to[2] : 0;
-        d.locked[0] = width / 2 + to[0] * scale, d.locked[1] = height / 2 - to[1] * scale, d.locked[2] = (float)k->size / 65536.0f * 0.7f * scale;
+        const int32_t at[3] = { t->at[0] + k->middle[0], t->at[1] + k->middle[1], t->at[2] + k->middle[2] };
+        float scale;
+        in_picture(&c, at, width, height, d.locked, &scale), d.locked[2] = (float)k->size / 65536.0f * 0.7f * scale;
     }
     return d;
 }
@@ -237,7 +262,7 @@ static void say_where(const OhbFlight *f, int steps) {
 static int without_window(App *a) {
     const Args *g = &a->args;
     static const uint8_t turns[OHB_TURN_KEYS] = { OHB_LEFT, OHB_RIGHT, OHB_NOSE_DOWN, OHB_NOSE_UP, OHB_ROLL_LEFT, OHB_ROLL_RIGHT };
-    if (!take_off(a, g->level ? g->level : a->host.campaign.level[0].level)) return 1;
+    if (!take_off(a, g->level ? g->level : a->host.campaign.level[0].level, NULL)) return 1;
     OhbControls c = { { 0 }, 0, 0, 0, 0, 0, a->input.level, 1 };
     uint64_t was = 0;
     int n = 0;
@@ -246,9 +271,12 @@ static int without_window(App *a) {
         for (int i = 0; i < g->holds; i++) if ((float)n / STEPS >= g->hold[i].from && (float)n / STEPS < g->hold[i].to) held |= (uint64_t)1 << g->hold[i].control;
         for (int i = 0; i < OHB_TURN_KEYS; i++) c.held[i] = ohb_key_way(c.held[i], (int)(held >> turns[i] & 1), STEP);
         c.faster = (int)(held >> OHB_FASTER & 1), c.slower = (int)(held >> OHB_SLOWER & 1);
-        const OhbTriggers t = triggers(held, held & ~was);
+        const OhbTriggers t = triggers(held, held & ~was, 0);
         was = held;
-        ohb_flight_step(&a->flight, &c, &t, STEP);
+        const OhbEnd end = step(a, &c, &t);
+        if (end == OHB_FLIES_ON) continue;
+        SDL_Log("step %d: %s", n, end == OHB_HAS_WON ? "won" : end == OHB_HAS_FAILED ? "failed" : "lost");
+        break;
     }
     if (n) say_where(&a->flight, n);
     if (g->shot) {
@@ -282,12 +310,19 @@ static void fly_on(App *a) {
 }
 static void do_as_chosen(App *a) {
     int index = -1;
-    switch (ohb_menu_take(&a->menu, &index, NULL)) {
+    const OhbDo what = ohb_menu_take(&a->menu, &index, NULL);
+    switch (what) {
     case OHB_DO_RESUME: fly_on(a); break;
     case OHB_DO_NEW:
-        if (index >= 0 && index < OHB_LEVELS && take_off(a, a->host.campaign.level[index].level)) fly_on(a);
+        if (index >= 0 && index < OHB_LEVELS && take_off(a, a->host.campaign.level[index].level, NULL)) fly_on(a);
         else open_menu(a, OHB_MENU_TITLE);
         break;
+    case OHB_DO_RETRY: case OHB_DO_NEXT: {               /* again with what a new pilot has, as in 1996; and on with what is left */
+        const int next = a->host.mission + (what == OHB_DO_NEXT);
+        if (a->host.mission >= 0 && next < OHB_LEVELS && take_off(a, a->host.campaign.level[next].level, what == OHB_DO_NEXT ? &a->scene.battle.arms : NULL)) fly_on(a);
+        else land(a), open_menu(a, OHB_MENU_TITLE);
+        break;
+    }
     case OHB_DO_LEAVE: land(a), open_menu(a, OHB_MENU_TITLE); break;
     case OHB_DO_QUIT: a->quit = 1; break;
     default: break;
@@ -481,7 +516,7 @@ static int with_window(App *a) {
     settings_changed(a);
     SDL_ShowWindow(a->window);
     emblem(&a->startup);
-    if (a->args.level && take_off(a, a->args.level)) ohb_input_fly(&a->input, 1);
+    if (a->args.level && take_off(a, a->args.level, NULL)) ohb_input_fly(&a->input, 1);
     else open_menu(a, OHB_MENU_TITLE);
     while (!a->quit) {
         SDL_Event e;
@@ -501,9 +536,13 @@ static int with_window(App *a) {
                 ohb_input_step(&a->input, STEP, &c);
                 for (int i = 0; i < OHB_CONTROLS; i++) if (i != OHB_CHANGE_VIEW)
                     held |= (uint64_t)ohb_input_held(&a->input, i) << i, pressed |= (uint64_t)ohb_input_pressed(&a->input, i) << i;
-                const OhbTriggers t = triggers(held, pressed);
-                ohb_flight_step(&a->flight, &c, &t, STEP);
+                const OhbTriggers t = triggers(held, pressed, (SDL_GetModState() & SDL_KMOD_SHIFT) != 0);
+                const OhbEnd end = step(a, &c, &t);
+                if (end == OHB_FLIES_ON) continue;
+                a->late = 0, open_menu(a, end == OHB_HAS_WON ? OHB_MENU_WON : end == OHB_HAS_FAILED ? OHB_MENU_FAILED : OHB_MENU_LOST);
+                break;
             }
+            if (ohb_input_pressed(&a->input, OHB_NAV_COMPUTER)) a->tells = !a->tells;
             if (ohb_input_pressed(&a->input, OHB_CHANGE_VIEW)) a->flight.view = (OhbViewFrom)((a->flight.view + 1) % OHB_VIEWS);
         }
         a->last = now;

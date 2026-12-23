@@ -1,6 +1,7 @@
 /*
  * display.h - what the player reads while he flies, in our own hand: how his
- * ship is, his weapon and what he has for it, and whom he has hit. The original's cockpit is a picture of its own.
+ * ship is, his weapon and what he has for it, whom he has hit, and what he is
+ * to do and where. The original's cockpit is a picture of its own.
  */
 #ifndef OHB_DISPLAY_H
 #define OHB_DISPLAY_H
@@ -17,6 +18,13 @@ typedef struct {
     float locked[3];                                     /* where in the picture his missiles' target is, and half its size, in pixels: 0 for none */
     int   lost;                                          /* he has no ship just now */
     float hit;                                           /* 1 as he is hit, 0 some time after it */
+    const char *goal;                                    /* what he is to do now, in short, or NULL; */
+    int   goal_far, goal_time;                           /* units to there; and seconds that he has for it, or -1 */
+    float goal_way;                                      /* which way that is: radians, 0 is straight ahead, above it to the right */
+    const char *goal_text;                               /* the same in full, and how much of that is seen, 0 to 1 */
+    float goal_text_seen;
+    float goal_at[2];                                    /* where in the picture it is, in pixels, if it is there */
+    int   goal_in_view;
 } OhbDisplay;
 
 void ohb_display_draw(const OhbDisplay *d, const OhbCanvas *c);

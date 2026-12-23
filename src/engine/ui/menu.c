@@ -5,11 +5,11 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { S_TITLE, S_PAUSE, S_LOST, S_NEW, S_LOAD, S_SAVE, S_SETTINGS, S_ASK };
+enum { S_TITLE, S_PAUSE, S_LOST, S_WON, S_NEW, S_LOAD, S_SAVE, S_SETTINGS, S_ASK };
 enum { ASK_LEAVE, ASK_QUIT, ASK_LOAD, ASK_REPLACE };     /* what S_ASK asks: at[].what, and at[].page the save */
 enum { K_SIGN = 16, K_SAVE, K_NAME, K_SPACE, K_CHOICE = OHB_SET_CHOICE, K_LEVEL = OHB_SET_LEVEL, K_KEY = OHB_SET_KEY,
        K_BUTTON = OHB_SET_BUTTON, K_HEADING = OHB_SET_HEADING };
-enum { R_NONE, R_RESUME, R_CONTINUE, R_NEW, R_SAVE, R_LOAD, R_MULTIPLAYER, R_DEMO, R_SETTINGS, R_LEAVE, R_QUIT, R_RETRY,
+enum { R_NONE, R_RESUME, R_CONTINUE, R_NEW, R_SAVE, R_LOAD, R_MULTIPLAYER, R_DEMO, R_SETTINGS, R_LEAVE, R_QUIT, R_RETRY, R_NEXT,
        R_DIFFICULTY, R_MISSION, R_BEGIN, R_FRESH, R_YES, R_NO, R_SAVES = 1000, R_THEIRS = 100000 };
 
 #define TOP (&m->at[m->depth - 1])
@@ -84,9 +84,19 @@ static void build(OhbMenu *m) {
         break;
     case S_LOST:
         add(m, K_SIGN, R_RETRY, "Try again", "Fly this mission again, from its beginning.");
-        turn_off(add(m, K_SIGN, R_LOAD, "Load game", "Go on from a flight you saved."), saves ? NULL : "There is nothing to load.");
+        if (has(m, OHB_PART_SAVES)) turn_off(add(m, K_SIGN, R_LOAD, "Load game", "Go on from a flight you saved."), saves ? NULL : "There is nothing to load.");
         add(m, K_SIGN, R_LEAVE, "Leave mission", "Back to the title.");
         break;
+    case S_WON: {
+        OhbMission w;
+        if (h->mission(h->ctx, h->now(h->ctx) + 1, &w)) {
+            char name[128];
+            mission_name(&w, name, sizeof name), snprintf(text, sizeof text, "On to %s.", name);
+            add(m, K_SIGN, R_NEXT, "Next mission", text);
+        }
+        add(m, K_SIGN, R_LEAVE, "Leave", "Back to the title.");
+        break;
+    }
     case S_NEW: {
         OhbMission w;
         const char *level = "";
@@ -171,7 +181,7 @@ void ohb_menu_open(OhbMenu *m, const OhbMenuHost *host, OhbMenuKind kind) {
     memset(m, 0, sizeof *m);
     m->host = host, m->kind = kind, m->with = with, m->mission = mission, m->mouse = mouse;
     m->binding = m->dragging = -1;
-    go(m, kind == OHB_MENU_TITLE ? S_TITLE : kind == OHB_MENU_PAUSE ? S_PAUSE : kind == OHB_MENU_LOST ? S_LOST : S_SETTINGS, 0, 0);
+    go(m, kind == OHB_MENU_TITLE ? S_TITLE : kind == OHB_MENU_PAUSE ? S_PAUSE : kind == OHB_MENU_LOST || kind == OHB_MENU_FAILED ? S_LOST : kind == OHB_MENU_WON ? S_WON : S_SETTINGS, 0, 0);
 }
 void ohb_menu_go(OhbMenu *m, OhbDo what) {
     if (!m->depth) return;
@@ -233,7 +243,8 @@ static void choose(OhbMenu *m, int i) {
     case R_DEMO:        done(m, OHB_DO_DEMO, 0); break;
     case R_SETTINGS:    go(m, S_SETTINGS, 0, 0); break;
     case R_RETRY:       done(m, OHB_DO_RETRY, 0); break;
-    case R_LEAVE:       if (m->kind == OHB_MENU_LOST) done(m, OHB_DO_LEAVE, 0); else go(m, S_ASK, ASK_LEAVE, 0); break;
+    case R_NEXT:        done(m, OHB_DO_NEXT, 0); break;
+    case R_LEAVE:       if (m->kind >= OHB_MENU_LOST) done(m, OHB_DO_LEAVE, 0); else go(m, S_ASK, ASK_LEAVE, 0); break;
     case R_QUIT:        if (m->kind == OHB_MENU_PAUSE) go(m, S_ASK, ASK_QUIT, 0); else done(m, OHB_DO_QUIT, 0); break;
     case R_BEGIN:       done(m, OHB_DO_NEW, m->mission); break;
     case R_FRESH:
@@ -309,7 +320,7 @@ void ohb_menu_key(OhbMenu *m, OhbKey key, OhbWith with) {
     case OHB_KEY_CHOOSE:    if (f < 0) move_to(m, 1, 0); else choose(m, f); break;
     case OHB_KEY_ERASE:     if (kind == K_KEY && !m->row[f].off) m->host->bind(m->host->ctx, m->row[f].id - R_THEIRS, 0, -1), build(m); break;
     case OHB_KEY_BACK:      back(m); break;
-    case OHB_KEY_LEAVE:     if (m->kind == OHB_MENU_TITLE || m->kind == OHB_MENU_LOST) back(m); else done(m, OHB_DO_RESUME, 0); break;
+    case OHB_KEY_LEAVE:     if (m->kind == OHB_MENU_TITLE || m->kind >= OHB_MENU_LOST) back(m); else done(m, OHB_DO_RESUME, 0); break;
     }
 }
 void ohb_menu_type(OhbMenu *m, const char *text) {
@@ -654,7 +665,7 @@ void ohb_menu_draw(OhbMenu *m, const OhbCanvas *c, double seconds) {
         if (m->emblem > 0.01f) c->picture(c->ctx, OHB_PICTURE_EMBLEM, x, y, size, size, m->emblem);
     }
     float top = 96 * u, bottom = h - 128 * u;            /* what is between the name and E.V.E.'s line */
-    int beside = s == S_PAUSE || s == S_LOST || s == S_NEW;
+    int beside = s == S_PAUSE || s == S_LOST || s == S_WON || s == S_NEW;
     float half = beside || s == S_TITLE ? 372 * u : p.r - p.l;
     if (half > p.r - p.l) half = p.r - p.l;
     if (s == S_SETTINGS || s == S_LOAD || s == S_SAVE) {
@@ -682,15 +693,21 @@ void ohb_menu_draw(OhbMenu *m, const OhbCanvas *c, double seconds) {
         float tall = 0;
         for (int i = 0; i < m->rows; i++) tall += row_height(m->row[i].kind) * u;
         if (s == S_PAUSE) heading(&p, top, "Paused");
-        if (s == S_LOST) heading(&p, top, "Your ship is lost");
+        if (s == S_LOST) heading(&p, top, m->kind == OHB_MENU_FAILED ? "Mission failed" : "Your ship is lost");
+        if (s == S_WON) {
+            char line[96] = "";
+            heading(&p, top, m->rows > 1 ? "Mission accomplished" : "The war is won");
+            if (m->host->count) m->host->count(m->host->ctx, line, sizeof line);
+            ohb_text(c, OHB_FONT_TEXT, 17 * u, p.l, top + 28 * u, OHB_BONE, line);
+        }
         if (s == S_NEW) heading(&p, top, "New game");
         if (s == S_NEW) half = (wide >= 1200 ? 560 : 470) * u;
-        float y = s == S_TITLE ? h * 0.45f - tall / 2 : top + 34 * u;
+        float y = s == S_TITLE ? h * 0.45f - tall / 2 : top + (s == S_WON ? 52 : 34) * u;
         if (s == S_TITLE && y < 90 * u) y = 90 * u;
         draw_rows(m, &p, (OhbBox){ p.l, y, half, tall });
         float left = p.l + half + (wide >= 1200 ? 56 : 28) * u;
         OhbBox b = { left, 72 * u, p.r - left, bottom - 78 * u };
-        if (s == S_PAUSE || s == S_LOST) draw_mission(m, &p, b);
+        if (s == S_PAUSE || s == S_LOST || s == S_WON) draw_mission(m, &p, b);
         if (s == S_NEW) draw_briefing(m, &p, b);
     }
     draw_said(m, &p);

@@ -10,7 +10,7 @@
 
 enum { OHB_MOST_GUESTS = 2048 };
 typedef struct {
-    int bolt[OHB_WEAPONS], muzzle[3], piece[5], ship;    /* their models in the world's list, or -1 */
+    int bolt[OHB_WEAPONS], muzzle[3], piece[5], ship, gate;   /* their models in the world's list, or -1 */
     OhbGuest  guest[OHB_MOST_GUESTS];
     OhbSprite sprite[OHB_MOST_SPRITES];
     OhbStroke spark[OHB_MOST_SPARKS];
