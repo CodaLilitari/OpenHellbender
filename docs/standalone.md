@@ -17,7 +17,11 @@ The start of mission 14, in 1996 and here. The base was always there, in the fog
 
 <img src="screenshots/own-hoth.jpg" alt="The player's ship from behind, over the black and blue towers of a city in the snow: an explosion on a roof ahead, pieces flying off it, and the next rocket on its way. In the corners are the ship's hull, shield and energy, and what is left of its rockets" width="100%">
 
-A gun on a roof in the city of mission 19, and the rocket that it was hit by. ([How the pictures were
+A gun on a roof in the city of mission 19, and the rocket that it was hit by.
+
+<img src="screenshots/own-eyrie.jpg" alt="The player's ship from behind, firing, over a green sea and a lake: two islands of rock with bases on top float in the air, and a panel at the top says Destroy Target, 90, with an arrow to the left and the words of the objective below it" width="100%">
+
+Eyrie, mission 4, with the first thing to do there. ([How the pictures were
 taken](screenshots/README.md#openhellbenders-own-program))
 
 ## What it does now
@@ -37,7 +41,7 @@ taken](screenshots/README.md#openhellbenders-own-program))
   through the caves in a swarm, drive about on their roads. All [26 kinds](things.md) of the 23 missions, the
   guardians among them.
 - **There is [something to do](objectives.md)**: each mission's objectives in their order, with an arrow and the distance at the top
-  of the picture and a mark where it is. `Tab` goes to the next and `Shift+Tab` to the one before, `M` keeps the words there, and `B`
+  of the picture and a mark where it is. `Tab` goes to the next and `Shift+Tab` to the one before, `N` keeps the words there, and `B`
   drops a beacon. What is destroyed leaves weapons, repairs and energy to pick up.
 - **A mission is won, failed or lost**, and a menu says so, with what was done of the list. After a victory one
   flies on into the next mission with the arms that are left; after the other two one can try again.

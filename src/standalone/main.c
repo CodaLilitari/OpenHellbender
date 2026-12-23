@@ -564,7 +564,7 @@ static int with_window(App *a) {
                 OhbControls c;
                 uint64_t held = 0, pressed = 0;
                 ohb_input_step(&a->input, STEP, &c);
-                for (int i = 0; i < OHB_CONTROLS; i++) if (i != OHB_CHANGE_VIEW)
+                for (int i = 0; i < OHB_CONTROLS; i++) if (i != OHB_CHANGE_VIEW && i != OHB_NAV_COMPUTER)
                     held |= (uint64_t)ohb_input_held(&a->input, i) << i, pressed |= (uint64_t)ohb_input_pressed(&a->input, i) << i;
                 const OhbTriggers t = triggers(held, pressed, (SDL_GetModState() & SDL_KMOD_SHIFT) != 0);
                 const OhbEnd end = step(a, &c, &t);
