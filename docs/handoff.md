@@ -36,7 +36,7 @@ In this order, which is [Andrei's](roadmap.md):
    ([objectives.md](objectives.md)), sound ([sound.md](sound.md)), the cockpit ([cockpit.md](cockpit.md)), the films and the scenes
    between the missions ([films.md](films.md)). Saved games are there as well ([saves.md](saves.md)), so the campaign is whole.
    What could follow: to read the original's own `data\*.hel` (a header of 0x70 bytes, then the blocks of the list at `0x675C90`, `0x675C84` of them, and what `0x41E890`
-   writes: since our records are its to the byte, most of it only has to find its place), and to delete a save in the menus.
+   writes: since our records are its to the byte, most of it only has to find its place).
 2. **Play both on Andrei's PC**, with him there. `Build OpenHellbender 64-bit.cmd` in his
    game folder updates both checkouts, builds the recompiled game, and flies the three
    scripts, and the third twice more on the card, all hidden. Look at: the start and

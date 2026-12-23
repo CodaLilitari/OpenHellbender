@@ -45,7 +45,7 @@ Menus > Original**, from the next start on, or `--menus original` for one.
 - **New game** begins at any of the 23 missions, with the game's own briefing for
   each, and with the difficulty beside it.
 - **Continue** goes on from the newest save, **Load game** from any. The saves are
-  the game's own, `data\*.hel`.
+  the game's own, `data\*.hel`. `Del` in the list deletes one, after a question.
 - **The pause** is on `Esc`, `F3`, `Pause` and a controller's Start, and opens by
   itself when another window comes to the front. The flight stands still, its clock
   and its sound too. Beside the list is what the mission wants now. Save and load

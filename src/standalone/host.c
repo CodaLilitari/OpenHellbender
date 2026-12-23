@@ -188,6 +188,11 @@ void ohb_host_look(OhbHost *h) {
     if (h->home[0]) ohb_saves_find(&h->saves, h->saves.folder);
     SDL_zeroa(h->pictured);
 }
+static void forget(void *ctx, int i) {
+    OhbHost *h = (OhbHost *)ctx;
+    if (!ohb_saves_forget(&h->saves, i)) SDL_Log("a save that cannot be deleted: %s", SDL_GetError());
+    ohb_host_look(h);
+}
 /* What there is to do, without the points between where nothing is done. */
 static int objective(void *ctx, int n, OhbObjective *out) {
     const OhbBattle *b = ((const OhbHost *)ctx)->battle;
@@ -321,6 +326,6 @@ void ohb_host_begin(OhbHost *h, OhbMenuHost *m, OhbInput *input, const OhbPod *g
     if (!ohb_host_textures(h, h->set.textures)) ohb_host_textures(h, "auto");
     memset(m, 0, sizeof *m);
     m->ctx = h, m->version = "OpenHellbender, its own program";
-    m->page = page, m->setting = setting, m->set = set, m->bind = bind, m->save = save, m->mission = mission, m->objective = objective, m->count = counted;
+    m->page = page, m->setting = setting, m->set = set, m->bind = bind, m->save = save, m->mission = mission, m->objective = objective, m->count = counted, m->forget = forget;
     m->now = now, m->difficulty = difficulty, m->has = has;
 }

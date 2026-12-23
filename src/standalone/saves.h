@@ -38,5 +38,6 @@ int  ohb_saves_write(OhbSaves *s, const OhbSaved *what, SDL_Surface *picture, co
 void        *ohb_saves_flight(const OhbSaves *s, int save, size_t *size);
 SDL_Surface *ohb_saves_picture(const OhbSaves *s, int save);
 int  ohb_saves_named(const OhbSaves *s, const char *name);   /* which one has it, or -1 */
+int  ohb_saves_forget(const OhbSaves *s, int save);          /* off the disk */
 
 #endif

@@ -248,6 +248,25 @@ static void pause(void) {
     key(OHB_KEY_CHOOSE, 1);
     assert(take(&i, &name) == OHB_DO_SAVE && i == 1 && !strcmp(name, "before the big one"));
 
+    /* Away with one, but not at once; and out of the list when it was the last. */
+    const int saves = g_made_saves;
+    open(OHB_MENU_TITLE);
+    ohb_menu_go(&m, OHB_DO_LOAD);
+    key(OHB_KEY_DOWN, 1), key(OHB_KEY_ERASE, 1);
+    assert(on("Keep it") && !strcmp(m.asked, "before the big one"));
+    key(OHB_KEY_CHOOSE, 1);
+    assert(on("before the big one") && g_made_saves == saves);
+    key(OHB_KEY_ERASE, 1), key(OHB_KEY_UP, 1), key(OHB_KEY_CHOOSE, 1);
+    assert(g_made_gone == 1 && g_made_saves == saves - 1 && ohb_menu_is_open(&m) && m.rows == saves - 1);
+    g_made_saves = 1, key(OHB_KEY_FIRST, 1), key(OHB_KEY_ERASE, 1), key(OHB_KEY_UP, 1), key(OHB_KEY_CHOOSE, 1);
+    assert(!g_made_saves && row("Load game")->off);
+    g_made_saves = saves;
+    open(OHB_MENU_PAUSE);
+    ohb_menu_go(&m, OHB_DO_SAVE);
+    key(OHB_KEY_ERASE, 1);
+    assert(on("New save"));                              /* there is nothing there to delete */
+    ohb_menu_close(&m);
+
     open(OHB_MENU_PAUSE);
     ohb_menu_go(&m, OHB_DO_LOAD);
     key(OHB_KEY_CHOOSE, 1);
