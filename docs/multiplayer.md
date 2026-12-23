@@ -3,6 +3,34 @@
 What the game of 1996 does when up to eight people fly against each other over a local network, and what
 [our own program](standalone.md) does instead. The recompiled game still plays as the original does.
 
+<img src="screenshots/own-fight.jpg" alt="Box Forest from behind the player's ship: rockets fly between large steel boxes at two ships ahead, with the names Ada and Clio over them, under a violet sky. At the left is who has destroyed whom" width="100%">
+
+Box Forest, against seven bots. ([How the pictures were taken](screenshots/README.md#openhellbenders-own-program))
+
+## Playing
+
+**Multiplayer** in the title of [our own program](standalone.md): up to eight in one of the three arenas of 1996, each against all or in teams, over the network or against bots.
+
+<img src="screenshots/own-lobby.png" alt="The room before a fight: arena, teams, how it is won and bots on the left; on the right the pilots with the colors of their teams, and the chosen ship as lines of green light" width="100%">
+
+- **Host a game**: the arena, what wins, how many bots and how good they are. Whoever is in the same house finds the game under **Join a game**. Anybody else types the host's address, which this screen shows.
+  It listens at UDP port 1996 (`host_port` in `openhellbender.ini`, or `--port`), and Windows asks the first time whether it may.
+- **Over the internet** that address is the one of the host's router, and the router has to pass the port on to the host's machine. A way without that is [planned](handoff.md#next).
+- **Whoever comes later** flies right in. When all eight seats are taken and one of them by a bot, that one makes room.
+- **In teams** the smaller one gets who comes; he may change over. The arrow and the map know where one's own side is.
+
+| Key | |
+| --- | --- |
+| `Enter`, `F5` | say something to all of them |
+| `F6` to `F12` | say one of seven things that are said often |
+| `Tab`, `Shift+Tab` | the arrow points to the next of them, or the one before; at first it is whoever is nearest |
+| `N` | who has destroyed how many |
+| `Esc` | another ship or team, the settings, and out of it. The fight goes on meanwhile |
+| fire | while one has no ship: another one, after a second and a half |
+
+**A house that is always open** needs no window, no graphics card and no player: `openhellbender --game FOLDER --serve "Friday night" --level NETLVL3 --bots 3 --kills 20`, until `Ctrl+C`. It
+rests while nobody is there. Two who fought two bots cost it 13 MB and 3% of a processor here. `--host NAME` and `--join ADDRESS` go straight into a fight with a window ([all options](standalone.md#build-and-run)).
+
 ## In 1996
 
 `multiplayer` (`0x5B3340`) is 0 when one flies alone, 1 for Dogfight, 2 for Team Dogfight and 3 for Base Defender. Code for all three is there, but the
@@ -26,7 +54,7 @@ and five seconds later one has another. The first time one begins at the arena's
 The list goes by two points for each whom one has destroyed, less one for each time that it was oneself (`0x434C10`; by teams `0x434EF0`).
 
 **What flies there.** The others' ships are `ship.bin` and `netship2.bin` to `netship9.bin`: Hellbender, War Hammer, Nemesis, Sun Fire, Sand Tiger, Behemoth, Silver Hornet, Deathbringer, and a ninth, Bounder, that the
-window does not offer. The first is four times as large as one's own ship is from outside (`0x431158`), and that much easier to hit. A ship with less than a quarter of its hull flashes once a second, and one that is cloaked is not drawn at all (`0x435090`).
+window does not offer: by its shape it is a motor home, wheels and all. The first is four times as large as one's own ship is from outside (`0x431158`), and that much easier to hit. A ship with less than a quarter of its hull flashes once a second, and one that is cloaked is not drawn at all (`0x435090`).
 
 **The arenas** are levels like the others, without things to do: 15, 21 and 28 weapon bunkers that leave something each time, eight places to begin at, and in the second and third ground that moves. `NETLVL2` begins in caves.
 
@@ -84,9 +112,14 @@ That is `tools/test_net.c` in the arenas, with three to six machines; the ships 
 
 - CTest's `match`, in a world made up: shots at rivals and friends, missiles and the cloak, who is counted for what, beginning again, being crushed, the end of a fight.
 - Eight programs fly for two minutes in each of the three arenas and in `MORBOS`, in two flights with different cockpits, and one of them is taken back from its own bytes every second: the same sums of all that is in them throughout.
+- **The program**, two of them in windows on one machine, on Linux, and one for Windows under Wine with a host on Linux: a game found, or gone to by its address, the room, the fight, talk, leaving and coming back,
+  the host ending the fight and then the game. Also with the address and undefined behaviour sanitizers in both. A house without a window, with two who come and go. The sums were the same each time. Without game files, CTest's `menu` and `display` have its
+  screens and what is read in flight.
 - CTest's `net`, and the same with the game's arenas (`test_net GAME.POD STARTUP.POD NETLVL3`): up to nine machines in one program, each with its own clock, frame rate and flight, over lines that hold packets up, lose them,
   double them and turn them round. They come and go, fall silent, stand still for seconds, get another address in the middle of it. Afterwards all have the same sums, and the flight ahead, taken back, is the truth to the last byte. With damaged packets, and with 60,000 of anything at all from somebody who is in, under the address and
   undefined behaviour sanitizers: nothing breaks. The Windows program (clang, under Wine) and the one for Linux (GCC) print the same, down to the last sum.
 - One who flies alone flies as before: `tools/test_flight.c` gives the same to the last digit in all 23 worlds, and `tools/test_campaign.c` in all but one, where he now
   feels it when he is crushed between the ground and a ceiling, as in the original (`0x429980`).
 - The recompiled game with these files: its reference flights and its agent's give the same sums ([traces](traces.md)).
+
+**Not tried yet:** two real machines, a real router, and Windows' question whether the program may be reached.

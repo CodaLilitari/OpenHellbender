@@ -238,7 +238,7 @@ static void pause(void) {
     key(OHB_KEY_CHOOSE, 1);
     assert(ohb_menu_typing(&m));                         /* no name, no save */
     for (int k = 0; k < 90; k++) ohb_menu_type(&m, "w");
-    assert(strlen(m.name) == sizeof m.name - 1);
+    assert(strlen(m.name) == 47);
     key(OHB_KEY_BACK, 1);
     assert(!ohb_menu_typing(&m) && on("New save"));
     key(OHB_KEY_DOWN, 2);
@@ -438,9 +438,166 @@ static void less(void) {
     assert(is_there("Resume") && is_there("Leave mission") && !is_there("Save game") && !is_there("Load game"));
 }
 
+/* Screens of the program's own: a first one, a second one with a list that grows, and the two that lie under nothing. */
+enum { FIRST = OHB_OWN, SECOND, ROOM, FLIES };
+enum { ID_NAME = 1, ID_SHIP, ID_ON, ID_SAY, ID_LEAVE, ID_FLY, ID_FOUND = 100 };
+static char g_name[64], g_line[64];
+static int g_found, g_ship, g_where, g_did, g_lines, g_drawn;
+static int own_setting(void *ctx, int page, int i, OhbSetting *s) {
+    if (page < OHB_OWN) return made_setting(ctx, page, i, s);
+    if (page == FIRST || page == SECOND) {
+        if (page == SECOND && i < g_found) {
+            s->kind = OHB_SET_ENTRY, s->id = ID_FOUND + g_found - i, s->label = i ? "An older game" : "The newest game", s->help = "Go there.";
+            snprintf(s->shown, sizeof s->shown, "Two players"), snprintf(s->button, sizeof s->button, "192.168.1.%d", i + 2);
+            return 1;
+        }
+        i -= page == SECOND ? g_found : 0;
+        switch (i) {
+        case 0: s->kind = OHB_SET_TEXT, s->id = ID_NAME, s->label = "Name", s->count = 12, snprintf(s->shown, sizeof s->shown, "%s", g_name); return 1;
+        case 1: s->kind = OHB_SET_CHOICE, s->id = ID_SHIP, s->label = "Ship", s->value = g_ship, s->count = 9, snprintf(s->shown, sizeof s->shown, "Ship %d", g_ship); return 1;
+        case 2: s->kind = OHB_SET_SPACE, s->id = 0; return 1;
+        case 3: s->kind = OHB_SET_SIGN, s->id = ID_ON, s->label = "On"; return 1;
+        default: return 0;
+        }
+    }
+    if (page == FLIES && !i--) { s->kind = OHB_SET_SIGN, s->id = ID_FLY, s->label = "Fly on"; return 1; }
+    if (!i--) { s->kind = OHB_SET_TEXT, s->id = ID_SAY, s->label = "Say", s->value = 1, s->count = 60; return 1; }
+    if (!i--) { s->kind = OHB_SET_SIGN, s->id = ID_LEAVE, s->label = "Leave"; return 1; }
+    return 0;
+}
+static void own_set(void *ctx, int id, int value) {
+    if (ohb_menu_own(&m) < 0) { made_set(ctx, id, value); return; }
+    g_did = id, g_where = OHB_STAY;
+    if (id == ID_SHIP) g_ship = value;
+    if (id == ID_ON) g_where = SECOND;
+    if (id == ID_FLY) g_where = OHB_GO_FLY;
+    if (id == ID_LEAVE || id == OHB_OWN_BACK) g_where = OHB_GO_PART;
+}
+static const char *own_title(void *ctx, int page, const char **under, int *alarm) { (void)ctx; *under = page == SECOND ? "Looking for them ..." : NULL, *alarm = page == ROOM; return "A screen of its own"; }
+static int own_beside(void *ctx, int page, int on, int i, OhbBeside *b) {
+    (void)ctx, (void)page;
+    snprintf(b->text, sizeof b->text, on == ID_SHIP ? "His ship %d" : "Somebody %d", i), snprintf(b->end, sizeof b->end, "at its end"), b->of = (OhbBesideOf)(i % 6), b->mark = i % 2 ? OHB_LIT : 0, b->high = 100;
+    return i < 30;
+}
+static void own_draws(void *ctx, int page, const OhbCanvas *c, OhbBox b, double t) { (void)ctx, (void)page, (void)c, (void)t; assert(b.w > 0 && b.h > 0), g_drawn++; }
+static void own_typed(void *ctx, int id, const char *text) { (void)ctx, g_where = OHB_STAY, g_did = id; if (id == ID_NAME) snprintf(g_name, sizeof g_name, "%s", text); else snprintf(g_line, sizeof g_line, "%s", text), g_lines++; }
+static int own_where(void *ctx) { (void)ctx; return g_where; }
+static void own(void) {
+    OhbMenuHost h = g_made_up;
+    h.setting = own_setting, h.set = own_set, h.title = own_title, h.beside = own_beside, h.draws = own_draws, h.typed = own_typed, h.where = own_where;
+    snprintf(g_name, sizeof g_name, "Pilot");
+    ohb_menu_open(&m, &h, OHB_MENU_TITLE);
+    while (!on("Multiplayer")) key(OHB_KEY_DOWN, 1);
+    key(OHB_KEY_CHOOSE, 1);
+    assert(ohb_menu_own(&m) == FIRST && on("Name") && !take(NULL, NULL));
+
+    /* A line is typed: the first letter begins a new one, any language's letters go in and out as a whole, and no more than there is room for. */
+    key(OHB_KEY_CHOOSE, 1);
+    assert(ohb_menu_typing(&m) && !strcmp(m.name, "Pilot"));
+    ohb_menu_type(&m, "Zo\xC3\xAB:/"), draw(1280, 720);
+    assert(!strcmp(m.name, "Zo\xC3\xAB:/") && !strcmp(row("Name")->shown, m.name) && !strcmp(g_name, "Pilot"));
+    key(OHB_KEY_ERASE, 3);
+    assert(!strcmp(m.name, "Zo"));
+    for (int i = 0; i < 30; i++) ohb_menu_type(&m, "\xC3\xAB");
+    assert(strlen(m.name) == 12);
+    ohb_menu_type(&m, "\xC3\xAB\xE2\x82\xAC" "a");
+    assert(strlen(m.name) == 12);
+    key(OHB_KEY_BACK, 1);
+    assert(!ohb_menu_typing(&m) && ohb_menu_own(&m) == FIRST && !strcmp(g_name, "Pilot"));
+    key(OHB_KEY_CHOOSE, 1), ohb_menu_type(&m, "Red"), key(OHB_KEY_CHOOSE, 1);
+    assert(!ohb_menu_typing(&m) && !strcmp(g_name, "Red") && g_did == ID_NAME && on("Name"));
+    key(OHB_KEY_CHOOSE, 1), key(OHB_KEY_ERASE, 1);
+    assert(!m.name[0]);                                  /* all of what was there */
+    ohb_menu_type(&m, "Coda"), key(OHB_KEY_DOWN, 1);     /* it counts when he goes on, too */
+    assert(!ohb_menu_typing(&m) && !strcmp(g_name, "Coda") && on("Ship"));
+    draw(1280, 720), key(OHB_KEY_UP, 1), key(OHB_KEY_CHOOSE, 1), ohb_menu_type(&m, "Lily");
+    click(&row("Name")->box);
+    assert(ohb_menu_typing(&m));
+    click(&row("Ship")->more);
+    assert(!ohb_menu_typing(&m) && !strcmp(g_name, "Lily") && on("Ship") && g_ship == 1);
+    key(OHB_KEY_LEFT, 2);
+    assert(g_ship == 8);
+
+    /* On to another one. The row he is on stays his, whatever comes above it; until he has chosen one, it is the first. */
+    key(OHB_KEY_LAST, 1);
+    assert(on("On"));
+    key(OHB_KEY_CHOOSE, 1);
+    assert(ohb_menu_own(&m) == SECOND && on("Name"));
+    g_found = 1, draw(1280, 720);
+    assert(on("The newest game"));
+    key(OHB_KEY_DOWN, 1);
+    assert(on("Name"));
+    g_found = 3, draw(1280, 720);
+    assert(on("Name") && m.at[m.depth - 1].focus == 3);
+    key(OHB_KEY_FIRST, 1), key(OHB_KEY_DOWN, 1), key(OHB_KEY_ERASE, 1);   /* a list's, but nothing to delete */
+    assert(on("An older game") && ohb_menu_own(&m) == SECOND);
+    const int id = m.row[m.at[m.depth - 1].focus].id;
+    g_found = 4, draw(1280, 720);
+    assert(m.row[m.at[m.depth - 1].focus].id == id);
+    key(OHB_KEY_CHOOSE, 1);
+    assert(g_did == ID_FOUND + 2);
+    g_found = 0, draw(1280, 720);
+    assert(on("Name"));                                  /* it is gone, and he begins at the top again */
+    key(OHB_KEY_BACK, 1);
+    assert(ohb_menu_own(&m) == FIRST && on("On"));
+    key(OHB_KEY_BACK, 1);
+    assert(ohb_menu_first(&m) && on("Multiplayer"));
+    ohb_menu_open_own(&m, &h, OHB_MENU_TITLE, SECOND);   /* the way back is the same when the program opens it */
+    key(OHB_KEY_BACK, 1);
+    assert(ohb_menu_own(&m) == FIRST);
+    key(OHB_KEY_BACK, 1);
+    assert(ohb_menu_first(&m));
+
+    /* The room before a fight: one line after the other, and out of it only when he says so twice. */
+    ohb_menu_open_own(&m, &h, OHB_MENU_LOBBY, ROOM);
+    assert(on("Say") && ohb_menu_first(&m));
+    key(OHB_KEY_CHOOSE, 1), ohb_menu_type(&m, "Hello."), key(OHB_KEY_CHOOSE, 1);
+    assert(g_lines == 1 && !strcmp(g_line, "Hello.") && ohb_menu_typing(&m) && !m.name[0]);
+    ohb_menu_type(&m, "Is anybody here?"), key(OHB_KEY_CHOOSE, 1);
+    assert(g_lines == 2 && ohb_menu_typing(&m));
+    key(OHB_KEY_CHOOSE, 1);                              /* nothing more to say */
+    assert(!ohb_menu_typing(&m));
+    key(OHB_KEY_BACK, 1);
+    assert(g_did == OHB_OWN_BACK && on("Stay"));
+    key(OHB_KEY_CHOOSE, 1);
+    assert(ohb_menu_own(&m) == ROOM);
+    key(OHB_KEY_LAST, 1), key(OHB_KEY_CHOOSE, 1), key(OHB_KEY_UP, 1), draw(1280, 720), key(OHB_KEY_CHOOSE, 1);
+    assert(take(NULL, NULL) == OHB_DO_PART);
+    ohb_menu_open_own(&m, &h, OHB_MENU_LOBBY, ROOM);
+    ohb_menu_go(&m, OHB_DO_QUIT);
+    assert(take(NULL, NULL) == OHB_DO_QUIT);
+
+    /* Over the fight. */
+    ohb_menu_open_own(&m, &h, OHB_MENU_OTHERS, FLIES);
+    key(OHB_KEY_BACK, 1);
+    assert(take(NULL, NULL) == OHB_DO_RESUME);
+    ohb_menu_open_own(&m, &h, OHB_MENU_OTHERS, FLIES);
+    key(OHB_KEY_CHOOSE, 1);
+    assert(take(NULL, NULL) == OHB_DO_RESUME);
+    ohb_menu_open_own(&m, &h, OHB_MENU_OTHERS, FLIES);
+    ohb_menu_go(&m, OHB_DO_QUIT);
+    g_look_for = "You leave this game too. If you host it, it is over for all of them.", g_seen = 0, draw(1280, 720);
+    assert(ohb_menu_is_open(&m) && on("Fly on") && g_seen == 1);
+    g_look_for = NULL, ohb_menu_go(&m, OHB_DO_QUIT);
+    assert(take(NULL, NULL) == OHB_DO_QUIT);
+
+    /* In every shape. */
+    static const float sizes[][2] = { { 640, 480 }, { 320, 200 }, { 800, 1200 }, { 1920, 1080 }, { 3840, 2160 }, { 3440, 1440 }, { 64, 48 } };
+    g_found = 40;
+    for (unsigned s = 0; s < sizeof sizes / sizeof *sizes; s++) for (int page = FIRST; page <= FLIES; page++) for (int types = 0; types < 2; types++) {
+        ohb_menu_open_own(&m, &h, page == FLIES ? OHB_MENU_OTHERS : page == ROOM ? OHB_MENU_LOBBY : OHB_MENU_TITLE, page);
+        while (types && m.row[m.at[m.depth - 1].focus].kind != OHB_SET_TEXT) key(OHB_KEY_DOWN, 1);
+        if (types) key(OHB_KEY_CHOOSE, 1), ohb_menu_type(&m, "A line that is longer than there is room for");
+        draw(sizes[s][0], sizes[s][1]);
+        assert(g_words > 3 && g_shapes > 3 && ohb_menu_typing(&m) == types);
+    }
+    assert(g_drawn > 0);
+    g_found = 0, ohb_menu_close(&m);
+}
+
 int main(void) {
     ohb_campaign_load(&g_made_campaign, NULL);
-    title(), new_game(), settings(), pause(), lost(), won(), long_list(), less(), everywhere(), archive(), controls();
+    title(), new_game(), settings(), pause(), lost(), won(), long_list(), less(), own(), everywhere(), archive(), controls();
     puts("menu: ok");
     return 0;
 }

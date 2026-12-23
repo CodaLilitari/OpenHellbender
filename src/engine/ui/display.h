@@ -13,7 +13,7 @@ typedef struct {
     int   shown, caves;                                  /* which of the two pictures (OHB_PICTURE_MAP) */
     float at[2], heading;                                /* where he is, x and z in units, and which way he flies: radians, 0 is along z, then toward x */
     int   cells;                                         /* how many of 8 units it is wide */
-    struct { float at[2]; int now; } mark[OHB_MAP_MARKS];   /* places to go to; now: this one */
+    struct { float at[2]; int now; OhbColor color; } mark[OHB_MAP_MARKS];   /* places to go to, or who flies there; now: this one; color: or 0, as a place's */
     int   marks;
 } OhbChart;
 typedef struct {

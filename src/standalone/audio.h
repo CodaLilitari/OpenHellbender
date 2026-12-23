@@ -19,6 +19,7 @@ void ohb_audio_set(OhbAudio *a, float sounds, float music, int speaks);   /* how
 void ohb_audio_title(OhbAudio *a);                       /* the title's tune, and nothing else */
 void ohb_audio_level(OhbAudio *a, const OhbWorld *w);    /* a level's, from its beginning */
 void ohb_audio_step(OhbAudio *a, const OhbFlight *f);    /* after each step of the flight */
+void ohb_audio_again(OhbAudio *a, const OhbFlight *f, int time);   /* after one of several who fly that is flown once more, for which time: only what was not heard before */
 void ohb_audio_hear(OhbAudio *a, const OhbFrame *eye);   /* where the ear is, for each picture */
 void ohb_audio_pause(OhbAudio *a, int on);               /* the flight stands still, and so does what is heard of it; the tune goes on */
 void ohb_audio_away(OhbAudio *a, int on);                /* somebody else has the keyboard: nothing is heard at all */

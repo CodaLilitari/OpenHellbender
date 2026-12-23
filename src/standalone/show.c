@@ -12,7 +12,11 @@ void ohb_shown_begin(OhbShown *s, OhbWorld *w) {
     static const char *const muzzle[3] = { "muzzle.bin", "muzzle2.bin", "muzzle3.bin" };
     static const char *const piece[5] = { "frag1.bin", "frag2.bin", "frag3.bin", "pipe.bin", "chunk.bin" };
     s->pictures = 0;
-    s->ship = ohb_world_shape(w, "SHIP.BIN"), s->gate = ohb_world_shape(w, "JUMP-PNT.BIN");
+    s->ship = s->theirs[1] = ohb_world_shape(w, "SHIP.BIN"), s->gate = ohb_world_shape(w, "JUMP-PNT.BIN");
+    for (int i = 2; i <= OHB_LOOKS && w->objectives.aims > 1 && w->objectives.aim[1].aim == OHB_START; i++) {   /* where several can begin */
+        char name[16];
+        SDL_snprintf(name, sizeof name, "netship%d.bin", i), s->theirs[i] = ohb_world_shape(w, name);
+    }
     for (int i = 0; i < OHB_WEAPONS; i++) s->bolt[i] = bolt[i] ? ohb_world_shape(w, bolt[i]) : -1;
     for (int i = 0; i < 3; i++) s->muzzle[i] = ohb_world_shape(w, muzzle[i]);
     for (int i = 0; i < 5; i++) s->piece[i] = ohb_world_shape(w, piece[i]);
@@ -49,18 +53,34 @@ static OhbFrame thing(const OhbScene *s, int i, float part) {
     return frame(at, angle);
 }
 
-const OhbShow *ohb_shown(OhbShown *s, const OhbFlight *f, const OhbCamera *camera, float part, float step) {
+/* The ships of all who fly, but for the one that he sits in; the first of them is as large as in the original's (0x431158). His own he sees
+ * from two units behind it, as when he flies alone, and as small as it is then. */
+static void ships(OhbShown *s, const OhbFlight *f, const OhbFrame *ship) {
+    const OhbBattle *b = &f->scene->battle;
+    for (int i = 0; i < OHB_PILOTS && b->pilot; i++) {
+        const OhbPilot *p = &b->pilot[i];
+        const int him = i == b->me, looks = SDL_clamp(p->here, 1, OHB_LOOKS);
+        if (!ohb_flies(b, i) || (him ? b->hidden || f->view == OHB_FROM_SHIP : p->hidden)) continue;
+        OhbFrame where = ship[i];
+        const float size = (looks == 1 ? 4.0f : 1.0f) * (him ? units(f->several.size[1]) / 4 / units(p->size) : 1.0f);
+        for (int k = 0; k < 3; k++) where.right[k] *= size, where.up[k] *= size, where.ahead[k] *= size;
+        guest(s, s->theirs[looks], where, units(p->size) + 4.0f);
+        const float about = him ? 1.0f : units(p->size);
+        if (p->shield) sprite(s, where.at, about, -about, about, 1, OHB_OF_SHIELD + SDL_clamp((0x4000 - p->shield) / 0x1000, 0, 3));
+    }
+}
+const OhbShow *ohb_shown(OhbShown *s, const OhbFlight *f, const OhbFrame *ship, const OhbCamera *camera, float part, float step) {
     const OhbScene *scene = f->scene;
     const OhbBattle *b = &scene->battle;
     const float back = (1.0f - part) * step;             /* how long ago that is, from where they are now */
     const float ahead[3] = { camera->from.ahead[0], camera->from.ahead[1], camera->from.ahead[2] };
     const int32_t to_eye[3] = { (int32_t)(-asinf(ahead[1]) * 10430.378f), 0, (int32_t)(atan2f(ahead[0], ahead[2]) * 10430.378f) };
-    s->show = (OhbShow){ s->guest, s->sprite, s->spark, s->light, 0, 0, 0, 0, scene->headlight && b->arms.hull > 0, ohb_flight_ship(f, part) };
+    s->show = (OhbShow){ s->guest, s->sprite, s->spark, s->light, 0, 0, 0, 0, scene->headlight && b->arms.hull > 0, ship[b->pilot && b->me >= 0 ? b->me : 0] };
     s->pictures++;
-    if (s->ship >= 0 && f->view != OHB_FROM_SHIP && (b->arms.hull > 0 || b->player.falls) && !b->hidden) guest(s, s->ship, ohb_flight_ship(f, part), 8.0f);
-
-    if (scene->shield && f->view != OHB_FROM_SHIP && b->arms.hull > 0)   /* 16 pictures a second (0x464FB0) */
-        sprite(s, ohb_flight_ship(f, part).at, 1, -1, 1, 1, OHB_OF_SHIELD + SDL_clamp((0x4000 - scene->shield) / 0x1000, 0, 3));
+    ships(s, f, ship);
+    if (!b->pilot && f->view != OHB_FROM_SHIP && (b->arms.hull > 0 || b->player.falls) && !b->hidden) guest(s, s->ship, *ship, 8.0f);
+    if (!b->pilot && scene->shield && f->view != OHB_FROM_SHIP && b->arms.hull > 0)   /* 16 pictures a second (0x464FB0) */
+        sprite(s, ship->at, 1, -1, 1, 1, OHB_OF_SHIELD + SDL_clamp((0x4000 - scene->shield) / 0x1000, 0, 3));
 
     const int guardians = b->goal[b->now].aim == OHB_GUARDIAN;
     for (int i = 0; i < b->actors.actors; i++) {
@@ -73,7 +93,7 @@ const OhbShow *ohb_shown(OhbShown *s, const OhbFlight *f, const OhbCamera *camer
         for (int k = 0; k < 3; k++) where.right[k] *= size, where.up[k] *= size, where.ahead[k] *= size;
         guest(s, scene->shape[ruin][a->type], where, units(ruin ? t->ruin_size : t->size) + 1.0f);
     }
-    for (int i = 0; i < OHB_SHOTS; i++) {
+    for (int i = 0; i < b->shots; i++) {
         const OhbShot *k = &b->shot[i];
         if (!k->speed) continue;
         const int w = k->weapon, turns = w == OHB_ARM_DISPERSION || w == 4 || (w >= 9 && w <= 16);
@@ -81,7 +101,7 @@ const OhbShow *ohb_shown(OhbShown *s, const OhbFlight *f, const OhbCamera *camer
         for (int a = 0; a < 3; a++) at[a] = k->at[a] - (int32_t)((float)k->axis[a][2] * units(k->speed) * back);
         guest(s, w == OHB_ARM_VALKYRIE ? s->muzzle[(s->pictures / 2 + (unsigned)i) % 3] : w >= 0 && w < OHB_WEAPONS ? s->bolt[w] : -1, frame(at, turns ? to_eye : k->angle), 4.0f);
     }
-    for (int i = 0; i < OHB_MISSILES; i++) {
+    for (int i = 0; i < b->missiles; i++) {
         const OhbMissile *m = &b->missile[i];
         int32_t at[3];
         if (!m->speed) continue;

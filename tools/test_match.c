@@ -166,8 +166,25 @@ static void put_back(void) {
     CHECK(g_w.changes[2][1] == moved + 1 && g_w.changes[7][7] == still);
 }
 
+/* Whatever somebody asks for, and however often he comes and goes, nothing breaks. */
+static void anything(void) {
+    uint32_t seed = 1996;
+    #define RND(n) ((seed = seed * 1664525u + 1013904223u) >> 8) % (n)
+    begin((OhbRules){ OHB_EACH, 5, 60, 16 }, 8);
+    for (int i = 0; i < 6000; i++) {
+        for (int k = 0; k < OHB_PILOTS; k++) {
+            OhbAsk *a = &g_ask[k];
+            if (!(i % 20)) a->turn = (int16_t)(RND(65536) - 32768), a->up = (int16_t)(RND(65536) - 32768), a->roll = (int16_t)(RND(65536) - 32768);
+            a->does = (uint16_t)(RND(65536)), a->chosen = (uint8_t)(RND(256));
+            if (!(RND(400))) a->here = (uint8_t)(RND(256));
+        }
+        fly(1);
+    }
+    CHECK(g_f.several.round > 0);
+}
+
 int main(void) {
-    beginning(), shots(), sides(), missiles(), fights(), crushed(), put_back();
+    beginning(), shots(), sides(), missiles(), fights(), crushed(), put_back(), anything();
     ohb_scene_end(&g_s), ohb_world_free(&g_w);
     puts(g_failed ? "match: FAILED" : "match: ok");
     return g_failed;

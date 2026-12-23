@@ -55,6 +55,7 @@ void ohb_flight_again(OhbFlight *f);                     /* another ship, where 
 OhbFrame ohb_flight_between(const OhbShip *was, const OhbShip *is, float part);        /* any ship */
 OhbFrame ohb_flight_ship(const OhbFlight *f, float part);
 OhbFrame ohb_flight_eye(const OhbFlight *f, float part);
+OhbFrame ohb_flight_eye_from(const OhbFlight *f, OhbFrame ship);                      /* ... when the ship is seen there */
 
 /* What a step is made of, for match.c: what is in a ship's way (ctx: OhbSolids; for ohb_collide), and the pushing out of the ground. */
 void ohb_flight_looks(void *solids, const int32_t from[3], const int32_t to[3], uint32_t at, OhbHit *hit);

@@ -31,7 +31,7 @@ typedef struct {
     char    name[OHB_NAME];
     uint8_t looks, team, ready, skill;                   /* 1 to 9, his ship's; 0 to 3; he has said so in the lobby; a program's, 0 to 3 */
     uint8_t flies;                                       /* he is in the fight; else he still loads it */
-    int32_t ping;                                        /* in milliseconds; -1: not known */
+    int32_t ping;                                        /* in milliseconds; -1: not known; 0: he is the host */
 } OhbSeat;
 typedef struct {                                         /* what the host has chosen */
     char     name[OHB_NAME];                             /* the game's */
@@ -49,7 +49,7 @@ typedef struct {
     void (*send)(void *ctx, const OhbAddress *to, const uint8_t *bytes, int size);
     /* A fight in that level, by those rules: two flights of it, both from its beginning (ohb_match_begin). The host needs only the first. 0: it cannot be. */
     int  (*begin)(void *ctx, const char *level, const OhbRules *rules, OhbFlight *flight[2]);
-    /* The flight that one sees has gone a step on; again: not for the first time, since somebody did something else than was thought. May be NULL. */
+    /* The flight that one sees has gone a step on; again: 0, or, since somebody did something else than was thought, which time it is that some steps are flown once more. May be NULL. */
     void (*flown)(void *ctx, const OhbFlight *f, uint32_t step, int again);
     void (*told)(void *ctx, OhbTold what, int who, int number, const char *text);
 } OhbSessionHost;
@@ -89,8 +89,7 @@ typedef struct {
     OhbSetUp  set;
     OhbSeat   seat[OHB_PILOTS];
     OhbLine   line[OHB_PILOTS];                          /* the host's: by their seats; else only the first */
-    uint32_t  chance;                                    /* for tokens and the like */
-    uint32_t  secret[2];
+    uint32_t  secret[2], anys, id;                       /* what tokens and the like are made of */
 
     uint32_t  fight;                                     /* how many there have been */
     OhbRules  rules;
@@ -118,9 +117,9 @@ typedef struct {
     uint64_t  bytes_out, bytes_in, packets_out, packets_in;
 } OhbSession;
 
-/* now: microseconds, from any beginning. chance: not the same twice. */
-void ohb_session_host(OhbSession *s, const OhbSessionHost *h, const OhbSetUp *set, const OhbSeat *me, uint32_t chance, int64_t now);
-void ohb_session_join(OhbSession *s, const OhbSessionHost *h, const OhbAddress *to, const OhbSeat *me, uint32_t chance, int64_t now);
+/* now: microseconds, from any beginning. chance: not the same twice, and nobody else's to know. */
+void ohb_session_host(OhbSession *s, const OhbSessionHost *h, const OhbSetUp *set, const OhbSeat *me, uint64_t chance, int64_t now);
+void ohb_session_join(OhbSession *s, const OhbSessionHost *h, const OhbAddress *to, const OhbSeat *me, uint64_t chance, int64_t now);
 void ohb_session_end(OhbSession *s, const char *why);    /* in any case, OHB_GONE too: its memory. The others are told; the flights are the program's to end */
 
 void ohb_session_heard(OhbSession *s, const OhbAddress *from, const uint8_t *bytes, int size, int64_t now);
@@ -131,7 +130,7 @@ void ohb_session_tell(OhbSession *s, int64_t now);
 
 /* The host's: what is chosen; a seat for a program, or free again (whoever sat there is sent away); and the fight begins, or ends. */
 void ohb_session_set(OhbSession *s, const OhbSetUp *set);
-int  ohb_session_bot(OhbSession *s, const char *name, int looks, int team, int skill);     /* its seat, or -1 */
+int  ohb_session_bot(OhbSession *s, const char *name, int looks, int team, int skill);     /* its seat, or -1. team -1: the one that has the fewest */
 void ohb_session_clear(OhbSession *s, int seat);
 int  ohb_session_start(OhbSession *s);
 void ohb_session_stop(OhbSession *s);                    /* back to the lobby */
@@ -148,7 +147,7 @@ uint32_t ohb_packet_sum(const uint8_t *bytes, int size); /* the last four bytes 
 int32_t ohb_session_trouble(const OhbSession *s);        /* for how many milliseconds nothing has come from the host, or 0 */
 
 /* Who hosts near by: a question for everybody in the house, and what an answer says. Any packet may be given to ohb_sought: 0 when it is no answer. */
-typedef struct { char name[OHB_NAME], level[16]; uint8_t sides, players, fights, same; } OhbFound;   /* same: his program flies as this one does */
+typedef struct { char name[OHB_NAME], level[16]; uint8_t sides, players, fights, same; uint32_t id; } OhbFound;   /* same: his program flies as this one does; id: the same from all of his addresses */
 int ohb_seek(uint8_t *out, int room, uint32_t question);
 int ohb_sought(const uint8_t *bytes, int size, uint32_t question, OhbFound *found);
 

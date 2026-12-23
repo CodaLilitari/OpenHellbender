@@ -1,0 +1,34 @@
+/* server.c - see app.h: a game that is open to others, without a window, a graphics card or a ship of its own */
+#include "app.h"
+
+static int players(const OhbSession *s) {
+    int n = 0;
+    for (int i = 0; i < OHB_PILOTS; i++) n += s->seat[i].of == OHB_SEAT_PLAYER;
+    return n;
+}
+int app_serve(App *a) {
+    OhbParty *p = &a->party;
+    OhbSession *s = &p->session;
+    const Uint64 until = a->args.run > 0 ? SDL_GetTicks() + (Uint64)(a->args.run * 1000) : 0;
+    uint32_t said = 0;
+    char at[64];
+    p->flown = NULL, a->host.lobby.watches = 1;
+    app_fight_opens(a);
+    if (!p->on) { SDL_Log("%s", p->why); return 1; }
+    SDL_Log("%s: %s is open at UDP port %d", s->set.name, ohb_arena_name(s->set.level), a->host.lobby.port);
+    for (int i = 0; ohb_udp_mine(i, at, sizeof at); i++) SDL_Log("%s", at);
+    while (!a->quit && p->on && (!until || SDL_GetTicks() < until)) {
+        SDL_Event e;
+        while (SDL_PollEvent(&e)) a->quit |= e.type == SDL_EVENT_QUIT;   /* Ctrl+C too */
+        ohb_lobby_tends(&a->host.lobby);
+        for (int due = ohb_party_hears(p); due > 0; due--) ohb_party_flies(p, (OhbAsk){ 0 });
+        /* It rests while nobody is there, and begins anew for the first who comes. */
+        const int there = players(s);
+        if (there && s->phase == OHB_LOBBY && !ohb_session_start(s)) { SDL_Log("%s is not in these game files", s->set.level); return 1; }
+        if (!there && s->phase == OHB_FIGHTS) ohb_session_stop(s);
+        ohb_party_tells(p);
+        for (; said != p->said; said++) if (p->said - said <= (uint32_t)p->lines) SDL_Log("%s", p->line[p->lines - (int)(p->said - said)].text);
+        SDL_DelayNS(there ? 2000000 : 30000000);
+    }
+    return 0;
+}

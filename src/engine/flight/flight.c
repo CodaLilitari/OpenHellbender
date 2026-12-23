@@ -96,8 +96,8 @@ OhbFrame ohb_flight_between(const OhbShip *last, const OhbShip *ship, float part
     return s;
 }
 OhbFrame ohb_flight_ship(const OhbFlight *f, float part) { return ohb_flight_between(&f->last, &f->ship, part); }
-OhbFrame ohb_flight_eye(const OhbFlight *f, float part) {
-    OhbFrame eye = ohb_flight_ship(f, part);
+OhbFrame ohb_flight_eye(const OhbFlight *f, float part) { return ohb_flight_eye_from(f, ohb_flight_ship(f, part)); }
+OhbFrame ohb_flight_eye_from(const OhbFlight *f, OhbFrame eye) {
     if (f->view == OHB_FROM_SHIP && f->look & 3) {
         const OhbFrame is = eye;
         for (int i = 0; i < 3; i++) {

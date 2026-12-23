@@ -6,8 +6,9 @@
 #include <SDL3/SDL.h>
 #include <stdlib.h>
 
-enum { RATE = 48000, WAVES = 512, WAITING = 2 };
+enum { RATE = 48000, WAVES = 512, WAITING = 2, PLAYED = 256, ABOUT = 8 /* steps */ };
 typedef struct { char name[24]; OhbWave wave; } Kept;
+typedef struct { char name[16]; int of; uint32_t step; int time; } Played;
 struct OhbAudio {
     const OhbPod *game, *startup;
     SDL_AudioStream *stream;                             /* its lock keeps the mixer to one of the two threads */
@@ -25,6 +26,8 @@ struct OhbAudio {
     const char *words;
     double   words_till, seconds;                        /* the flight's */
     int      speaks, last_second;
+    Played   played[PLAYED];                             /* with several who fly: what was heard of the last steps */
+    uint32_t plays;
 };
 
 static void lock(OhbAudio *a)   { if (a->stream) SDL_LockAudioStream(a->stream); }
@@ -143,7 +146,7 @@ void ohb_audio_title(OhbAudio *a) {
 }
 void ohb_audio_level(OhbAudio *a, const OhbWorld *w) {
     if (!a) return;
-    quiet(a), a->seconds = 0;
+    quiet(a), a->seconds = 0, SDL_zeroa(a->played);
     SDL_strlcpy(a->level, w->file.music, sizeof a->level);
     a->playing[0] = 0, tune(a, a->level);
 }
@@ -188,6 +191,40 @@ static void round_and_round(OhbAudio *a, int of, const char *name, int on) {
     const int v = ohb_mixer_play(&a->mixer, wave(a, name), of, NULL);
     if (v >= 0) a->mixer.voice[v].loops = 1;
 }
+/* ---- several who fly: a step that is flown once more has much the same noises as before, a little earlier or later */
+static void remember(OhbAudio *a, const char *name, int of, uint32_t step, int time) {
+    Played *p = &a->played[a->plays++ % PLAYED];
+    SDL_strlcpy(p->name, name, sizeof p->name), p->of = of, p->step = step, p->time = time;
+}
+static int is_new(OhbAudio *a, const char *name, int of, uint32_t step, int time, uint32_t about) {   /* each that was heard stands for one of them */
+    for (int i = 0; i < PLAYED; i++) {
+        Played *p = &a->played[i];
+        if (!p->name[0] || p->time == time || p->of != of || step - p->step + about > 2 * about || SDL_strcasecmp(p->name, name)) continue;
+        p->time = time;
+        return 0;
+    }
+    remember(a, name, of, step, time);
+    return 1;
+}
+static const char *sentence(const OhbSaid *s, char name[16]) {
+    if (s->number >= 0) SDL_snprintf(name, 16, "#%d", s->number); else SDL_strlcpy(name, s->file, 16);
+    return name;
+}
+void ohb_audio_again(OhbAudio *a, const OhbFlight *f, int time) {
+    if (!a) return;
+    const OhbScene *s = f->scene;
+    const OhbWorld *w = f->world;
+    const uint32_t step = f->several.steps;
+    char name[16];
+    for (int i = 0; i < s->noises; i++) wave(a, s->noise[i].name);
+    for (int i = 0; i < w->hears; i++) wave(a, w->heard[i].name);
+    lock(a);
+    for (int i = 0; i < s->noises; i++) if (is_new(a, s->noise[i].name, s->noise[i].of, step, time, ABOUT))
+        ohb_mixer_play(&a->mixer, wave(a, s->noise[i].name), s->noise[i].of, s->noise[i].here ? NULL : s->noise[i].at);
+    for (int i = 0; i < w->hears; i++) if (is_new(a, w->heard[i].name, OHB_SOUND_NEAR, step, time, ABOUT)) ohb_mixer_play(&a->mixer, wave(a, w->heard[i].name), OHB_SOUND_NEAR, w->heard[i].at);
+    for (int i = 0; i < s->says; i++) if (is_new(a, sentence(&s->said[i], name), OHB_SOUND_SPEECH, step, time, 60)) says(a, &s->said[i]);
+    unlock(a);
+}
 void ohb_audio_step(OhbAudio *a, const OhbFlight *f) {
     if (!a) return;
     const OhbScene *s = f->scene;
@@ -206,6 +243,9 @@ void ohb_audio_step(OhbAudio *a, const OhbFlight *f) {
     if (second >= 0 && a->last_second >= 0 && second != a->last_second) ohb_mixer_play(&a->mixer, wave(a, "beep.wav"), OHB_SOUND_NEAR, NULL);
     a->last_second = second;
     for (int i = 0; i < s->says; i++) says(a, &s->said[i]);
+    for (int i = 0; i < s->noises && s->battle.pilot; i++) remember(a, s->noise[i].name, s->noise[i].of, f->several.steps, 0);
+    for (int i = 0; i < w->hears && s->battle.pilot; i++) remember(a, w->heard[i].name, OHB_SOUND_NEAR, f->several.steps, 0);
+    for (int i = 0; i < s->says && s->battle.pilot; i++) remember(a, sentence(&s->said[i], (char[16]){ 0 }), OHB_SOUND_SPEECH, f->several.steps, 0);
     speak(a);
     if (a->file) {
         const OhbFrame ear = ohb_flight_eye(f, 1.0f);

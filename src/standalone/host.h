@@ -10,6 +10,7 @@
 #include "draw.h"
 #include "flight.h"
 #include "input.h"
+#include "lobby.h"
 #include "menu.h"
 #include "saves.h"
 
@@ -18,6 +19,7 @@ enum { OHB_COCKPIT, OHB_DISPLAY, OHB_NO_INSTRUMENTS, OHB_INSTRUMENT_WAYS };   /*
 typedef struct {
     OhbCampaign campaign;
     OhbInput   *input;
+    OhbLobby    lobby;                                   /* multiplayer's screens */
     OhbDrawOptions draw;                                 /* in use: what is set, but for this run's options on the command line */
     struct { int sight /* percent */, antialias, artists_colours; char textures[OHB_PACK_NAME]; } set;
     int  full_screen, sync, mission;                     /* being flown, or -1 */
@@ -38,7 +40,7 @@ typedef struct {
     char textures[OHB_PACK_NAME];                        /* and the one in use, or "smooth" */
 } OhbHost;
 
-void ohb_host_begin(OhbHost *h, OhbMenuHost *menu, OhbInput *input, const OhbPod *game, const char *folder, int keeps);   /* where the game was found; and whether settings and saves are read and written */
+void ohb_host_begin(OhbHost *h, OhbMenuHost *menu, OhbInput *input, OhbParty *party, const OhbPod *game, const char *folder, int keeps);   /* where the game was found; and whether settings and saves are read and written */
 void ohb_host_look(OhbHost *h);                          /* what saves there are */
 /* Another texture pack from now on: its name, or a path to one; "smooth" for the game's own, "auto" for hd if it is there. 0: there is none. */
 int  ohb_host_textures(OhbHost *h, const char *name);

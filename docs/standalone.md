@@ -2,9 +2,9 @@
 
 `openhellbender` flies through the worlds of Hellbender without `HELLBEND.EXE`: it reads
 your copy's files and does the rest itself, on the graphics card. It is the [fourth phase
-of the plan](roadmap.md#phase-4-standalone-started), and it has reached the first of its milestones and
-the second: all 23 missions are there to fly, to fight in and to win, one after the other, from the original's cockpit, with their films, their sounds and their
-music, and a flight can be saved at any time. To play the game as it was, take the recompiled one ([usage.md](usage.md)).
+of the plan](roadmap.md#phase-4-standalone-started), and it has reached its milestones:
+all 23 missions are there to fly, to fight in and to win, one after the other, from the original's cockpit, with their films, their sounds and their
+music, and a flight can be saved at any time. Up to eight can [fight each other](multiplayer.md). To play the game as it was, take the recompiled one ([usage.md](usage.md)).
 
 <table>
 <tr>
@@ -63,7 +63,8 @@ taken](screenshots/README.md#openhellbenders-own-program))
 - **[Texture packs](textures.md)**, the recompiled game's: `hd` is on by itself if it is there. The level
   begins with the game's textures, and the pack's take their places as they are read.
 
-**Missing**: [multiplayer](multiplayer.md), which has begun.
+- **[Multiplayer](multiplayer.md#playing)**: up to eight in the three arenas of 1996, each against all or in teams, in the house or over the
+  internet, with bots in the seats that are free. One's own ship answers at once, whatever the line is like.
 
 ## Build and run
 
@@ -93,6 +94,10 @@ beside either. The card needs Vulkan. What is set in the menus stays in
 | `--level NAME` | begin there and not at the title: `MORBOS`, `HOTH2`, `SHIP`, ... |
 | `--size 1920x1080` | the window's size, or the picture's |
 | `--sight 4`, `--antialias 4`, `--textures hd` | for this run, not the settings'; a pack's name or folder, or `smooth` for the game's own textures |
+| `--join ADDRESS` | to somebody's [game](multiplayer.md#playing): `192.168.1.5`, `example.org:2000`, `[2001:db8::5]:1996` |
+| `--host NAME` | a game of one's own, and its fight at once, in `--level NETLVL1` to `NETLVL3`; `--serve NAME` the same without a window or a ship, until it is stopped |
+| `--bots 3 --skill 2`, `--kills 10`, `--minutes 5`, `--teams`, `--port 1996` | what is hosted; skill is 0 to 3, and 0 kills or minutes are no limit |
+| `--name NAME`, `--ship 2` | who one is, in which of nine ships |
 
 **Without a window**, for tests and pictures: `--shot FILE.png` draws one picture and ends.
 `--run SECONDS` flies first, in steps of a 60th of a second, with `--hold NAME@FROM:FOR` for
@@ -101,7 +106,8 @@ what is held, in milliseconds (the names are `engine/data/controls.c`'s: `faster
 what comes before that one in the list were done, `--difficulty 0` to `3`
 is this flight's, `--display` draws the display too, and `--wav FILE.wav` writes what one would hear. `--frames FILE` writes a picture for each 30th
 of a second, 32 bits a pixel, one after the other, to make a film of it (`ffmpeg -f rawvideo -pix_fmt bgra -video_size 1280x720 -framerate 30 -i FILE -i FILE.wav`). `--film NAME` is a film instead, and `--scene arrives` or `leaves` one of the [scenes](films.md#the-scenes). `--view cockpit`, `ship` (the same place without it) or `behind`; `--map 32` opens the map, so many cells wide; `--at X,Y,Z --look
-PITCH,BANK,HEADING --tall 0.75` takes the picture from anywhere else. On a machine without a
+PITCH,BANK,HEADING --tall 0.75` takes the picture from anywhere else. With `--host` it is a fight, by a clock of its own, in which nobody can join: the same each time, with
+`--autopilot` for a program that flies one's own ship. With `--port` or `--join` it goes by everybody's clock. On a machine without a
 screen, `SDL_VIDEODRIVER=offscreen`.
 
 ## How it is made
@@ -117,14 +123,18 @@ and `src/standalone` flies with the same file.
 | `engine/world` | a level as it is flown through: heights, caves, [collisions](#what-stops-the-ship), faces for the card, lamps, animations, weather |
 | `engine/flight` | the ship's flight, the view from it, and the [scenes](films.md#the-scenes) that fly by themselves |
 | `engine/battle` | [what is shot, what becomes of it](#the-battle), [what the things do](#the-things), and [what there is to do](#the-mission) |
+| `engine/net` | [a fight's machines](multiplayer.md#between-the-machines): who hosts, who joins, and how all of them fly the same |
 | `engine/sound` | [the mixer, the tunes, E.V.E.'s sentences](sound.md) |
-| `engine/ui` | the menus, the [cockpit](cockpit.md), and the small display |
+| `engine/ui` | the menus, the [cockpit](cockpit.md), the small display, what is read of the others, and a ship as lines of light |
 | `standalone/draw.c`, `pictures.c` | the picture, through SDL3's GPU interface (`shaders/`, SPIR-V), and its textures |
 | `standalone/show.c` | what is in the picture besides the world: the ship, the things, shots, explosions |
 | `standalone/instruments.c` | the cockpit's pictures out of `STARTUP.POD`, and the map's |
 | `standalone/audio.c` | what is heard of a step, and the device |
 | `standalone/films.c`, `saves.c` | [the films](films.md), one after the other; [saved games](saves.md) |
-| `standalone/input.c`, `host.c`, `main.c` | keys, mouse, controller; settings; the window and its loop |
+| `standalone/udp.c`, `party.c` | sockets; a fight with others, its worlds, and who hosts in the house |
+| `standalone/lobby.c`, `fight.c`, `server.c` | multiplayer's screens; a fight from this machine's side; a house without a window |
+| `standalone/input.c`, `host.c` | keys, mouse, controller; settings |
+| `standalone/main.c`, `flying.c`, `view.c`, `options.c`, `stills.c` | the window and its loop; a flight's steps; what is seen of it; the command line; flights without a window |
 
 **A picture.** The map is 128 × 128 cells of 8 units and goes round at its edges. Each 16 × 16
 of them are one buffer of corners, made once, and a corner is 12 bytes; the vertex shader puts

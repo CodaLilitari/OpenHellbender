@@ -5,10 +5,10 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { S_TITLE, S_PAUSE, S_LOST, S_WON, S_NEW, S_LOAD, S_SAVE, S_SETTINGS, S_ASK };
-enum { ASK_LEAVE, ASK_QUIT, ASK_LOAD, ASK_REPLACE, ASK_FORGET };   /* what S_ASK asks: at[].what, and at[].page the save */
+enum { S_TITLE, S_PAUSE, S_LOST, S_WON, S_NEW, S_LOAD, S_SAVE, S_SETTINGS, S_ASK, S_OWN };
+enum { ASK_LEAVE, ASK_QUIT, ASK_LOAD, ASK_REPLACE, ASK_FORGET, ASK_PART, ASK_END };   /* what S_ASK asks: at[].what, and at[].page the save */
 enum { K_SIGN = 16, K_SAVE, K_NAME, K_SPACE, K_CHOICE = OHB_SET_CHOICE, K_LEVEL = OHB_SET_LEVEL, K_KEY = OHB_SET_KEY,
-       K_BUTTON = OHB_SET_BUTTON, K_HEADING = OHB_SET_HEADING };
+       K_BUTTON = OHB_SET_BUTTON, K_HEADING = OHB_SET_HEADING, K_TEXT = OHB_SET_TEXT };
 enum { R_NONE, R_RESUME, R_CONTINUE, R_NEW, R_SAVE, R_LOAD, R_MULTIPLAYER, R_DEMO, R_SETTINGS, R_LEAVE, R_QUIT, R_RETRY, R_NEXT,
        R_DIFFICULTY, R_MISSION, R_BEGIN, R_FRESH, R_YES, R_NO, R_SAVES = 1000, R_THEIRS = 100000 };
 
@@ -16,12 +16,15 @@ enum { R_NONE, R_RESUME, R_CONTINUE, R_NEW, R_SAVE, R_LOAD, R_MULTIPLAYER, R_DEM
 
 #define SINCE "What you did since you last saved is lost."
 #define NO_SAVES "This flight is over then."            /* where nothing can be saved */
+#define OTHERS "You leave this game too. If you host it, it is over for all of them."
 static const struct { OhbDo todo; const char *ask, *why, *yes, *yes_help, *no, *no_help; } k_ask[] = {   /* %s: the save's name */
     { OHB_DO_LEAVE, "Leave this mission?", SINCE, "Leave", "Back to the title.", "Fly on", "Nothing is lost." },
     { OHB_DO_QUIT, "Quit Hellbender?", SINCE, "Quit", "Leave Hellbender.", "Fly on", "Nothing is lost." },
     { OHB_DO_LOAD, "Load \"%s\"?", SINCE, "Load", NULL /* what it is */, "Fly on", "Nothing is lost." },
     { OHB_DO_SAVE, "Replace \"%s\"?", "The old one cannot be brought back.", "Replace", "The old one is gone then.", "Keep it", "Back to the list." },
     { OHB_DO_NOTHING, "Delete \"%s\"?", "It cannot be brought back.", "Delete", NULL, "Keep it", "Back to the list." },
+    { OHB_DO_PART, "Leave this game?", "The others go on without you, and you can come back.", "Leave", "Back to the title.", "Stay", "Back to the others." },
+    { OHB_DO_PART, "End this game?", "You host it: it is over for all of them.", "End it", "Back to the title.", "Stay", "Back to the others." },
 };
 
 /* ---- what is on the screen --------------------------------------------------- */
@@ -67,7 +70,7 @@ static void build(OhbMenu *m) {
             turn_off(add(m, K_SIGN, R_LOAD, "Load game", "Go on from a mission you saved."),
                      saves ? NULL : "There is nothing to load yet. You can save from the pause menu while you fly.");
         if (has(m, OHB_PART_MULTIPLAYER))
-            add(m, K_SIGN, R_MULTIPLAYER, "Multiplayer", "Fly against others over a network. The game's own windows set it up.");
+            add(m, K_SIGN, R_MULTIPLAYER, "Multiplayer", h->title ? "Up to eight against each other, in the house or over the internet." : "Fly against others over a network. The game's own windows set it up.");
         if (has(m, OHB_PART_DEMO)) add(m, K_SIGN, R_DEMO, "Demo", "Watch a flight. Any key brings you back.");
         add(m, K_SIGN, R_SETTINGS, "Settings", "The game, the picture, the sound and the controls.");
         add(m, K_SIGN, R_QUIT, "Quit", "Leave Hellbender.");
@@ -142,6 +145,21 @@ static void build(OhbMenu *m) {
         }
         break;
     }
+    case S_OWN: {
+        OhbSetting s;
+        for (int i = 0; memset(&s, 0, sizeof s), h->setting(h->ctx, TOP->page, i, &s); i++) {
+            OhbRow *r = add(m, s.kind == OHB_SET_SIGN ? K_SIGN : s.kind == OHB_SET_ENTRY ? K_SAVE : s.kind == OHB_SET_SPACE ? K_SPACE : (int)s.kind, R_THEIRS + s.id, s.label, s.help);
+            const int typed = m->naming == r->id;
+            r->value = s.value, r->count = s.count;
+            snprintf(r->shown, sizeof r->shown, "%s", typed ? m->name : s.shown);
+            snprintf(r->button, sizeof r->button, "%s", s.button);
+            turn_off(r, s.off);
+        }
+        int on = 0;                                      /* the row he chose, though a list may have changed above it; until he does, the first */
+        for (int i = 0; i < m->rows && TOP->id; i++) if (m->row[i].id == TOP->id && m->row[i].kind != K_SPACE) on = i + 1;
+        TOP->focus = on ? on - 1 : 0, TOP->id = on ? TOP->id : 0;
+        break;
+    }
     case S_ASK:
         if (h->save(h->ctx, TOP->page, &save)) said_of_save(&save, text, sizeof text), snprintf(m->asked, sizeof m->asked, "%s", save.name);
         else text[0] = m->asked[0] = 0;
@@ -181,10 +199,20 @@ static void go(OhbMenu *m, int screen, int what, int page) {
     if (m->depth >= OHB_MENU_DEEP) return;
     m->at[m->depth].screen = screen, m->at[m->depth].what = what, m->at[m->depth].page = page;
     m->at[m->depth].focus = screen == S_SETTINGS ? -1 : screen == S_ASK ? 1 : 0;   /* asked: the one that loses nothing */
-    m->at[m->depth].scroll = m->at[m->depth].want = 0;
+    m->at[m->depth].scroll = m->at[m->depth].want = 0, m->at[m->depth].id = 0;
     m->depth++, m->drawn = 0, m->naming = 0, m->binding = -1, m->dragging = -1;
     memset(m->glow, 0, sizeof m->glow);
     build(m);
+}
+static void done(OhbMenu *m, OhbDo todo, int index) { m->todo = todo, m->todo_index = index, m->depth = 0; }
+static void back(OhbMenu *m);
+/* Where the program sends him from one of its own screens. */
+static void leaves(OhbMenu *m, int where) {
+    if (where > 0) go(m, S_OWN, 0, where);
+    else if (where == OHB_GO_SETTINGS) go(m, S_SETTINGS, 0, 0);
+    else if (where == OHB_GO_FLY) done(m, OHB_DO_RESUME, 0);
+    else if (where == OHB_GO_PART || where == OHB_GO_END) go(m, S_ASK, where == OHB_GO_PART ? ASK_PART : ASK_END, 0);
+    else if (where == OHB_GO_BACK && m->depth > 1) back(m);
 }
 static void back(OhbMenu *m) {
     if (m->binding >= 0) { m->binding = -1; return; }
@@ -193,9 +221,9 @@ static void back(OhbMenu *m) {
         m->depth--, m->drawn = 0, m->dragging = -1;
         memset(m->glow, 0, sizeof m->glow);
         build(m);
-    } else if (m->kind == OHB_MENU_PAUSE || m->kind == OHB_MENU_SETTINGS) m->todo = OHB_DO_RESUME, m->depth = 0;
+    } else if (m->kind == OHB_MENU_LOBBY) m->host->set(m->host->ctx, OHB_OWN_BACK, 0), leaves(m, m->host->where(m->host->ctx));
+    else if (m->kind == OHB_MENU_PAUSE || m->kind == OHB_MENU_SETTINGS || m->kind == OHB_MENU_OTHERS) m->todo = OHB_DO_RESUME, m->depth = 0;
 }
-static void done(OhbMenu *m, OhbDo todo, int index) { m->todo = todo, m->todo_index = index, m->depth = 0; }
 
 void ohb_menu_open(OhbMenu *m, const OhbMenuHost *host, OhbMenuKind kind) {
     OhbWith with = m->with;                              /* the same hands as before */
@@ -205,10 +233,18 @@ void ohb_menu_open(OhbMenu *m, const OhbMenuHost *host, OhbMenuKind kind) {
     m->binding = m->dragging = -1;
     go(m, kind == OHB_MENU_TITLE ? S_TITLE : kind == OHB_MENU_PAUSE ? S_PAUSE : kind == OHB_MENU_LOST || kind == OHB_MENU_FAILED ? S_LOST : kind == OHB_MENU_WON || kind == OHB_MENU_EJECTED ? S_WON : S_SETTINGS, 0, 0);
 }
+void ohb_menu_open_own(OhbMenu *m, const OhbMenuHost *host, OhbMenuKind kind, int page) {
+    ohb_menu_open(m, host, OHB_MENU_TITLE);
+    m->kind = kind;
+    if (kind != OHB_MENU_TITLE) m->depth = 0;
+    else if (page != OHB_OWN) go(m, S_OWN, 0, OHB_OWN);  /* the way back leads over the first of them */
+    go(m, S_OWN, 0, page);
+}
+int ohb_menu_own(const OhbMenu *m) { return m->depth && m->at[m->depth - 1].screen == S_OWN ? m->at[m->depth - 1].page : -1; }
 void ohb_menu_go(OhbMenu *m, OhbDo what) {
     if (!m->depth) return;
     if (what == OHB_DO_QUIT) {                           /* asked where something can be lost, and only once */
-        int asks = m->kind == OHB_MENU_PAUSE || m->kind == OHB_MENU_SETTINGS;
+        int asks = m->kind == OHB_MENU_PAUSE || m->kind == OHB_MENU_SETTINGS || m->kind == OHB_MENU_OTHERS;
         if (!asks || (TOP->screen == S_ASK && TOP->what == ASK_QUIT)) { done(m, what, 0); return; }
     }
     m->depth = 1, m->naming = 0, m->binding = m->dragging = -1;
@@ -247,6 +283,21 @@ static void step(OhbMenu *m, int i, int by, int round) {
     else h->set(h->ctx, r->id - R_THEIRS, to);
     build(m);
 }
+/* A line of the program's own is typed from here on; and what becomes of it. */
+static void types(OhbMenu *m, int i) {
+    const OhbRow *r = &m->row[i];
+    snprintf(m->name, sizeof m->name, "%s", r->shown);
+    m->naming = r->id, m->fresh = m->name[0] != 0, m->most = r->count > 0 && r->count < (int)sizeof m->name ? r->count : (int)sizeof m->name - 1;
+    build(m);
+}
+static void typed(OhbMenu *m) {
+    const int id = m->naming, on = TOP->focus >= 0 && m->row[TOP->focus].id == id && m->row[TOP->focus].value;
+    m->naming = 0, m->host->typed(m->host->ctx, id - R_THEIRS, m->name);
+    const int where = m->host->where(m->host->ctx);
+    build(m);
+    if (where) leaves(m, where);
+    else if (on && m->name[0]) types(m, TOP->focus);     /* and the next one */
+}
 static void choose(OhbMenu *m, int i) {
     const OhbMenuHost *h = m->host;
     if (!fits(m, i)) return;
@@ -254,6 +305,13 @@ static void choose(OhbMenu *m, int i) {
     if (r->off) return;
     if (r->kind == K_CHOICE) { step(m, i, 1, 1); return; }
     if (r->kind == K_KEY) { m->binding = i; return; }
+    if (r->kind == K_TEXT) { types(m, i); return; }
+    if (r->id >= R_THEIRS && TOP->screen == S_OWN) {
+        h->set(h->ctx, r->id - R_THEIRS, 0);
+        const int where = h->where(h->ctx);
+        if (where) leaves(m, where); else build(m);
+        return;
+    }
     if (r->kind == K_BUTTON) { h->set(h->ctx, r->id - R_THEIRS, 0); build(m); return; }
     switch (r->id) {
     case R_RESUME:      done(m, OHB_DO_RESUME, 0); break;
@@ -261,7 +319,7 @@ static void choose(OhbMenu *m, int i) {
     case R_NEW:         go(m, S_NEW, 0, 0); break;
     case R_SAVE:        go(m, S_SAVE, 0, 0); break;
     case R_LOAD:        go(m, S_LOAD, 0, 0); break;
-    case R_MULTIPLAYER: done(m, OHB_DO_MULTIPLAYER, 0); break;
+    case R_MULTIPLAYER: if (h->title) go(m, S_OWN, 0, OHB_OWN); else done(m, OHB_DO_MULTIPLAYER, 0); break;
     case R_DEMO:        done(m, OHB_DO_DEMO, 0); break;
     case R_SETTINGS:    go(m, S_SETTINGS, 0, 0); break;
     case R_RETRY:       done(m, OHB_DO_RETRY, 0); break;
@@ -271,8 +329,8 @@ static void choose(OhbMenu *m, int i) {
     case R_BEGIN:       done(m, OHB_DO_NEW, m->mission); break;
     case R_FRESH:
         if (m->naming) { if (m->name[0]) done(m, OHB_DO_SAVE, -1); break; }
-        suggest(h, m->name, sizeof m->name);
-        m->naming = m->fresh = 1;
+        suggest(h, m->name, 48);
+        m->naming = R_FRESH, m->fresh = 1, m->most = 47;
         build(m);
         break;
     case R_YES:
@@ -294,7 +352,7 @@ static void choose(OhbMenu *m, int i) {
     }
 }
 static int forgets(const OhbMenu *m, int i) {            /* a save, and one can do away with it */
-    return i >= 0 && i < m->rows && m->host->forget && m->row[i].kind == K_SAVE && m->row[i].id >= R_SAVES;
+    return i >= 0 && i < m->rows && m->host->forget && m->row[i].kind == K_SAVE && m->row[i].id >= R_SAVES && m->row[i].id < R_THEIRS;
 }
 static void turn_page(OhbMenu *m, int by) {
     if (TOP->screen != S_SETTINGS || !m->tabs) return;
@@ -305,6 +363,7 @@ static void turn_page(OhbMenu *m, int by) {
     memset(m->glow, 0, sizeof m->glow);
     build(m);
 }
+static void stands(OhbMenu *m) { TOP->id = TOP->screen == S_OWN && fits(m, TOP->focus) ? m->row[TOP->focus].id : 0; }   /* on that one, wherever it will be */
 static void move_to(OhbMenu *m, int by, int round) {     /* the next row to stand on */
     int least = TOP->screen == S_SETTINGS ? -1 : 0, i = TOP->focus, n = m->rows;
     for (int k = 0; k <= n; k++) {
@@ -323,7 +382,11 @@ void ohb_menu_key(OhbMenu *m, OhbKey key, OhbWith with) {
     if (m->naming) {
         size_t n = strlen(m->name);
         if (key == OHB_KEY_BACK || key == OHB_KEY_LEAVE) back(m);
-        else if (key == OHB_KEY_CHOOSE) choose(m, 0);
+        else if (key == OHB_KEY_CHOOSE) { if (m->naming == R_FRESH) choose(m, 0); else typed(m); }
+        else if (m->naming != R_FRESH && (key == OHB_KEY_UP || key == OHB_KEY_DOWN || key == OHB_KEY_TAB || key == OHB_KEY_TAB_BACK)) {
+            typed(m), m->naming = 0;
+            if (m->depth && TOP->screen == S_OWN) build(m), move_to(m, key == OHB_KEY_UP || key == OHB_KEY_TAB_BACK ? -1 : 1, 1), stands(m);
+        }
         else if (key == OHB_KEY_ERASE && n) {
             if (m->fresh) n = 1, m->name[0] = 0;         /* the whole suggestion */
             while (n > 1 && ((unsigned char)m->name[n - 1] & 0xC0) == 0x80) n--;
@@ -333,12 +396,13 @@ void ohb_menu_key(OhbMenu *m, OhbKey key, OhbWith with) {
         return;
     }
     int f = TOP->focus, kind = f >= 0 ? m->row[f].kind : -1;
+    const int depth = m->depth;
     switch (key) {
     case OHB_KEY_UP:        move_to(m, -1, 1); break;
     case OHB_KEY_DOWN:      move_to(m, 1, 1); break;
     case OHB_KEY_PAGE_UP:   for (int i = 0; i < 8; i++) move_to(m, -1, 0); break;
     case OHB_KEY_PAGE_DOWN: for (int i = 0; i < 8; i++) move_to(m, 1, 0); break;
-    case OHB_KEY_FIRST:     TOP->focus = 0; build(m); break;
+    case OHB_KEY_FIRST:     TOP->focus = TOP->id = 0; build(m); break;
     case OHB_KEY_LAST:      TOP->focus = m->rows - 1; break;
     case OHB_KEY_TAB:       turn_page(m, 1); break;
     case OHB_KEY_TAB_BACK:  turn_page(m, -1); break;
@@ -355,15 +419,16 @@ void ohb_menu_key(OhbMenu *m, OhbKey key, OhbWith with) {
         else if (forgets(m, f)) go(m, S_ASK, ASK_FORGET, m->row[f].id - R_SAVES);
         break;
     case OHB_KEY_BACK:      back(m); break;
-    case OHB_KEY_LEAVE:     if (m->kind == OHB_MENU_TITLE || m->kind >= OHB_MENU_LOST) back(m); else done(m, OHB_DO_RESUME, 0); break;
+    case OHB_KEY_LEAVE:     if (m->kind == OHB_MENU_TITLE || (m->kind >= OHB_MENU_LOST && m->kind != OHB_MENU_OTHERS)) back(m); else done(m, OHB_DO_RESUME, 0); break;
     }
+    if (m->depth == depth) stands(m);
 }
 void ohb_menu_type(OhbMenu *m, const char *text) {
     if (!ohb_menu_typing(m)) return;
     for (const unsigned char *p = (const unsigned char *)text; *p; p++) {
         size_t n = m->fresh ? 0 : strlen(m->name);
-        if (*p < ' ' || *p > '~' || strchr("\\/:*?\"<>|.", *p)) continue;   /* what a file's name takes everywhere */
-        if (n + 1 >= sizeof m->name || (!n && *p == ' ')) continue;
+        if (*p < ' ' || *p == 127 || (m->naming == R_FRESH && (*p > '~' || strchr("\\/:*?\"<>|.", *p)))) continue;   /* what a file's name takes everywhere */
+        if ((int)n >= m->most || (!n && *p == ' ')) continue;
         m->name[n] = (char)*p, m->name[n + 1] = 0, m->fresh = 0;
     }
     build(m);
@@ -389,7 +454,7 @@ void ohb_menu_mouse(OhbMenu *m, float x, float y) {
     m->over_back = ohb_in(&m->back, x, y);
     if (m->naming || m->binding >= 0 || m->dragging >= 0) return;
     int i = under(m, x, y);
-    if (i >= 0) TOP->focus = i;
+    if (i >= 0) TOP->focus = i, stands(m);
 }
 static void set_level(OhbMenu *m, int i, float x) {
     OhbRow *r = &m->row[i];
@@ -405,6 +470,14 @@ void ohb_menu_press(OhbMenu *m, float x, float y) {
     for (int i = 0; i < m->tabs; i++)
         if (ohb_in(&m->tab[i], x, y)) { int by = i - TOP->page; TOP->focus = -1; if (by) turn_page(m, by); return; }
     int i = under(m, x, y);
+    if (m->naming && m->naming != R_FRESH) {             /* it is his now, and the click is for what it is on */
+        const int on = i >= 0 ? m->row[i].id : 0;
+        if (on == m->naming) return;
+        typed(m), m->naming = 0;
+        if (!m->depth || TOP->screen != S_OWN) return;
+        build(m);
+        if (i >= 0 && i < m->rows && m->row[i].id == on) TOP->focus = i, stands(m);
+    }
     if (m->naming) { if (i == 0) choose(m, 0); else back(m); return; }
     if (i < 0) return;
     OhbRow *r = &m->row[i];
@@ -460,6 +533,17 @@ static void draw_value(OhbMenu *m, const Page *p, OhbRow *r, float lit, int focu
         }
         ohb_text(c, OHB_FONT_TEXT, size, x, base, r->shown[0] ? color : OHB_FAINT, r->shown[0] ? r->shown : "none");
         ohb_text(c, OHB_FONT_TEXT, size, x + w / 2 + 6 * u, base, color, r->button);
+        return;
+    }
+    if (r->kind == K_TEXT) {
+        const int here = m->naming == r->id;
+        const char *s = r->shown;
+        ohb_rect(c, x - 8 * u, r->box.y + 4 * u, w + 8 * u, r->box.h - 8 * u, ohb_fade(OHB_GLASS, 0.9f));
+        while (*s && ohb_width(c, OHB_FONT_TEXT, size, s) > w - 12 * u) for (s++; ((unsigned char)*s & 0xC0) == 0x80; s++) {}   /* its end is what he sees */
+        const float wide = ohb_width(c, OHB_FONT_TEXT, size, s);
+        if (here && m->fresh) ohb_rect(c, x - 2 * u, r->box.y + 7 * u, wide + 4 * u, r->box.h - 14 * u, OHB_PHOSPHOR_DIM);
+        ohb_text(c, OHB_FONT_TEXT, size, x, base, here ? 0xFFB9F2C8u : color, s);
+        if (here && fmod(m->now, 1.0) < 0.6) ohb_rect(c, x + wide + 2 * u, r->box.y + 7 * u, 2 * u, r->box.h - 14 * u, OHB_PHOSPHOR);
         return;
     }
     if (r->kind != K_CHOICE) return;
@@ -555,6 +639,7 @@ static void draw_said(OhbMenu *m, const Page *p) {
     const char *text = "";
     char keys[120];
     if (m->binding >= 0) text = "Press the new key for this, or the controller's button. Esc leaves it as it is.";
+    else if (m->naming && m->naming != R_FRESH) text = TOP->focus >= 0 && m->row[TOP->focus].value ? "Enter sends it. Esc when you have said enough." : "Enter keeps it. Esc leaves it as it was.";
     else if (TOP->focus >= 0 && TOP->focus < m->rows) {
         text = m->row[TOP->focus].help;
         if (!text[0] && m->row[TOP->focus].kind == K_KEY) {
@@ -592,8 +677,8 @@ static void draw_hints(OhbMenu *m, const Page *p) {
     float u = p->u, y = p->h - 58 * u, right = p->r, x;
     int f = TOP->focus;
     m->back = (OhbBox){ 0, 0, 0, 0 };
-    if (m->depth > 1 || m->kind == OHB_MENU_PAUSE || m->kind == OHB_MENU_SETTINGS) {
-        x = hint(p, right, y, k[1], NULL, m->binding >= 0 || m->naming ? "Cancel" : "Back", m->mouse && m->over_back);
+    if (m->depth > 1 || m->kind == OHB_MENU_PAUSE || m->kind == OHB_MENU_SETTINGS || m->kind >= OHB_MENU_OTHERS) {
+        x = hint(p, right, y, k[1], NULL, m->binding >= 0 || m->naming ? "Cancel" : m->depth == 1 && m->kind == OHB_MENU_OTHERS ? "Fly on" : "Back", m->mouse && m->over_back);
         m->back = (OhbBox){ x - 8 * u, y - 10 * u, right - x + 16 * u, 40 * u };
         right = x - 24 * u;
     }
@@ -704,6 +789,41 @@ static void draw_briefing(OhbMenu *m, const Page *p, OhbBox b) {  /* beside a ne
     if (lines) ohb_wrap(c, OHB_FONT_TEXT, 16 * u, x, b.y + 96 * u, b.w - 44 * u, line, OHB_PHOSPHOR, w.briefing, -1, most, 1);
 }
 
+/* Beside a screen of the program's own: what it has to say there. */
+static void draw_beside(OhbMenu *m, const Page *p, OhbBox b) {
+    const OhbCanvas *c = p->c;
+    const OhbMenuHost *h = m->host;
+    const float u = p->u, in = 22 * u, wide = b.w - 2 * in, most = b.h;
+    const int on = TOP->focus >= 0 && TOP->focus < m->rows ? m->row[TOP->focus].id - R_THEIRS : 0;
+    OhbBeside l;
+    float y = 12 * u;
+    if (!h->beside || b.w < 200 * u) return;
+    for (int draw = 0; draw < 2; draw++) {
+        if (draw) { if (y < 24 * u) return; b.h = y + 14 * u < most ? y + 14 * u : most, ohb_panel(c, b, u, 0.82f); }
+        y = 12 * u;
+        for (int i = 0; memset(&l, 0, sizeof l), h->beside(h->ctx, TOP->page, on, i, &l); i++) {
+            const int sign = l.of == OHB_BESIDE_HEADING, font = sign ? OHB_FONT_SIGN : OHB_FONT_TEXT;
+            const float size = (sign ? 18 : l.of == OHB_BESIDE_FAINT ? 14 : 16.5f) * u, line = size * 1.3f, past = l.mark ? 12 * u : 0, end = l.end[0] ? ohb_width(c, OHB_FONT_TEXT, 14 * u, l.end) + 10 * u : 0;
+            if (l.of == OHB_BESIDE_ROOM) { y += 12 * u; continue; }
+            if (l.of == OHB_BESIDE_DRAWN) {
+                if (y + l.high * u > most - 12 * u) break;
+                if (draw && h->draws) h->draws(h->ctx, TOP->page, c, (OhbBox){ b.x + in, b.y + y, wide, l.high * u }, m->now);
+                y += l.high * u;
+                continue;
+            }
+            const int lines = ohb_wrap(c, font, size, 0, 0, wide - past - end, line, 0, l.text, -1, 4, 0);
+            if (y + (float)lines * line > most - 12 * u) break;
+            if (draw) {
+                const OhbColor color = sign ? OHB_COPPER : l.of == OHB_BESIDE_SAID ? OHB_PHOSPHOR : l.of == OHB_BESIDE_FAINT ? ohb_mix(OHB_FAINT, OHB_BONE, 0.3f) : OHB_BONE;
+                if (l.mark) ohb_rect(c, b.x + in, b.y + y + 3 * u, 3 * u, line - 5 * u, l.mark);
+                ohb_wrap(c, font, size, b.x + in + past, b.y + y + size, wide - past - end, line, color, l.text, -1, 4, 1);
+                ohb_text_right(c, OHB_FONT_TEXT, 14 * u, b.x + b.w - in, b.y + y + size, ohb_mix(OHB_FAINT, OHB_BONE, 0.4f), l.end);
+            }
+            y += (float)lines * line + (sign ? 8 : 3) * u;
+        }
+    }
+}
+
 static void heading(const Page *p, float y, const char *s) { ohb_text(p->c, OHB_FONT_SIGN, 26 * p->u, p->l, y, OHB_COPPER, s); }
 
 void ohb_menu_draw(OhbMenu *m, const OhbCanvas *c, double seconds) {
@@ -715,12 +835,12 @@ void ohb_menu_draw(OhbMenu *m, const OhbCanvas *c, double seconds) {
     Page p = { c, u, ((wide - room) / 2 + side) * u, 0, h, dt };
     p.r = w - p.l;
     build(m);
-    int s = TOP->screen, title = m->kind == OHB_MENU_TITLE;
+    int s = TOP->screen, title = m->kind == OHB_MENU_TITLE || m->kind == OHB_MENU_LOBBY;
     if (title) {
         ohb_rect(c, 0, 0, w, h, 0xFF000000u);
         ohb_stars(c, u, seconds);
         float size = (wide >= 1200 ? 500 : 450) * u, x = p.r - size + (wide >= 1200 ? 0 : 26 * u), y = (wide >= 1200 ? 88 : 104) * u;
-        m->emblem = !m->drawn && m->depth == 1 ? 1 : ease(m->emblem, s == S_TITLE, dt, 12);
+        m->emblem = !m->drawn && m->depth == 1 && s == S_TITLE ? 1 : ease(m->emblem, s == S_TITLE, dt, 12);
         if (m->emblem > 0.01f) c->picture(c->ctx, OHB_PICTURE_EMBLEM, x, y, size, size, m->emblem);
     }
     float top = 96 * u, bottom = h - 128 * u;            /* what is between the name and E.V.E.'s line */
@@ -747,12 +867,29 @@ void ohb_menu_draw(OhbMenu *m, const OhbCanvas *c, double seconds) {
                 ohb_rect(c, x, b.y, line, high, OHB_STEEL), ohb_rect(c, x + shot - line, b.y, line, high, OHB_STEEL);
             }
         }
+    } else if (s == S_OWN) {
+        const char *under = NULL;
+        int alarm = 0;
+        const float in = 22 * u;
+        const char *name = m->host->title(m->host->ctx, TOP->page, &under, &alarm);
+        half = p.r - p.l;
+        if (wide >= 900) half = half * 0.56f > 700 * u ? 700 * u : half * 0.56f;
+        const OhbBox b = { p.l, 30 * u, half, h - 150 * u };
+        Page q = p;
+        ohb_panel(c, b, u, title ? 0.72f : 0.80f);
+        q.l = p.l + in, q.r = p.l + half - in;
+        heading(&q, 78 * u, name);
+        const float size = 16 * u;
+        const int lines = under && under[0] ? ohb_wrap(c, OHB_FONT_TEXT, size, q.l, 104 * u, q.r - q.l, 20 * u, alarm ? OHB_EMBER_HOT : ohb_mix(OHB_FAINT, OHB_BONE, 0.6f), under, -1, 3, 1) : 0;
+        const float from = (lines ? 98 + 20 * (float)lines : 100) * u;
+        draw_rows(m, &q, (OhbBox){ q.l, from + 6 * u, q.r - q.l, bottom - from - 10 * u });
+        if (wide >= 900) draw_beside(m, &p, (OhbBox){ b.x + b.w + 28 * u, b.y, p.r - b.x - b.w - 28 * u, b.h });
     } else if (s == S_ASK) {
         char ask[96];
         snprintf(ask, sizeof ask, k_ask[TOP->what].ask, m->asked);
         top = h * 0.30f;
         heading(&p, top, ask);
-        ohb_text(c, OHB_FONT_TEXT, 19 * u, p.l, top + 34 * u, OHB_BONE, has(m, OHB_PART_SAVES) ? k_ask[TOP->what].why : NO_SAVES);
+        ohb_text(c, OHB_FONT_TEXT, 19 * u, p.l, top + 34 * u, OHB_BONE, TOP->what == ASK_QUIT && m->kind >= OHB_MENU_OTHERS ? OTHERS : has(m, OHB_PART_SAVES) || TOP->what >= ASK_PART ? k_ask[TOP->what].why : NO_SAVES);
         draw_rows(m, &p, (OhbBox){ p.l, top + 64 * u, 372 * u, 100 * u });
     } else {
         float tall = 0;
