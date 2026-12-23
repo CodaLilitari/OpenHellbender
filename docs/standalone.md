@@ -150,7 +150,8 @@ its files, and keeps a list of what was heard and lit in a step. A step goes in 
 the ground that moves, what is in sight, the weapons' keys, bolts, explosions, missiles, pieces, then the things,
 sparks, smoke, mines.
 
-**Drawn** they are the original's too: `blast1.raw` to `blast16.raw` in the air, `bigex1.raw` to `bigex16.raw`
+**Drawn** they are the original's too: a shot is a model with a picture that glows or changes, or a laser with
+colours of its own ([the files' commands](renderer.md#display-lists)); `blast1.raw` to `blast16.raw` in the air, `bigex1.raw` to `bigex16.raw`
 standing on the ground, sparks in two of the palette's ramps, a missile's smoke with `puff4.raw`, all from
 `STARTUP.POD`, or from a texture pack. The original's light of a shot is one lamp more for a frame. Ours is
 a list of up to 16 for each picture, the nearest, and each pixel adds them up.

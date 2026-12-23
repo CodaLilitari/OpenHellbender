@@ -4,7 +4,7 @@
 
 layout(location = 0) in vec3 v_uvw;                      /* w: the picture; -1 - w for a ramp of colours, from dark to bright */
 layout(location = 1) in vec3 v_from;
-layout(location = 2) in float v_light;
+layout(location = 2) in float v_light;                   /* 2: it shines by itself, and there is nothing where its picture has nothing */
 
 layout(set = 2, binding = 0) uniform sampler2DArray art;
 /* The lamps, two to each: where it is and how far it reaches, which way it
@@ -45,8 +45,10 @@ void main() {
     float fog = clamp((away - view.reach.x) / view.reach.y, 0.0, 1.0);
     vec3 colour = view.fog.rgb;
     if (fog < 1.0) {
-        float light = min(v_light + lamps(), 1.0);
-        vec3 lit = v_uvw.z < -0.5 ? texture(art, vec3(light * 63.0 / 64.0 + 0.5 / 64.0, 0.5, -1.0 - v_uvw.z)).rgb : texture(art, v_uvw).rgb * light;
+        float light = v_light > 1.5 ? 1.0 : min(v_light + lamps(), 1.0);
+        vec4 texel = v_uvw.z < -0.5 ? texture(art, vec3(light * 63.0 / 64.0 + 0.5 / 64.0, 0.5, -1.0 - v_uvw.z)) : texture(art, v_uvw);
+        if (v_light > 1.5 && texel.a < 0.5) discard;
+        vec3 lit = v_uvw.z < -0.5 ? texel.rgb : texel.rgb * light;
         colour = mix(lit, view.fog.rgb, fog);
     }
     o_colour = vec4(colour, 1.0);

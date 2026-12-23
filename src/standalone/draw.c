@@ -49,6 +49,9 @@ struct OhbDraw {
     uint32_t *number;
     int numbers;
     int *frame_layer;                                    /* the animations' pictures, one animation after the other */
+    int *changing;                                       /* the numbers of materials that change, */
+    const OhbMaterial **changes_as;                      /* and those */
+    int changings;
     int (*lamp_layer)[3];                                /* each kind of lamp's: on, off, broken */
     int16_t (*first_lamp)[OHB_CELLS], *next_lamp;        /* those of each cell, or -1 */
     uint8_t *lamp_state;                                 /* each lamp's, as the card has it */
@@ -175,7 +178,8 @@ static void let_go(OhbDraw *d) {
     free(d->number), free(d->frame_layer), free(d->lamp_layer), free(d->lamp_state), free(d->first_lamp), free(d->next_lamp);
     d->first_lamp = NULL, d->next_lamp = NULL, d->number = NULL, d->numbers = 0, d->frame_layer = NULL, d->lamp_layer = NULL, d->lamp_state = NULL;
     SDL_ReleaseGPUBuffer(d->dev, d->models);
-    free(d->layer), free(d->model_at);
+    free(d->layer), free(d->model_at), free(d->changing), free((void *)d->changes_as);
+    d->changing = NULL, d->changes_as = NULL, d->changings = 0;
     d->layer = NULL, d->layers_used = 0, d->models = NULL, d->model_at = NULL;
 }
 /* The layer with this texture, or this ramp of colours; -1 when there is no room for one more. */
@@ -235,14 +239,16 @@ static int models(OhbDraw *d, OhbWorld *w, uint32_t *number, int first, int most
     for (int i = 0; i < w->shapes; i++) n += (size_t)w->shape[i].model.corners * (size_t)(w->shape[i].model.shape ? w->shape[i].model.frames : 1);
     OhbModelCorner *all = (OhbModelCorner *)malloc((n ? n : 1) * sizeof *all);
     d->model_at = (Uint32 *)calloc((size_t)w->shapes + 1, sizeof *d->model_at);
-    if (!all || !d->model_at) { free(all); return 0; }
+    d->changing = (int *)calloc((size_t)(most - first) + 1, sizeof *d->changing), d->changes_as = (const OhbMaterial **)calloc((size_t)(most - first) + 1, sizeof *d->changes_as);
+    if (!all || !d->model_at || !d->changing || !d->changes_as) { free(all); return 0; }
     for (int i = 0; i < w->shapes; i++) {
         const OhbModel *m = &w->shape[i].model;
         if (first + m->materials > most) { free(all); return 0; }
         for (int k = 0; k < m->materials; k++) {
             const OhbMaterial *a = &m->material[k];
             const int flat = !a->texture[0], l = layer(d, a->texture, flat ? a->dark : 0, flat ? a->bright : 0);
-            number[first + k] = (uint32_t)(l < 0 ? 0 : l) | (flat ? 0x80000000u : 0);
+            number[first + k] = (uint32_t)(l < 0 ? 0 : l) | (a->glows ? 0x40000000u : flat ? 0x80000000u : 0);
+            if (a->pictures) d->changing[d->changings] = first + k, d->changes_as[d->changings++] = a;
         }
         d->model_at[i] = (Uint32)at;
         for (int f = 0; f < (m->shape ? m->frames : 1); f++) for (int k = 0; k < m->corners; k++, at++) {
@@ -311,6 +317,11 @@ static int numbers_now(OhbDraw *d, const OhbWorld *w, int changed) {
         frame += a->frames;
         if (a->texture < 0 || is < 0 || d->number[a->texture] == (uint32_t)is) continue;
         d->number[a->texture] = (uint32_t)is, changed = 1;
+    }
+    for (int i = 0; i < d->changings; i++) {
+        const OhbMaterial *a = d->changes_as[i];
+        const uint32_t is = d->number[d->changing[i] + 1 + (a->seconds > 0 ? (int)fmod(w->seconds / a->seconds, a->pictures) : 0)];
+        if (d->number[d->changing[i]] != is) d->number[d->changing[i]] = is, changed = 1;
     }
     int lit = changed;
     for (int i = 0; i < w->lamps.lamps; i++) {

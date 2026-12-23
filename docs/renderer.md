@@ -113,6 +113,19 @@ flight runs these (profile):
 - The others set different span routines and parameters around the same
   three calls; numbers 24, 25 and 34 choose among several.
 
+**What the models' files have** (read; `src/engine/data/model.c` reads the same, and `tools/test_models.c`
+tries it):
+
+- 20: what all numbers are to be divided by. 2: vertices, the number of the first and how many.
+- 13: a texture, by its file's name. 29 (`0x458FD0`): several, how many at `+8`, for `+0x10` seconds each, 32
+  bytes for each from `+0x1C`: its file, and a sound for when it comes on.
+- 4 (`0x4567C0`): where some vertices are in the texture; 31 (`0x4591C0`): their colours in the palette.
+- 24: a face in the light, with each corner's place in the texture. 15 (`0x457BB0`): one that light does nothing to, by the
+  vertices' places; where its texture has colour 0 nothing is drawn. The shots are those, and what one
+  picks up. 6: one with the vertices' colours, a laser. 25: one with a ramp of colours for the light, 10 says which.
+- 12 (`0x4578B0`): a plane, and where the list goes on for what is in front of it (`+0x14`) and behind it (`+0x18`); it draws the
+  farther one first. 18 (`0x457E00`): on from so many bytes further. 32: a model that changes into others.
+
 ## Vertices and polygons
 
 - **The vertex pool**: 36-byte vertices from `0x59D360`; `+0x18` holds clip
