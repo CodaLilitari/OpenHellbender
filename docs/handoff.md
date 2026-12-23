@@ -16,8 +16,7 @@ it does, how to build it, how it is made, and what was checked.
   gives the shape of a function faster, and the truth decides where it is vague.
 - **The quickest check of a new piece** is [both, one after the
   other](replacements.md#both-one-after-the-other): `tools/test_both.py`, which takes any replacement as it is.
-- **Tests without the game:** CTest's `world`, `battle`, `things` and `models` (`tools/test_world.c`, `test_battle.c`,
-  `test_things.c`, `test_models.c`).
+- **Tests without the game:** CTest's `world`, `battle`, `things`, `goals`, `models` and `sound` (`tools/test_world.c` and so on).
   **With it:** `tools/test_flight.c` (the ship at random through every world, shooting),
   `test_world_data.py` (the readers against the original's memory), `test_traces.py` and
   `test_quakes.py` (collisions, and ground that moves, against the original's code, on a build with
@@ -25,7 +24,7 @@ it does, how to build it, how it is made, and what was checked.
 - **After a change to a shader:** `sh src/standalone/shaders/spv.sh`, with glslang 15.1.0;
   what it makes is committed.
 
-**Not seen yet:** a real Windows, a real controller, a real card.
+**Not seen yet:** a real Windows, a real controller, a real card. **Not heard yet:** any of it, by anyone; the records look right.
 
 ### Next
 
@@ -33,10 +32,7 @@ In this order, which is [Andrei's](roadmap.md):
 
 1. **[Mission 1 from start to finish](roadmap.md#phase-4-standalone-started)**. The weapons are there
    ([how](standalone.md#the-battle)), what the things do ([things.md](things.md)), and what there is to do and to pick up
-   ([objectives.md](objectives.md)). Next is sound: `0x41F0B0(name, how it is heard, place)` and `0x41F030(name)` play one, with
-   channels of 96 bytes at `0x655240`; E.V.E.'s sentences are the table at `0x505C20`, 36 bytes each (`0x454730` says one,
-   `0x454460` puts it together, `0x454880` finds the one made of a file alone); music is `0x451840` and `0x451CF0`, or the CD (`0x44B4F0`).
-   `engine/battle/scene.c` has the places where these belong, so far only noted: `sound`, `say`, `say_of`, `show`, `music`. Then the cockpit.
+   ([objectives.md](objectives.md)), and it is heard ([sound.md](sound.md)). Next is the cockpit.
 2. **Play both on Andrei's PC**, with him there. `Build OpenHellbender 64-bit.cmd` in his
    game folder updates both checkouts, builds the recompiled game, and flies the three
    scripts, and the third twice more on the card, all hidden. Look at: the start and

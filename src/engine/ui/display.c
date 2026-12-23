@@ -3,6 +3,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 static float part(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 static OhbColor state(float v) { return v < 0.1f ? OHB_EMBER_HOT : v < 0.3f ? OHB_COPPER : OHB_PHOSPHOR; }
@@ -31,7 +32,8 @@ static void goal(const OhbDisplay *d, const OhbCanvas *c, float u) {
     }
     if (d->goal_text && d->goal_text_seen > 0) {
         const float wide = ohb_width(c, OHB_FONT_TEXT, 16 * u, d->goal_text), most = 560 * u;
-        ohb_wrap(c, OHB_FONT_TEXT, 16 * u, (c->w - (wide < most ? wide : most)) / 2, under + 22 * u, most, 20 * u, ohb_fade(OHB_PHOSPHOR, part(d->goal_text_seen)), d->goal_text, -1, 3, 1);
+        const int letters = d->goal_text_typed < 1 ? (int)(part(d->goal_text_typed) * (float)strlen(d->goal_text)) : -1;
+        ohb_wrap(c, OHB_FONT_TEXT, 16 * u, (c->w - (wide < most ? wide : most)) / 2, under + 22 * u, most, 20 * u, ohb_fade(OHB_PHOSPHOR, part(d->goal_text_seen)), d->goal_text, letters, 3, 1);
     }
     if (d->goal_in_view) {                               /* two small corners, over it and under it */
         const float gx = d->goal_at[0], gy = d->goal_at[1], a = 9 * u, b = 4 * u, thin = 1.6f * u;
@@ -57,6 +59,14 @@ void ohb_display_draw(const OhbDisplay *d, const OhbCanvas *c) {
     if (d->line && d->line[0]) {
         const float w = ohb_width(c, OHB_FONT_TEXT, 22 * u, d->line);
         ohb_text(c, OHB_FONT_TEXT, 22 * u, (c->w - w) / 2, c->h * 0.22f, OHB_LIT, d->line);
+    }
+    if (d->said && d->said[0]) {                         /* at the bottom, between the panels */
+        const float size = 18 * u, line = 24 * u, wide = ohb_width(c, OHB_FONT_TEXT, size, d->said), most = c->w - 2 * (edge + 238 * u) - 72 * u;
+        const float w = (wide < most ? wide : most) + 1;
+        const int lines = ohb_wrap(c, OHB_FONT_TEXT, size, 0, 0, w, line, 0, d->said, -1, 4, 0);
+        const OhbBox b = { (c->w - w) / 2 - 16 * u, c->h - edge - (float)lines * line - 12 * u, w + 32 * u, (float)lines * line + 12 * u };
+        ohb_glass(c, b, u, 0.8f);
+        ohb_wrap(c, OHB_FONT_TEXT, size, b.x + 16 * u, b.y + 24 * u, w, line, OHB_PHOSPHOR, d->said, -1, 4, 1);
     }
     if (d->lost) return;
     if (d->goal) goal(d, c, u);

@@ -65,6 +65,13 @@ if(HELLBENDER_GEOMETRY_ONLY)
       endif()
       add_test(NAME ${test} COMMAND test_${test})
     endforeach()
+    # What one hears, without a device.
+    add_executable(test_sound tools/test_sound.c src/engine/sound/mixer.c src/engine/sound/speech.c src/engine/data/wave.c src/engine/data/pod.c)
+    target_include_directories(test_sound PRIVATE src/engine/battle src/engine/data src/engine/math src/engine/sound)
+    if(UNIX)
+      target_link_libraries(test_sound PRIVATE m)
+    endif()
+    add_test(NAME sound COMMAND test_sound)
     add_executable(test_models tools/test_models.c src/engine/data/model.c src/engine/data/pod.c src/engine/data/lines.c src/engine/math/angle.c
       src/engine/math/projection.c src/engine/math/trig.c)
     target_include_directories(test_models PRIVATE src/engine/data src/engine/math)

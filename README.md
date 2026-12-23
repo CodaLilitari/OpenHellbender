@@ -95,9 +95,9 @@ are in the place of the Windows 95 windows:
 - **Phase 4, [OpenHellbender's own program](docs/standalone.md), has begun:** it reads
   your copy's files and needs no `HELLBEND.EXE`. All 23 missions are there to fly
   and to win, with the original's flight, collisions, weapons,
-  [enemies](docs/things.md) and [objectives](docs/objectives.md) and its own drawing, on Linux
-  and Windows, and one sees [four times as far](docs/standalone.md). Next are its sound
-  and its cockpit, and with them [mission 1 is
+  [enemies](docs/things.md), [objectives](docs/objectives.md) and [sound](docs/sound.md), and its own drawing, on Linux
+  and Windows, and one sees [four times as far](docs/standalone.md). Next is its
+  cockpit, and with it [mission 1 is
   whole](docs/roadmap.md#phase-4-standalone-started).
 - **Upstream:** fixes the faithful recomp needs also go to
   [sp00nznet/hellbender](https://github.com/sp00nznet/hellbender) and
@@ -340,7 +340,7 @@ Every option, the in-game controls and the scripted test options are in
 | Executable | `HELLBEND.EXE`, linked 4 September 1996 (PE timestamp `0x322DFC6A`) by MS Link 3.10, with MFC 4 (its window classes, such as `AfxFrameOrView40s`); image base `0x400000`, entry `0x4ADD30` |
 | Graphics | 3D drawn in software, from display lists of polygons through 22 span routines, into an 8-bit picture of `gamePIXX` × `gamePIXY` (320×400 by default; 320×200 and 640×480 seen), stretched onto the window through GDI, or DirectDraw in the game's own full screen. A second renderer, Direct3D with DirectX 2 and 3's execute buffers, is there for 3D cards ([docs/renderer.md](docs/renderer.md)); it runs with `--direct3d` in the 64-bit program, at 640 × 480 in the game's own full screen ([docs/direct3d.md](docs/direct3d.md)) |
 | Input | the keyboard through window messages; a joystick through WINMM: `joyGetPos`, imported, and `joyGetPosEx`, which `0x45BDE0` looks up on `winmm.dll` and `0x45BF90` reads in flight |
-| Audio | one waveOut mix at 11,025 Hz; music from the CD's audio tracks (MCI) or `.MOD` |
+| Audio | one waveOut mix at 11,025 Hz, 8 bits; music from the CD's audio tracks (MCI) or `.MOD` ([docs/sound.md](docs/sound.md)) |
 | Movies | Smacker (`SMACKW32.DLL`), 32 `.SMK` files in `system\Story` |
 | Multiplayer | DirectPlay 1.0, with `DPWSOCK.DLL`, `DPSOCKET.DLL` and `DPSERIAL.DLL` in `system\` |
 | Data | `system\GAME.POD` and `STARTUP.POD`, Terminal Reality's POD archives: textures 64×64 at 8 bits, `.ACT` palettes, a texture list per level; settings in `system\HELLBEND.INI` |

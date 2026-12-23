@@ -57,7 +57,12 @@ static void changed(OhbWorld *w, const OhbQuake *q, int box) {
         if (!(seen[pz] >> px & 1)) seen[pz] |= 1u << px, w->changes[pz][px]++;
     }
 }
-static void heard(void *who, const char *name, const int32_t at[3]) { (void)who, (void)name, (void)at; }   /* no sound yet */
+static void heard(void *who, const char *name, const int32_t at[3]) {
+    OhbWorld *w = (OhbWorld *)who;
+    if (w->hears == OHB_HEARD) return;
+    OhbHeard *h = &w->heard[w->hears++];
+    memset(h, 0, sizeof *h), strncpy(h->name, name, sizeof h->name - 1), memcpy(h->at, at, sizeof h->at);
+}
 static void burst(void *who, const int32_t at[3]) { (void)who, (void)at; }
 /* A switch shows by its sides whether what it watches has moved (0x412A50). */
 static void face(void *who, OhbQuake *q, int on) {
@@ -130,5 +135,7 @@ void ohb_world_step(OhbWorld *w, const int32_t eye[3], int32_t step) {
     w->seconds += seconds;
     for (int i = 0; i < 2; i++) w->drift[i] = fmod(w->drift[i] + w->file.wind[i] / 16777216.0 * seconds, 1.0);
     ohb_lamps_step(&w->lamps, eye, step);
-    ohb_weather_step(&w->weather, &w->file, eye, step);
+    const int sounds = ohb_weather_step(&w->weather, &w->file, eye, step);
+    if (sounds & 1) heard(w, "lghtng.wav", (const int32_t[3]){ w->weather.bolt[0], eye[1], w->weather.bolt[2] });
+    if (sounds & 2) heard(w, "thun-c.wav", w->weather.bolt);
 }

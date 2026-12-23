@@ -1,0 +1,202 @@
+/* audio.c - see audio.h */
+#include "audio.h"
+#include "mixer.h"
+#include "speech.h"
+
+#include <SDL3/SDL.h>
+#include <stdlib.h>
+
+enum { RATE = 48000, WAVES = 512, WAITING = 2 };
+typedef struct { char name[24]; OhbWave wave; } Kept;
+struct OhbAudio {
+    const OhbPod *game, *startup;
+    SDL_AudioStream *stream;                             /* its lock keeps the mixer to one of the two threads */
+    SDL_IOStream *file;                                  /* or this, in place of a device */
+    Uint32   written;
+    OhbMixer mixer;
+    OhbTune  tune;
+    char     playing[40], level[40];                     /* the tune now, and the level's own */
+    Kept     kept[WAVES];
+    int      keeps;
+    OhbSpeech speech;
+    struct { char file[20]; const char *words; double till; } next[WAITING];   /* sentences that wait for the one before; till then they still matter */
+    int      nexts;
+    const char *words;
+    double   words_till, seconds;                        /* the flight's */
+    int      speaks, last_second;
+};
+
+static void lock(OhbAudio *a)   { if (a->stream) SDL_LockAudioStream(a->stream); }
+static void unlock(OhbAudio *a) { if (a->stream) SDL_UnlockAudioStream(a->stream); }
+
+/* ---- files */
+static const OhbWave *wave(OhbAudio *a, const char *name) {
+    for (int i = 0; i < a->keeps; i++) if (!SDL_strcasecmp(a->kept[i].name, name)) return a->kept[i].wave.samples ? &a->kept[i].wave : NULL;
+    if (a->keeps == WAVES || !name[0]) return NULL;
+    Kept *k = &a->kept[a->keeps++];
+    SDL_strlcpy(k->name, name, sizeof k->name);
+    if (!ohb_wave_load(&k->wave, a->game, name)) ohb_wave_load(&k->wave, a->startup, name);
+    return k->wave.samples ? &k->wave : NULL;            /* one that is not there is looked for once */
+}
+static void speech(OhbAudio *a, const char *folder) {
+    static const char *const in[] = { "", "../", "../../" };
+    char path[1200];
+    ohb_speech_begin(&a->speech);
+    for (size_t i = 0; i < SDL_arraysize(in) && folder && !a->speech.from_game; i++) for (int low = 0; low < 2 && !a->speech.from_game; low++) {
+        size_t size = 0;
+        SDL_snprintf(path, sizeof path, "%s/%s%s", folder, in[i], low ? "hellbend.exe" : "HELLBEND.EXE");
+        void *exe = SDL_LoadFile(path, &size);
+        if (exe) ohb_speech_read(&a->speech, (const uint8_t *)exe, size);
+        SDL_free(exe);
+    }
+}
+/* From its beginning, or on when it is the one already. */
+static void tune(OhbAudio *a, const char *name) {
+    char path[40];
+    size_t size;
+    if (!SDL_strcasecmp(a->playing, name)) return;
+    SDL_snprintf(path, sizeof path, "MUSIC\\%s", name);
+    uint8_t *file = name[0] ? ohb_pod_read(a->game, path, &size) : NULL;
+    if (!file && name[0]) file = ohb_pod_read(a->startup, path, &size);
+    OhbTune now = { 0 }, was;
+    if (file) ohb_tune_read(&now, file, size);
+    free(file);
+    lock(a), was = a->tune, a->tune = now, unlock(a);
+    ohb_tune_free(&was);
+    SDL_strlcpy(a->playing, name, sizeof a->playing);
+}
+
+/* ---- the device */
+static void SDLCALL more(void *who, SDL_AudioStream *stream, int bytes, int total) {
+    OhbAudio *a = (OhbAudio *)who;
+    float out[2 * 512];
+    (void)total;
+    for (int frames = bytes / (int)(2 * sizeof(float)); frames > 0; frames -= 512) {
+        const int n = SDL_min(frames, 512);
+        ohb_mixer_mix(&a->mixer, out, n);
+        SDL_PutAudioStreamData(stream, out, n * (int)(2 * sizeof(float)));
+    }
+}
+static void header(OhbAudio *a) {
+    const Uint32 bytes = a->written;
+    SDL_SeekIO(a->file, 0, SDL_IO_SEEK_SET);
+    SDL_WriteIO(a->file, "RIFF", 4), SDL_WriteU32LE(a->file, 36 + bytes), SDL_WriteIO(a->file, "WAVEfmt ", 8), SDL_WriteU32LE(a->file, 16);
+    SDL_WriteU16LE(a->file, 1), SDL_WriteU16LE(a->file, 2), SDL_WriteU32LE(a->file, RATE), SDL_WriteU32LE(a->file, RATE * 4), SDL_WriteU16LE(a->file, 4), SDL_WriteU16LE(a->file, 16);
+    SDL_WriteIO(a->file, "data", 4), SDL_WriteU32LE(a->file, bytes);
+}
+static void write_step(OhbAudio *a) {                    /* a 60th of a second */
+    float out[2 * RATE / 60];
+    Sint16 s[2 * RATE / 60];
+    ohb_mixer_mix(&a->mixer, out, RATE / 60);
+    for (size_t i = 0; i < SDL_arraysize(s); i++) s[i] = SDL_Swap16LE((Sint16)(out[i] * 32767.0f));
+    a->written += (Uint32)SDL_WriteIO(a->file, s, sizeof s);
+}
+
+OhbAudio *ohb_audio_open(const OhbPod *game, const OhbPod *startup, const char *folder, const char *file) {
+    OhbAudio *a = (OhbAudio *)SDL_calloc(1, sizeof *a);
+    if (!a) return NULL;
+    a->game = game, a->startup = startup, a->speaks = 1;
+    ohb_mixer_begin(&a->mixer, RATE), a->mixer.tune = &a->tune;
+    if (file) {
+        if ((a->file = SDL_IOFromFile(file, "wb"))) header(a);
+    } else {
+        const SDL_AudioSpec spec = { SDL_AUDIO_F32, 2, RATE };
+        if (SDL_InitSubSystem(SDL_INIT_AUDIO) && (a->stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, more, a))) SDL_ResumeAudioStreamDevice(a->stream);
+    }
+    if (!a->file && !a->stream) { SDL_Log("no sound: %s", SDL_GetError()); SDL_free(a); return NULL; }
+    speech(a, folder);
+    return a;
+}
+void ohb_audio_close(OhbAudio *a) {
+    if (!a) return;
+    if (a->stream) SDL_DestroyAudioStream(a->stream);
+    if (a->file) header(a), SDL_CloseIO(a->file);
+    ohb_tune_free(&a->tune);
+    for (int i = 0; i < a->keeps; i++) ohb_wave_free(&a->kept[i].wave);
+    SDL_free(a);
+}
+void ohb_audio_set(OhbAudio *a, float sounds, float music, int speaks) {
+    if (!a) return;
+    lock(a), a->mixer.sounds = sounds, a->mixer.music = music, unlock(a);
+    a->speaks = speaks;
+}
+void ohb_audio_pause(OhbAudio *a, int on) { if (a) lock(a), a->mixer.held = on, unlock(a); }
+void ohb_audio_away(OhbAudio *a, int on) {
+    if (!a || !a->stream) return;
+    if (on) SDL_PauseAudioStreamDevice(a->stream); else SDL_ResumeAudioStreamDevice(a->stream);
+}
+
+/* ---- what is heard */
+static void quiet(OhbAudio *a) {
+    lock(a), a->mixer.held = 0, ohb_mixer_stop(&a->mixer, -1), unlock(a);
+    a->nexts = 0, a->words = NULL, a->last_second = -1;
+}
+void ohb_audio_title(OhbAudio *a) {
+    if (!a) return;
+    quiet(a), a->playing[0] = 0;
+    for (uint32_t i = 0; i < a->startup->count; i++)     /* the only one there */
+        if (!SDL_strncasecmp(a->startup->entries[i].name, "MUSIC\\", 6)) { tune(a, a->startup->entries[i].name + 6); return; }
+    tune(a, "");
+}
+void ohb_audio_level(OhbAudio *a, const OhbWorld *w) {
+    if (!a) return;
+    quiet(a), a->seconds = 0;
+    SDL_strlcpy(a->level, w->file.music, sizeof a->level);
+    a->playing[0] = 0, tune(a, a->level);
+}
+void ohb_audio_over(OhbAudio *a) { if (a) quiet(a); }
+void ohb_audio_play(OhbAudio *a, const char *name, int menu) {
+    if (!a) return;
+    const OhbWave *w = wave(a, name);
+    lock(a), ohb_mixer_play(&a->mixer, w, menu ? OHB_SOUND_MENU : OHB_SOUND_NEAR, NULL), unlock(a);
+}
+void ohb_audio_hear(OhbAudio *a, const OhbFrame *eye) { if (a) lock(a), ohb_mixer_hear(&a->mixer, eye), unlock(a); }
+
+static void says(OhbAudio *a, const OhbSaid *said) {
+    const OhbSentence *s = said->number >= 0 && said->number < OHB_SENTENCES ? &a->speech.sentence[said->number] : ohb_speech_of(&a->speech, said->file);
+    if (a->nexts == WAITING) return;
+    SDL_strlcpy(a->next[a->nexts].file, s ? s->file : said->file, sizeof a->next[0].file);
+    a->next[a->nexts].words = s && s->words[0] ? s->words : NULL, a->next[a->nexts++].till = a->seconds + 4.0;
+}
+/* One sentence after the other; what has waited for too long is not worth saying any more. */
+static void speak(OhbAudio *a) {
+    while (a->nexts && !ohb_mixer_has(&a->mixer, OHB_SOUND_SPEECH)) {
+        const OhbWave *w = a->next[0].file[0] && a->speaks && a->next[0].till > a->seconds ? wave(a, a->next[0].file) : NULL;
+        if (a->next[0].till > a->seconds && a->next[0].words) a->words = a->next[0].words, a->words_till = a->seconds + ohb_speech_seconds(a->words);
+        if (w) ohb_mixer_play(&a->mixer, w, OHB_SOUND_SPEECH, NULL);
+        SDL_memmove(a->next, a->next + 1, (size_t)--a->nexts * sizeof *a->next);
+    }
+    if (a->words && a->seconds > a->words_till) a->words = NULL;
+}
+static void round_and_round(OhbAudio *a, int of, const char *name, int on) {
+    if (!on) { ohb_mixer_stop(&a->mixer, of); return; }
+    if (ohb_mixer_has(&a->mixer, of)) return;
+    const int v = ohb_mixer_play(&a->mixer, wave(a, name), of, NULL);
+    if (v >= 0) a->mixer.voice[v].loops = 1;
+}
+void ohb_audio_step(OhbAudio *a, const OhbFlight *f) {
+    if (!a) return;
+    const OhbScene *s = f->scene;
+    const OhbWorld *w = f->world;
+    const OhbGoal *g = &s->battle.goal[s->battle.now];
+    a->seconds = w->seconds;
+    tune(a, s->music[0] ? s->music : a->level);          /* a guardian has one of its own */
+    for (int i = 0; i < s->noises; i++) wave(a, s->noise[i].name);   /* read before the device has to wait */
+    for (int i = 0; i < w->hears; i++) wave(a, w->heard[i].name);
+    lock(a);
+    for (int i = 0; i < s->noises; i++) ohb_mixer_play(&a->mixer, wave(a, s->noise[i].name), s->noise[i].of, s->noise[i].here ? NULL : s->noise[i].at);
+    for (int i = 0; i < w->hears; i++) ohb_mixer_play(&a->mixer, wave(a, w->heard[i].name), OHB_SOUND_NEAR, w->heard[i].at);
+    round_and_round(a, OHB_SOUND_TURBO, "engine4.wav", s->turbo);
+    round_and_round(a, OHB_SOUND_WARNING, "m-lock7.wav", s->hunted);
+    const int second = g->time > 0 ? g->time >> 16 : -1; /* the time for what there is to do runs out */
+    if (second >= 0 && a->last_second >= 0 && second != a->last_second) ohb_mixer_play(&a->mixer, wave(a, "beep.wav"), OHB_SOUND_NEAR, NULL);
+    a->last_second = second;
+    for (int i = 0; i < s->says; i++) says(a, &s->said[i]);
+    speak(a);
+    if (a->file) {
+        const OhbFrame ear = ohb_flight_eye(f, 1.0f);
+        ohb_mixer_hear(&a->mixer, &ear), write_step(a);
+    }
+    unlock(a);
+}
+const char *ohb_audio_words(const OhbAudio *a) { return a ? a->words : NULL; }

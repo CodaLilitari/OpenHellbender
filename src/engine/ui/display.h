@@ -13,6 +13,7 @@ typedef struct {
     const char *weapon;
     int   left;                                          /* how many shots, -1 without end */
     const char *line;                                    /* a message, or NULL */
+    const char *said;                                    /* what E.V.E. has just said, or NULL */
     const char *target;                                  /* what the last shot has hit, or NULL; and how much is left of it */
     float target_left;
     float locked[3];                                     /* where in the picture his missiles' target is, and half its size, in pixels: 0 for none */
@@ -23,6 +24,7 @@ typedef struct {
     float goal_way;                                      /* which way that is: radians, 0 is straight ahead, above it to the right */
     const char *goal_text;                               /* the same in full, and how much of that is seen, 0 to 1 */
     float goal_text_seen;
+    float goal_text_typed;                               /* how much of it stands there already, 0 to 1 */
     float goal_at[2];                                    /* where in the picture it is, in pixels, if it is there */
     int   goal_in_view;
 } OhbDisplay;

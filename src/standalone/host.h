@@ -21,6 +21,9 @@ typedef struct {
     const OhbBattle *battle;                             /* its */
     int  difficulty;                                     /* 0 to 3, for the next mission */
     int  changed;                                        /* the picture's settings, since the last look */
+    int  sounds, music;                                  /* how loud, 0 to 10 */
+    int  speaks, words;                                  /* whether E.V.E. is heard, and read */
+    int  heard;                                          /* the sound's settings have changed; 2: how loud sounds are */
     char file[1024];                                     /* where they are kept, or empty */
     char packs_in[OHB_PACK_PATH];                        /* the folder with the texture packs, */
     char pack[OHB_HOST_PACKS][OHB_PACK_NAME];            /* their names, */

@@ -15,6 +15,7 @@ typedef struct {
     int32_t next;                                        /* till the lightning strikes again, 16.16 seconds */
     int32_t flash;                                       /* how long it still lights everything */
     int32_t bolt[3];                                     /* where it comes out of the clouds */
+    int32_t thunder;                                     /* till it is heard, or 0 */
     uint32_t seed;
 } OhbWeather;
 
@@ -26,7 +27,8 @@ typedef struct {
 } OhbStroke;
 enum { OHB_WEATHER_STROKES = 3200 };                     /* the most of them there can be */
 
-void  ohb_weather_step(OhbWeather *w, const OhbLevelFile *level, const int32_t eye[3], int32_t seconds);
+/* 1 when lightning strikes in this step, and 2 when its thunder begins. */
+int   ohb_weather_step(OhbWeather *w, const OhbLevelFile *level, const int32_t eye[3], int32_t seconds);
 /* How much of all light the lightning gives now, 0 to 1. */
 float ohb_weather_flash(const OhbWeather *w);
 /* As seen from an eye that moves so fast (units a second), so long after the flight began. */

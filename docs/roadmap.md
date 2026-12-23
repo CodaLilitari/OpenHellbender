@@ -37,7 +37,7 @@ Each subsystem moves behind a portable platform layer, as in OpenOutwars' Phase 
 - **Renderer:** the game draws its 3D in software into 8-bit pictures no larger than 640×480, or, with a 3D card, through its own Direct3D renderer. That one now runs on the runtime (`--direct3d`, [direct3d.md](direct3d.md)), and it is the road taken onto the graphics card (the SDL3 GPU API, since 22 December; the processor draws where there is no card for it). Its batches are drawn at higher resolutions there, with the 2D the CPU draws between them laid over them. [Texture packs](textures.md) replace its textures, by their file names, with bigger ones. Widescreen widens the game's own projection and view rectangle, so the view grows instead of stretching. A classic mode keeps the software look; an enhanced mode is the new one.
 - **Interface:** in-game menus in place of the Windows 95 dialogs (Quick Configuration, New Game, the Options property sheet, the file dialogs). Done on 23 December, but for multiplayer's windows, which wait for the netcode. The menus know nothing of the recomp (`src/engine/ui`), so the standalone program takes them over as they are.
 - **Network:** internet play through a lobby. It comes after the standalone program (above), which can change how the game stays in sync and hide lag. A DirectPlay-compatible transport beside it would keep the recomp's players together with it.
-- **Sound:** the 11 kHz mix and the CD music, with room for HD sound packs, as OpenOutwars plans them.
+- **Sound:** the 11 kHz mix and the CD music, with room for HD sound packs, as OpenOutwars plans them. The standalone program has [a mixer of its own](sound.md) since 23 December: 48 kHz, the original's places, tunes and voice.
 
 ## Phase 4: standalone (started)
 
@@ -56,7 +56,7 @@ The camera, the polygon path and the textured span drawer went this way first, t
 **Milestones:**
 
 1. **Fly through any of the 23 worlds**: the terrain, the sky, what stands in them, and the ship with the game's own flight model, from the player's files, on the graphics card. Done on 23 December, with doors, ground that moves and [texture packs](textures.md).
-2. **Mission 1 from start to finish**: weapons, what its things do, what one picks up, objectives, winning and losing (all done, for all missions), sound and E.V.E., the cockpit.
+2. **Mission 1 from start to finish**: weapons, what its things do, what one picks up, objectives, winning and losing, sound and E.V.E. (all done, for all missions), the cockpit.
 3. **The campaign**: all 23 missions, films, saves.
 4. **Multiplayer**, with the [netcode](#phase-3-modernise-started).
 

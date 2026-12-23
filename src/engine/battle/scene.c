@@ -88,7 +88,12 @@ static int parts_hit(void *who, OhbActor *a, const int32_t at[3], int32_t damage
     }
     return 0;
 }
-static void say_of(void *who, const char *name) { (void)who, (void)name; }              /* E.V.E. does not speak yet */
+static void speaks(OhbScene *s, int32_t number, const char *file) {
+    if (s->says == OHB_SAYS) return;
+    OhbSaid *a = &s->said[s->says++];
+    memset(a, 0, sizeof *a), a->number = number, strncpy(a->file, file, sizeof a->file - 1);
+}
+static void say_of(void *who, const char *name) { if (name && name[0]) speaks(scene(who), -1, name); }
 static int32_t gift_size(void *who, int32_t kind) {
     const OhbScene *s = scene(who);
     const int shape = kind >= 0 && kind < OHB_GIFT_KINDS ? s->gift_shape[kind] : -1;
@@ -101,7 +106,7 @@ static void music(void *who, const char *name) {
     memset(s->music, 0, sizeof s->music);
     if (name) strncpy(s->music, name, sizeof s->music - 1);
 }
-static void say(void *who, int32_t number) { (void)who, (void)number; }
+static void say(void *who, int32_t number) { speaks(scene(who), number, ""); }
 static void show(void *who, const char *text, int32_t seconds) {
     OhbScene *s = scene(who);
     memset(s->shown, 0, sizeof s->shown), strncpy(s->shown, text, sizeof s->shown - 1), s->shown_for = seconds;
@@ -249,7 +254,7 @@ void ohb_scene_end(OhbScene *s) {
 }
 void ohb_scene_player(OhbScene *s, OhbShip *ship, int32_t seconds, int cloak) {
     OhbBattle *b = &s->battle;
-    s->noises = s->glows = 0;
+    s->noises = s->says = s->world->hears = s->glows = 0;
     take(s, ship, seconds);
     if (b->player.struck) b->player.struck = b->player.struck < seconds ? 0 : b->player.struck - seconds;
     const int32_t outside = b->outside;
@@ -261,7 +266,7 @@ void ohb_scene_player(OhbScene *s, OhbShip *ship, int32_t seconds, int cloak) {
 }
 void ohb_scene_lost(OhbScene *s, OhbShip *ship, int32_t seconds) {
     OhbBattle *b = &s->battle;
-    s->noises = s->glows = 0;
+    s->noises = s->says = s->world->hears = s->glows = 0;
     take(s, ship, seconds);
     if (!b->player.falls) b->player.gone += seconds;
     else ohb_player_falls(b), ohb_ship_place(ship, b->ship.at, b->ship.angle);
@@ -282,6 +287,9 @@ void ohb_scene_step(OhbScene *s, OhbShip *ship, const OhbTriggers *t, int32_t se
     things(s, 0), ohb_gifts_step(b);
     ohb_bursts_step(b), ohb_puffs_step(b), ohb_mines_step(b), ohb_laid_step(b);
     ohb_target_step(b, t->target);
+    const int hunted = ohb_missile_after(b, 0) != NULL;
+    if (hunted && !s->hunted) show(s, "Enemy Missile Lock", 0x20000);
+    s->hunted = hunted;
     if (t->beacon) ohb_goal_beacon(b, (int32_t)(s->world->seconds * 1000.0));
     ohb_goals_step(b);
 }
