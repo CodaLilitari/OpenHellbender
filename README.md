@@ -93,8 +93,8 @@ are in the place of the Windows 95 windows:
 - **Phase 4, [OpenHellbender's own program](docs/standalone.md), has begun:** it reads
   your copy's files and needs no `HELLBEND.EXE`. All 23 worlds are there to fly
   through, with the original's flight and collisions and its own drawing, on Linux and
-  Windows. Nobody in them fights yet: next is
-  [mission 1 from start to finish](docs/roadmap.md#phase-4-standalone-started).
+  Windows, and one sees [four times as far](docs/standalone.md). Nobody in them fights
+  yet: next is [mission 1 from start to finish](docs/roadmap.md#phase-4-standalone-started).
 - **Upstream:** fixes the faithful recomp needs also go to
   [sp00nznet/hellbender](https://github.com/sp00nznet/hellbender) and
   [sp00nznet/pcrecomp](https://github.com/sp00nznet/pcrecomp) as pull requests.

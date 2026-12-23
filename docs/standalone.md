@@ -6,6 +6,16 @@ of the plan](roadmap.md#phase-4-standalone-started), and it is at the first of i
 23 worlds are there to fly through, and nobody in them fights yet. To play the game, take
 the recompiled one ([usage.md](usage.md)).
 
+<table>
+<tr>
+<td width="43%"><img src="screenshots/own-chimera-1996.png" alt="The start of mission 14 in the original's picture, through the cockpit: a red sky over dark ground that ends in fog a little way ahead, and two specks in it"></td>
+<td width="57%"><img src="screenshots/own-chimera.jpg" alt="The same place in OpenHellbender's own program, from behind the ship: hills, a base with towers on platforms, a paved field and more buildings beyond it, under the same sky"></td>
+</tr>
+</table>
+
+The start of mission 14, in 1996 and here. The two specks are fighters, who are not in our program
+yet; the base was always there, in the fog. ([How the pictures were taken](screenshots/README.md#openhellbenders-own-program))
+
 ## What it does now
 
 - **All 23 missions' worlds**, from **New game > Begin at**: ground, boxes, caves, buildings,

@@ -36,6 +36,14 @@ moment:
 
 The ship is in the same place in both, within 0.03 of the game's units.
 
+## OpenHellbender's own program
+
+- **`own-chimera-1996.png`**: the start of mission 14, the third on Chimera, in the game's software
+  picture, set as above.
+- **`own-chimera.jpg`**: the same start in [the program that needs no
+  `HELLBEND.EXE`](../standalone.md), on 23 December 2026: `--level JURASIC3 --size 1600x900 --view
+  behind --sight 4 --antialias 8`, with the game's own textures.
+
 ## Menus
 
 - **`menu-settings-1996.png`** is the original's settings dialog over its title, as
