@@ -9,10 +9,10 @@ void ohb_player_begin(OhbBattle *b) {
     OhbArms *a = &b->arms;
     b->hidden = 0, b->player.safe = 0;
     for (int i = 0; i < 32; i++) a->ammunition[i][0] = 0;
-    a->weapon = OHB_VALKYRIE;
-    a->ammunition[OHB_VALKYRIE][0] = a->ammunition[OHB_SERVO_KINETIC][0] = -1;
-    a->ammunition[OHB_DEAD_ON][0] = 20, a->ammunition[OHB_CRUISE][0] = 2, a->ammunition[OHB_VIPER][0] = 5;
-    a->ammunition[OHB_AFTERBURNER][0] = OHB_FULL;
+    a->weapon = OHB_ARM_VALKYRIE;
+    a->ammunition[OHB_ARM_VALKYRIE][0] = a->ammunition[OHB_ARM_SERVO_KINETIC][0] = -1;
+    a->ammunition[OHB_ARM_DEAD_ON][0] = 20, a->ammunition[OHB_ARM_CRUISE][0] = 2, a->ammunition[OHB_ARM_VIPER][0] = 5;
+    a->ammunition[OHB_ARM_TURBO][0] = OHB_FULL;
     a->energy = a->weapon_energy = a->shield = 0x8000;
 }
 
@@ -54,7 +54,7 @@ void ohb_player_meets(OhbBattle *b, int32_t to_it, int32_t to_him) {
         OhbActor *a = ohb_actor_near(&b->actors, i);
         const int32_t kind = ohb_actor_type(&b->actors, a)->kind;
         if (a->toughness <= 0 || !a->near || !kind || kind == 9 || !ohb_actor_at(b, a, b->ship.at, 0)) continue;
-        ohb_actor_hurt(b, a, to_it, OHB_SCRAPED, b->ship.at);
+        ohb_actor_hurt(b, a, to_it, OHB_ARM_NONE, b->ship.at);
         if (!b->player.struck) ohb_player_hurt(b, to_him);
         return;
     }
@@ -70,7 +70,7 @@ static void cloak_step(OhbBattle *b, int held) {         /* 0x47F820: only as lo
     b->host.show(b->host.who, "Uncloaking", 0x10000);
 }
 static void fuel_step(OhbBattle *b) {                    /* the weapons' energy makes the turbo's fuel */
-    int32_t *fuel = &b->arms.ammunition[OHB_AFTERBURNER][0];
+    int32_t *fuel = &b->arms.ammunition[OHB_ARM_TURBO][0];
     if (!*fuel) {
         b->player.dry += b->seconds;
         if (b->player.dry > 0x50000) *fuel = 0x800;
@@ -103,7 +103,7 @@ void ohb_player_exhaust(OhbBattle *b) {
     ohb_burst(b, at, way, sparks, fast > 600000 ? 600000 : fast, 0x8000, 0);
 }
 int ohb_player_falls(OhbBattle *b) {
-    OhbPlace *s = &b->ship;
+    OhbBody *s = &b->ship;
     s->angle[0] += b->seconds / 4;
     if (s->angle[0] > 0x1FFF) s->angle[0] = 0x1FFF;
     s->angle[1] += b->seconds / 4, b->player.look[0] = s->angle[0];

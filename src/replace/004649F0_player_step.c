@@ -29,7 +29,7 @@ void sub_004649F0(void) {
     if (!MEM32(0x503BC8u)) for (uint32_t i = 0; i < OHB_TURN_KEYS; i++)
         MEM32(held[i]) = (uint32_t)ohb_key_way((int32_t)MEM32(held[i]), MEM8(0x5B36C0u + MEM32(0x512760u + 4u * i)) != 0, b.seconds);
     MEM32(0x5B36A4u) = (uint32_t)(b.player.struck < b.seconds ? 0 : b.player.struck - b.seconds);
-    memcpy((void *)ADDR(BEFORE), (const void *)ADDR(SHIP), sizeof(OhbPlace));
+    memcpy((void *)ADDR(BEFORE), (const void *)ADDR(SHIP), sizeof(OhbBody));
     const uint32_t entry = g_esp;
     g_esp -= 0x34u;                                      /* as deep as from the original: one of its numbers is what the stack held (0x463AA0) */
     call(sub_00463AA0);

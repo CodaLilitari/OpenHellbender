@@ -2,6 +2,7 @@
 #include "model.h"
 #include "lines.h"
 #include "../math/angle.h"
+#include "../math/fixed.h"
 
 #include <ctype.h>
 #include <math.h>
@@ -92,19 +93,24 @@ static void ramp(int colour, int *dark, int *bright) {
 static int display_list(OhbModel *m, const uint8_t *d, size_t size) {
     int32_t (*vertex)[3] = NULL;
     int vertices = 0, now = -1, dark = 0, bright = 31, ok = 1;
+    int32_t divisor = 65536;
     float scale = 1.0f / 65536.0f;
     size_t at = 0, n;
     while (ok && at + 4 <= size && dword(d + at) > 0) {
         const uint8_t *p = d + at;
         if (!(n = length(p, size - at))) { ok = 0; break; }
         const int32_t op = dword(p);
-        if (op == 20 && dword(p + 4) > 0) scale = 1.0f / (float)dword(p + 4);
+        if (op == 20 && dword(p + 4) > 0) divisor = dword(p + 4), scale = 1.0f / (float)divisor;
         else if (op == 2) {
             free(vertex);
             vertices = dword(p + 8);
             vertex = malloc((size_t)(vertices ? vertices : 1) * sizeof *vertex);
             ok = vertex && dword(p + 4) == 0;
             for (int i = 0; ok && i < vertices; i++) for (int a = 0; a < 3; a++) vertex[i][a] = dword(p + 12 + 12 * i + 4 * a);
+            if (ok && !m->point && vertices && (m->point = malloc((size_t)vertices * sizeof *m->point))) {
+                m->points = vertices, m->divisor = divisor;
+                memcpy(m->point, vertex, (size_t)vertices * sizeof *vertex);
+            }
         } else if (op == 13) {
             char name[17] = { 0 };
             memcpy(name, p + 8, 16);
@@ -186,7 +192,7 @@ static int text(OhbModel *m, const char *s) {
     if (!three(&l, &m->whole_middle, 1)) return 0;
     ohb_line(&l, NULL, 0);
     if (ohb_numbers(&l, v, 1) != 1 || v[0] <= 0) return 0;
-    m->scale = 1.0f / (float)v[0];
+    m->scale = 1.0f / (float)v[0], m->divisor = v[0];
     ohb_line(&l, NULL, 0);
     if (ohb_numbers(&l, v, 1) != 1 || v[0] < 1 || v[0] > 256) return 0;
     const int parts = v[0];
@@ -204,8 +210,9 @@ static int text(OhbModel *m, const char *s) {
         ohb_line(&l, NULL, 0);
         if (!three(&l, m->middle + (size_t)p * (size_t)m->frames, m->frames)) return 0;
         ohb_line(&l, NULL, 0);
+        v[2] = 0;
         if (ohb_numbers(&l, v, 3) < 2) return 0;
-        k->parent = v[0], k->toughness = v[1];
+        k->parent = v[0], k->toughness = v[1], k->leg = v[2] != 0;
         ohb_line(&l, NULL, 0);
         if (!three(&l, &low, 1)) return 0;
         ohb_line(&l, NULL, 0);
@@ -217,6 +224,8 @@ static int text(OhbModel *m, const char *s) {
         int32_t (*vertex)[3] = malloc((size_t)(vertices ? vertices : 1) * sizeof *vertex);
         ohb_line(&l, NULL, 0);
         int ok = vertex && three(&l, vertex, vertices);
+        int32_t (*more)[3] = ok ? realloc(m->point, (size_t)(m->points + vertices + 1) * sizeof *more) : NULL;
+        if ((ok = more != NULL)) memcpy(more + m->points, vertex, (size_t)vertices * sizeof *more), m->point = more, k->first_point = m->points, k->points = vertices, m->points += vertices;
         ohb_line(&l, NULL, 0);
         k->first = m->corners;
         for (int f = 0; ok && f < faces; f++) {          /* a material, then the corners' number, the plane, and three numbers a corner */
@@ -264,7 +273,7 @@ int ohb_model_load(OhbModel *m, const OhbPod *game, const char *name) {
     return ok;
 }
 void ohb_model_free(OhbModel *m) {
-    free(m->corner), free(m->material), free(m->part), free(m->angle), free(m->middle), free(m->shape);
+    free(m->corner), free(m->material), free(m->part), free(m->angle), free(m->middle), free(m->shape), free(m->point);
     memset(m, 0, sizeof *m);
 }
 
@@ -308,24 +317,50 @@ OhbPose ohb_model_pose(const OhbModel *m, int part, double seconds) {
     outer = pose(m->whole_angle, at);
     return within(&outer, &inner);
 }
-float ohb_model_bounds(const OhbModel *m, float low[3], float high[3]) {
-    float radius = 0;
-    int n = 0;
-    for (int a = 0; a < 3; a++) low[a] = high[a] = 0;
-    for (int i = 0; i < m->parts; i++) {
-        const OhbPose p = ohb_model_pose(m, i, 0);
-        for (int k = 0; k < m->part[i].corners; k++, n++) {
-            const float *at = m->corner[m->part[i].first + k].at;
-            for (int a = 0; a < 3; a++) {
-                const float v = p.at[a] + at[0] * p.axis[0][a] + at[1] * p.axis[1][a] + at[2] * p.axis[2][a];
-                if (!n || v < low[a]) low[a] = v;
-                if (!n || v > high[a]) high[a] = v;
+void ohb_model_point(const OhbModel *m, int n, double seconds, int32_t out[3]) {
+    out[0] = out[1] = out[2] = 0;
+    if (m->angle && n >= 0 && n < m->parts) {
+        const OhbPose p = ohb_model_pose(m, n, seconds);
+        for (int i = 0; i < 3; i++) out[i] = (int32_t)(p.at[i] * 65536.0f);
+    } else if (!m->angle && n >= 0 && n < m->points) for (int i = 0; i < 3; i++) out[i] = (int32_t)((int64_t)m->point[n][i] * 65536 / m->divisor);
+}
+int32_t ohb_model_box(const OhbModel *m, int32_t low[3], int32_t high[3], int32_t middle[3], int32_t reach[3]) {
+    double sum = 0;
+    if (m->angle) {
+        float l[3] = { 0 }, h[3] = { 0 };
+        double all[3] = { 0 };
+        int n = 0;
+        for (int i = 0; i < m->parts; i++) {
+            const OhbPose p = ohb_model_pose(m, i, 0);
+            for (int k = 0; k < m->part[i].points; k++, n++) {
+                const int32_t *at = m->point[m->part[i].first_point + k];
+                for (int a = 0; a < 3; a++) {
+                    const float v = p.at[a] + ((float)at[0] * p.axis[0][a] + (float)at[1] * p.axis[1][a] + (float)at[2] * p.axis[2][a]) * m->scale;
+                    if (!n || v < l[a]) l[a] = v;
+                    if (!n || v > h[a]) h[a] = v;
+                    all[a] += (double)v;
+                }
             }
+        }
+        for (int a = 0; a < 3; a++) low[a] = (int32_t)(l[a] * 65536.0f), high[a] = (int32_t)(h[a] * 65536.0f), middle[a] = n ? (int32_t)(all[a] / n * 65536.0) : 0;
+    } else {
+        const int32_t scale = 0x7FFFFFFF / (m->divisor ? m->divisor : 65536) * 2;
+        for (int a = 0; a < 3; a++) {
+            int32_t least = m->points ? INT32_MAX : 0, most = m->points ? INT32_MIN : 0;
+            float all = 0;
+            for (int i = 0; i < m->points; i++) {
+                const int32_t v = m->point[i][a];
+                if (v < least) least = v;
+                if (v > most) most = v;
+                all = (float)((double)v + (double)all);
+            }
+            low[a] = mul16(least, scale), high[a] = mul16(most, scale), middle[a] = m->points ? mul16((int32_t)(all / (float)m->points), scale) : 0;
         }
     }
     for (int a = 0; a < 3; a++) {
-        const float reach = m->angle || high[a] > -low[a] ? high[a] : low[a];
-        radius += reach * reach;
+        const int32_t up = abs(high[a]), down = abs(low[a]);
+        reach[a] = m->angle || up > down ? up : down;
+        sum += (double)reach[a] * reach[a];
     }
-    return sqrtf(radius);
+    return (int32_t)sqrt(sum);
 }

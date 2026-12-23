@@ -130,3 +130,4 @@ int ohb_input_pressed(OhbInput *in, int control) {
     in->pressed &= ~bit;
     return was;
 }
+int ohb_input_held(const OhbInput *in, int control) { return (int)(in->was >> control & 1); }

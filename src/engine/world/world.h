@@ -31,8 +31,6 @@ typedef struct {
     uint32_t     changes[OHB_PATCHES][OHB_PATCHES];      /* how often the ground, a box or a cave in this patch has changed */
     OhbShape    *shape;                                  /* the models of all of them, each once */
     int          shapes;
-    OhbObstacle *solid;                                  /* the buildings among the things */
-    int          solids;
     double       seconds;                                /* since the flight began */
     double       drift[2];                               /* the clouds', in pictures of them */
     OhbWeather   weather;
@@ -47,7 +45,10 @@ int  ohb_world_shape(OhbWorld *w, const char *name);
 void ohb_world_quakes(OhbWorld *w, const int32_t ship[3], int32_t seconds);
 /* Everything else, seen from there: lamps far from the eye do not blink. */
 void ohb_world_step(OhbWorld *w, const int32_t eye[3], int32_t seconds);
+/* A weapon has hit the ground or a box there: what waits for that begins (0x410B80). */
+void ohb_world_shot(OhbWorld *w, const int32_t at[3], int32_t weapon);
+/* 1 when a shot that came from one place to another broke a lamp there (0x48C800). */
+int  ohb_world_lamp_shot(OhbWorld *w, const int32_t at[3], const int32_t was[3]);
 /* All there is to run into. */
-OhbSolids ohb_world_solids(const OhbWorld *w);
 
 #endif

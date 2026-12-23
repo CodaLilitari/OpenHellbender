@@ -147,7 +147,7 @@ static inline void battle_seen(void *who, OhbSeen what, const void *record) {
         const OhbShot *s = (const OhbShot *)record;
         const int32_t w = s->weapon;
         at = s->at;
-        if (w == OHB_VALKYRIE) MEM32(0x50F024u) = MEM32(0x50F024u) + 1u >= 3u ? 0u : MEM32(0x50F024u) + 1u, model = MEM32(0x61AD70u + 4u * MEM32(0x50F024u));
+        if (w == OHB_ARM_VALKYRIE) MEM32(0x50F024u) = MEM32(0x50F024u) + 1u >= 3u ? 0u : MEM32(0x50F024u) + 1u, model = MEM32(0x61AD70u + 4u * MEM32(0x50F024u));
         else model = MEM32(0x61BC60u + 4u * (uint32_t)w);
         if (w != 2 && w != 4 && !(w >= 9 && w <= 16)) angle = s->angle;   /* the others look to whoever looks */
         break;
@@ -172,7 +172,7 @@ static inline void battle_take(OhbBattle *b) {
     *b = (OhbBattle){
         .shot = (OhbShot *)ADDR(0x614570u), .missile = (OhbMissile *)ADDR(0x613700u), .blast = (OhbBlast *)ADDR(0x612230u), .piece = (OhbPiece *)ADDR(0x613CD0u),
         .puff = (OhbPuff *)ADDR(0x612430u), .mine = (OhbMine *)ADDR(0x61BDE0u), .flash = (OhbFlash *)ADDR(0x6144D0u), .burst = (OhbBurst *)ADDR(0x7B3550u),
-        .pieces = (int32_t)MEM32(0x5126C8u), .ahead = (int32_t)MEM32(0x50CC50u), .outside = MEM32(0x512568u) != 0, .quarry = (OhbPlace *)ADDR(0x59D160u),
+        .pieces = (int32_t)MEM32(0x5126C8u), .ahead = (int32_t)MEM32(0x50CC50u), .outside = MEM32(0x512568u) != 0, .quarry = (OhbBody *)ADDR(0x59D160u),
         .alone = MEM32(0x503C6Cu) == 1, .clouds = (int32_t)MEM32(0x5055D4u),
         .player = { .unhurt = (int32_t)MEM32(0x512570u), .easy = !MEM32(0x512628u), .rate = (int32_t *)ADDR(0x50CC54u) },
         .actors = { (OhbActor *)ADDR(MEM32(0x50074Cu)), (const OhbActorType *)ADDR(MEM32(0x500748u)), (int32_t)MEM32(0x781848u), (int32_t)MEM32(0x781850u),

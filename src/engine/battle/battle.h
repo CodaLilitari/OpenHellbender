@@ -18,8 +18,8 @@ enum { OHB_SHOTS = 256, OHB_MISSILES = 16, OHB_BLASTS = 16, OHB_PIECES = 32, OHB
        OHB_BURSTS = 50, OHB_SPARKS = 400, OHB_WEAPONS = 31 };
 
 /* The weapons that the player has, by their numbers in the original's table. The others are for who is against him. */
-enum { OHB_SERVO_KINETIC = 1, OHB_DISPERSION = 2, OHB_RAPID_FIRE = 3, OHB_PLASMA = 17, OHB_DEAD_ON = 18, OHB_VIPER = 19, OHB_AFTERBURNER = 22, OHB_VALKYRIE = 23,
-       OHB_CRUISE = 24, OHB_CLUSTER = 25, OHB_MIRV = 26, OHB_GUIDED_MIRV = 27, OHB_MINE = 28, OHB_CLOAK = 29, OHB_SUPER = 30, OHB_SCRAPED = 1000 /* run into */ };
+enum { OHB_ARM_SERVO_KINETIC = 1, OHB_ARM_DISPERSION = 2, OHB_ARM_RAPID_FIRE = 3, OHB_ARM_PLASMA = 17, OHB_ARM_DEAD_ON = 18, OHB_ARM_VIPER = 19, OHB_ARM_TURBO = 22, OHB_ARM_VALKYRIE = 23,
+       OHB_ARM_CRUISE = 24, OHB_ARM_CLUSTER = 25, OHB_ARM_MIRV = 26, OHB_ARM_GUIDED_MIRV = 27, OHB_ARM_MINE = 28, OHB_ARM_CLOAK = 29, OHB_ARM_SUPER = 30, OHB_ARM_NONE = 1000 /* somebody has run into it */ };
 
 typedef struct {
     int32_t speed, damage;                               /* a second; hit points */
@@ -153,11 +153,11 @@ typedef struct {
     OhbBurst *burst;
     int32_t next_piece, next_puff, next_burst;           /* the oldest, which goes for a new one */
     int32_t pieces;                                      /* 0: none are thrown, 2: twice as many ([Graphics] parts) */
-    OhbPlace ship;                                       /* the player's */
+    OhbBody ship;                                       /* the player's */
     int32_t  ahead, velocity[3];                         /* how fast it flies: ahead, and in the world */
     int32_t  outside;                                    /* one looks from somewhere else than from its cockpit */
     int32_t  hidden;                                     /* it is cloaked */
-    OhbPlace *quarry;                                    /* where the others think that he is: ohb_quarry */
+    OhbBody *quarry;                                    /* where the others think that he is: ohb_quarry */
     int32_t  clouds;                                     /* how high they are */
     int32_t alone;                                       /* nobody else plays */
     OhbArms arms;

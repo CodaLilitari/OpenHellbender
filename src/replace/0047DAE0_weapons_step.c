@@ -12,8 +12,8 @@ static int pressed(uint32_t control) {
 
 void sub_0047DAE0(void) {
     static const struct { uint32_t control, weapon; } keys[] = {
-        { 0x5127B0, OHB_VALKYRIE }, { 0x5127B4, OHB_DISPERSION }, { 0x5127B8, OHB_SERVO_KINETIC }, { 0x5127BC, OHB_RAPID_FIRE }, { 0x5127C0, OHB_DEAD_ON },
-        { 0x5127C4, OHB_CRUISE }, { 0x5127C8, OHB_VIPER }, { 0x5127CC, OHB_CLUSTER }, { 0x5127D0, OHB_MIRV }, { 0x5127D4, OHB_GUIDED_MIRV }, { 0x5127D8, OHB_MINE } };
+        { 0x5127B0, OHB_ARM_VALKYRIE }, { 0x5127B4, OHB_ARM_DISPERSION }, { 0x5127B8, OHB_ARM_SERVO_KINETIC }, { 0x5127BC, OHB_ARM_RAPID_FIRE }, { 0x5127C0, OHB_ARM_DEAD_ON },
+        { 0x5127C4, OHB_ARM_CRUISE }, { 0x5127C8, OHB_ARM_VIPER }, { 0x5127CC, OHB_ARM_CLUSTER }, { 0x5127D0, OHB_ARM_MIRV }, { 0x5127D4, OHB_ARM_GUIDED_MIRV }, { 0x5127D8, OHB_ARM_MINE } };
     /* A demo's shots come from its file; and there is one more thing that the trigger does while a list is open. */
     if (MEM32(0x503BC8u) || MEM32(0x505128u)) { sub_0047DAE0_lifted(); return; }
     BATTLE(0x0047DAE0u, sub_0047DAE0_lifted);

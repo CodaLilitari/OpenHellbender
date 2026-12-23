@@ -63,7 +63,7 @@ static int put(OhbLamps *l, const OhbTerrain *t, const OhbHeights *h, int x, int
     OhbLamp *o = &l->lamp[l->lamps++];
     memset(o, 0, sizeof *o);
     o->kind = kind, o->x = x, o->z = z, o->layer = layer, o->side = side;
-    o->blinks = (k->on || k->off) && k->blinks_at >= k->toughness;
+    o->left = k->toughness, o->blinks = (k->on || k->off) && k->blinks_at >= k->toughness;
     o->state = o->blinks ? k->begins_on ? OHB_LAMP_ON : OHB_LAMP_OFF : off ? OHB_LAMP_OFF : OHB_LAMP_ON;
     const uint32_t cell = OHB_CELL;
     uint32_t at[3] = { (uint32_t)x * cell + cell / 2, 0, (uint32_t)z * cell + cell / 2 };
@@ -140,4 +140,20 @@ int32_t ohb_lamps_light(const OhbLamps *l, const int32_t at[3]) {
         if (k->shines & OHB_SHINES_AROUND) sum += (int64_t)(k->bright * ((reach - far) / reach));
     }
     return sum > 0xFFFF ? 0xFFFF : sum < 0 ? 0 : (int32_t)sum;
+}
+
+int ohb_lamps_shot(OhbLamps *l, OhbTerrain *t, const int32_t at[3], const int32_t was[3]) {
+    const OhbSolids ground = { ohb_heights(t), NULL, 0 };
+    OhbHit hit = { .when = ONE };
+    int broken = 0;
+    ohb_trace(&ground, was, at, OHB_SOLID_GROUND | OHB_SOLID_BOXES | OHB_SOLID_CAVES | OHB_SOLID_CAVE_BOXES, &hit);
+    if (!hit.hit) return 0;
+    const int box = hit.what == OHB_HIT_BOX || hit.what == OHB_HIT_CAVE_BOX;
+    for (OhbLamp *k = l->lamp; k < l->lamp + l->lamps; k++) {
+        const OhbLampKind *kind = &l->kind[k->kind];
+        if (k->state == OHB_LAMP_BROKEN || k->layer != hit.what || k->x != hit.cell[0] || k->z != hit.cell[1] || (box && k->side != hit.side)) continue;
+        if (--k->left <= 0) k->state = OHB_LAMP_BROKEN, k->blinks = 0, broken = 1;
+        else if (kind->blinks_at >= k->left) k->blinks = 1, k->since = 0;
+    }
+    return broken;
 }

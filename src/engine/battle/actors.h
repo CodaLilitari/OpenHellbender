@@ -11,7 +11,7 @@
 #include "../world/collide.h"
 
 /* A place, how something there is turned, and its axes: right, up and ahead, axis[x][right] ..., 16.16. */
-typedef struct { int32_t at[3], angle[3], unused, axis[3][3]; } OhbPlace;
+typedef struct { int32_t at[3], angle[3], unused, axis[3][3]; } OhbBody;
 
 enum {                                                   /* what state one is in, besides those of its own kind */
     OHB_STATE_WHOLE = 0, OHB_STATE_SHUT = 100, OHB_STATE_OPENED = 101, OHB_STATE_LANDED = 201, OHB_STATE_STANDS = 300, OHB_STATE_RUIN = 301, OHB_STATE_FALLS = 600
@@ -43,10 +43,9 @@ typedef struct {
     uint32_t unknown20;
     char    ruin[32], name[32];                          /* +0x24 and +0x44: its models */
     int32_t a[4];                                        /* +0x64 */
-    int32_t low[3], high[3], middle[3], size;            /* +0x74: the box about it, where it blows up, and how far it reaches */
-    int32_t unknown9C[3];
-    int32_t ruin_low[3], ruin_high[3], ruin_middle[3], ruin_size;   /* +0xA8 */
-    int32_t unknownD0[3], unknownDC, unknownE0[2];
+    int32_t low[3], high[3], middle[3], size, reach[3];  /* +0x74: the box about it, where it blows up, and how far it reaches */
+    int32_t ruin_low[3], ruin_high[3], ruin_middle[3], ruin_size, ruin_reach[3];   /* +0xA8 */
+    int32_t b[3];                                        /* +0xDC */
     int32_t leaves, what;                                /* +0xE8: in how many of 100 cases it leaves something to pick up, and what, -1 for anything */
     char    said[160];                                   /* +0xF0 */
     int32_t c[9];                                        /* +0x190 */

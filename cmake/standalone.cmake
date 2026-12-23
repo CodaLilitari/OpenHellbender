@@ -9,7 +9,7 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 file(GLOB OWN_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/standalone/*.c")
-foreach(part data flight math ui world)
+foreach(part battle data flight math ui world)
   file(GLOB more CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/${part}/*.c")
   list(APPEND OWN_SOURCES ${more})
 endforeach()
@@ -19,7 +19,7 @@ ohb_embed(OWN_SOURCES assets/fonts/Michroma-Regular.ttf ohb_font_sign assets/fon
 add_executable(openhellbender ${OWN_SOURCES})
 target_compile_features(openhellbender PRIVATE c_std_11)
 target_include_directories(openhellbender PRIVATE src/standalone src/portable
-  src/engine/data src/engine/flight src/engine/math src/engine/ui src/engine/world)
+  src/engine/battle src/engine/data src/engine/flight src/engine/math src/engine/ui src/engine/world)
 target_link_libraries(openhellbender PRIVATE SDL3_ttf::SDL3_ttf SDL3::SDL3)
 if(NOT MSVC)
   # No fused multiply-adds: the flight is the original's to the last bit.

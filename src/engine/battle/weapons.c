@@ -9,22 +9,22 @@
 /* The original's table (0x50E784, 68 bytes each). Those without a rate are the others'. */
 const OhbWeapon ohb_weapon[OHB_WEAPONS] = {
     [0] = { 0x200000, 0x1000, 0, 0, "" },
-    [OHB_SERVO_KINETIC] = { 0x200000, 0x1000, 1, 6, "laser4.wav" }, [OHB_DISPERSION] = { 0x180000, 0x2000, 1, 2, "laser3.wav" },
-    [OHB_RAPID_FIRE] = { 0x400000, 0x1000, 1, 6, "laser5.wav" },
+    [OHB_ARM_SERVO_KINETIC] = { 0x200000, 0x1000, 1, 6, "laser4.wav" }, [OHB_ARM_DISPERSION] = { 0x180000, 0x2000, 1, 2, "laser3.wav" },
+    [OHB_ARM_RAPID_FIRE] = { 0x400000, 0x1000, 1, 6, "laser5.wav" },
     [4] = { 0x200000, 0x4000, 0, 0, "" }, [5] = { 0x200000, 0x4000, 0, 0, "" }, [6] = { 0x200000, 0x4000, 0, 0, "" }, [7] = { 0x200000, 0x4000, 0, 0, "" },
     [8] = { 0x200000, 0x4000, 0, 0, "" }, [9] = { 0, 0x4000, 0, 0, "" }, [10] = { 0, 0x4000, 0, 0, "" }, [11] = { 0, 0x4000, 0, 0, "" }, [12] = { 0, 0x4000, 0, 0, "" },
-    [13] = { 0, 0x4000, 0, 0, "" }, [14] = { 0, 0x4000, 0, 0, "" }, [15] = { 0, 0x4000, 0, 0, "" }, [16] = { 0, 0x4000, 0, 0, "" }, [OHB_PLASMA] = { 0, 0x4000, 0, 0, "" },
-    [OHB_DEAD_ON] = { 0x400000, 0x10000, 1, 1, "missile.wav" }, [OHB_VIPER] = { 0x400000, 0x10000, 1, 1, "missl-2.wav" },
-    [20] = { 0, 0, 0, 0, "" }, [21] = { 0, 0, 0, 0, "" }, [OHB_AFTERBURNER] = { 0, 0x2000, 0, 6, "" },
-    [OHB_VALKYRIE] = { 0x800000, 0x2000, 1, 6, "m-gun-r.wav" }, [OHB_CRUISE] = { 0x400000, 0x10000, 1, 1, "missl-1.wav" },
-    [OHB_CLUSTER] = { 0x400000, 0x10000, 1, 1, "missl-3.wav" }, [OHB_MIRV] = { 0x400000, 0x10000, 0, 1, "missl-4.wav" },
-    [OHB_GUIDED_MIRV] = { 0x400000, 0x10000, 0, 1, "missl-4.wav" }, [OHB_MINE] = { 0x400000, 0x10000, 0, 1, "mines-x8.wav" },
-    [OHB_CLOAK] = { 0, 0, 0, 1, "cloak-b.wav" }, [OHB_SUPER] = { 0x300000, 0x10000, 0, 1, "missile.wav" }
+    [13] = { 0, 0x4000, 0, 0, "" }, [14] = { 0, 0x4000, 0, 0, "" }, [15] = { 0, 0x4000, 0, 0, "" }, [16] = { 0, 0x4000, 0, 0, "" }, [OHB_ARM_PLASMA] = { 0, 0x4000, 0, 0, "" },
+    [OHB_ARM_DEAD_ON] = { 0x400000, 0x10000, 1, 1, "missile.wav" }, [OHB_ARM_VIPER] = { 0x400000, 0x10000, 1, 1, "missl-2.wav" },
+    [20] = { 0, 0, 0, 0, "" }, [21] = { 0, 0, 0, 0, "" }, [OHB_ARM_TURBO] = { 0, 0x2000, 0, 6, "" },
+    [OHB_ARM_VALKYRIE] = { 0x800000, 0x2000, 1, 6, "m-gun-r.wav" }, [OHB_ARM_CRUISE] = { 0x400000, 0x10000, 1, 1, "missl-1.wav" },
+    [OHB_ARM_CLUSTER] = { 0x400000, 0x10000, 1, 1, "missl-3.wav" }, [OHB_ARM_MIRV] = { 0x400000, 0x10000, 0, 1, "missl-4.wav" },
+    [OHB_ARM_GUIDED_MIRV] = { 0x400000, 0x10000, 0, 1, "missl-4.wav" }, [OHB_ARM_MINE] = { 0x400000, 0x10000, 0, 1, "mines-x8.wav" },
+    [OHB_ARM_CLOAK] = { 0, 0, 0, 1, "cloak-b.wav" }, [OHB_ARM_SUPER] = { 0x300000, 0x10000, 0, 1, "missile.wav" }
 };
 enum { RIGHT, UP, AHEAD, ME = 0 };
 
 static int32_t chance(const OhbBattle *b) { return b->host.chance(b->host.who); }
-static void go(int32_t at[3], const OhbPlace *p, int along, int sign, int part, int of) {   /* by so much of an axis */
+static void go(int32_t at[3], const OhbBody *p, int along, int sign, int part, int of) {   /* by so much of an axis */
     for (int i = 0; i < 3; i++) at[i] += sign * (p->axis[i][along] * part / of);
 }
 
@@ -52,8 +52,8 @@ static int bolts(const OhbBattle *b) { return b->arms.weapon_energy <= 0 ? 1 : b
 
 /* ---- guns: one bolt from one side after the other, two, or four (0x479CE0, 0x47A5D0) */
 static void guns(OhbBattle *b, int32_t weapon, int32_t speed, int32_t damage) {
-    const int cannon = weapon == OHB_VALKYRIE, n = bolts(b);
-    const OhbPlace *p = &b->ship;
+    const int cannon = weapon == OHB_ARM_VALKYRIE, n = bolts(b);
+    const OhbBody *p = &b->ship;
     const int32_t step = mul16(speed, b->seconds), back = b->outside ? step / 2 : step;   /* it flies a step before it is seen */
     int32_t at[3];
     #define BOLT() ohb_shot(b, at, p->angle, p->axis, damage, speed, ME, weapon)
@@ -108,7 +108,7 @@ static void spray(OhbBattle *b, int32_t weapon, int32_t speed, int32_t damage) {
 
 /* ---- missiles, from one wing after the other (0x47CD70); and four at once (0x47CEC0) */
 static void launch(OhbBattle *b, int32_t target, int32_t weapon, int32_t along) {
-    const OhbPlace *p = &b->ship;
+    const OhbBody *p = &b->ship;
     const int rack = b->arms.rack;
     int32_t at[3] = { p->at[0], p->at[1], p->at[2] };
     b->arms.rack = 1 - rack;
@@ -117,8 +117,8 @@ static void launch(OhbBattle *b, int32_t target, int32_t weapon, int32_t along) 
 }
 static void launch_four(OhbBattle *b, int32_t along) {
     enum { APART = 0x1000 };
-    const OhbPlace *p = &b->ship;
-    const int32_t full = mul16((chance(b) & 0x1FFF) + 0xC000, ohb_weapon[OHB_CLUSTER].speed), agility = mul16((chance(b) & 0x7FFF) + 0x10000, 0x40000);
+    const OhbBody *p = &b->ship;
+    const int32_t full = mul16((chance(b) & 0x1FFF) + 0xC000, ohb_weapon[OHB_ARM_CLUSTER].speed), agility = mul16((chance(b) & 0x7FFF) + 0x10000, 0x40000);
     int32_t at[3] = { p->at[0], p->at[1], p->at[2] }, bank = p->angle[1];
     go(at, p, AHEAD, 1, 1, 2);
     if (bank > 0x8000) bank |= -0x10000; else if (bank < -0x8000) bank &= 0xFFFF;
@@ -129,7 +129,7 @@ static void launch_four(OhbBattle *b, int32_t along) {
         int32_t angle[3] = { p->angle[0] + up[i] * upright * APART, bank, p->angle[2] + right[i] * upright * APART };
         if (angle[0] > 0x4000) angle[0] = 0x8000 - angle[0], angle[2] += 0x8000;
         if (angle[0] < -0x4000) angle[0] += 0x8000, angle[2] += 0x8000;
-        ohb_missile(b, at, angle, b->arms.target, ohb_weapon[OHB_CLUSTER].damage, full, ME, along + 1, OHB_CLUSTER, agility);
+        ohb_missile(b, at, angle, b->arms.target, ohb_weapon[OHB_ARM_CLUSTER].damage, full, ME, along + 1, OHB_ARM_CLUSTER, agility);
         if (i == 0) go(at, p, RIGHT, -1, 1, 1); else if (i == 1) go(at, p, UP, -1, 1, 1); else go(at, p, RIGHT, 1, 1, 1);
     }
 }
@@ -139,12 +139,12 @@ static void lay_mine(OhbBattle *b) {
     else for (int i = 0; i < OHB_MINES; i++) if (!b->mine[i].on) { m = &b->mine[i]; break; }
     if (!m) {
         b->host.sound(b->host.who, "buzz.wav", OHB_SOUND_NEAR, b->ship.at);
-        b->arms.ammunition[OHB_MINE][0]++;               /* he keeps it */
+        b->arms.ammunition[OHB_ARM_MINE][0]++;               /* he keeps it */
         return;
     }
-    *m = (OhbMine){ 1, { 0 }, { 0 }, 0x100000, ME, ohb_weapon[OHB_MINE].damage, 0x200000, 0, 0 };
+    *m = (OhbMine){ 1, { 0 }, { 0 }, 0x100000, ME, ohb_weapon[OHB_ARM_MINE].damage, 0x200000, 0, 0 };
     for (int i = 0; i < 3; i++) m->at[i] = b->ship.at[i] - b->ship.axis[i][AHEAD];
-    b->host.sound(b->host.who, ohb_weapon[OHB_MINE].sound, OHB_SOUND_NEAR, b->ship.at);
+    b->host.sound(b->host.who, ohb_weapon[OHB_ARM_MINE].sound, OHB_SOUND_NEAR, b->ship.at);
 }
 
 /* The next one that he can choose and has something for. */
@@ -166,23 +166,23 @@ void ohb_fire(OhbBattle *b) {
     const int32_t along = ohb_whole(sqrt(x * x + (z * z + y * y))), damage = ohb_weapon[weapon].damage, speed = ohb_weapon[weapon].speed + along;
     int sound = 1;
     switch (weapon) {
-    case OHB_SERVO_KINETIC: case OHB_RAPID_FIRE: case OHB_VALKYRIE: guns(b, weapon, speed, damage); break;
-    case OHB_DISPERSION: spray(b, weapon, speed, damage); break;
-    case OHB_DEAD_ON: case OHB_MIRV: launch(b, -1, weapon, along); break;
-    case OHB_VIPER: case OHB_CRUISE: case OHB_SUPER: launch(b, a->target, weapon, along); break;
-    case OHB_CLUSTER: launch_four(b, along); break;
-    case OHB_GUIDED_MIRV: launch(b, -1, weapon, along); break;
-    case OHB_MINE: lay_mine(b), sound = 0; break;
-    case OHB_AFTERBURNER: b->host.turbo(b->host.who, 1), sound = 0; break;
+    case OHB_ARM_SERVO_KINETIC: case OHB_ARM_RAPID_FIRE: case OHB_ARM_VALKYRIE: guns(b, weapon, speed, damage); break;
+    case OHB_ARM_DISPERSION: spray(b, weapon, speed, damage); break;
+    case OHB_ARM_DEAD_ON: case OHB_ARM_MIRV: launch(b, -1, weapon, along); break;
+    case OHB_ARM_VIPER: case OHB_ARM_CRUISE: case OHB_ARM_SUPER: launch(b, a->target, weapon, along); break;
+    case OHB_ARM_CLUSTER: launch_four(b, along); break;
+    case OHB_ARM_GUIDED_MIRV: launch(b, -1, weapon, along); break;
+    case OHB_ARM_MINE: lay_mine(b), sound = 0; break;
+    case OHB_ARM_TURBO: b->host.turbo(b->host.who, 1), sound = 0; break;
     default: sound = 0;
     }
     if (sound) b->host.sound(b->host.who, ohb_weapon[weapon].sound, OHB_SOUND_FIRED, NULL);
-    if (weapon == OHB_GUIDED_MIRV) a->hull = OHB_FULL, ohb_ship_energy(b, OHB_FULL);   /* and it makes him whole again */
+    if (weapon == OHB_ARM_GUIDED_MIRV) a->hull = OHB_FULL, ohb_ship_energy(b, OHB_FULL);   /* and it makes him whole again */
 
     int32_t now = weapon;
     if ((*left)[0] == -1) return;
-    if (weapon == OHB_AFTERBURNER) {
-        (*left)[0] += -0x1000 / ohb_weapon[OHB_AFTERBURNER].rate;
+    if (weapon == OHB_ARM_TURBO) {
+        (*left)[0] += -0x1000 / ohb_weapon[OHB_ARM_TURBO].rate;
         if ((*left)[0] < 0) (*left)[0] = 0, now = a->weapon_before, left = &a->ammunition[now];
     } else (*left)[0]--;
     a->weapon = now;
@@ -193,8 +193,8 @@ void ohb_fire(OhbBattle *b) {
 
 /* The one after it, or before it, that he has something for. */
 static int32_t beside(const OhbArms *a, int32_t weapon, int step) {
-    static const int8_t order[] = { OHB_VALKYRIE, OHB_DISPERSION, OHB_SERVO_KINETIC, OHB_RAPID_FIRE, OHB_DEAD_ON, OHB_CRUISE, OHB_VIPER, OHB_CLUSTER, OHB_MIRV,
-                                    OHB_GUIDED_MIRV, OHB_MINE, OHB_SUPER };
+    static const int8_t order[] = { OHB_ARM_VALKYRIE, OHB_ARM_DISPERSION, OHB_ARM_SERVO_KINETIC, OHB_ARM_RAPID_FIRE, OHB_ARM_DEAD_ON, OHB_ARM_CRUISE, OHB_ARM_VIPER, OHB_ARM_CLUSTER, OHB_ARM_MIRV,
+                                    OHB_ARM_GUIDED_MIRV, OHB_ARM_MINE, OHB_ARM_SUPER };
     enum { MANY = sizeof order };
     int i = 0;
     while (i < MANY && order[i] != weapon) i++;
@@ -205,31 +205,31 @@ static int32_t beside(const OhbArms *a, int32_t weapon, int step) {
 void ohb_weapons_step(OhbBattle *b, const OhbTriggers *t) {
     /* Their keys, in the order in which they count when several go down at once; and what E.V.E. says when there is nothing for one. */
     static const struct { int8_t weapon, says; } keys[] = {
-        { OHB_VALKYRIE, 0 }, { OHB_DISPERSION, 30 }, { OHB_SERVO_KINETIC, 0 }, { OHB_RAPID_FIRE, 31 }, { OHB_DEAD_ON, 32 }, { OHB_CRUISE, 33 }, { OHB_VIPER, 34 },
-        { OHB_CLUSTER, 35 }, { OHB_MIRV, 36 }, { OHB_GUIDED_MIRV, 37 }, { OHB_CLOAK, 0 }, { OHB_MINE, 38 } };
+        { OHB_ARM_VALKYRIE, 0 }, { OHB_ARM_DISPERSION, 30 }, { OHB_ARM_SERVO_KINETIC, 0 }, { OHB_ARM_RAPID_FIRE, 31 }, { OHB_ARM_DEAD_ON, 32 }, { OHB_ARM_CRUISE, 33 }, { OHB_ARM_VIPER, 34 },
+        { OHB_ARM_CLUSTER, 35 }, { OHB_ARM_MIRV, 36 }, { OHB_ARM_GUIDED_MIRV, 37 }, { OHB_ARM_CLOAK, 0 }, { OHB_ARM_MINE, 38 } };
     OhbArms *a = &b->arms;
     if (a->hull <= 0 || !b->seconds) return;
     const int32_t first = a->weapon;
     int32_t now = first;
-    if (!t->turbo) { if (now == OHB_AFTERBURNER) now = a->weapon_before; }
-    else if (now != OHB_AFTERBURNER && a->ammunition[OHB_AFTERBURNER][0] > 0) a->weapon_before = now, now = OHB_AFTERBURNER;
-    if (now == OHB_AFTERBURNER) {
+    if (!t->turbo) { if (now == OHB_ARM_TURBO) now = a->weapon_before; }
+    else if (now != OHB_ARM_TURBO && a->ammunition[OHB_ARM_TURBO][0] > 0) a->weapon_before = now, now = OHB_ARM_TURBO;
+    if (now == OHB_ARM_TURBO) {
         a->weapon = now;
-        if (a->ammunition[OHB_AFTERBURNER][0] <= 0) now = a->weapon_before;
+        if (a->ammunition[OHB_ARM_TURBO][0] <= 0) now = a->weapon_before;
     }
-    if (!t->fire && now != OHB_AFTERBURNER) a->charge = 0x10000;
+    if (!t->fire && now != OHB_ARM_TURBO) a->charge = 0x10000;
     else {
         a->weapon = now, a->charge += b->seconds * ohb_weapon[now].rate;
         if (a->charge > 0x10000) ohb_fire(b), a->charge -= 0x10000, now = a->weapon;
     }
-    if (now != OHB_AFTERBURNER) a->weapon = now, b->host.turbo(b->host.who, 0);
+    if (now != OHB_ARM_TURBO) a->weapon = now, b->host.turbo(b->host.who, 0);
 
     for (size_t i = 0; i < sizeof keys / sizeof *keys; i++) {
         const int32_t w = keys[i].weapon;
-        if (w == OHB_CLOAK) {
+        if (w == OHB_ARM_CLOAK) {
             if (!t->cloak || b->hidden || a->cloak_costs * -4 >= a->energy) continue;
             b->hidden = 1;
-            b->host.sound(b->host.who, ohb_weapon[OHB_CLOAK].sound, OHB_SOUND_NEAR, NULL);
+            b->host.sound(b->host.who, ohb_weapon[OHB_ARM_CLOAK].sound, OHB_SOUND_NEAR, NULL);
             b->host.show(b->host.who, "Cloaking", 0x10000);
         } else if (t->chosen >> w & 1) {
             if (a->ammunition[w][0]) now = w; else if (keys[i].says) b->host.say(b->host.who, keys[i].says);
@@ -238,5 +238,5 @@ void ohb_weapons_step(OhbBattle *b, const OhbTriggers *t) {
     if (t->next) now = beside(a, now, 1);
     if (t->previous) now = beside(a, now, -1);
     a->weapon = now;
-    if ((t->chosen || t->next || t->previous) && now != OHB_AFTERBURNER && first != OHB_AFTERBURNER) b->host.armed(b->host.who);
+    if ((t->chosen || t->next || t->previous) && now != OHB_ARM_TURBO && first != OHB_ARM_TURBO) b->host.armed(b->host.who);
 }

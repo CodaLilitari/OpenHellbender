@@ -1,0 +1,57 @@
+/*
+ * scene.h - a mission's battle with everything in it, for the program that has
+ * no original to ask: the memory for its lists (battle.h), the level's things as
+ * they are now, and what becomes heard, seen and lit in a step.
+ */
+#ifndef OHB_SCENE_H
+#define OHB_SCENE_H
+
+#include "battle.h"
+#include "../flight/ship.h"
+#include "../world/world.h"
+
+enum { OHB_NOISES = 64, OHB_GLOWS = 256 };
+typedef struct { char name[24]; OhbSoundOf of; int32_t at[3]; int here; } OhbNoise;   /* here: in the cockpit, and at does not count */
+typedef struct { int32_t at[3], reach, bright; } OhbGlow;                            /* what shines for this step alone */
+
+typedef struct {
+    OhbBattle battle;
+    OhbWorld *world;
+    uint32_t steps;
+    int32_t  difficulty;                                 /* 0 to 3 */
+    uint32_t chance;                                     /* where its chances have got to */
+    int     *shape[2];                                   /* each type's models in the world's list, whole and ruined; -1 for none */
+    OhbObstacle *solid;                                  /* the buildings that stand near by, for the ship's way */
+    int      solids;
+    OhbNoise noise[OHB_NOISES];                          /* the last step's */
+    int      noises;
+    OhbGlow  glow[OHB_GLOWS];
+    int      glows;
+    char     shown[64];                                  /* a line for the display, and for how long */
+    int32_t  shown_for;
+    int      turbo;                                      /* it burns */
+    int32_t  shaken;                                     /* how long the picture shows that he was hit */
+
+    OhbShot    shot[OHB_SHOTS];
+    OhbMissile missile[OHB_MISSILES];
+    OhbBlast   blast[OHB_BLASTS];
+    OhbPiece   piece[OHB_PIECES];
+    OhbPuff    puff[OHB_PUFFS];
+    OhbMine    mine[OHB_MINES];
+    OhbFlash   flash[OHB_FLASHES];
+    OhbBurst   burst[OHB_BURSTS];
+    OhbBody   quarry;
+    uint32_t  *near;
+} OhbScene;
+
+/* 0 without memory; ohb_scene_end either way. The ship is where the mission begins. */
+int  ohb_scene_begin(OhbScene *s, OhbWorld *w, OhbShip *ship, int32_t difficulty);
+void ohb_scene_end(OhbScene *s);
+/* What the ship meets in its way (ohb_trace). */
+OhbSolids ohb_scene_solids(const OhbScene *s);
+/* A step, in two halves: right after the ship has moved, with what the ground does after it; and the rest once it is out of the ground again. */
+void ohb_scene_player(OhbScene *s, OhbShip *ship, int32_t seconds, int cloak);
+void ohb_scene_lost(OhbScene *s, OhbShip *ship, int32_t seconds);   /* in place of the first when he has no hull left */
+void ohb_scene_step(OhbScene *s, OhbShip *ship, const OhbTriggers *t, int32_t seconds);
+
+#endif

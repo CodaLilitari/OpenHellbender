@@ -76,9 +76,9 @@ void ohb_actor_dies(OhbBattle *b, OhbActor *a) {
 void ohb_actor_hurt(OhbBattle *b, OhbActor *a, int32_t damage, int32_t weapon, const int32_t at[3]) {
     const OhbActorType *t = ohb_actor_type(&b->actors, a);
     int missile = 0;
-    if (weapon >= OHB_SERVO_KINETIC && weapon <= OHB_RAPID_FIRE) damage = mul16(damage, t->laser);
-    else if (weapon == OHB_VALKYRIE) damage = mul16(damage, t->cannon);
-    else if (weapon == OHB_DEAD_ON || weapon == OHB_VIPER || (weapon >= OHB_CRUISE && weapon <= OHB_MINE)) damage = mul16(damage, t->missile), missile = 1;
+    if (weapon >= OHB_ARM_SERVO_KINETIC && weapon <= OHB_ARM_RAPID_FIRE) damage = mul16(damage, t->laser);
+    else if (weapon == OHB_ARM_VALKYRIE) damage = mul16(damage, t->cannon);
+    else if (weapon == OHB_ARM_DEAD_ON || weapon == OHB_ARM_VIPER || (weapon >= OHB_ARM_CRUISE && weapon <= OHB_ARM_MINE)) damage = mul16(damage, t->missile), missile = 1;
     a->toughness -= damage;
     if (a->toughness <= 0) {
         ohb_actor_dies(b, a);

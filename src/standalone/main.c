@@ -17,10 +17,12 @@
  *   --sight 4 --antialias 4 --textures hd    for this run, not the settings'; a pack's name or
  *                                            folder, or smooth for the game's own
  */
+#include "display.h"
 #include "draw.h"
 #include "emblem.h"
 #include "flight.h"
 #include "host.h"
+#include "show.h"
 #include "ui_sdl.h"
 
 #include <math.h>
@@ -32,8 +34,8 @@ static const int32_t STEP = 0x10000 / STEPS;
 
 typedef struct {
     const char *game, *level, *shot, *textures;
-    int    w, h, elsewhere, antialias, view;
-    float  sight, tall, run, at[3], look[3];
+    int    w, h, elsewhere, antialias, view, difficulty, display, placed;
+    float  sight, tall, run, at[3], look[3], start[4];
     struct { int control; float from, to; } hold[HOLDS];
     int    holds;
 } Args;
@@ -53,7 +55,9 @@ typedef struct {
     OhbInput      input;
     OhbWorld      world;
     OhbFlight     flight;
-    int           flying, ship, quit;                    /* a world is there; its number for the ship's model */
+    OhbScene      scene;                                 /* its battle */
+    OhbShown      shown;                                 /* and what is seen of it */
+    int           flying, quit;                          /* a world is there */
     int           typing;
     double        late;                                  /* seconds the flight is behind the clock */
     Uint64        last, opened;
@@ -109,6 +113,7 @@ static int options(Args *a, int argc, char **argv) {
         const char *k = argv[i], *s = i + 1 < argc ? argv[i + 1] : NULL;
         int ok = 1;
         #define IS(name) (!strcmp(k, name) && s && ++i)
+        if (!strcmp(k, "--display")) { a->display = 1; continue; }
         if (IS("--game")) a->game = s;
         else if (IS("--level")) a->level = s;
         else if (IS("--shot")) a->shot = s;
@@ -120,6 +125,8 @@ static int options(Args *a, int argc, char **argv) {
         else if (IS("--run")) a->run = (float)SDL_atof(s);
         else if (IS("--hold")) ok = hold(a, s);
         else if (IS("--view")) a->view = !strcmp(s, "behind") ? OHB_FROM_BEHIND : OHB_FROM_SHIP;
+        else if (IS("--difficulty")) a->difficulty = SDL_atoi(s), ok = a->difficulty >= 0 && a->difficulty <= 3;
+        else if (IS("--start")) ok = a->placed = numbers(s, a->start, 4);
         else if (IS("--at")) ok = a->elsewhere = numbers(s, a->at, 3);
         else if (IS("--look")) ok = numbers(s, a->look, 3);
         else ok = 0;
@@ -130,7 +137,7 @@ static int options(Args *a, int argc, char **argv) {
 
 /* ---- a flight */
 static void land(App *a) {
-    if (a->flying) ohb_world_free(&a->world);
+    if (a->flying) ohb_scene_end(&a->scene), ohb_world_free(&a->world);
     a->flying = 0, a->host.mission = -1;
 }
 static int take_off(App *a, const char *level) {
@@ -142,9 +149,20 @@ static int take_off(App *a, const char *level) {
         return 0;
     }
     const OhbViewFrom view = a->flight.view;
-    a->ship = ohb_world_shape(&a->world, "SHIP.BIN");
-    ohb_flight_begin(&a->flight, &a->world);
-    a->flight.view = view, a->flying = 1, a->late = 0;
+    a->flying = 1, a->late = 0;
+    if (!ohb_flight_begin(&a->flight, &a->world, &a->scene, a->args.difficulty >= 0 ? a->args.difficulty : a->host.difficulty)) {
+        SDL_Log("%s: no room in memory", level);
+        land(a);
+        return 0;
+    }
+    a->flight.view = view;
+    if (a->args.placed) {                                /* the ship begins somewhere else */
+        const int32_t at[3] = { (int32_t)(a->args.start[0] * 65536.0f), (int32_t)(a->args.start[1] * 65536.0f), (int32_t)(a->args.start[2] * 65536.0f) };
+        const int32_t angle[3] = { 0, 0, (int32_t)(a->args.start[3] * 65536.0f / 360.0f) & 0xFFFF };
+        ohb_ship_place(&a->flight.ship, at, angle);
+        a->flight.last = a->flight.ship;
+    }
+    ohb_shown_begin(&a->shown, &a->world);
     for (int i = 0; i < OHB_LEVELS; i++) if (!SDL_strcasecmp(a->host.campaign.level[i].level, level)) a->host.mission = i;
     if (ohb_draw_level(a->draw, &a->world)) return 1;
     SDL_Log("%s: %s", level, SDL_GetError());
@@ -154,17 +172,41 @@ static int take_off(App *a, const char *level) {
 static SDL_GPUTexture *picture(App *a, float part, int w, int h) {
     OhbCamera c = { ohb_flight_eye(&a->flight, part), a->args.tall, { 0 } };
     for (int i = 0; i < 3; i++) c.velocity[i] = a->args.elsewhere ? 0 : (float)a->flight.ship.velocity[i] / 65536.0f;
-    const OhbGuest ship = { a->ship, ohb_flight_ship(&a->flight, part) };
     if (a->args.elsewhere) {
         const float turn = 65536.0f / 360.0f, *l = a->args.look;
         int32_t at[3];
         for (int i = 0; i < 3; i++) at[i] = (int32_t)(a->args.at[i] * 65536.0f);
         c.from = ohb_frame(at, (uint32_t)(int32_t)(l[0] * turn), (uint32_t)(int32_t)(l[1] * turn), (uint32_t)(int32_t)(l[2] * turn));
     }
-    return ohb_draw_picture(a->draw, &a->world, &c, &ship, a->ship >= 0 && a->flight.view != OHB_FROM_SHIP, w, h);
+    return ohb_draw_picture(a->draw, &a->world, &c, ohb_shown(&a->shown, &a->flight, &c, part, 1.0f / STEPS), w, h);
+}
+/* What the weapons' controls ask for, of those that are held and those that have just gone down. */
+static OhbTriggers triggers(uint64_t held, uint64_t pressed) {
+    static const uint8_t arm[][2] = { { OHB_VALKYRIE, OHB_ARM_VALKYRIE }, { OHB_DISPERSION, OHB_ARM_DISPERSION }, { OHB_SERVO_KINETIC, OHB_ARM_SERVO_KINETIC },
+        { OHB_RAPID_FIRE, OHB_ARM_RAPID_FIRE }, { OHB_SLEDGEHAMMER, OHB_ARM_DEAD_ON }, { OHB_SCORCHER, OHB_ARM_CRUISE }, { OHB_VIPER, OHB_ARM_VIPER },
+        { OHB_LEGION, OHB_ARM_CLUSTER }, { OHB_INDEPENDENCE, OHB_ARM_MIRV }, { OHB_HELLION, OHB_ARM_GUIDED_MIRV }, { OHB_MINE, OHB_ARM_MINE } };
+    OhbTriggers t = { .fire = (int)(held >> OHB_FIRE & 1), .turbo = (int)(held >> OHB_AFTERBURNER & 1), .cloak = (int)(held >> OHB_CLOAK & 1),
+                      .next = (int)(pressed >> OHB_NEXT_WEAPON & 1), .previous = (int)(pressed >> OHB_PREVIOUS_WEAPON & 1) };
+    for (size_t i = 0; i < SDL_arraysize(arm); i++) if (pressed >> arm[i][0] & 1) t.chosen |= 1u << arm[i][1];
+    return t;
 }
 
 /* ---- without a window: a flight by the options, and a picture */
+/* What he reads while he flies. */
+static OhbDisplay display(const App *a) {
+    static const struct { int arm, control; } name[] = { { OHB_ARM_VALKYRIE, OHB_VALKYRIE }, { OHB_ARM_DISPERSION, OHB_DISPERSION }, { OHB_ARM_SERVO_KINETIC, OHB_SERVO_KINETIC },
+        { OHB_ARM_RAPID_FIRE, OHB_RAPID_FIRE }, { OHB_ARM_DEAD_ON, OHB_SLEDGEHAMMER }, { OHB_ARM_CRUISE, OHB_SCORCHER }, { OHB_ARM_VIPER, OHB_VIPER }, { OHB_ARM_CLUSTER, OHB_LEGION },
+        { OHB_ARM_MIRV, OHB_INDEPENDENCE }, { OHB_ARM_GUIDED_MIRV, OHB_HELLION }, { OHB_ARM_MINE, OHB_MINE }, { OHB_ARM_TURBO, OHB_AFTERBURNER } };
+    const OhbBattle *b = &a->scene.battle;
+    const OhbArms *arms = &b->arms;
+    OhbDisplay d = { (float)arms->hull / 65536.0f, (float)arms->shield / 65536.0f, (float)arms->energy / 65536.0f, (float)arms->weapon_energy / 65536.0f,
+                     (float)arms->ammunition[OHB_ARM_TURBO][0] / 65536.0f, "Super weapon", arms->ammunition[arms->weapon][0], a->scene.shown_for ? a->scene.shown : NULL, NULL, 0,
+                     arms->hull <= 0, (float)a->scene.shaken / 8192.0f };
+    for (size_t i = 0; i < SDL_arraysize(name); i++) if (name[i].arm == arms->weapon) d.weapon = ohb_controls[name[i].control].label;
+    if (arms->weapon == OHB_ARM_TURBO) d.left = -1;
+    if (b->hit && b->hit->toughness > 0) d.target = ohb_actor_type(&b->actors, b->hit)->said, d.target_left = (float)b->hit->toughness / (float)SDL_max(b->hit->whole, 1);
+    return d;
+}
 static void say_where(const OhbFlight *f, int steps) {
     const OhbShip *s = &f->ship;
     SDL_Log("step %d: at %.3f %.3f %.3f, pitch %.1f bank %.1f heading %.1f, %.2f units a second", steps,
@@ -176,13 +218,16 @@ static int without_window(App *a) {
     static const uint8_t turns[OHB_TURN_KEYS] = { OHB_LEFT, OHB_RIGHT, OHB_NOSE_DOWN, OHB_NOSE_UP, OHB_ROLL_LEFT, OHB_ROLL_RIGHT };
     if (!take_off(a, g->level ? g->level : a->host.campaign.level[0].level)) return 1;
     OhbControls c = { { 0 }, 0, 0, 0, 0, 0, a->input.level, 1 };
+    uint64_t was = 0;
     int n = 0;
     for (; (float)n < g->run * STEPS; n++) {
         uint64_t held = 0;
         for (int i = 0; i < g->holds; i++) if ((float)n / STEPS >= g->hold[i].from && (float)n / STEPS < g->hold[i].to) held |= (uint64_t)1 << g->hold[i].control;
         for (int i = 0; i < OHB_TURN_KEYS; i++) c.held[i] = ohb_key_way(c.held[i], (int)(held >> turns[i] & 1), STEP);
-        c.faster = (int)(held >> OHB_FASTER & 1), c.slower = (int)(held >> OHB_SLOWER & 1), c.boost = held >> OHB_AFTERBURNER & 1 ? 3 : 1;
-        ohb_flight_step(&a->flight, &c, STEP);
+        c.faster = (int)(held >> OHB_FASTER & 1), c.slower = (int)(held >> OHB_SLOWER & 1);
+        const OhbTriggers t = triggers(held, held & ~was);
+        was = held;
+        ohb_flight_step(&a->flight, &c, &t, STEP);
     }
     if (n) say_where(&a->flight, n);
     if (g->shot) {
@@ -190,6 +235,13 @@ static int without_window(App *a) {
         const Uint64 t = SDL_GetTicksNS();
         SDL_Surface *s = picture(a, 1.0f, g->w, g->h) ? ohb_draw_read(a->draw) : NULL;
         SDL_Log("picture: %.1f ms", (double)(SDL_GetTicksNS() - t) / 1e6);
+        SDL_Renderer *over = s && g->display ? SDL_CreateSoftwareRenderer(s) : NULL;
+        const OhbCanvas *canvas = over ? ui_sdl_begin(over, g->w, g->h) : NULL;
+        if (canvas) {
+            const OhbDisplay d = display(a);
+            ohb_display_draw(&d, canvas), ui_sdl_end(), SDL_RenderPresent(over);
+        }
+        if (over) ui_sdl_close(), SDL_DestroyRenderer(over);
         if (!s || !SDL_SavePNG(s, g->shot)) { SDL_Log("no picture: %s", SDL_GetError()); return 1; }
         SDL_DestroySurface(s);
     }
@@ -372,7 +424,11 @@ static void show(App *a, float part) {
     const int menu = ohb_menu_is_open(&a->menu);
     if (menu || t) {
         const OhbCanvas *c = ui_sdl_begin(a->renderer, w, h);
-        if (c && !menu) crosshair(c, &a->input, SDL_GetWindowPixelDensity(a->window));
+        if (c && !menu) {
+            const OhbDisplay d = display(a);
+            ohb_display_draw(&d, c);
+            crosshair(c, &a->input, SDL_GetWindowPixelDensity(a->window));
+        }
         if (c && menu) {
             const float amount = (float)((double)(SDL_GetTicksNS() - a->opened) / 1.4e8);
             if (t) ui_sdl_backdrop(t, &all, SDL_min(amount, 1.0f));
@@ -420,8 +476,12 @@ static int with_window(App *a) {
             if (a->late > 0.25) a->late = 0.25;
             for (; a->late >= 1.0 / STEPS; a->late -= 1.0 / STEPS) {
                 OhbControls c;
+                uint64_t held = 0, pressed = 0;
                 ohb_input_step(&a->input, STEP, &c);
-                ohb_flight_step(&a->flight, &c, STEP);
+                for (int i = 0; i < OHB_CONTROLS; i++) if (i != OHB_CHANGE_VIEW)
+                    held |= (uint64_t)ohb_input_held(&a->input, i) << i, pressed |= (uint64_t)ohb_input_pressed(&a->input, i) << i;
+                const OhbTriggers t = triggers(held, pressed);
+                ohb_flight_step(&a->flight, &c, &t, STEP);
             }
             if (ohb_input_pressed(&a->input, OHB_CHANGE_VIEW)) a->flight.view = (OhbViewFrom)((a->flight.view + 1) % OHB_VIEWS);
         }
@@ -434,7 +494,7 @@ static int with_window(App *a) {
 
 int main(int argc, char **argv) {
     static App a;
-    a.args = (Args){ .w = 1280, .h = 720, .tall = 1.0f, .view = OHB_FROM_BEHIND };
+    a.args = (Args){ .w = 1280, .h = 720, .tall = 1.0f, .view = OHB_FROM_BEHIND, .difficulty = -1 };
     if (!options(&a.args, argc, argv)) return 2;
     const int window = !a.args.shot && a.args.run <= 0.0f;
     if (!SDL_Init(SDL_INIT_VIDEO | (window ? SDL_INIT_GAMEPAD : 0))) { SDL_Log("SDL: %s", SDL_GetError()); return 1; }
