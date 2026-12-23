@@ -241,8 +241,8 @@ static OhbDisplay display(const App *a, float part, float width, float height) {
     if (b->hit && b->hit->toughness > 0) d.target = ohb_actor_type(&b->actors, b->hit)->said, d.target_left = (float)b->hit->toughness / (float)SDL_max(b->hit->whole, 1);
     const OhbCamera c = camera(a, part);
     static char words[48];
-    if (ohb_goal_words(b, b->now, words) || strcpy(words, "Fly to Beacon")) {
-        const OhbGoal *g = &b->goal[b->now];
+    const OhbGoal *g = &b->goal[b->now];
+    if (ohb_goal_words(b, b->now, words) || strcpy(words, g->aim == OHB_BEACON_HERE ? "Drop a Beacon" : "Fly to Beacon")) {
         const float since = (float)(a->world.seconds - a->goal_since);
         float scale;
         d.goal = words, d.goal_far = b->distance, d.goal_way = (float)(int16_t)(b->bearing - 0x8000) * 9.587379924e-05f, d.goal_time = g->time > 0 ? g->time / 65536 : -1;
@@ -493,7 +493,7 @@ static void show(App *a, float part) {
         if (c && !menu) {
             const OhbDisplay d = display(a, part, (float)w, (float)h);
             ohb_display_draw(&d, c);
-            crosshair(c, &a->input, SDL_GetWindowPixelDensity(a->window));
+            if (a->scene.battle.arms.hull > 0) crosshair(c, &a->input, SDL_GetWindowPixelDensity(a->window));
         }
         if (c && menu) {
             const float amount = (float)((double)(SDL_GetTicksNS() - a->opened) / 1.4e8);

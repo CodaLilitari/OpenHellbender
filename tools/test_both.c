@@ -12,8 +12,8 @@
  * is somewhere else, in front of something, or keeps to it for a while; and the
  * objective is a guardian, where there is one, or another, and done; and there
  * is something to pick up. With OHB_WILD_KIND=52 the one he keeps to is always
- * of that kind. OHB_BOTH_FROM=N leaves the missions
- * before number N alone, the first being 1.
+ * of that kind. OHB_BOTH_FROM=N leaves the missions before number N alone, the
+ * first being 1.
  *
  * Where the original itself takes what nobody has written, there is nothing to
  * compare: those calls are only counted.

@@ -52,7 +52,7 @@ static MadeUp g_made[] = {
     { 4, OHB_SET_BUTTON, "All keys as they were", "Every key and button as the game came with them.", NULL, 0, 0, NULL },
 };
 enum { MADE_UP = sizeof g_made / sizeof *g_made };
-static int g_made_key[MADE_UP], g_made_button[MADE_UP], g_made_saves = 5, g_made_now = 8, g_made_difficulty = 1, g_made_sets, g_made_objectives = 6;
+static int g_made_key[MADE_UP], g_made_button[MADE_UP], g_made_saves = 5, g_made_now = 8, g_made_difficulty = 1, g_made_sets, g_made_objectives = 6, g_made_at = 2;
 static OhbCampaign g_made_campaign;
 
 static const char *made_page(void *ctx, int page) {
@@ -111,14 +111,13 @@ static int made_save(void *ctx, int index, OhbSave *out) {
     return 1;
 }
 static int made_objective(void *ctx, int index, OhbObjective *out) {
-    static const struct { const char *text; int done, current; } o[] = {
-        { "Destroy the transport hub at the northern base.", 1, 0 }, { "Go to checkpoint Alpha 7.", 1, 0 },
-        { "Go to checkpoint Delta 21.", 0, 1 }, { "Go to checkpoint Gamma 13.", 0, 0 },
-        { "The storage at this underground base must be destroyed.", 0, 0 }, { "Find the way out near these coordinates.", 0, 0 } };
+    static const char *const text[] = { "Destroy the transport hub at the northern base.", "Go to checkpoint Alpha 7.", "Go to checkpoint Delta 21.",
+        "Go to checkpoint Gamma 13.", "The storage at this underground base must be destroyed.", "Find the way out near these coordinates." };
     (void)ctx;
     if (index < 0 || index >= g_made_objectives) return 0;
-    snprintf(out->text, sizeof out->text, "%s", o[index].text);
-    out->done = o[index].done, out->current = o[index].current;
+    if (index < 6) snprintf(out->text, sizeof out->text, "%s", text[index]);
+    else snprintf(out->text, sizeof out->text, "Go to checkpoint %d.", index + 1);
+    out->done = index < g_made_at, out->current = index == g_made_at;
     return 1;
 }
 static int  made_now(void *ctx) { (void)ctx; return g_made_now; }
@@ -130,6 +129,7 @@ static int  made_difficulty(void *ctx, int set, const char **shown) {
     if (shown) *shown = names[g_made_difficulty];
     return g_made_difficulty;
 }
+static void made_count(void *ctx, char *out, size_t size) { (void)ctx; snprintf(out, size, "Destroyed: 12 on the ground, 7 in the air."); }
 static const OhbMenuHost g_made_up = { NULL, "OpenHellbender", made_page, made_setting, made_save, made_mission, made_objective, made_now,
-                                       made_set, made_bind, made_suggest, made_difficulty };
+                                       made_set, made_bind, made_suggest, made_difficulty, NULL, made_count };
 #endif

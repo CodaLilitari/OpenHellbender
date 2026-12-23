@@ -27,10 +27,13 @@ static void c_poly(void *x, const float *xy, int n, OhbColor k) {
     for (int i = 0; i < 2 * n; i++) assert(isfinite(xy[i]));
     g_shapes++;
 }
+static const char *g_look_for;                           /* a line of text, and whether it was there */
+static int g_seen;
 static void c_text(void *x, int font, float size, float a, float b, OhbColor k, const char *s, int n) {
-    (void)x, (void)k, (void)s;
+    (void)x, (void)k;
     assert(font >= 0 && font < OHB_FONTS && size > 0 && isfinite(a) && isfinite(b) && n >= 0);
     g_words++;
+    g_seen += g_look_for && (size_t)n == strlen(g_look_for) && !memcmp(s, g_look_for, (size_t)n);
 }
 static float c_width(void *x, int font, float size, const char *s, int n) {
     (void)x, (void)font, (void)s;
@@ -273,6 +276,44 @@ static void lost(void) {
     key(OHB_KEY_LAST, 1);
     key(OHB_KEY_CHOOSE, 1);
     assert(take(NULL, NULL) == OHB_DO_LEAVE);
+    open(OHB_MENU_FAILED);                               /* the same, but for the words */
+    key(OHB_KEY_BACK, 1);
+    assert(ohb_menu_is_open(&m) && on("Try again"));
+    key(OHB_KEY_CHOOSE, 1);
+    assert(take(NULL, NULL) == OHB_DO_RETRY);
+}
+static void won(void) {
+    open(OHB_MENU_WON);
+    key(OHB_KEY_BACK, 1);
+    assert(ohb_menu_is_open(&m) && on("Next mission"));
+    key(OHB_KEY_CHOOSE, 1);
+    assert(take(NULL, NULL) == OHB_DO_NEXT);
+    open(OHB_MENU_WON);
+    key(OHB_KEY_LAST, 1);
+    key(OHB_KEY_CHOOSE, 1);
+    assert(take(NULL, NULL) == OHB_DO_LEAVE);
+    g_made_now = 22;                                     /* the last one: there is nothing to go on to */
+    open(OHB_MENU_WON);
+    for (int i = 0; i < m.rows; i++) assert(strcmp(m.row[i].label, "Next mission"));
+    g_made_now = 8;
+}
+/* Of a long list, the part is there where he is, and the next, and how many are left out. */
+static void long_list(void) {
+    OhbObjective o;
+    char words[64];
+    g_made_objectives = 24;
+    for (g_made_at = 0; g_made_at < 24; g_made_at++) for (int next = 0; next < 2 && g_made_at + next < 24; next++) {
+        open(OHB_MENU_PAUSE);
+        made_objective(NULL, g_made_at + next, &o);
+        g_look_for = o.text, g_seen = 0, draw(1280, 720);
+        assert(g_seen == 1);
+    }
+    g_made_at = 23, snprintf(words, sizeof words, "The first %d are done.", 11);
+    g_look_for = words, g_seen = 0, draw(1280, 720);
+    assert(g_seen == 1);
+    g_made_at = 0, g_look_for = "11 more after these", g_seen = 0, draw(1280, 720);
+    assert(g_seen == 1);
+    g_look_for = NULL, g_made_objectives = 6, g_made_at = 2;
 }
 
 /* Every screen in every shape: something is drawn, and a click on each row
@@ -280,7 +321,7 @@ static void lost(void) {
 static void everywhere(void) {
     static const float sizes[][2] = { { 640, 480 }, { 320, 200 }, { 800, 1200 }, { 1920, 1080 }, { 3840, 2160 }, { 3440, 1440 }, { 64, 48 } };
     for (unsigned s = 0; s < sizeof sizes / sizeof *sizes; s++)
-        for (int kind = 0; kind < 4; kind++)
+        for (int kind = 0; kind <= OHB_MENU_WON; kind++)
             for (int screen = 0; screen < 6; screen++) {
                 static const OhbDo to[] = { OHB_DO_NOTHING, OHB_DO_NOTHING, OHB_DO_NEW, OHB_DO_LOAD, OHB_DO_SAVE, OHB_DO_QUIT };
                 open((OhbMenuKind)kind);
@@ -376,7 +417,7 @@ static void less(void) {
 
 int main(void) {
     ohb_campaign_load(&g_made_campaign, NULL);
-    title(), new_game(), settings(), pause(), lost(), less(), everywhere(), archive(), controls();
+    title(), new_game(), settings(), pause(), lost(), won(), long_list(), less(), everywhere(), archive(), controls();
     puts("menu: ok");
     return 0;
 }
