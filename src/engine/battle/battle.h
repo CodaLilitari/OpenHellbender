@@ -13,10 +13,11 @@
 #define OHB_BATTLE_H
 
 #include "actors.h"
+#include "../data/objectives.h"
 #include "../data/paths.h"
 
 enum { OHB_SHOTS = 256, OHB_MISSILES = 16, OHB_BLASTS = 16, OHB_PIECES = 32, OHB_PUFFS = 100, OHB_MINES = 100, OHB_FLASHES = 8,
-       OHB_BURSTS = 50, OHB_SPARKS = 400, OHB_WEAPONS = 31, OHB_ROUTE = 2800 };
+       OHB_BURSTS = 50, OHB_SPARKS = 400, OHB_WEAPONS = 31, OHB_ROUTE = 2800, OHB_GIFTS = 299, OHB_GOALS = 50 };
 
 /* The weapons that the player has, by their numbers in the original's table. The others are for who is against him. */
 enum { OHB_ARM_SERVO_KINETIC = 1, OHB_ARM_DISPERSION = 2, OHB_ARM_RAPID_FIRE = 3, OHB_ARM_PLASMA = 17, OHB_ARM_DEAD_ON = 18, OHB_ARM_VIPER = 19, OHB_ARM_TURBO = 22, OHB_ARM_VALKYRIE = 23,
@@ -87,6 +88,31 @@ typedef struct {                                         /* 16040 bytes, at 0x7B
     OhbSpark spark[OHB_SPARKS];
 } OhbBurst;
 
+/* What one can pick up. Of its table's 31 kinds, the original itself calls some "not used". */
+typedef enum {
+    OHB_GIFT_RAPID_FIRE = 0, OHB_GIFT_DISPERSION = 2, OHB_GIFT_DEAD_ON = 3, OHB_GIFT_VIPER = 4, OHB_GIFT_BION_FURY = 5, OHB_GIFT_CLOAK = 7, OHB_GIFT_GUIDED_MIRV = 9, OHB_GIFT_TURBO = 10,
+    OHB_GIFT_CAN = 11, OHB_GIFT_CRUISE = 12, OHB_GIFT_CLUSTER = 13, OHB_GIFT_MIRV = 14, OHB_GIFT_MINES = 15, OHB_GIFT_HULL = 16, OHB_GIFT_HULL_HALF = 17, OHB_GIFT_HULL_WHOLE = 18,
+    OHB_GIFT_ENERGY = 19, OHB_GIFT_ENERGY_HALF = 20, OHB_GIFT_ENERGY_FULL = 21, OHB_GIFT_MESSAGE = 22,
+    OHB_GIFT_PART = 23 /* and the seven after it: the super weapon's */, OHB_GIFT_KINDS = 31
+} OhbGiftKind;
+typedef struct {                                         /* 24 bytes, at 0x66FD60 */
+    int32_t at[3];
+    int32_t kind;                                        /* below 0 once somebody has it */
+    int32_t size;                                        /* from so near one gets it */
+    int32_t taken_for;                                   /* with others in the game: how long ago */
+} OhbGift;
+
+typedef struct {                                         /* 256 bytes, at 0x625140: one of the things to do in a mission */
+    int32_t at[3];
+    int32_t aim;                                         /* an OhbAim (data/objectives.h) */
+    char    text[80];
+    int32_t optional;                                    /* the mission is won without it */
+    int32_t time;                                        /* how long he has for it; 0: as long as he likes */
+    int32_t done;
+    char    done_sound[20], done_text[40], near_sound[20];   /* E.V.E. says so when it is done, and once when it is near; the text is never shown */
+    int32_t number[17];                                  /* its things, after how many they are; or the one */
+} OhbGoal;
+
 typedef struct {                                         /* what the player has */
     int32_t hull, energy, weapon_energy, shield;         /* 0 to 0x10000 */
     int32_t weapon, weapon_before;                       /* the one before the turbo */
@@ -95,6 +121,7 @@ typedef struct {                                         /* what the player has 
     int32_t ammunition[32][2];                           /* by weapon: how many, -1 without end; and above 1, that it has no end after those */
     int32_t cloak_costs;                                 /* what it took of the energy in the last step, below 0 */
     int32_t side, rack, spread, pick;                    /* which of its places the next shot comes from; and whom the next missile of many goes after */
+    int32_t parts;                                       /* a bit for each of the super weapon's that he has */
 } OhbArms;
 
 typedef struct {                                         /* ... and how he is */
@@ -119,7 +146,7 @@ typedef struct {
 
 /* What the battle cannot do itself. */
 typedef enum { OHB_SOUND_BLAST = 0, OHB_SOUND_FIRED = 1, OHB_SOUND_THEIRS = 2, OHB_SOUND_PASSES = 3, OHB_SOUND_NEAR = 4, OHB_SOUND_TURBO = 5 } OhbSoundOf;
-typedef enum { OHB_SEEN_SHOT, OHB_SEEN_MISSILE, OHB_SEEN_BLAST, OHB_SEEN_PIECE, OHB_SEEN_PUFF, OHB_SEEN_FLASH, OHB_SEEN_BURST, OHB_SEEN_MINE } OhbSeen;
+typedef enum { OHB_SEEN_SHOT, OHB_SEEN_MISSILE, OHB_SEEN_BLAST, OHB_SEEN_PIECE, OHB_SEEN_PUFF, OHB_SEEN_FLASH, OHB_SEEN_BURST, OHB_SEEN_MINE, OHB_SEEN_GIFT } OhbSeen;
 typedef struct {
     void *who;
     int32_t (*chance)(void *who);                        /* 0 to 0x7FFF, by chance */
@@ -134,9 +161,10 @@ typedef struct {
     void (*corner)(void *who, const OhbActorType *type, int32_t corner, int32_t out[3]);   /* of its model, in its own axes, 16.16 */
     int  (*has_parts)(void *who, const OhbActorType *type);                           /* its model is one of parts */
     int  (*parts_hit)(void *who, OhbActor *a, const int32_t at[3], int32_t damage);   /* ... 1 when a part of it was hit; it has less left then */
-    int  (*aim_left)(void *who);                         /* 0 when nothing is left of what the objective wanted destroyed */
     void (*say_of)(void *who, const char *sound);        /* E.V.E. says what goes with a sound's name */
-    void (*leave)(void *who, const int32_t at[3], int32_t what);                      /* something to pick up */
+    int32_t (*gift_size)(void *who, int32_t kind);       /* its model's */
+    void (*begins)(void *who, int32_t goal);             /* what waits for that one to be done: a gate opens (ohb_quakes_objective) */
+    void (*music)(void *who, const char *name);          /* a guardian's; NULL: what was played before it */
     void (*say)(void *who, int32_t number);              /* E.V.E. says one of her sentences (0x454730) */
     void (*show)(void *who, const char *text, int32_t seconds);                       /* a line on the display (0x480EE0) */
     void (*followed)(void *who);                         /* a missile that was after the player is not any more, or there is a new one (0x44ECF0) */
@@ -173,7 +201,15 @@ typedef struct {
     const OhbActor *hit;                                 /* the last that a shot has hit */
     int32_t destroyed[3];                                /* how many on the ground, in the air and on water */
     int32_t wards_lost;                                  /* friends of his among them */
-    int32_t failed;                                      /* 1: three of those, or the one that he was to keep safe */
+    int32_t failed;                                      /* 1: three of those, or the one that he was to keep safe, or he was too late */
+    int32_t won;                                         /* he is at the jump zone; */
+    int32_t all_done;                                    /* or there is none, and all else is done */
+    OhbGift *gift;
+    int32_t  gifts;
+    OhbGoal *goal;                                       /* OHB_GOALS of them, those after the last empty */
+    int32_t  goals, now;                                 /* how many there are, and the one that he is after */
+    int32_t  distance, bearing;                          /* to it: whole units; and how far round from where the ship looks */
+    int32_t  close;                                      /* it is within 60 */
     OhbHeights ground;
     const OhbPath *path;                                 /* the level's, OHB_PATHS of them */
     const uint8_t *cells;                                /* which cells of the caves one can fly through: ohb_caves */
@@ -231,6 +267,22 @@ void ohb_player_step(OhbBattle *b, int cloak);
 void ohb_player_exhaust(OhbBattle *b);                   /* 0x401000: seen from outside */
 int  ohb_player_falls(OhbBattle *b);                     /* a step of a lost ship on its way down (0x464870); 1 when it has met the ground */
 
+/* gifts.c. Something to pick up, there or as near to it as there is room (0x426F80). */
+void ohb_gift_left(OhbBattle *b, const int32_t at[3], int32_t kind);
+int  ohb_gift_taken(OhbBattle *b, OhbGift *g);           /* 0 when he has enough of that already (0x426760) */
+void ohb_gifts_step(OhbBattle *b);                       /* 0x426CF0 */
+
+/* goals.c. The mission's as its file has them, with what the original adds to it: a gate to pass before each way down or up and before the jump
+ * zone, and an end (0x470BD0). About two in three of those that he need not do are left out, by chance. */
+void ohb_goals_begin(OhbBattle *b, const OhbObjectives *file);
+void ohb_goals_step(OhbBattle *b);                       /* once a frame, the last of all: is it done? (0x471DF0) */
+void ohb_goal_done(OhbBattle *b);                        /* that one is, and what is next (0x4719D0) */
+void ohb_goal_next(OhbBattle *b);                        /* another one that is not done yet, up to the next gate and round again (0x471770, 0x471BA0) */
+void ohb_goal_previous(OhbBattle *b);
+int  ohb_goal_left(const OhbBattle *b);                  /* 0 when nothing is left of what it wanted destroyed (0x473820) */
+void ohb_goal_beacon(OhbBattle *b, int32_t now);         /* he drops one where he is: one more to fly to, or in place of the oldest of ten; now: a clock */
+int  ohb_goal_words(const OhbBattle *b, int32_t goal, char out[48]);                  /* what the display says of one: 1, or 0 when it goes on as it was */
+
 /* doings.c. What one of those near does in a step, by its kind (0x40BB00); 0 when that is a kind that is not here yet: nothing was done then. */
 int  ohb_actor_step(OhbBattle *b, OhbActor *a);
 int  ohb_actor_known(int32_t kind);
@@ -257,5 +309,6 @@ void ohb_actors_about(OhbBattle *b, const int32_t at[3], int32_t reach, int32_t 
 
 _Static_assert(sizeof(OhbShot) == 104 && sizeof(OhbMissile) == 88 && sizeof(OhbBlast) == 32 && sizeof(OhbPiece) == 64 && sizeof(OhbPuff) == 48, "the original's");
 _Static_assert(sizeof(OhbFlash) == 20 && sizeof(OhbMine) == 48 && sizeof(OhbBurst) == 16040, "the original's");
+_Static_assert(sizeof(OhbGift) == 24 && sizeof(OhbGoal) == 256, "the original's");
 
 #endif
