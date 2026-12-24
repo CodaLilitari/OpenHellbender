@@ -1,0 +1,16 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Hellbender",
+  "wikidata": "Q5706954",
+  "system": "PC (Windows)",
+  "type": ["recomp", "port"],
+  "original": { "revision": "1996 retail CD" },
+  "project": "OpenHellbender",
+  "status": "in-progress",
+  "targets": ["Windows", "Linux"],
+  "toolchain": "pcrecomp",
+  "approach": "Starts from sp00nznet's static recompilation and replaces it piece by piece with readable C",
+  "maintainers": [{ "name": "Andrei Kiralv", "link": "https://github.com/CodaLilitari" }],
+  "launchers": [{ "path": "launcher/launcher.json", "in": "repo" }],
+  "notes": "The recompiled game reaches every mission and the ending. A second program, which needs no HELLBEND.EXE, has all 23 missions and multiplayer. There is no download yet: you build both from your own CD."
+}
