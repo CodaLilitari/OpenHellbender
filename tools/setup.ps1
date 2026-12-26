@@ -1,7 +1,6 @@
 # One-click setup for the Hellbender static recompilation.
-# Run it by double-clicking Setup.cmd in the repo folder, or Setup-64bit.cmd
-# for the 64-bit program; the README's "Step by step" is the same thing by
-# hand, command for command.
+# Run it by double-clicking Setup-Recompiled.cmd in the repo folder, or Setup-64bit.cmd
+# for the 64-bit program. See docs/recompiled.md for manual builds.
 #
 # It checks the tools, links your copy of the game (your Hellbender folder,
 # with HELLBEND.EXE and its PODs) as game\, catalogs HELLBEND.EXE, lifts it to
@@ -68,7 +67,7 @@ function Run($what, [string[]]$cmd) {
 
 if ($env:RECOMP_LAUNCHER -ne '1') { Clear-Host }
 Say "Hellbender: static recompilation setup$(if ($X64) { ', the 64-bit program' })" 'White'
-Say "You need your own Hellbender (see the README), and about 2 GB free."
+Say "You need your own Hellbender with HELLBEND.EXE (see docs/recompiled.md), and about 2 GB free."
 
 # ---------------------------------------------------------------- tools
 Step 1 "Checking the tools"
@@ -166,7 +165,7 @@ if ($X64) {
   # zig (a C compiler with Windows' headers and libraries), CMake and Ninja
   # are Python packages; SDL3 comes from GitHub while it builds.
   Need-Git 'SDL3'
-  $BuildWindows = $pyargs + @('tools\build_windows.py')
+  $BuildWindows = $pyargs + @('tools\build_windows.py', '--recompiled')
   if ((Exec ($BuildWindows + @('--check'))) -ne 0) {
     Say "  The C compiler (zig), CMake or Ninja are missing: Python packages, about 150 MB to download, 500 MB on disk."
     if (-not (Ask "  Install them now (pip, for your user only)?")) { Fail "zig, CMake and Ninja are required." }

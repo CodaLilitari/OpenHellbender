@@ -12,10 +12,14 @@ static uint32_t u32(const uint8_t *p) {
 }
 
 int ohb_pod_open(OhbPod *pod, const char *path) {
+    return ohb_pod_open_file(pod, fopen(path, "rb"));
+}
+
+int ohb_pod_open_file(OhbPod *pod, FILE *file) {
     uint8_t head[4], *raw = NULL;
     long end;
     memset(pod, 0, sizeof *pod);
-    pod->file = fopen(path, "rb");
+    pod->file = file;
     if (!pod->file) return 0;
     if (fseek(pod->file, 0, SEEK_END) || (end = ftell(pod->file)) < 0 || fseek(pod->file, 0, SEEK_SET) ||
         fread(head, 1, 4, pod->file) != 4 || fseek(pod->file, COMMENT, SEEK_CUR)) goto bad;

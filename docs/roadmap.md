@@ -2,7 +2,11 @@
 
 The plan follows the path that worked for OpenJKDF2 and OpenOutwars: keep the game running while its code is replaced piece by piece, then drop the original executable entirely.
 
-**The order now** (Andrei's decision, 22 December 2026):
+**26 December 2026.** The [standalone engine](install.md) is now the default for installation,
+play and fresh CMake builds. The [recompiled edition](recompiled.md) remains available
+as a reference for differences in behavior and for the [agent interface](agent.md).
+
+**The original order** (22 December 2026)
 
 1. **The new menus**, as a piece of their own that both programs can use. Done on 23 December ([usage](usage.md#menus)).
 2. **[OpenHellbender's own program](#phase-4-standalone-started)**, beside the recomp. Its first milestone, flying through any of the 23 worlds without `HELLBEND.EXE`, was reached on 23 December ([standalone.md](standalone.md)), and its second and third, a mission from start to finish and the campaign, the same day.
@@ -36,7 +40,7 @@ Each subsystem moves behind a portable platform layer, as in OpenOutwars' Phase 
 - **Platform:** SDL3 for the window, the keyboard and raw mouse, controllers and rebinding, and audio; it takes the place of the Win32 the game runs on today (`native32` on Windows, `win32hle` on Linux). Started on 21 December: the host in `src/portable` is a 64-bit program on SDL3, for Linux and Windows alike. The 32-bit Windows host stays until that one has proved itself on real PCs. Keys and controller buttons are set in the new menus.
 - **Renderer:** the game draws its 3D in software into 8-bit pictures no larger than 640×480, or, with a 3D card, through its own Direct3D renderer. That one now runs on the runtime (`--direct3d`, [direct3d.md](direct3d.md)), and it is the road taken onto the graphics card (the SDL3 GPU API, since 22 December; the processor draws where there is no card for it). Its batches are drawn at higher resolutions there, with the 2D the CPU draws between them laid over them. [Texture packs](textures.md) replace its textures, by their file names, with bigger ones. Widescreen widens the game's own projection and view rectangle, so the view grows instead of stretching. A classic mode keeps the software look; an enhanced mode is the new one.
 - **Interface:** in-game menus in place of the Windows 95 dialogs (Quick Configuration, New Game, the Options property sheet, the file dialogs). Done on 23 December, but for the recompiled game's multiplayer, which has its own windows. The menus know nothing of the recomp (`src/engine/ui`), so the standalone program takes them over as they are.
-- **Network:** internet play through a lobby. It is in the [standalone program](multiplayer.md) since 23 December, which could change how the game stays in sync and hide lag: a host settles every step, and each machine flies ahead of him. The host's router is asked for [the way in](multiplayer.md#the-way-in). Still to come: a way for those whose router does not do that, and missions flown together. A DirectPlay-compatible transport beside it would keep the recomp's players together with it.
+- **Network:** internet play through a lobby. It is in the [standalone program](multiplayer.md) since 23 December, which could change how the game stays in sync and hide lag: a host settles every step, and each machine flies ahead of him. The host's router is asked for [the way in](multiplayer.md#the-way-in). The [cooperative campaign](multiplayer.md#missions-together) is playable. A way in for those whose router refuses remains open. A DirectPlay-compatible transport beside it would keep the recomp's players together with it.
 - **Sound:** the 11 kHz mix and the CD music, with room for HD sound packs, as OpenOutwars plans them. The standalone program has [a mixer of its own](sound.md) since 23 December: 48 kHz, the original's places, tunes and voice.
 
 ## Phase 4: standalone (started)

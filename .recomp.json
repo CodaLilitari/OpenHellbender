@@ -9,8 +9,8 @@
   "status": "in-progress",
   "targets": ["Windows", "Linux"],
   "toolchain": "pcrecomp",
-  "approach": "Starts from sp00nznet's static recompilation and replaces it piece by piece with readable C",
+  "approach": "Standalone C engine with sp00nznet's static recompilation maintained for comparison",
   "maintainers": [{ "name": "Andrei Kiralv", "link": "https://github.com/CodaLilitari" }],
   "launchers": [{ "path": "launcher/launcher.json", "in": "repo" }],
-  "notes": "The recompiled game reaches every mission and the ending. A second program, which needs no HELLBEND.EXE, has all 23 missions and multiplayer. There is no download yet: you build both from your own CD."
+  "notes": "The default standalone engine plays from GAME.POD and STARTUP.POD, with all 23 missions and multiplayer. The Windows setup imports the player's own game files. The listed recomp launcher is an explicit alternative that requires HELLBEND.EXE."
 }

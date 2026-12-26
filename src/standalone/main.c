@@ -3,6 +3,7 @@
  * HELLBEND.EXE (docs/standalone.md).
  *
  *   openhellbender [--game FOLDER] [--level NAME]
+ *   openhellbender --check-game [--game FOLDER]  (check archives and mission index, no video or sound)
  *
  * Without --level it begins with the title. Straight into a fight with others:
  *
@@ -492,19 +493,57 @@ static int with_window(App *a) {
     return 0;
 }
 
-int main(int argc, char **argv) {
+/* Setup uses the exact same reader as play, even on a machine without Vulkan. */
+static int check_game(App *a) {
+    OhbCampaign campaign;
+    int levels = 0;
+    ohb_campaign_load(&campaign, NULL);                 /* only the file names, no briefing text */
+    for (int i = 0; i < OHB_LEVELS; i++) {
+        char name[32];
+        SDL_snprintf(name, sizeof name, "%s.lvl", campaign.level[i].level);
+        const OhbPodEntry *e = ohb_pod_find(&a->game, name);
+        if (e && e->size) levels++;
+        else fprintf(stderr, "GAME.POD is missing %s\n", name);
+    }
+    printf("OpenHellbender: GAME.POD and STARTUP.POD, %d/%d campaign levels\n", levels, OHB_LEVELS);
+    ohb_campaign_free(&campaign);
+    ohb_pod_close(&a->game), ohb_pod_close(&a->startup);
+    return levels != OHB_LEVELS;
+}
+
+static int SDLCALL run_app(int argc, char **argv) {
+    if (argc == 2 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h"))) {
+        puts("OpenHellbender (standalone)\n"
+             "  openhellbender [--game FOLDER] [--level MORBOS]\n"
+             "  openhellbender --check-game [--game FOLDER]\n\n"
+             "Use your own GAME.POD and STARTUP.POD, together or under system/.\n"
+             "With no arguments, open the title screen. Select New game to fly.\n"
+             "F5 saves, F9 loads, and Esc pauses or skips a movie.\n"
+             "Use --check-game to verify the archive indexes without opening a window.");
+        return 0;
+    }
     static App a;
     a.map_cells = 64, a.now = &a.flight;
     a.args = (Args){ .w = 1280, .h = 720, .tall = 1.0f, .view = -1, .difficulty = -1, .bots = -1, .skill = -1, .kills = -1, .minutes = -1 };
     if (!app_options(&a.args, argc, argv)) return 2;
     const int window = !a.args.shot && a.args.run <= 0.0f && !(a.args.film && a.args.wav) && !a.args.serve;
-    if (!SDL_Init(a.args.serve ? SDL_INIT_EVENTS : SDL_INIT_VIDEO | (window ? SDL_INIT_GAMEPAD : 0))) { SDL_Log("SDL: %s", SDL_GetError()); return 1; }
     int failed = 1;
     if (!app_find_game(&a)) {
-        const char *why = "OpenHellbender needs the game's own files: GAME.POD and STARTUP.POD, from the system folder of an installed Hellbender or "
-                          "of its disc. Put the program beside them, or name their folder with --game.";
-        SDL_Log("%s", why);
-        if (window) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "OpenHellbender", why, NULL);
+        const char *why = "OpenHellbender needs readable GAME.POD and STARTUP.POD archives from the system folder "
+                          "of your Hellbender installation or disc.\n\n"
+#ifdef _WIN32
+                          "In the Windows package, open Play OpenHellbender to import them.\n"
+#endif
+                          "You can also put both in a game folder beside the program or use --game FOLDER.";
+        fprintf(stderr, "%s\n", why);
+        if (window && !a.args.check_game) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "OpenHellbender", why, NULL);
+        return 1;
+    }
+    if (a.args.check_game) return check_game(&a);
+    if (!SDL_Init(a.args.serve ? SDL_INIT_EVENTS : SDL_INIT_VIDEO | (window ? SDL_INIT_GAMEPAD : 0))) {
+        SDL_Log("SDL: %s", SDL_GetError());
+        if (window) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "OpenHellbender", SDL_GetError(), NULL);
+        ohb_pod_close(&a.game), ohb_pod_close(&a.startup);
         return 1;
     }
     ohb_input_begin(&a.input, NULL);
@@ -526,10 +565,21 @@ int main(int argc, char **argv) {
         SDL_snprintf(name, sizeof name, "%s%s", a.args.film, SDL_strrchr(a.args.film, '.') ? "" : ".smk");
         if (!ohb_films_add(&a.films, name)) SDL_Log("no film %s", name);
     }
-    if (a.args.serve) failed = app_serve(&a); else a.card = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, NULL);
-    if (a.args.serve) {}
-    else if (!a.card) SDL_Log("No graphics card: %s", SDL_GetError());
-    else if (open_draw(&a)) failed = window ? with_window(&a) : app_without_window(&a);
+    if (!a.args.serve) a.card = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, NULL);
+    if (a.args.serve) failed = app_serve(&a);
+    else if (!a.card) {
+        char why[768];
+        SDL_snprintf(why, sizeof why, "OpenHellbender needs a Vulkan graphics driver. Check the driver for your graphics card.\n\n%s", SDL_GetError());
+        SDL_Log("%s", why);
+        if (window) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "OpenHellbender", why, NULL);
+    } else {
+        if (open_draw(&a)) failed = window ? with_window(&a) : app_without_window(&a);
+        if (failed && window) {
+            char why[768];
+            SDL_snprintf(why, sizeof why, "OpenHellbender could not start the display. Check your Vulkan driver and display settings.\n\n%s", SDL_GetError());
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "OpenHellbender", why, a.window);
+        }
+    }
     ohb_films_end(&a.films);
     ohb_audio_close(a.audio);
     if (a.seen) SDL_DestroyTexture(a.seen);
@@ -544,4 +594,19 @@ int main(int argc, char **argv) {
     ohb_pod_close(&a.game), ohb_pod_close(&a.startup);
     SDL_Quit();
     return failed;
+}
+
+#ifdef _WIN32
+#define SDL_MAIN_HANDLED
+#include <SDL3/SDL_main.h>
+#endif
+
+int main(int argc, char **argv) {
+#ifdef _WIN32
+    /* Keep console output for scripts. Let SDL decode the wide Windows command line. */
+    (void)argc, (void)argv;
+    return SDL_RunApp(0, NULL, run_app, NULL);
+#else
+    return run_app(argc, argv);
+#endif
 }

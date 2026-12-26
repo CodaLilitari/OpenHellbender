@@ -18,6 +18,8 @@ typedef struct { FILE *file; OhbPodEntry *entries; uint32_t count; } OhbPod;
 
 /* 0 when there is no such archive, or it is not one. */
 int  ohb_pod_open(OhbPod *pod, const char *path);
+/* Takes ownership even on failure. The host can open a Unicode name itself. */
+int  ohb_pod_open_file(OhbPod *pod, FILE *file);
 void ohb_pod_close(OhbPod *pod);
 
 /* The entry with this name, or NULL. A name with a folder in it is matched

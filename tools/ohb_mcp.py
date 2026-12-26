@@ -341,7 +341,7 @@ def sweep(days=2):
 
 
 def built():
-    """The 64-bit program this checkout has built, if it has (build_windows.py, build-linux.sh)."""
+    """The 64-bit program this checkout has built, if it has (build_windows.py --recompiled, build-linux.sh)."""
     program = ROOT / ("build-windows/hellbender.exe" if sys.platform == "win32" else "build-linux/hellbender")
     return program if program.is_file() else None
 

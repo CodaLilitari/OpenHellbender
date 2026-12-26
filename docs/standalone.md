@@ -69,29 +69,33 @@ taken](screenshots/README.md#openhellbenders-own-program))
 
 ## Build and run
 
-It needs a C compiler, CMake, Ninja and git; no lift, no pcrecomp, and no Python except for the
-Windows script. SDL3 and SDL3_ttf are the system's if it has 3.4 and 3.2 of them, and built in
-otherwise.
+See [installation and upgrades](install.md) for the Windows installer, the portable ZIP
+and the two source setup commands. A packaged game requires no build tools. It looks for
+both archives in a single installation and skips incomplete candidates. You can also run
+the engine directly.
 
 ```sh
-cmake -S . -B build-standalone -G Ninja -DOHB_STANDALONE=ON      # Linux
-cmake --build build-standalone
-build-standalone/openhellbender --game /path/to/hellbender
+cmake -S . -B ../build-standalone-linux -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build ../build-standalone-linux
+../build-standalone-linux/openhellbender --game /path/to/hellbender
 ```
 
 ```bat
-py -3 tools\build_windows.py --standalone --install              rem 64-bit Windows
-build-standalone-windows\openhellbender.exe --game C:\Games\Hellbender
+py -3 tools\build_windows.py --standalone --install
+..\build-standalone-windows\openhellbender.exe --game D:\Games\Hellbender
 ```
 
-The game's folder is the one with `GAME.POD` and `STARTUP.POD`, or with a `system` folder that
-has them. When `HELLBEND.EXE` lies there too, [E.V.E.'s words](sound.md#in-our-own-program) are read out of it; nothing of it runs.
-Without `--game` it looks in the current folder, in its own, and in one called `game`
-beside either. The card needs Vulkan. What is set in the menus stays in
-`openhellbender.ini`, beside the program, and [saved games](saves.md) in the folder `saves` there.
+The game folder contains `GAME.POD` and `STARTUP.POD` directly or in `system` or `data`.
+Without `--game` the search starts with the current folder and `game` below it, then
+the program's folder and its `game` subfolder. If `HELLBEND.EXE` is present,
+[E.V.E.'s words](sound.md#in-our-own-program) can be read from it as data. Setup leaves
+that file behind. The graphics card needs Vulkan. Settings and [saves](saves.md)
+stay beside the program when possible.
 
 | Option | |
 | --- | --- |
+| `--help` | show the basic launch options, including where to put the archives |
+| `--check-game` | check the two archive directories and all 23 mission entries, then exit without opening video or audio |
 | `--level NAME` | begin there and not at the title: `MORBOS`, `HOTH2`, `SHIP`, ... |
 | `--size 1920x1080` | the window's size, or the picture's |
 | `--sight 4`, `--antialias 4`, `--textures hd` | for this run, not the settings'; a pack's name or folder, or `smooth` for the game's own textures |

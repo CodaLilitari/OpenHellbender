@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""Build the portable host for 64-bit Windows: build-windows/hellbender.exe.
-
-It needs the lift (tools/catalog.py, run_lift.py), git, and three Python
-packages, about 150 MB, for the player's user only: no Visual Studio. With
---standalone it builds our own program instead (docs/standalone.md),
-build-standalone-windows/openhellbender.exe, which needs no lift.
+"""Build OpenHellbender for x64 Windows, from Windows or Linux.
 
     py -3 -m pip install --user ziglang==0.17.1 cmake ninja
     py -3 tools/build_windows.py
+
+The default is the standalone engine, in ../build-standalone-windows.
+The optional --recompiled host needs pcrecomp and a lift (tools/catalog.py
+and run_lift.py). It still goes in build-windows/hellbender.exe.
 
 zig brings the C compiler (clang), its linker, and Windows' headers and
 libraries (mingw-w64's), so the same command builds the same program on Linux,
 where Wine can try it. SDL3 and SDL3_ttf are fetched and built in
 (cmake/sdl3.cmake).
 
-    --standalone         our own program, not the recompiled game
-    --build DIR          somewhere else than build-windows
+    --standalone         our own program (default)
+    --recompiled         the optional, lifted game
+    --build DIR          build directory
     --zig PATH           a zig that is not the Python package's
     --define NAME=VALUE  one more -D for CMake; may be given again
     --install            install the packages that are missing, with pip
@@ -97,7 +97,9 @@ def write_answers(cache):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--standalone', action='store_true')
+    which = p.add_mutually_exclusive_group()
+    which.add_argument('--standalone', dest='standalone', action='store_true', default=True)
+    which.add_argument('--recompiled', dest='standalone', action='store_false')
     p.add_argument('--build')
     p.add_argument('--zig')
     p.add_argument('--define', action='append', default=[], metavar='NAME=VALUE')
@@ -129,8 +131,10 @@ def main():
     if a.check:
         return 0
 
-    build = os.path.abspath(a.build or os.path.join(ROOT, 'build-standalone-windows' if a.standalone else 'build-windows'))
-    pcrecomp = os.environ.get('PCRECOMP') or os.path.join(os.path.dirname(ROOT), 'pcrecomp')
+    build = os.path.abspath(a.build or os.path.join(ROOT, '../build-standalone-windows' if a.standalone else 'build-windows'))
+    if a.standalone and (os.path.normcase(os.path.realpath(build)) + os.sep).startswith(
+            os.path.normcase(os.path.realpath(ROOT)) + os.sep):
+        p.error('Choose an external build directory for the standalone program.')
     slash = lambda path: path.replace('\\', '/')
     env = dict(os.environ)
     # zig keeps what it compiled; here it goes when the build folder goes.
@@ -138,14 +142,16 @@ def main():
     configure = [have['cmake'], '-S', ROOT, '-B', build, '-G', 'Ninja',
                  '-DCMAKE_MAKE_PROGRAM=' + slash(have['ninja']),
                  '-DCMAKE_TOOLCHAIN_FILE=' + slash(os.path.join(ROOT, 'cmake', 'zig-windows.cmake')),
-                 '-DOHB_ZIG=' + slash(have['zig']),
-                 '-DPCRECOMP=' + slash(os.path.abspath(pcrecomp))]
+                 '-DOHB_ZIG=' + slash(have['zig'])]
+    if not a.standalone:
+        pcrecomp = os.environ.get('PCRECOMP') or os.path.join(os.path.dirname(ROOT), 'pcrecomp')
+        configure.append('-DPCRECOMP=' + slash(os.path.abspath(pcrecomp)))
     if a.ask_again:
-        shutil.rmtree(build, ignore_errors=True)
+        if os.path.exists(build) and os.listdir(build):
+            p.error('--ask-again needs an empty --build directory')
     elif version == ZIG_VERSION and os.path.isfile(CHECKS):
         configure[1:1] = ['-C', CHECKS]
-    if a.standalone:
-        configure.append('-DOHB_STANDALONE=ON')
+    configure.append('-DOHB_STANDALONE=' + ('ON' if a.standalone else 'OFF'))
     configure += ['-D' + d for d in a.define]
     if subprocess.call(configure, env=env):
         return 1

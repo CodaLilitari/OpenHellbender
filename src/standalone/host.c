@@ -351,7 +351,7 @@ void ohb_host_begin(OhbHost *h, OhbMenuHost *m, OhbInput *input, OhbParty *party
     find_packs(h, folder);
     if (!ohb_host_textures(h, h->set.textures)) ohb_host_textures(h, "auto");
     memset(m, 0, sizeof *m);
-    m->ctx = h, m->version = "OpenHellbender, its own program";
+    m->ctx = h, m->version = "OpenHellbender (standalone)";
     m->page = page, m->setting = setting, m->set = set, m->bind = bind, m->save = save, m->mission = mission, m->objective = objective, m->count = counted, m->forget = forget;
     m->now = now, m->difficulty = difficulty, m->has = has, m->title = title, m->beside = beside, m->draws = draws, m->typed = typed, m->where = where;
 }

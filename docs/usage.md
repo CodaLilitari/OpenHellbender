@@ -1,10 +1,10 @@
 # Usage
 
-This is about the recompiled game, which has two programs; most options are shared.
+The [recompiled edition](recompiled.md) has two hosts. Most options are shared.
 [OpenHellbender's own](standalone.md), which needs no `HELLBEND.EXE`, has its own page.
 
 - **64-bit**, on SDL3 (`src/portable`): `build-linux/hellbender` on Linux and
-  `build-windows\hellbender.exe` on Windows. Everything new goes here:
+  `build-windows\hellbender.exe` on Windows. This host supports
   Direct3D, higher resolutions, widescreen, replays.
 - **32-bit Windows** (`src/runtime`): `build\hellbender.exe`, through Windows'
   own DLLs.

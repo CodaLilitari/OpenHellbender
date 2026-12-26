@@ -7,6 +7,15 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **[Standalone installation](docs/install.md)** is now the default. The Windows setup and
+  portable launcher import the player's two archives and optional movies. A packaged
+  game runs offline without the retail executable, Python or build tools. Linux setup
+  remembers the data folder beside an external build. The [recompiled edition](docs/recompiled.md)
+  keeps its own setup commands and agent interface.
+- **Data checks** with `openhellbender --check-game` cover both archive indexes and all
+  23 mission entries. Startup skips incomplete folders, and Windows opens UTF-8
+  game paths. [Portable and upgrade tests](tools/test_package_windows.py) exercise
+  the actual installer, rollback and save preservation with synthetic data.
 - **[OpenHellbender's own program](docs/standalone.md)**, `openhellbender`, which needs no
   `HELLBEND.EXE` and no lift: it flies through all 23 worlds from your copy's `GAME.POD`
   and `STARTUP.POD`. The ship flies and stops as the original's does, to the last bit;

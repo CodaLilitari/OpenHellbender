@@ -1,20 +1,23 @@
 # Agent control and MCP
 
-Another program can play the 64-bit OpenHellbender, on Windows and on Linux: a
-Python script, or Claude, Codex or any other MCP client. It starts a private
+The MCP controls the [64-bit recompiled edition](recompiled.md), `hellbender`, on Windows and Linux.
+The [standalone player](install.md), `openhellbender`, has its own
+[command-line tests](standalone.md#build-and-run) and ships without this MCP.
+
+A Python script, Claude, Codex or another MCP client can control the game. It starts a private
 game, hidden and muted, gives it the controls a step at a time, reads the ship,
 the mission and what is around, and looks at the picture. Between two steps the
 game stands still, for as long as the agent thinks, and the same steps give the
 same flight to the bit.
 
-The hook is in every 64-bit build and asleep in all of them until a program
+The hook is in every 64-bit recompiled build and asleep in all of them until a program
 starts the game with `--agent`. There is nothing to install but Python 3.10 or
 newer. Your own game, its settings and its saves are never touched: each session
 flies a private copy that is thrown away afterwards.
 
 ## Add it to Claude
 
-Set up the [64-bit program](../README.md) first. `Setup-64bit.cmd` then leaves
+Set up the [64-bit recompiled program](recompiled.md) first. `Setup-64bit.cmd` then leaves
 `OpenHellbender for Claude.mcpb` in the folder. Double-click it and press
 Install in the Claude app. Where Windows has no program for such a file (it
 shows it as an "MCPB File" with a blank icon), the way in is the app's own

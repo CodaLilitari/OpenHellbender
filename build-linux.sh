@@ -8,7 +8,7 @@
 #
 # Needs the lift (tools/catalog.py, run_lift.py), gcc, cmake, ninja, and SDL3
 # and SDL3_ttf, which are built from source where the system has none
-# (cmake/sdl3.cmake). README, Linux, lists the packages.
+# (cmake/sdl3.cmake). See docs/recompiled.md for dependencies.
 # The toolkit is $PCRECOMP, else ../pcrecomp.
 set -e
 cd "$(dirname "$0")"
@@ -25,5 +25,5 @@ else
   fi
 fi
 # shellcheck disable=SC2086  # CMAKE_ARGS is a list of flags
-cmake -S . -B "$BUILD_DIR" -G Ninja -DPCRECOMP="$PCRECOMP" $CMAKE_ARGS
+cmake -S . -B "$BUILD_DIR" -G Ninja -DOHB_STANDALONE=OFF -DPCRECOMP="$PCRECOMP" $CMAKE_ARGS
 cmake --build "$BUILD_DIR" "$@"
