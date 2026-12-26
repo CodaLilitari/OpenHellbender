@@ -177,7 +177,8 @@ static void time_step(OhbBattle *b, OhbGoal *g) {
 static const OhbActor *thing_of(const OhbBattle *b, const OhbGoal *g) {
     return g->aim == OHB_GUARDIAN || g->aim == OHB_ESCORT || g->aim == OHB_DESTROY_ONE ? &b->actors.actor[g->number[IT]] : NULL;
 }
-static const int32_t *place_of(const OhbBattle *b, const OhbGoal *g) {
+const int32_t *ohb_goal_place(const OhbBattle *b, int32_t goal) {
+    const OhbGoal *g = &b->goal[goal];
     const OhbActor *a = thing_of(b, g);
     const int32_t one = g->aim == OHB_DESTROY ? standing(b, g) : -1;
     return a ? a->at : one >= 0 ? b->actors.actor[one].at : g->aim == OHB_MESSAGE ? b->gift[g->number[IT]].at : g->at;
@@ -194,7 +195,7 @@ static float points(OhbBattle *b, const int32_t there[3]) {
 /* When one of several has gone down, the others' arrow goes on pointing to the way there, as long as they are not down themselves; and up the same. */
 int32_t ohb_goal_shown(const OhbBattle *b) {
     if (!b->pilot || b->now >= b->goals) return b->now;
-    const int under = place_of(b, &b->goal[b->now])[1] < 0;
+    const int under = ohb_goal_place(b, b->now)[1] < 0;
     if (under == (b->ship.at[1] < 0)) return b->now;
     for (int32_t i = b->now - 1; i > 0; i--) if (b->goal[i].aim == (under ? OHB_WAY_DOWN : OHB_WAY_UP)) return i;
     return b->now;
@@ -202,7 +203,7 @@ int32_t ohb_goal_shown(const OhbBattle *b) {
 static void step(OhbBattle *b) {
     OhbGoal *g = &b->goal[b->now];                       /* it is the one for this step, even when it is done now */
     const OhbActor *a = thing_of(b, g);
-    const int32_t *there = place_of(b, g);
+    const int32_t *there = ohb_goal_place(b, b->now);
     switch (g->aim) {
     case OHB_DESTROY: if (standing(b, g) < 0) say_of(b, g->done_sound), begins(b, b->now), ohb_goal_done(b); break;
     case OHB_GUARDIAN: if (!lives(a)) guardian_falls(b, g, a); break;

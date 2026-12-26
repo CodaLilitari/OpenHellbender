@@ -65,7 +65,7 @@ if(HELLBENDER_GEOMETRY_ONLY)
     add_test(NAME world COMMAND test_world)
     # A flight that shoots, what the things of a mission do, and several who fly against each other, in made-up worlds too.
     file(GLOB FLOWN src/engine/battle/*.c src/engine/flight/*.c src/engine/world/*.c)
-    foreach(test IN ITEMS battle things goals match)
+    foreach(test IN ITEMS battle things goals match ways)
       add_executable(test_${test} tools/test_${test}.c ${FLOWN} src/engine/data/pod.c src/engine/data/lines.c src/engine/data/level.c
         src/engine/data/terrain.c src/engine/data/art.c src/engine/data/things.c src/engine/data/model.c src/engine/data/objectives.c
         src/engine/data/paths.c src/engine/data/pickups.c src/engine/math/angle.c src/engine/math/projection.c src/engine/math/trig.c)
@@ -80,6 +80,13 @@ if(HELLBENDER_GEOMETRY_ONLY)
     file(GLOB NET src/engine/net/*.c)
     get_target_property(MATCH test_match SOURCES)
     list(REMOVE_ITEM MATCH tools/test_match.c)
+    # The full campaign uses the player's files. Build this one on request.
+    add_executable(test_bots EXCLUDE_FROM_ALL tools/test_bots.c src/engine/data/campaign.c ${MATCH})
+    target_include_directories(test_bots PRIVATE src/engine/battle src/engine/data src/engine/flight src/engine/math src/engine/world tools)
+    if(UNIX)
+      target_link_libraries(test_bots PRIVATE m)
+      target_compile_options(test_bots PRIVATE -ffp-contract=off -fwrapv)
+    endif()
     add_executable(test_net tools/test_net.c ${NET} ${MATCH})
     target_include_directories(test_net PRIVATE src/engine/battle src/engine/data src/engine/flight src/engine/math src/engine/net src/engine/world tools)
     if(UNIX)

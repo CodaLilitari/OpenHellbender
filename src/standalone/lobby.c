@@ -86,13 +86,14 @@ static void counted(OhbSetting *s, int id, const char *label, const char *help, 
 }
 /* What the host chooses: before he opens the house, and in it. */
 static const char *const k_sides[] = { "Each against all", "Teams", "Nobody: missions" };
-static int rules_there(const OhbLobby *l) { return l->sides == OHB_TOGETHER ? 3 : 6; }
+static int rules_there(const OhbLobby *l) { return l->sides == OHB_TOGETHER ? 5 : 6; }
 static int rules(const OhbLobby *l, int i, OhbSetting *s) {
     static const char *const skill[] = { "Beginners", "Good", "Very good", "Aces" };
     char shown[24];
     if (l->sides == OHB_TOGETHER && i != 1) switch (i) {
     case 0: choice(s, ARENA, "Mission", "One after the other from there on, as in the campaign. Each goes on with what he has left.", l->mission, OHB_LEVELS, ohb_lobby_place(l, l->campaign->level[l->mission].level)); return 1;
     case 2: choice(s, DIFFICULTY, "Difficulty", "How much the enemy takes; and on Easy you feel only half of what hits you.", l->difficulty, 4, ohb_difficulty_name(l->difficulty)); return 1;
+    case 3: case 4: i++; break;                         /* no time limit; the last two rows are shared */
     default: return 0;
     }
     switch (i) {
@@ -102,7 +103,10 @@ static int rules(const OhbLobby *l, int i, OhbSetting *s) {
     case 3: counted(s, MINUTES, "Time", "Or after so long.", k_minutes, l->minutes, "As long as it takes", "minutes"); return 1;
     case 4:
         if (l->bots) SDL_snprintf(shown, sizeof shown, "%d", l->bots); else SDL_strlcpy(shown, "None", sizeof shown);
-        choice(s, BOTS, "Bots", "Programs that fly along: they ask of their ships what you can ask of yours. Whoever joins takes one's place when all eight are taken.", l->bots, OHB_PILOTS, shown);
+        choice(s, BOTS, "Bots", l->sides == OHB_TOGETHER ?
+               "They follow the nearest player and help in a fight. Whoever joins takes one's place when all eight seats are taken." :
+               "Programs that fly along. They ask of their ships what you can ask of yours. Whoever joins takes one's place when all eight seats are taken.",
+               l->bots, OHB_PILOTS, shown);
         return 1;
     case 5: choice(s, SKILL, "How good they are", "How soon they turn, how well they aim, how often they shoot.", l->skill, 4, skill[l->skill]); return 1;
     default: return 0;
@@ -361,12 +365,15 @@ const char *ohb_lobby_title(OhbLobby *l, int page, const char **under, int *alar
 }
 
 /* ---- what he does ------------------------------------------------------- */
-/* As many bots as he wants, and as the seats that are left. They know nothing of missions. */
+/* As many bots as he wants, and as the seats that are left. */
 static void bots(OhbLobby *l) {
     OhbSession *s = &l->party->session;
-    const int wanted = l->sides == OHB_TOGETHER ? 0 : l->bots;
+    const int wanted = l->bots;
     int there = 0;
-    for (int i = OHB_PILOTS - 1; i >= 0; i--) if (s->seat[i].of == OHB_SEAT_BOT && (s->seat[i].skill != l->skill || ++there > wanted)) there -= s->seat[i].skill == l->skill, ohb_session_clear(s, i);
+    for (int i = OHB_PILOTS - 1; i >= 0; i--) if (s->seat[i].of == OHB_SEAT_BOT) {
+        if (s->seat[i].skill != l->skill || there == wanted) ohb_session_clear(s, i);
+        else there++;
+    }
     while (there < wanted) {
         int who = 0;
         for (int i = 0; i < OHB_PILOTS && who < OHB_PILOTS - 1; i++) if (s->seat[i].of == OHB_SEAT_BOT && !SDL_strcmp(s->seat[i].name, k_bot[who])) who++, i = -1;
@@ -424,8 +431,8 @@ void ohb_lobby_set(OhbLobby *l, int id, int v) {
     case DIFFICULTY: l->difficulty = SDL_clamp(v, 0, 3), tell_set_up(l); break;
     case KILLS: l->kills = k_kills[SDL_clamp(v, 0, COUNTS - 1)], tell_set_up(l); break;
     case MINUTES: l->minutes = k_minutes[SDL_clamp(v, 0, COUNTS - 1)], tell_set_up(l); break;
-    case BOTS: l->bots = v, tell_set_up(l); break;
-    case SKILL: l->skill = v, tell_set_up(l); break;
+    case BOTS: l->bots = SDL_clamp(v, 0, OHB_PILOTS - 1), tell_set_up(l); break;
+    case SKILL: l->skill = SDL_clamp(v, 0, 3), tell_set_up(l); break;
     case INTERNET: l->internet = v != 0; break;
     case COPY: if (SDL_SetClipboardText(l->way_in)) SDL_strlcpy(l->copied, l->way_in, sizeof l->copied); break;
     case HOST: p->why[0] = 0, l->where = OHB_LOBBY_HOST; break;

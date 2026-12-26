@@ -132,7 +132,7 @@ static void looks(int n) {
     }
     for (int i = ohb_session_due(s, clock_of(m)); i-- > 0;) {
         const OhbFlight *f = ohb_session_flight(s);
-        ohb_session_fly(s, s->me >= 0 && s->phase == OHB_FIGHTS && f->scene->pilot[s->me].here ? ohb_bot_asks(&m->hand, f, s->me) : (OhbAsk){ 0 });
+        ohb_session_fly(s, s->me >= 0 && s->phase == OHB_FIGHTS && f->scene->pilot[s->me].here ? ohb_bot_asks(&m->hand, NULL, f, s->me, -1) : (OhbAsk){ 0 });
     }
     ohb_session_tell(s, clock_of(m));
     for (int i = 0; i < OHB_PILOTS && !s->hosts && s->phase == OHB_FIGHTS; i++) {
@@ -202,10 +202,26 @@ static void together(int players) {
     int left[OHB_PILOTS] = { 0 }, seconds = 0;
     mission.sides = OHB_TOGETHER, mission.difficulty = 1;
     if (g_level) snprintf(mission.level, sizeof mission.level, "IOWAH");
-    ohb_session_set(s, &mission), run(1);
+    ohb_session_set(s, &mission);
+    const int wing = ohb_session_bot(s, "Wing", 5, 0, 3);
+    CHECK(wing >= 0);
+    if (wing < 0) return;
+    run(1);
     for (int i = 0; i <= MACHINES; i++) if (g_m[i].flies) g_m[i].hand.skill = 3;
     CHECK(ohb_session_start(s));
+    const uint32_t before = s->bot[wing].chance;
     run(g_seconds), same(players), report("a mission together");
+    /* The arena bot is still here. The other one joined in the room. */
+    int people = 0, bots = 0;
+    for (int i = 0; i < OHB_PILOTS; i++) if (s->truth.scene->pilot[i].here) {
+        people += s->seat[i].of == OHB_SEAT_PLAYER;
+        bots += s->seat[i].of == OHB_SEAT_BOT;
+    }
+    printf("mission seats: %d players, %d bots\n", people, bots);
+    CHECK(people == players + 1 && bots == 2);
+    CHECK(s->ways && s->bot[wing].chance != before && s->bot[wing].skill == 3);
+    CHECK(s->seat[wing].of == OHB_SEAT_BOT && s->truth.scene->pilot[wing].here == 5);
+    CHECK(g_m[3].session.seat[wing].of == OHB_SEAT_BOT && g_m[3].session.truth.scene->pilot[wing].here == 5);
     CHECK(g_m[3].session.truth.scene->battle.goal[1].aim != OHB_START && g_m[3].session.truth.several.rules.difficulty == 1);
     for (; seconds < 1500 && !s->truth.several.over; seconds++) run(1);
     const OhbBattle *b = &s->truth.scene->battle;
@@ -216,14 +232,17 @@ static void together(int players) {
     CHECK(s->truth.several.over > 2 << 16 && !b->failed);
     for (int i = 1; i <= MACHINES; i++) if (g_m[i].flies) CHECK(g_m[i].session.truth.scene->battle.won == b->won && g_m[i].session.truth.several.over > 2 << 16);
     for (int i = 0; i < OHB_PILOTS; i++) if (b->pilot[i].here) left[i] = b->pilot[i].arms.ammunition[OHB_ARM_DEAD_ON][0];
+    s->bot[wing].given_up = 2;                         /* a fresh allowance, even when the level repeats */
     CHECK(ohb_session_goes_on(s, g_level ? "IOWAH2" : mission.level));
+    CHECK(!s->bot[wing].given_up && s->bot[wing].after == -1 && s->bot[wing].door.cell == -1);
     run(g_seconds > 5 ? g_seconds : 5), same(players);
     for (int i = 0; i <= MACHINES; i++) if (g_m[i].flies) {
         const OhbSession *his = &g_m[i].session;
         CHECK(his->truth.several.bring == s->truth.several.bring && his->truth.scene->pilot[his->me].here && !his->truth.several.over);
         for (int k = 0; k < OHB_PILOTS; k++) CHECK(his->truth.several.brings[k].ammunition[OHB_ARM_DEAD_ON][0] == left[k]);
     }
-    ohb_session_stop(s), ohb_session_set(s, &was), run(1);
+    CHECK(s->seat[wing].of == OHB_SEAT_BOT && s->truth.scene->pilot[wing].here == 5);
+    ohb_session_stop(s), ohb_session_clear(s, wing), ohb_session_set(s, &was), run(1);
 }
 
 /* ---- parts by themselves ------------------------------------------------ */
@@ -292,7 +311,7 @@ static void states(OhbSides sides) {
     }
     for (int i = 0; i < OHB_PILOTS; i++) ohb_bot_begin(&bot[i], 5 + (uint32_t)i, 3);
     for (int n = 0; n < 600; n++) {
-        for (int i = 0; i < OHB_PILOTS; i++) ask[i] = s[0].pilot[i].here ? ohb_bot_asks(&bot[i], &f[0], i) : (OhbAsk){ 0 }, ask[i].here = (uint8_t)(1 + i);
+        for (int i = 0; i < OHB_PILOTS; i++) ask[i] = s[0].pilot[i].here ? ohb_bot_asks(&bot[i], NULL, &f[0], i, -1) : (OhbAsk){ 0 }, ask[i].here = (uint8_t)(1 + i);
         ohb_match_step(&f[0], ask);
         if (n < 200 || n % 2) continue;
         const size_t size = ohb_match_keep(&f[0], OHB_SAME_FLIGHT, bytes, sizeof bytes);
@@ -329,7 +348,10 @@ int main(int argc, char **argv) {
 
     /* Another one comes in the middle of it, over a long and bad line; and one more, over a worse one. */
     g_m[3].wire = (Wire){ 45, 10, 20, 10 }, switch_on(3, "Far"), g_m[4].wire = (Wire){ 90, 40, 50, 20 }, switch_on(4, "Farther");
-    run(g_seconds), same(4), report("two more, from far away");
+    /* A mid-flight join first needs a full snapshot. On a long line
+     * it can take over a second. Allow the measurement interval
+     * before checking for at least three common one-second sums. */
+    run(g_seconds), report("two more, from far away"), same(4);
     CHECK(ohb_session_bot(&g_m[0].session, "Bot", 5, 0, 2) >= 0);
     run(2);
     /* One goes, and comes again; one falls silent. */
@@ -395,7 +417,7 @@ int main(int argc, char **argv) {
     /* Packets that were damaged count as lost. */
     g_damage = 50, run(g_seconds), g_damage = 0, run(3), same(flying);
     /* If one of them does not fly the same any more, it is told how the host's flight is. */
-    g_m[5].session.truth.scene->pilot[0].arms.energy ^= 1;
+    g_m[5].session.truth.scene->pilot[0].deaths ^= 1;    /* what does not go away again by itself */
     run(4);
     {
         const OhbSession *a = &g_m[0].session, *b = &g_m[5].session;

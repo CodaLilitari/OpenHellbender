@@ -46,7 +46,7 @@ void app_fight_options(App *a) {
     if (g->skill >= 0) l->skill = g->skill;
     if (g->kills >= 0) l->kills = g->kills;
     if (g->minutes >= 0) l->minutes = g->minutes;
-    ohb_lobby_check(l), ohb_bot_begin(&a->hand, 1996, l->skill);
+    ohb_lobby_check(l);
 }
 void app_fight_opens(App *a) { if (a->args.join) ohb_lobby_goes(&a->host.lobby, a->args.join); else ohb_lobby_opens(&a->host.lobby); }
 int app_fight_begins(App *a) { return app_fight_opens(a), a->party.on && (a->args.join || ohb_session_start(&a->party.session)); }
@@ -54,6 +54,8 @@ static void begins(App *a) {
     app_land(a);
     a->party.fresh = 0, a->now = ohb_party_flight(&a->party), a->tracks = -1, a->scores = a->tells = 0, a->host.lobby.gives_up = 0;
     SDL_zeroa(a->tag);
+    ohb_bot_begin(&a->hand, 1996, a->host.lobby.skill);
+    ohb_ways_end(a->ways), a->ways = a->args.autopilot ? ohb_ways_new() : NULL;
     if (!app_lay_out(a)) { SDL_Log("%s: %s", a->party.session.set.level, SDL_GetError()), ohb_party_leave(&a->party); return; }
     ohb_audio_level(a->audio, a->now->world);
 }
@@ -63,7 +65,7 @@ static void ends(App *a) { a->talks = 0, app_land(a); }
 static OhbAsk asks(App *a, uint64_t *asked) {
     OhbControls c = { .level = a->input.level, .boost = 1 };
     OhbTriggers t = { 0 };
-    if (a->args.autopilot && ohb_party_fights(&a->party) && me(a) >= 0) return ohb_bot_asks(&a->hand, a->now, me(a));
+    if (a->args.autopilot && ohb_party_fights(&a->party) && me(a) >= 0) return ohb_bot_asks(&a->hand, a->ways, a->now, me(a), -1);
     if (!a->window) t = app_held(a, &c, (float)a->now->several.steps / STEPS);
     else if (!a->away && !a->talks && !ohb_menu_is_open(&a->menu)) t = app_hands(a, &c, asked);
     app_eve(a, &c, &t);

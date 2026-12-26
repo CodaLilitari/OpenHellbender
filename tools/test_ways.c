@@ -1,0 +1,369 @@
+/*
+ * test_ways.c - a hall underground, what opens it, a flight of its own
+ * and the decisions of a pilot. No game files.
+ */
+#include "bot.h"
+#include "world_made_up.h"
+
+#include <stdio.h>
+
+enum { UNIT = 0x10000, TILE = 8 * UNIT, ROW = 12 };
+#define HERE(x, y) { (x) * TILE + TILE / 2, (y) * UNIT, ROW * TILE + TILE / 2 }
+#define CHECK(what) do { if (!(what)) { fprintf(stderr, "line %d: %s\n", __LINE__, #what); exit(1); } } while (0)
+
+static OhbWorld w;
+static OhbScene s;
+static OhbFlight f;
+static const int32_t from[3] = HERE(3, -25), to[3] = HERE(12, -25);
+static const OhbBlock empty = { .bottom = -255 * 128, .top = -255 * 128 };
+static const OhbBlock wall = { .bottom = -40 * 256, .top = -10 * 256 };
+
+/* No way round either end. A continuous ceiling keeps out the sky. */
+static void hall(void) {
+    ohb_made_up(&w);
+    for (int z = 0; z < OHB_CELLS; z++) for (int x = 0; x < OHB_CELLS; x++) {
+        w.terrain.ground[z][x].height = 256, w.terrain.box[z][x] = empty;
+        w.terrain.cave[z][x].floor = wall.bottom, w.terrain.cave[z][x].ceiling = wall.top;
+        w.terrain.cave_box[z][x] = z == ROW && x >= 2 && x <= 14 ? empty : wall;
+    }
+}
+static void passage(void) {
+    hall();
+    const OhbHeights h = ohb_heights(&w.terrain);
+    OhbWays *ways = ohb_ways_new();
+    OhbWay way;
+    CHECK(ways);
+    ohb_ways_look(ways, &h, &w.quakes, 0);
+    CHECK(ohb_ways_find(ways, &h, &w.quakes, from, to, &way));
+    CHECK(way.far == 72 && way.door.cell < 0 && way.points && !memcmp(to, way.point[way.points - 1], sizeof to));
+    CHECK(ohb_ways_sees(&h, from, to));
+    /* The ship is two units high. A sixteenth to spare is enough. */
+    OhbBlock *b = &w.terrain.cave_box[ROW][7];
+    *b = wall, b->bottom += 2 * 256 + 16;
+    ohb_ways_look(ways, &h, &w.quakes, 60);
+    CHECK(ohb_ways_find(ways, &h, &w.quakes, from, to, &way));
+    CHECK(!ohb_ways_sees(&h, from, to));
+    b->bottom -= 32;
+    ohb_ways_look(ways, &h, &w.quakes, 120);
+    CHECK(!ohb_ways_find(ways, &h, &w.quakes, from, to, &way));
+
+    /* The two worlds meet only where there is no ground and no ceiling. */
+    const int32_t sky[3] = HERE(3, 30);
+    CHECK(!ohb_ways_find(ways, &h, &w.quakes, sky, from, &way));
+    for (int z = ROW; z <= ROW + 1; z++) for (int x = 3; x <= 4; x++)
+        w.terrain.ground[z][x].height = w.terrain.cave[z][x].ceiling = 0;
+    ohb_ways_look(ways, &h, &w.quakes, 180);
+    CHECK(ohb_ways_find(ways, &h, &w.quakes, sky, from, &way));
+    CHECK(ohb_ways_find(ways, &h, &w.quakes, from, sky, &way));
+    ohb_ways_end(ways), ohb_world_free(&w);
+}
+
+/* The centre of the checkpoint is behind the wall. Its near edge
+ * is half a unit inside a room on this side, on the lower floor. */
+static void checkpoint(void) {
+    hall();
+    OhbWays *ways = ohb_ways_new();
+    const OhbHeights h = ohb_heights(&w.terrain);
+    OhbWay way;
+    CHECK(ways);
+    w.terrain.cave_box[ROW][8] = wall;
+    w.terrain.cave_box[ROW][7] = (OhbBlock){ .bottom = -20 * 256, .top = -10 * 256 };
+    ohb_ways_look(ways, &h, &w.quakes, 0);
+    CHECK(!ohb_ways_find(ways, &h, &w.quakes, from, to, &way));
+    CHECK(ohb_ways_checkpoint(ways, &h, &w.quakes, from, to, &way) && way.points && way.door.cell < 0);
+    const int32_t *at = way.point[way.points - 1];
+    CHECK(at[0] < 8 * TILE && to[0] - at[0] < 40 * UNIT && at[1] < -21 * UNIT && at[2] == to[2]);
+    w.terrain.cave_box[ROW][7] = wall;
+    ohb_ways_look(ways, &h, &w.quakes, 60);
+    CHECK(!ohb_ways_checkpoint(ways, &h, &w.quakes, from, to, &way));
+    ohb_ways_end(ways), ohb_world_free(&w);
+}
+
+/* Each table can trigger the other by number. Behind the first
+ * relay the signal also comes back on itself. With no input the
+ * cycle must keep the door shut. */
+static void relays(void) {
+    hall();
+    OhbWays *ways = ohb_ways_new();
+    const OhbHeights h = ohb_heights(&w.terrain);
+    OhbQuake boxes[] = {
+        { .x = 5, .z = ROW, .layer = 2, .by = OHB_BY_A_SHOT, .whom = { -1 }, .number = 10 },
+        { .x = 7, .z = ROW, .layer = 2, .on = 1, .by = OHB_BY_A_NUMBER, .whom = { 16 },
+          .bottom_now = -40 * 256, .top_now = -10 * 256, .low = -70 * 256, .high = -10 * 256 }
+    };
+    OhbQuake chain[7];
+    for (int i = 0; i < 7; i++) chain[i] = (OhbQuake){ .layer = OHB_QUAKE_FLOOR, .on = 1, .by = OHB_BY_A_NUMBER,
+                                                       .whom = { 10 + i }, .number = i < 6 ? 11 + i : 11 };
+    OhbQuakes q = { .box = boxes, .boxes = 2, .ground = chain, .grounds = 7 };
+    OhbWay way, there;
+    int32_t at[3], target[3] = HERE(5, -25);
+    CHECK(ways);
+    w.terrain.cave_box[ROW][5] = (OhbBlock){ .bottom = -27 * 256, .top = -23 * 256 };
+    w.terrain.cave_box[ROW][7] = wall;
+    ohb_ways_look(ways, &h, &q, 0);
+    CHECK(!ohb_ways_find(ways, &h, &q, from, to, &way));
+    boxes[0].on = 1;
+    ohb_ways_look(ways, &h, &q, 60);
+    CHECK(ohb_ways_find(ways, &h, &q, from, to, &way) && way.door.cell == ROW * OHB_CELLS + 7);
+    CHECK(ohb_ways_open(ways, &h, &q, &way.door, from, at, &there) == 2 && !memcmp(at, target, sizeof target));
+    chain[3].on = 0;
+    ohb_ways_look(ways, &h, &q, 120);
+    CHECK(!ohb_ways_find(ways, &h, &q, from, to, &way));
+    ohb_ways_end(ways), ohb_world_free(&w);
+}
+
+static void face(void *who, OhbQuake *box, int on) { (void)who, (void)box, (void)on; }
+static void gate(void) {
+    const OhbQuakeHost host = { .face = face };
+    hall();
+    OhbWays *ways = ohb_ways_new();
+    OhbWay way, there;
+    const OhbHeights h = ohb_heights(&w.terrain);
+    const OhbEarth e = ohb_earth(&w.terrain);
+    OhbQuake boxes[] = {
+        { .x = 5, .z = ROW, .layer = 2, .on = 1, .by = OHB_BY_A_SHOT, .whom = { -1 }, .number = 41,
+          .bottom_now = -27 * 256, .top_now = -23 * 256, .is_switch = 1, .watches = -1 },
+        { .x = 7, .z = ROW, .layer = 2, .on = 1, .by = OHB_BY_A_NUMBER, .whom = { 41 }, .often = OHB_ONCE,
+          .bottom_now = -40 * 256, .top_now = -10 * 256, .low = -70 * 256, .high = -10 * 256, .down_first = 1, .down = UNIT }
+    };
+    /* It makes a noise in the same cell, but it does not move the floor. */
+    OhbQuake sound = { .x = 7, .x1 = 7, .z = ROW, .z1 = ROW, .layer = OHB_QUAKE_FLOOR, .on = 1, .state = OHB_QUAKE_DOWN, .often = OHB_FOR_EVER };
+    OhbQuakes q = { .box = boxes, .boxes = 2, .ground = &sound, .grounds = 1 };
+    int32_t at[3], target[3] = HERE(5, -25);
+    int hit[2];
+    CHECK(ways);
+    w.terrain.cave_box[ROW][5] = (OhbBlock){ .bottom = -27 * 256, .top = -23 * 256 };
+    w.terrain.cave_box[ROW][7] = wall;
+    ohb_ways_look(ways, &h, &q, 0);
+    CHECK(ohb_ways_find(ways, &h, &q, from, to, &way));
+    CHECK(way.door.cell == ROW * OHB_CELLS + 7 && ohb_ways_shut(ways, &h, &q, &way.door));
+    CHECK(ohb_ways_open(ways, &h, &q, &way.door, from, at, &there) == 2 && !memcmp(at, target, sizeof target));
+    ohb_quakes_shot(&q, &e, at, OHB_ARM_VALKYRIE, &host, hit);
+    CHECK(hit[0] == 0 && hit[1] < 0);
+    ohb_quakes_step(&q, &e, NULL, 0, UNIT / 60, &host);
+    /* The button goes away before a one-use door finishes moving. */
+    boxes[0].on = 0;
+    ohb_ways_look(ways, &h, &q, 60);
+    CHECK(ohb_ways_find(ways, &h, &q, from, to, &way) && way.door.cell == ROW * OHB_CELLS + 7);
+    CHECK(ohb_ways_open(ways, &h, &q, &way.door, from, at, &there) == 0);
+    for (int i = 0; i < 70; i++) ohb_quakes_step(&q, &e, NULL, 0, UNIT / 60, &host);
+    CHECK(!ohb_ways_shut(ways, &h, &q, &way.door));
+    ohb_ways_look(ways, &h, &q, 132);
+    CHECK(ohb_ways_find(ways, &h, &q, from, to, &way) && way.door.cell < 0);
+    ohb_ways_end(ways), ohb_world_free(&w);
+}
+
+/* A wall at the far end and a switch behind a second shutter. The
+ * flight deck knows the outer door, so ask for that one first. */
+static void shutters(void) {
+    hall();
+    OhbWays *ways = ohb_ways_new();
+    OhbWay way;
+    OhbDoor outer, next;
+    const OhbHeights h = ohb_heights(&w.terrain);
+    OhbQuake q[] = {
+        { .x = 5, .z = ROW, .layer = 2, .on = 1, .by = OHB_BY_A_SHOT, .whom = { -1 }, .number = 1 },
+        { .x = 7, .z = ROW, .layer = 2, .on = 1, .by = OHB_BY_A_NUMBER, .whom = { 1 }, .often = OHB_ONCE,
+          .bottom_now = -40 * 256, .top_now = -10 * 256, .low = -70 * 256, .high = -10 * 256 },
+        { .x = 9, .z = ROW, .layer = 2, .on = 1, .by = OHB_BY_A_SHOT, .whom = { -1 }, .number = 2 },
+        { .x = 11, .z = ROW, .layer = 2, .on = 1, .by = OHB_BY_A_NUMBER, .whom = { 2 }, .often = OHB_ONCE,
+          .bottom_now = -40 * 256, .top_now = -10 * 256, .low = -70 * 256, .high = -10 * 256 }
+    };
+    const OhbQuakes all = { .box = q, .boxes = 4 };
+    int32_t at[3], near_switch[3] = HERE(5, -25);
+    const int32_t inside[3] = HERE(8, -25);
+    CHECK(ways);
+    w.terrain.cave_box[ROW][5] = w.terrain.cave_box[ROW][9] = (OhbBlock){ .bottom = -27 * 256, .top = -23 * 256 };
+    w.terrain.cave_box[ROW][7] = w.terrain.cave_box[ROW][11] = wall;
+    ohb_ways_look(ways, &h, &all, 0);
+    CHECK(ohb_ways_find(ways, &h, &all, inside, to, &way));
+    outer = next = way.door;
+    CHECK(outer.cell == ROW * OHB_CELLS + 11);
+    CHECK(ohb_ways_open(ways, &h, &all, &next, from, at, &way) == 2);
+    CHECK(next.cell == ROW * OHB_CELLS + 7 && !memcmp(at, near_switch, sizeof near_switch));
+
+    /* A pilot who has already seen the far shutter goes back to
+     * its switch as soon as the intervening shutter has lowered. */
+    ohb_made_up_mission(&w);
+    const OhbRules rules = { OHB_TOGETHER, 0, 0, 1996, 1 };
+    OhbAsk ask[OHB_PILOTS] = { { .here = 1 } };
+    OhbBot bot;
+    CHECK(ohb_match_begin(&f, &w, &s, &rules));
+    ohb_match_step(&f, ask);
+    const OhbQuakes saved = w.quakes;
+    w.quakes = all;
+    ohb_ship_place(&f.several.ship[0], from, (const int32_t[3]){ 0, 0, 0 });
+    s.pilot[0].now = 1;
+    memcpy(s.goal[1].at, to, sizeof to);
+    ohb_bot_begin(&bot, 42, 3);
+    bot.goal = 1, bot.door = outer;
+    f.several.steps = 8;
+    ohb_bot_asks(&bot, ways, &f, 0, -1);
+    CHECK(bot.opens && bot.door.cell == next.cell && bot.depth == 1);
+    /* The sight clears this ledge. The lower guns hit it. Aim
+     * higher only if the lower guns are the only ones firing. */
+    w.terrain.cave_box[ROW][4] = (OhbBlock){ .bottom = wall.bottom, .top = -25 * 256 - 64 };
+    const int32_t gun[3] = { from[0], from[1] - UNIT / 2, from[2] };
+    CHECK(ohb_ways_sees(&h, from, near_switch) && !ohb_ways_sees(&h, gun, near_switch));
+    ohb_ship_place(&f.several.ship[0], from, (const int32_t[3]){ 0, 0, 0x4000 });
+    bot.tries = 20;
+    s.pilot[0].arms.weapon = OHB_ARM_VALKYRIE;
+    s.pilot[0].arms.weapon_energy = UNIT;
+    CHECK(ohb_bot_asks(&bot, ways, &f, 0, -1).up == 0);
+    s.pilot[0].arms.weapon_energy = 0;
+    CHECK(ohb_bot_asks(&bot, ways, &f, 0, -1).up > 0);
+    w.terrain.cave_box[ROW][4] = empty;
+    CHECK(ohb_bot_asks(&bot, ways, &f, 0, -1).up == 0);
+    w.terrain.cave_box[ROW][7] = (OhbBlock){ .bottom = -70 * 256, .top = -40 * 256 };
+    q[1].on = 0;
+    f.several.steps = 72;
+    ohb_bot_asks(&bot, ways, &f, 0, -1);
+    CHECK(bot.door.cell == outer.cell && !bot.depth);
+    w.quakes = saved;
+    ohb_scene_end(&s);
+    q[1].on = 1;
+    w.terrain.cave_box[ROW][7] = wall;
+
+    /* When the nearer shutter is moving, the route ends there for
+     * now. The switch we will still need is the far shutter's. */
+    q[1].state = OHB_QUAKE_DOWN;
+    ohb_ways_look(ways, &h, &all, 132);
+    next = outer;
+    CHECK(ohb_ways_open(ways, &h, &all, &next, from, at, &way) == 1);
+    CHECK(way.door.cell == ROW * OHB_CELLS + 7 && next.cell == outer.cell);
+    q[1].state = OHB_QUAKE_STILL;
+
+    /* One switch for both shutters, on the wrong side of both approaches.
+     * Do not switch the chosen door to the other half of the same gate. */
+    q[1].whom[0] = 2;
+    ohb_ways_look(ways, &h, &all, 60);
+    CHECK(ohb_ways_open(ways, &h, &all, &outer, from, at, &way) == -1);
+    CHECK(outer.cell == ROW * OHB_CELLS + 11);
+    ohb_ways_end(ways), ohb_world_free(&w);
+}
+
+/* A wreck occupies the first point of the route, with room above
+ * and below. Repeating the same sidestep cannot get us into it. */
+static void wreck(void) {
+    hall();
+    ohb_made_up_mission(&w);
+    const OhbRules rules = { OHB_TOGETHER, 0, 0, 1996, 1 };
+    OhbAsk ask[OHB_PILOTS] = { { .here = 1 } };
+    OhbBot bot;
+    OhbWays *ways = ohb_ways_new();
+    CHECK(ways && ohb_match_begin(&f, &w, &s, &rules));
+    ohb_match_step(&f, ask);
+    ohb_bot_begin(&bot, 777, 3);
+    ohb_ship_place(&f.several.ship[0], from, (const int32_t[3]){ 0, 0, 0x4000 });
+    s.pilot[0].now = 1, s.battle.actors.nears = 0;
+    memcpy(s.goal[1].at, to, sizeof to);
+    s.solid[0] = (OhbObstacle){
+        .at = { 4 * TILE, -25 * UNIT, ROW * TILE + TILE / 2 },
+        .axis = { { UNIT, 0, 0 }, { 0, UNIT, 0 }, { 0, 0, UNIT } },
+        .low = { -2 * UNIT, -7 * UNIT, -4 * UNIT }, .high = { 3 * UNIT, 7 * UNIT, 4 * UNIT }, .radius = 6 * UNIT
+    };
+    s.solids = 1;
+    for (int i = 0; i < 8 * 60; i++, f.several.steps++) {
+        ohb_bot_asks(&bot, ways, &f, 0, -1);
+        if (bot.leaving && abs(bot.around[1] - from[1]) >= 8 * UNIT) break;
+    }
+    CHECK(bot.leaving && abs(bot.around[1] - from[1]) >= 8 * UNIT);
+    CHECK(!bot.given_up);
+    ohb_ways_end(ways), ohb_scene_end(&s), ohb_world_free(&w);
+}
+
+/* A flight with a second pilot. Walking the bot's clock while leaving the
+ * ships in place makes a permanently unreachable objective reproducible. */
+static void pilot(void) {
+    hall();
+    ohb_made_up_mission(&w);
+    const OhbRules rules = { OHB_TOGETHER, 0, 0, 1996, 1 };
+    OhbAsk ask[OHB_PILOTS] = { { .here = 1 }, { .here = 2 } };
+    OhbWays *ways = ohb_ways_new();
+    OhbBot bot;
+    CHECK(ways && ohb_match_begin(&f, &w, &s, &rules));
+    ohb_match_step(&f, ask);
+    ohb_bot_begin(&bot, 777, 3);
+    OhbShip *ship = &f.several.ship[0];
+    ohb_ship_place(ship, from, (const int32_t[3]){ 0, 0, 0 });
+    s.battle.actors.nears = 0;
+    /* Turning back on a rising gate stops the ship on the moving
+     * floor. Finish crossing while the way ahead is clear. */
+    const OhbQuakes saved = w.quakes;
+    OhbQuake lift = { .on = 1, .layer = 2, .x = 10, .z = ROW, .low = -40 * 256, .high = -10 * 256 };
+    const int32_t crossing[3] = HERE(10, -25);
+    w.quakes = (OhbQuakes){ .box = &lift, .boxes = 1 };
+    s.pilot[0].now = 1;
+    memcpy(s.goal[1].at, from, sizeof from);
+    ohb_ship_place(ship, crossing, (const int32_t[3]){ 0, 0, 0x4000 });
+    ship->throttle = UNIT / 4;
+    OhbAsk back = ohb_bot_asks(&bot, ways, &f, 0, -1);
+    CHECK(back.turn && (back.does & OHB_ASKS_SLOWER));
+    lift.state = OHB_QUAKE_UP;
+    OhbAsk across = ohb_bot_asks(&bot, ways, &f, 0, -1);
+    CHECK(!across.turn && (across.does & OHB_ASKS_FASTER));
+    w.quakes = saved;
+    /* A second chamber across ten cells of rock. The near edge of
+     * the checkpoint circle cannot be reached from the hall, either. */
+    w.terrain.cave_box[ROW + 10][3] = empty;
+    s.goal[1].at[2] += 10 * TILE;
+    ohb_ship_place(ship, from, (const int32_t[3]){ 0, 0, 0 });
+    ohb_bot_begin(&bot, 777, 3);
+    int requests = 0;
+    f.several.steps = 0;
+    for (int i = 0; i < 400; i++) {
+        f.several.steps += 8;
+        OhbAsk a = ohb_bot_asks(&bot, ways, &f, 0, -1);
+        if (a.does & OHB_ASKS_ANOTHER) {
+            requests++;
+            s.pilot[0].arms.hull = 0;
+            ohb_bot_asks(&bot, ways, &f, 0, -1);
+            s.pilot[0].arms.hull = UNIT;
+        }
+    }
+    CHECK(requests == 2);
+    ohb_bot_begin(&bot, 777, 3);
+    s.pilot[1].arms.hull = 0;
+    for (int i = 0; i < 150; i++, f.several.steps += 8) CHECK(!(ohb_bot_asks(&bot, ways, &f, 0, -1).does & OHB_ASKS_ANOTHER));
+    /* Eleven nearer foes behind a wall and a twelfth in the open. */
+    OhbActors *all = &s.battle.actors;
+    CHECK(all->actors == 12);
+    OhbActorType *t = (OhbActorType *)&all->type[0];
+    t->kind = 1, t->reload = UNIT, t->speed = 0;
+    w.terrain.box[0][1] = (OhbBlock){ .bottom = 0, .top = 60 * 256 };
+    ohb_ship_place(ship, (const int32_t[3]){ 4 * UNIT, 30 * UNIT, 4 * UNIT }, (const int32_t[3]){ 0, 0, 0 });
+    for (int i = 0; i < 12; i++) {
+        s.near[i] = (uint32_t)i;
+        all->actor[i] = (OhbActor){ .type = 0, .toughness = UNIT, .at = { 20 * UNIT, 30 * UNIT, 4 * UNIT } };
+    }
+    all->actor[11].at[0] = 4 * UNIT, all->actor[11].at[2] = 28 * UNIT;
+    all->nears = 12;
+    s.pilot[1].arms.hull = UNIT;
+    f.several.ship[1] = *ship;
+    ohb_bot_begin(&bot, 999, 3);
+    ohb_bot_asks(&bot, ways, &f, 0, 1);
+    CHECK(bot.after == 11 && bot.sees);
+    /* The bow of the shuttle can be in the way even when its centre
+     * is behind us. The very same shot is good once it has passed. */
+    OhbActorType *friendly = (OhbActorType *)&all->type[1];
+    *friendly = (OhbActorType){ .friendly = 1, .radius = 3 * UNIT, .kind = 50 };
+    all->actor[0] = (OhbActor){ .type = 1, .toughness = UNIT, .at = { 4 * UNIT, 30 * UNIT, 3 * UNIT } };
+    s.pilot[0].arms.weapon = OHB_ARM_VALKYRIE;
+    f.several.steps += 8;
+    CHECK(!(ohb_bot_asks(&bot, ways, &f, 0, 1).does & OHB_ASKS_FIRE));
+    all->actor[0].at[2] = -25 * UNIT;
+    CHECK(ohb_bot_asks(&bot, ways, &f, 0, 1).does & OHB_ASKS_FIRE);
+    /* Changing from a rocket to guns takes effect after this step. */
+    s.goal[s.pilot[0].now].aim = OHB_ESCORT;
+    s.goal[s.pilot[0].now].number[0] = 0;
+    s.pilot[0].arms.weapon = OHB_ARM_DEAD_ON;
+    bot.since = 19;
+    const OhbAsk change = ohb_bot_asks(&bot, ways, &f, 0, 1);
+    CHECK(!(change.does & OHB_ASKS_FIRE) && change.chosen == OHB_ARM_VALKYRIE);
+    ohb_ways_end(ways), ohb_scene_end(&s), ohb_world_free(&w);
+}
+int main(void) {
+    passage(), checkpoint(), gate(), relays(), shutters(), wreck(), pilot();
+    puts("ways, doors and pilots passed");
+    return 0;
+}

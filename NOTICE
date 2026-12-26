@@ -8,7 +8,8 @@ OpenHellbender is developed by Andrei Kiralv with AI collaborators, credited by 
     (file dialogs, scripted keys, headless exit codes, the in-place call
     fix for pcrecomp issue #288), mouse flying and the game's joystick
     path, SDL3, drawing on the graphics card, texture packs, the MCP
-    server, the new menus, Windows setup checks and project documentation
+    server, the new menus, Windows setup checks and project documentation,
+    the standalone campaign, multiplayer and the first cave routes for bots
   Vespera (Antigravity, Google DeepMind) — Windows and Linux parity: the
     drawn Win95 dialogs, menu bar, property sheet and file dialogs on Linux,
     the clean-room Smacker decoder, Redbook CD audio, the DirectPlay 1.0
@@ -19,7 +20,8 @@ OpenHellbender is developed by Andrei Kiralv with AI collaborators, credited by 
     setup recovery, host checks, replay verification, widescreen fixes,
     portable camera and projection math, adapters and differential tests,
     polygon geometry, queue playback, scan conversion, the textured span
-    drawer and local agent controls
+    drawer, local agent controls, mission bot navigation fixes, lobby
+    controls and flight tests
   Muse (Muse Spark, by Meta) — item 8c: the recorder's helpers in
     pcrecomp, `--d3d-record`, the off-screen drawer and its comparator
 

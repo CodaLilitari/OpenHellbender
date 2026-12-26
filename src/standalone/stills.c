@@ -45,6 +45,7 @@ static int fight(App *a, Sheet *page) {
     OhbParty *p = &a->party;
     Uint64 fought = SDL_GetTicks();                      /* the last time that there was one */
     uint32_t steps = 0, flown = 0, is = 0;               /* of this one, and of all; and which it is */
+    uint32_t reported = 0;
     int lines = 0;
     p->time = g->host && !g->port ? 1 : 0;
     if (!app_fight_begins(a)) { SDL_Log("%s", p->why); return 0; }
@@ -59,6 +60,16 @@ static int fight(App *a, Sheet *page) {
         if (a->now->several.steps != steps) frame_now(a, page, (int)flown);
         if (a->now->several.steps > steps) flown += a->now->several.steps - steps;
         steps = a->now->several.steps;
+        /* In a private run nobody can start another campaign from
+         * the lobby. Finish on the last victory while the flight is
+         * still here for the picture and the final sums. */
+        if (p->time && is != reported && p->session.set.sides == OHB_TOGETHER && a->now->several.over) {
+            const int won = !a->now->scene->battle.failed;
+            const char *level = p->session.set.level;
+            reported = is;
+            SDL_Log("%s %s at step %u (total %u)", level, won ? "won" : "failed", steps, flown);
+            if (won && !ohb_lobby_next(&a->host.lobby, level, won)) break;
+        }
     }
     for (int i = 0; i < OHB_PILOTS; i++) if (a->now->scene->pilot[i].here)
         SDL_Log("%s: %d destroyed, %d lost, hull %.2f, at %.1f %.1f %.1f", p->session.seat[i].name, a->now->scene->pilot[i].kills, a->now->scene->pilot[i].deaths, a->now->scene->pilot[i].arms.hull / 65536.0,

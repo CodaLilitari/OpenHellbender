@@ -111,9 +111,9 @@ are in the place of the Windows 95 windows:
 [docs/standalone.md](docs/standalone.md#build-and-run) has the few lines for Linux and Windows.
 It needs a compiler, CMake, Ninja, git, and your copy's `GAME.POD` and `STARTUP.POD`.
 
-**[Multiplayer](docs/multiplayer.md#playing)** is in its title: host a game, find one in the house or join
-one by its address, with bots in the seats that are free. Or up to eight of you fly
-[the campaign together](docs/multiplayer.md#missions-together), which 1996 did not have.
+Choose **[Multiplayer](docs/multiplayer.md#playing)** at the title to host a game, find one in the house
+or join one by its address. Up to eight pilots can fight in an arena or fly
+[the campaign together](docs/multiplayer.md#missions-together). In either, the host can fill empty seats with bots.
 
 <table>
 <tr>
