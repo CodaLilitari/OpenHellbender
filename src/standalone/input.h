@@ -32,7 +32,7 @@ typedef struct {
 
 void ohb_input_begin(OhbInput *in, SDL_Window *window);  /* the game's keys, the mouse toward the pointer */
 void ohb_input_end(OhbInput *in);
-void ohb_input_event(OhbInput *in, const SDL_Event *e);
+int  ohb_input_event(OhbInput *in, const SDL_Event *e);   /* zero for buttons from another pad */
 /* The mouse steers from here on, from the middle of the window; or it is the pointer again. */
 void ohb_input_fly(OhbInput *in, int on);
 /* The ship's controls for a step of so long (16.16). */

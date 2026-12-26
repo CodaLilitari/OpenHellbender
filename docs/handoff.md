@@ -2,6 +2,50 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
+## Standalone release candidate checks, 26 December 2026
+
+Start from the [release checklist](release-checks.md). The
+[Windows workflow on the standalone merge](https://github.com/CodaLilitari/OpenHellbender/actions/runs/51976307678)
+built the package and then stopped before upload. The [package test](../tools/test_package_windows.py)
+compared a short Windows temporary path to an expanded one. It now checks that the
+reported launcher and the expected one refer to the same file. A successful hosted run
+on the candidate is still needed.
+
+- [Saves](saves.md) stay in the existing format. The [host](../src/standalone/saves.c)
+  checks the header and contents before loading. [Continue](../src/standalone/main.c)
+  honors checkpoint difficulty and waits for the chosen flight before handling another key.
+  The [menu](../src/engine/ui/menu.c) asks before replacing a named save.
+- [Input](../src/standalone/input.c) clears damped movement across a pause and takes
+  buttons from the same gamepad as the sticks. See the [host tests](../tools/test_standalone_host.c)
+  for virtual controllers and save selection, and the [menu tests](../tools/test_menu.c)
+  for overwrite confirmation.
+- [Setup](../launcher/windows/Install.cs) checks the size of each optional movie,
+  including a loop frame where present. The [movie player](../src/standalone/films.c)
+  and [archive reader](../src/standalone/options.c) share the
+  [UTF-8 file opener](../src/standalone/local_file.h).
+  The [playback test](../tools/test_own_playback.py) checks failed captures, sound,
+  frame counts and a private arena.
+- A late join used to count the host's earlier steps as the player's run.
+  [Timed flights](../src/standalone/fight.c) now advance the capture after each
+  local step. The [late join test](../tools/test_own_join.py) connects twice to
+  a running cooperative game in a private Linux network namespace.
+
+Both packaged Windows and local Linux launchers finished the
+[campaign run](../tools/test_own_campaign.py) with the same 185 report lines as
+the standalone merge, ending in `23 wins in 868949 steps, last sum 380c78b2`.
+This was a private autopilot game with three wingmen. In a separate windowed
+test using the [objective driver](../tools/test_campaign.c) to reach the first
+jump, both **Next mission** and restarting with **Continue** reached Morbos 2
+at difficulty 2 with the same 78 saved equipment values. The [save](saves.md)
+also traveled from Windows to Linux and back in a separate flight, with the
+headlight on and step counts 276, 522 and 651.
+
+Before release, repeat the [playback and multiplayer checks](release-checks.md)
+on the final package, including a late guest in a running session. Check later
+mission transitions and the end of the game through the menus. Try a physical
+controller, speakers, a disc and two machines on a LAN. The automated runs use
+virtual controllers, sampled audio, local folders and isolated loopback.
+
 ## Standalone setup, 26 December 2026
 
 The [standalone engine](standalone.md) is the normal way to play.

@@ -29,10 +29,12 @@ jobs:
         run: |
           python -m pip install ziglang==0.17.1 cmake ninja
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python -B tools/setup_windows.py --build "$env:RUNNER_TEMP/ohb" --package-only
+          python -B tools/setup_windows.py --build "$env:RUNNER_TEMP/ohb" --package-only --define OHB_STANDALONE_TESTS=ON
       - name: Check the archives, installer, portable copy and upgrades
         shell: pwsh
         run: |
+          ctest --test-dir "$env:RUNNER_TEMP/ohb" --no-tests=error --output-on-failure
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -B tools/test_standalone_data.py "$env:RUNNER_TEMP/ohb/openhellbender.exe"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -B tools/test_package_windows.py "$env:RUNNER_TEMP/ohb/package"

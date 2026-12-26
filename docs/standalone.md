@@ -57,6 +57,8 @@ taken](screenshots/README.md#openhellbenders-own-program))
   said, and it can be read too. **Settings > Sound** has how loud all of that is.
 - **Keys, mouse and controller**, as in the recompiled game: the arrows, `X` and `Z` for the
   throttle, the mouse toward its mark. All in **Settings**.
+  The [first connected controller](../src/standalone/input.c) steers, controls the menus and
+  skips movies. Unplug it to switch to another connected controller.
 - **It sees farther**: four times as far as in 1996 at first, up to seven times. Any size of
   window, full screen (`Alt+Enter` or `F11`), smooth edges with up to 8 samples, and
   light worked out for each pixel.
@@ -111,7 +113,11 @@ what is held, in milliseconds (the names are `engine/data/controls.c`'s: `faster
 `fire`, `viper`). `--start X,Y,Z,HEADING` begins the flight somewhere else, `--objective 5` as if
 what comes before that one in the list were done, `--difficulty 0` to `3`
 is this flight's, `--display` draws the display too, and `--wav FILE.wav` writes what one would hear. `--frames FILE` writes a picture for each 30th
-of a second, 32 bits a pixel, one after the other, to make a film of it (`ffmpeg -f rawvideo -pix_fmt bgra -video_size 1280x720 -framerate 30 -i FILE -i FILE.wav`). `--film NAME` is a film instead, and `--scene arrives` or `leaves` one of the [scenes](films.md#the-scenes). `--view cockpit`, `ship` (the same place without it) or `behind`; `--map 32` opens the map, so many cells wide; `--at X,Y,Z --look
+of a second, 32 bits a pixel, one after the other, to make a film of it (`ffmpeg -f rawvideo -pix_fmt bgra -video_size 1280x720 -framerate 30 -i FILE -i FILE.wav`). Supply a positive `--run` duration in seconds for flight audio or frames.
+In a [timed multiplayer flight](../src/standalone/fight.c), `--run` and `--hold` count steps flown
+here. Joining a mission in progress starts the recording at zero. Replaying predicted
+steps adds no extra frames.
+A failed capture leaves the previous file in place. `--film NAME` is a film instead, and `--scene arrives` or `leaves` one of the [scenes](films.md#the-scenes). `--view cockpit`, `ship` (the same place without it) or `behind`; `--map 32` opens the map, so many cells wide; `--at X,Y,Z --look
 PITCH,BANK,HEADING --tall 0.75` takes the picture from anywhere else. With `--host` it is a fight, by a clock of its own, in which nobody can join: the same each time, with
 `--autopilot` for a program that flies one's own ship. In a [private campaign run](handoff.md#an-offline-flight-with-equipment-carried-forward)
 it prints the result at the end of each mission and finishes at the last victory or the time limit, whichever comes first.

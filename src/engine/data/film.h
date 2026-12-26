@@ -24,6 +24,8 @@ typedef struct {
 } OhbFilmFrame;
 
 OhbFilm *ohb_film_open(const char *path, OhbFilmIs *is); /* NULL when there is no such film */
+/* Takes ownership of the file, even when it cannot be read. */
+OhbFilm *ohb_film_open_file(FILE *file, OhbFilmIs *is);
 void ohb_film_close(OhbFilm *f);
 /* The next one, there till the one after it is asked for; 0 when the film is over, or what follows makes no sense. */
 int  ohb_film_next(OhbFilm *f, OhbFilmFrame *out);

@@ -110,18 +110,27 @@ int  app_in_picture(const OhbCamera *c, const int32_t at[3], float width, float 
 void app_readings(App *a, const OhbCanvas *c, float part);              /* what he reads while he flies */
 void app_crosshair(const OhbCanvas *c, const OhbInput *in, float density, float rise);
 
+/* Timed flight. Only steps actually flown here count toward a capture. */
+typedef struct {
+    SDL_Surface  *page;
+    SDL_Renderer *over;
+    SDL_IOStream *frames;
+    uint32_t      steps, target;
+} OhbCapture;
+
 /* fight.c */
 void app_hears(App *a);                                  /* what a fight sounds like */
 void app_fight_options(App *a);                          /* who he is, and what he hosts */
 void app_fight_opens(App *a);                            /* a game of his own, or on the way to somebody else's; whether it is so, a->party knows */
 int  app_fight_begins(App *a);                           /* ... and his own fight begins at once; 0: a->party.why */
 int  app_tracked(const App *a);                          /* whom the arrow points to, or -1 */
-void app_with_others(App *a);                            /* each time round, whatever else there is: what came, this machine's steps, and what goes out */
+int  app_with_others(App *a, OhbCapture *run);           /* NULL in a window, 0 on a capture error */
 void app_talk(App *a);
 int  app_talk_event(App *a, const SDL_Event *e);         /* 1: it was for the line that he is typing */
 OhbOthers app_read_others(App *a, OhbDisplay *d, const OhbCamera *c, float width, float height);
 
 /* stills.c */
+int  app_frame_now(App *a, OhbCapture *p, int step);
 int  app_without_window(App *a);
 
 /* server.c */

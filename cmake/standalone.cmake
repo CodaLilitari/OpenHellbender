@@ -18,8 +18,9 @@ ohb_embed(OWN_SOURCES assets/fonts/Michroma-Regular.ttf ohb_font_sign assets/fon
 
 add_executable(openhellbender ${OWN_SOURCES})
 target_compile_features(openhellbender PRIVATE c_std_11)
-target_include_directories(openhellbender PRIVATE src/standalone src/portable
+set(OHB_INCLUDES src/standalone src/portable
   src/engine/battle src/engine/data src/engine/flight src/engine/math src/engine/net src/engine/sound src/engine/ui src/engine/world)
+target_include_directories(openhellbender PRIVATE ${OHB_INCLUDES})
 target_link_libraries(openhellbender PRIVATE SDL3_ttf::SDL3_ttf SDL3::SDL3)
 if(NOT MSVC)
   # The flight is the original's to the last bit, and the same on every machine: no fused
@@ -32,4 +33,24 @@ if(WIN32 AND NOT MSVC)
 endif()
 if(WIN32)
   target_link_libraries(openhellbender PRIVATE ws2_32 iphlpapi)
+endif()
+
+option(OHB_STANDALONE_TESTS "Exercise the SDL controls and save files without game data" OFF)
+if(OHB_STANDALONE_TESTS)
+  enable_testing()
+  add_executable(test_standalone_host tools/test_standalone_host.c
+    src/standalone/input.c src/standalone/saves.c src/engine/data/controls.c
+    src/engine/flight/ship.c src/engine/math/angle.c src/engine/math/projection.c src/engine/math/trig.c)
+  target_compile_features(test_standalone_host PRIVATE c_std_11)
+  target_include_directories(test_standalone_host PRIVATE ${OHB_INCLUDES})
+  target_link_libraries(test_standalone_host PRIVATE SDL3::SDL3)
+  if(NOT MSVC)
+    target_compile_options(test_standalone_host PRIVATE -Wall -Wextra -ffp-contract=off -fwrapv)
+    target_link_libraries(test_standalone_host PRIVATE m)
+    if(WIN32)
+      target_link_options(test_standalone_host PRIVATE -static)
+    endif()
+  endif()
+  add_test(NAME standalone_controls COMMAND test_standalone_host controls)
+  add_test(NAME standalone_saves COMMAND test_standalone_host saves)
 endif()

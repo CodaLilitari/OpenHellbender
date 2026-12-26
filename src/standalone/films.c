@@ -1,13 +1,13 @@
 /* films.c - see films.h */
 #include "films.h"
+#include "local_file.h"
 
 #include <stdlib.h>
 
 enum { WIDEST = 1024 };                                  /* the game's have 320 columns */
 
-void ohb_films_find(OhbFilms *f, const char *folder, OhbAudio *audio) {
-    static const char *const in[] = { "", "system/", "SYSTEM/" };
-    f->audio = audio;
+void ohb_films_find(OhbFilms *f, const char *folder) {
+    static const char *const in[] = { "", "system/", "SYSTEM/", "data/", "DATA/" };
     for (size_t i = 0; i < SDL_arraysize(in) && !f->files; i++) for (int k = 0; k < 3 && !f->files; k++) {
         SDL_snprintf(f->folder, sizeof f->folder, "%s/%s%s", folder, in[i], k == 0 ? "Story" : k == 1 ? "STORY" : "story");
         SDL_free(f->file);
@@ -33,7 +33,7 @@ static int open_next(OhbFilms *f) {
     while (!f->film && f->nexts) {
         SDL_snprintf(path, sizeof path, "%s/%s", f->folder, f->next[0]);
         SDL_memmove(f->next, f->next + 1, (size_t)--f->nexts * sizeof *f->next);
-        if (!(f->film = ohb_film_open(path, &f->is)) || f->is.w > WIDEST) { SDL_Log("%s: not a film that can be shown", path), close_film(f); continue; }
+        if (!(f->film = ohb_film_open_file(ohb_open_local(path), &f->is)) || f->is.w > WIDEST) { SDL_Log("%s: not a film that can be shown", path), close_film(f); continue; }
         free(f->picture), f->picture = (uint32_t *)calloc((size_t)f->is.w * (size_t)f->is.h, 4 * sizeof *f->picture);
         if (!f->picture) { close_film(f); continue; }
         int n = 0;
@@ -79,28 +79,34 @@ static void double_it(uint32_t *out, const OhbFilmFrame *frame, int w, int h) {
 int ohb_films_step(OhbFilms *f, double seconds) {
     OhbFilmFrame frame;
     int got = 0;
-    if (f->film && (f->at += seconds) >= f->is.frames * f->is.seconds) close_film(f);
+    if (f->film && (f->at += seconds) + 1e-9 >= f->is.frames * f->is.seconds) close_film(f);
     const int begins = !f->film;
     if (begins && !open_next(f)) return 0;
-    const int due = SDL_min((int)(f->at / f->is.seconds) + 1, f->is.frames);
-    for (; f->seen < due; f->seen++) if (!(got = ohb_film_next(f->film, &frame))) { f->at = f->is.frames * f->is.seconds; return 1; }   /* damaged: it ends here */
+    const int due = SDL_min((int)((f->at + 1e-9) / f->is.seconds) + 1, f->is.frames);
+    for (; f->seen < due; f->seen++) if (!(got = ohb_film_next(f->film, &frame))) {
+        SDL_Log("Cannot read film frame %d of %d", f->seen + 1, f->is.frames);
+        close_film(f);
+        f->failed = 1;
+        return f->nexts != 0;                           /* a missing frame need not cut off the next film */
+    }
     if (got) double_it(f->picture, &frame, f->is.w, f->is.h), f->fresh = 1;
     return begins ? 2 : 1;
 }
 void ohb_films_skip(OhbFilms *f) { close_film(f); }
-void ohb_films_draw(OhbFilms *f, SDL_Renderer *r, int w, int h) {
-    if (!f->film) return;
+int ohb_films_draw(OhbFilms *f, SDL_Renderer *r, int w, int h) {
+    if (!f->picture || !f->seen) return 0;                /* a still can use the last frame at the end */
     const int pw = 2 * f->is.w, ph = 2 * f->is.h;
     if (f->texture && (f->texture->w != pw || f->texture->h != ph)) SDL_DestroyTexture(f->texture), f->texture = NULL;
     if (!f->texture) {
-        if (!(f->texture = SDL_CreateTexture(r, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, pw, ph))) return;
+        if (!(f->texture = SDL_CreateTexture(r, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, pw, ph))) return 0;
         SDL_SetTextureScaleMode(f->texture, SDL_SCALEMODE_LINEAR), SDL_SetTextureBlendMode(f->texture, SDL_BLENDMODE_NONE);
         f->fresh = 1;
     }
-    if (f->fresh) SDL_UpdateTexture(f->texture, NULL, f->picture, pw * 4), f->fresh = 0;
+    if (f->fresh && !SDL_UpdateTexture(f->texture, NULL, f->picture, pw * 4)) return 0;
+    f->fresh = 0;
     const float scale = SDL_min((float)w / (float)pw, (float)h / (float)ph), sw = scale * (float)pw, sh = scale * (float)ph;
     const SDL_FRect to = { ((float)w - sw) / 2, ((float)h - sh) / 2, sw, sh };
-    SDL_RenderTexture(r, f->texture, NULL, &to);
+    return SDL_RenderTexture(r, f->texture, NULL, &to);
 }
 void ohb_films_end(OhbFilms *f) {
     close_film(f);

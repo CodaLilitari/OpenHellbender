@@ -32,11 +32,20 @@ void ohb_input_end(OhbInput *in) {
     in->pad = NULL;
 }
 
-void ohb_input_event(OhbInput *in, const SDL_Event *e) {
+/* All buttons, including Start and movie skip, belong to the pad that steers.
+ * A second pad already plugged in gets no new ADDED event on removal. */
+int ohb_input_event(OhbInput *in, const SDL_Event *e) {
+    if ((e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || e->type == SDL_EVENT_GAMEPAD_BUTTON_UP) &&
+        (!in->pad || e->gbutton.which != SDL_GetGamepadID(in->pad))) return 0;
     if (e->type == SDL_EVENT_GAMEPAD_ADDED && !in->pad) in->pad = SDL_OpenGamepad(e->gdevice.which);
-    else if (e->type == SDL_EVENT_GAMEPAD_REMOVED && in->pad && SDL_GetGamepadID(in->pad) == e->gdevice.which)
-        SDL_CloseGamepad(in->pad), in->pad = NULL;
-    else if (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat) in->tapped[ohb_scan_code(e->key.scancode) & 127] = 1;
+    else if (e->type == SDL_EVENT_GAMEPAD_REMOVED && in->pad && SDL_GetGamepadID(in->pad) == e->gdevice.which) {
+        SDL_CloseGamepad(in->pad);
+        in->pad = NULL, in->pad_tapped = 0;
+        SDL_JoystickID *pads = SDL_GetGamepads(NULL);
+        for (int i = 0; pads && pads[i] && !in->pad; i++)
+            if (pads[i] != e->gdevice.which) in->pad = SDL_OpenGamepad(pads[i]);
+        SDL_free(pads);
+    } else if (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat) in->tapped[ohb_scan_code(e->key.scancode) & 127] = 1;
     else if (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN) in->mouse_tapped |= 1u << (e->button.button & 31);
     else if (e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) in->pad_tapped |= 1u << (e->gbutton.button & 31);
     else if (e->type == SDL_EVENT_MOUSE_MOTION) in->moved_x += e->motion.xrel, in->moved_y += e->motion.yrel;
@@ -44,6 +53,7 @@ void ohb_input_event(OhbInput *in, const SDL_Event *e) {
         const float notch = 0.15f * e->wheel.y;          /* the throttle's key, a while a notch */
         in->wheel = in->wheel * notch < 0 ? notch : SDL_clamp(in->wheel + notch, -0.6f, 0.6f);
     }
+    return 1;
 }
 
 void ohb_input_fly(OhbInput *in, int on) {
@@ -53,6 +63,7 @@ void ohb_input_fly(OhbInput *in, int on) {
     in->mx = in->my = in->moved_x = in->moved_y = in->wheel = 0;
     in->was = ~(uint64_t)0;                              /* what is held already was not meant for the ship */
     memset(in->tapped, 0, sizeof in->tapped);
+    SDL_zeroa(in->way);
     in->mouse_tapped = in->pad_tapped = 0, in->pressed = 0;
 }
 

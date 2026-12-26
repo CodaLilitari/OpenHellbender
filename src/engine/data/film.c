@@ -173,9 +173,15 @@ static int sounds(OhbFilm *f, const uint8_t *p, const uint8_t *end) {
 }
 
 OhbFilm *ohb_film_open(const char *path, OhbFilmIs *is) {
+    return ohb_film_open_file(fopen(path, "rb"), is);
+}
+OhbFilm *ohb_film_open_file(FILE *file, OhbFilmIs *is) {
     uint8_t head[104], *trees = NULL, *sizes = NULL;
+    if (!file) return NULL;
     OhbFilm *f = calloc(1, sizeof *f);
-    if (!f || !(f->file = fopen(path, "rb")) || fread(head, 1, sizeof head, f->file) != sizeof head || memcmp(head, "SMK2", 4)) goto none;
+    if (!f) { fclose(file); return NULL; }
+    f->file = file;
+    if (fread(head, 1, sizeof head, f->file) != sizeof head || memcmp(head, "SMK2", 4)) goto none;
     const uint32_t w = dword(head + 4), h = dword(head + 8), frames = dword(head + 12), flags = dword(head + 20), packed = dword(head + 52);
     const int32_t lasts = (int32_t)dword(head + 16);
     if (!w || !h || w > 4096 || h > 4096 || w % 4 || !frames || frames > 1000000 || packed > 1 << 25) goto none;

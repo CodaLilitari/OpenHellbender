@@ -62,11 +62,11 @@ static void begins(App *a) {
 static void ends(App *a) { a->talks = 0, app_land(a); }
 
 /* ---- a step ------------------------------------------------------------- */
-static OhbAsk asks(App *a, uint64_t *asked) {
+static OhbAsk asks(App *a, uint64_t *asked, const OhbCapture *run) {
     OhbControls c = { .level = a->input.level, .boost = 1 };
     OhbTriggers t = { 0 };
     if (a->args.autopilot && ohb_party_fights(&a->party) && me(a) >= 0) return ohb_bot_asks(&a->hand, a->ways, a->now, me(a), -1);
-    if (!a->window) t = app_held(a, &c, (float)a->now->several.steps / STEPS);
+    if (run) t = app_held(a, &c, (float)run->steps / STEPS);
     else if (!a->away && !a->talks && !ohb_menu_is_open(&a->menu)) t = app_hands(a, &c, asked);
     app_eve(a, &c, &t);
     if (!together(a)) t.next_goal = t.previous_goal = t.beacon = 0;
@@ -74,15 +74,25 @@ static OhbAsk asks(App *a, uint64_t *asked) {
     if (a->host.lobby.gives_up) ask.does |= OHB_ASKS_ANOTHER, a->host.lobby.gives_up = 0;
     return ask;
 }
-void app_with_others(App *a) {
+int app_with_others(App *a, OhbCapture *run) {
     OhbParty *p = &a->party;
     uint64_t asked = 0;
     ohb_lobby_tends(&a->host.lobby);
     const int due = p->on ? ohb_party_hears(p) : 0;
     if (ohb_party_fights(p) && (p->fresh || a->now == &a->flight)) begins(a);
-    for (int i = 0; i < due && ohb_party_fights(p); i++) ohb_party_flies(p, asks(a, &asked));
+    /* A late join starts with the host's history. Neither those steps nor
+     * prediction replays consume --run, --hold or a frame of our recording.
+     * One poll may advance several steps, or none while waiting for the host. */
+    for (int i = 0; i < due && ohb_party_fights(p); i++) {
+        const uint32_t before = p->session.step;
+        ohb_party_flies(p, asks(a, &asked, run));
+        if (run && p->session.step != before) {
+            if (!app_frame_now(a, run, (int)run->steps)) return 0;
+            if (++run->steps >= run->target) break;
+        }
+    }
     ohb_party_tells(p);
-    if (!ohb_party_fights(p)) { if (a->now != &a->flight) ends(a); return; }   /* he has left it, too: its worlds are gone by then */
+    if (!ohb_party_fights(p)) { if (a->now != &a->flight) ends(a); return 1; }   /* he has left it, too: its worlds are gone by then */
     #define ASKED(control) (asked >> (control) & 1)
     if (ASKED(OHB_NEXT_OBJECTIVE) && !together(a)) track_next(a, SDL_GetModState() & SDL_KMOD_SHIFT ? -1 : 1);
     if (ASKED(OHB_NAV_COMPUTER)) a->scores = a->tells = !a->scores, ohb_audio_play(a->audio, a->scores ? "scrn2u.wav" : "scrn2d.wav", 0);
@@ -90,6 +100,7 @@ void app_with_others(App *a) {
     for (int i = OHB_TAUNT_1; i <= OHB_TAUNT_7; i++) if (ASKED(i)) ohb_session_taunts(&p->session, 1 + i - OHB_TAUNT_1);
     if (ASKED(OHB_TALK)) app_talk(a);
     app_switches(a, asked);
+    return 1;
 }
 
 /* ---- a line to the others ------------------------------------------------ */

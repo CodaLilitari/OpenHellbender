@@ -132,6 +132,19 @@ All notable changes to this project are documented here. The format follows
   older logs; their picture hashes still hold.
 
 ### Fixed
+- [Saved games](docs/saves.md) now start checkpoints at the saved difficulty. Continue finds
+  the newest flight in large folders. F9 leaves a running mission intact if the file fails its
+  checksum. Naming a save after an existing one asks for confirmation.
+- [Controls](src/standalone/input.c) clear lingering turns on pause and follow the active
+  controller when two are connected. Unplugging the active pad hands off to the other.
+  [Menu transitions](src/standalone/main.c) keep queued keys out of a flight while it loads.
+- Movies play under Windows paths containing non-ANSI characters. Setup checks for incomplete
+  movies and [offscreen captures](docs/films.md) report failures. Settings and captures use
+  temporary files so interrupted writes leave existing files intact.
+- [Timed multiplayer captures](src/standalone/stills.c) start when the pilot joins.
+  An existing session no longer consumes the requested run time or skips held controls.
+- The [Windows package test](tools/test_package_windows.py) checks the actual launcher file
+  even when Windows expands a short name in the temporary path.
 - **Mission 10 can be finished.** Its only way out of the caves is a floor that one shoots to pieces. The original left
   something there that nobody could see, and one got past it only at the frame rates of 1996, 24 a second or fewer, and
   with the turbo ([repairs](docs/replacements.md#repairs)). In both programs.

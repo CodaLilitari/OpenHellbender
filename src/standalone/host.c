@@ -1,7 +1,9 @@
 /* host.c - see host.h */
 #include "host.h"
+#include "replace.h"
 #include "ui_sdl.h"
 
+#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -311,20 +313,38 @@ static void read_settings(OhbHost *h) {
     ohb_lobby_check(&h->lobby);
     h->input->mouse_invert = h->input->mouse_invert != 0, h->input->pad_invert = h->input->pad_invert != 0, h->input->level = h->input->level != 0;
 }
-void ohb_host_end(OhbHost *h) {
-    ohb_lobby_end(&h->lobby);
+/* SDL_IOprintf returns the bytes written, which can be a short write. */
+static int setting_line(SDL_IOStream *file, SDL_PRINTF_FORMAT_STRING const char *format, ...) SDL_PRINTF_VARARG_FUNC(2);
+static int setting_line(SDL_IOStream *file, const char *format, ...) {
+    char *line;
+    va_list args;
+    va_start(args, format);
+    const int n = SDL_vasprintf(&line, format, args);
+    va_end(args);
+    if (n < 0) return 0;
+    const int ok = SDL_WriteIO(file, line, (size_t)n) == (size_t)n;
+    SDL_free(line);
+    return ok;
+}
+static void write_settings(OhbHost *h) {
     Kept k[KEPT];
     Words w[WORDS_KEPT];
     const int n = kept(h, k);
     char file[1100];
     words(h, w);
     SDL_snprintf(file, sizeof file, "%sopenhellbender.ini", h->home);
-    SDL_IOStream *f = h->home[0] ? SDL_IOFromFile(file, "w") : NULL;
-    for (int i = 0; f && i < n; i++) SDL_IOprintf(f, "%s=%d\n", k[i].name, *k[i].value);
-    for (int i = 0; f && i < WORDS_KEPT; i++) SDL_IOprintf(f, "%s=%s\n", w[i].name, w[i].text);
-    for (int i = 0; f && i < OHB_CONTROLS; i++)          /* only the keys that were changed */
-        if (h->input->key[i] != ohb_controls[i].key) SDL_IOprintf(f, "key_%s=%d\n", ohb_controls[i].name, h->input->key[i]);
-    if (f) SDL_CloseIO(f);
+    OhbReplacement to;
+    SDL_IOStream *f = ohb_replace_begin(&to, file);
+    int ok = f != NULL;
+    for (int i = 0; ok && i < n; i++) ok = setting_line(f, "%s=%d\n", k[i].name, *k[i].value);
+    for (int i = 0; ok && i < WORDS_KEPT; i++) ok = setting_line(f, "%s=%s\n", w[i].name, w[i].text);
+    for (int i = 0; ok && i < OHB_CONTROLS; i++)         /* only the keys that were changed */
+        if (h->input->key[i] != ohb_controls[i].key) ok = setting_line(f, "key_%s=%d\n", ohb_controls[i].name, h->input->key[i]);
+    if (!ohb_replace_end(&to, ok)) SDL_Log("Cannot save settings: %s", SDL_GetError());
+}
+void ohb_host_end(OhbHost *h, int keep) {
+    if (keep && h->home[0]) write_settings(h);
+    ohb_lobby_end(&h->lobby);
     ohb_campaign_free(&h->campaign);
 }
 

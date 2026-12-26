@@ -69,33 +69,36 @@ if(HELLBENDER_GEOMETRY_ONLY)
     add_test(NAME world COMMAND test_world)
     # A flight that shoots, what the things of a mission do, and several who fly against each other, in made-up worlds too.
     file(GLOB FLOWN src/engine/battle/*.c src/engine/flight/*.c src/engine/world/*.c)
+    # Compile the common simulation once for the small tests and the optional
+    # archive checks. All of them must agree about fixed point wrap and rounding.
+    set(MATCH ${FLOWN} src/engine/data/pod.c src/engine/data/lines.c src/engine/data/level.c
+      src/engine/data/terrain.c src/engine/data/art.c src/engine/data/things.c src/engine/data/model.c src/engine/data/objectives.c
+      src/engine/data/paths.c src/engine/data/pickups.c src/engine/math/angle.c src/engine/math/projection.c src/engine/math/trig.c)
+    set(FLIGHT_INCLUDES src/engine/battle src/engine/data src/engine/flight src/engine/math src/engine/world tools)
+    add_library(ohb_test_flights STATIC ${MATCH} src/engine/data/campaign.c)
+    target_include_directories(ohb_test_flights PUBLIC ${FLIGHT_INCLUDES})
+    if(UNIX)
+      target_link_libraries(ohb_test_flights PUBLIC m)
+      target_compile_options(ohb_test_flights PUBLIC -ffp-contract=off -fwrapv)
+    endif()
     foreach(test IN ITEMS battle things goals match ways)
-      add_executable(test_${test} tools/test_${test}.c ${FLOWN} src/engine/data/pod.c src/engine/data/lines.c src/engine/data/level.c
-        src/engine/data/terrain.c src/engine/data/art.c src/engine/data/things.c src/engine/data/model.c src/engine/data/objectives.c
-        src/engine/data/paths.c src/engine/data/pickups.c src/engine/math/angle.c src/engine/math/projection.c src/engine/math/trig.c)
-      target_include_directories(test_${test} PRIVATE src/engine/battle src/engine/data src/engine/flight src/engine/math src/engine/world tools)
-      if(UNIX)
-        target_link_libraries(test_${test} PRIVATE m)
-        target_compile_options(test_${test} PRIVATE -ffp-contract=off -fwrapv)
-      endif()
+      add_executable(test_${test} tools/test_${test}.c)
+      target_link_libraries(test_${test} PRIVATE ohb_test_flights)
       add_test(NAME ${test} COMMAND test_${test})
     endforeach()
-    # Several machines in one, over lines that lose packets, hold them up and damage them.
+    # These need the player's own archives. Build only when explicitly requested.
+    foreach(test IN ITEMS bots keep flight campaign)
+      add_executable(test_${test} EXCLUDE_FROM_ALL tools/test_${test}.c)
+      target_link_libraries(test_${test} PRIVATE ohb_test_flights)
+    endforeach()
+    # Several machines in one. Keep the long network simulation optimized
+    # even in an otherwise unoptimized build.
     file(GLOB NET src/engine/net/*.c)
-    get_target_property(MATCH test_match SOURCES)
-    list(REMOVE_ITEM MATCH tools/test_match.c)
-    # The full campaign uses the player's files. Build this one on request.
-    add_executable(test_bots EXCLUDE_FROM_ALL tools/test_bots.c src/engine/data/campaign.c ${MATCH})
-    target_include_directories(test_bots PRIVATE src/engine/battle src/engine/data src/engine/flight src/engine/math src/engine/world tools)
-    if(UNIX)
-      target_link_libraries(test_bots PRIVATE m)
-      target_compile_options(test_bots PRIVATE -ffp-contract=off -fwrapv)
-    endif()
     add_executable(test_net tools/test_net.c ${NET} ${MATCH})
-    target_include_directories(test_net PRIVATE src/engine/battle src/engine/data src/engine/flight src/engine/math src/engine/net src/engine/world tools)
+    target_include_directories(test_net PRIVATE ${FLIGHT_INCLUDES} src/engine/net)
     if(UNIX)
       target_link_libraries(test_net PRIVATE m)
-      target_compile_options(test_net PRIVATE -O2 -ffp-contract=off -fwrapv)   # it flies about an hour
+      target_compile_options(test_net PRIVATE -O2 -ffp-contract=off -fwrapv)
     endif()
     add_test(NAME net COMMAND test_net)
     # What one hears, without a device.

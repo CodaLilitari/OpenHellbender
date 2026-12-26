@@ -41,7 +41,9 @@ Setup copies the two archives to `game\system` and optionally up to 32 named Sma
 movies into `game\system\Story`. Expect about 55 MiB for the archives and 340 MiB
 with all the movies. Allow room for a temporary copy while installing. It checks the archive directories and the 23 level
 entries with the engine's [own reader](../src/standalone/main.c). This detects missing
-or malformed indexes. It cannot vouch for every asset in them. The game reads its music
+or malformed indexes. It cannot vouch for every asset in them.
+For new movie imports, [setup](../launcher/windows/Install.cs) checks the SMK2 header and that
+the listed frames fit in each file. This catches a short copy before installation finishes. The game reads its music
 and voices from the player's files. The installer never copies or runs the retail EXE,
 the CD's setup, or the Windows 95 DLLs. See [sound](sound.md#in-our-own-program) for
 the optional E.V.E. text table.
@@ -84,7 +86,8 @@ There is no system service or machine-wide installation.
 - **Setup cannot use this folder** — choose a new, writable directory. Avoid a linked
   `game` folder from an old source build. Point the first box at the original files.
 - **Movies do not play** — check the optional `Story` folder and the Films setting.
-  Leave **Include movies** off to play from just the two archives.
+  If setup names an unreadable movie, try another copy or clear **Include movies** to
+  play from just the two archives. Run the launcher with `--setup` to add them later.
 - **No graphics device** — install a Vulkan-capable driver for your GPU. A successful
   archive check alone says nothing about graphics support.
 
@@ -135,7 +138,8 @@ and [package_windows.py](../tools/package_windows.py). By default the build is
 `..\build-standalone-windows`. Only the named engine, launcher, file list, instructions and
 licenses enter the ZIP. The installer embeds that same ZIP. The tests above run
 against made-up POD directories. With the player's files and a graphics device
-you can also [fly the whole campaign](../tools/test_own_campaign.py).
+you can also [fly the whole campaign](../tools/test_own_campaign.py). See the
+[release checks](release-checks.md) for controls, saves, movies and network play.
 
 New CMake builds default to `OHB_STANDALONE=ON`. Use a fresh directory or set
 that option explicitly when switching an existing cache. Scripts targeting

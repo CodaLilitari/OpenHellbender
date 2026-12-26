@@ -64,6 +64,12 @@ stand still meanwhile (`[0x5125DC]`).
 
 ## In our own program
 
+For a [scripted movie](../src/standalone/stills.c), `--film NAME --shot FILE.png` takes the first frame.
+Use `--run SECONDS` to advance through it or `--wav FILE.wav` for the whole soundtrack.
+This uses a software renderer and can run without a display, Vulkan or a sound device.
+Missing movies, short reads and failed writes return a failure status. The
+[synthetic test](../tools/test_standalone_data.py) checks timing and output in a Unicode game folder.
+
 - `src/engine/data/film.c` reads a film: its pictures and its sound, one after the other. `src/standalone/films.c` shows them, as
   large as the window has room for with their shape kept, twice as wide and as high by a curve through four pixels each way, and
   the graphics card does the rest.

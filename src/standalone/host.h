@@ -44,6 +44,6 @@ void ohb_host_begin(OhbHost *h, OhbMenuHost *menu, OhbInput *input, OhbParty *pa
 void ohb_host_look(OhbHost *h);                          /* what saves there are */
 /* Another texture pack from now on: its name, or a path to one; "smooth" for the game's own, "auto" for hd if it is there. 0: there is none. */
 int  ohb_host_textures(OhbHost *h, const char *name);
-void ohb_host_end(OhbHost *h);                           /* writes the settings */
+void ohb_host_end(OhbHost *h, int keep);                           /* writes the settings */
 
 #endif

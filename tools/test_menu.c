@@ -248,6 +248,22 @@ static void pause(void) {
     key(OHB_KEY_CHOOSE, 1);
     assert(take(&i, &name) == OHB_DO_SAVE && i == 1 && !strcmp(name, "before the big one"));
 
+    /* Typing the name, even in another case, must ask the same question. */
+    open(OHB_MENU_PAUSE);
+    ohb_menu_go(&m, OHB_DO_SAVE);
+    key(OHB_KEY_CHOOSE, 1);
+    ohb_menu_type(&m, "BEFORE THE BIG ONE");
+    key(OHB_KEY_CHOOSE, 1);
+    assert(on("Keep it") && !strcmp(m.asked, "before the big one"));
+    key(OHB_KEY_CHOOSE, 1);
+    assert(on("New save") && !ohb_menu_typing(&m));
+    key(OHB_KEY_CHOOSE, 1);
+    ohb_menu_type(&m, "Before the big one");
+    key(OHB_KEY_CHOOSE, 1);
+    key(OHB_KEY_UP, 1);
+    key(OHB_KEY_CHOOSE, 1);
+    assert(take(&i, &name) == OHB_DO_SAVE && i == 1 && !strcmp(name, "before the big one"));
+
     /* Away with one, but not at once; and out of the list when it was the last. */
     const int saves = g_made_saves;
     open(OHB_MENU_TITLE);

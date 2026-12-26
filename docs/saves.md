@@ -16,6 +16,15 @@ spark, doors on their way, lamps, the weather, and what chance will bring. The r
 They are in the folder `saves` beside the program, or, where nothing can be written there, in the one that the system has for such things
 (`%APPDATA%\OpenHellbender`, `~/.local/share/OpenHellbender`), as `openhellbender.ini` is.
 
+The [save list](../src/standalone/saves.c) shows the 48 most recent saves. It keeps the quick save
+and automatic checkpoint available even if they are older. Earlier files stay on disk. **Continue**
+takes the first entry. If you type a name already on the list, the [menu](../src/engine/ui/menu.c)
+asks before replacing that save, including when only the capitalization differs.
+
+[Loading](../src/standalone/main.c) checks the whole file before changing the flight.
+A broken quick save leaves the current flight running. Try **Load game** and choose another save.
+If a checkpoint is good, its difficulty applies from the start of the mission.
+
 ## A file
 
 `saves\NAME.ohb`: lines of text, an empty one, a picture (PNG, 480 × 270), the flight, and eight bytes that all the others add up to (FNV-1a, 64 bits).
@@ -27,10 +36,15 @@ name=kresh 2
 level=KREASH2
 difficulty=1
 when=1798046721
+nanos=382000000
 picture=167477
 flight=244560
 arms=65535 32768 ...
 ```
+
+`when` still counts whole seconds. The optional `nanos` line orders saves made in the same
+second. Earlier files count as zero nanoseconds. The [writer](../src/standalone/replace.h) closes
+a separate file in the same folder before replacing the old one. Settings use the same approach.
 
 `arms` is what he had when he came into the mission, all 78 numbers of `OhbArms`; it is missing for a new pilot. `flight` is 0 in an automatic
 one, which is only a place in the campaign.
@@ -41,6 +55,10 @@ missing or has another size, as it will be after some change of the program, or 
 its beginning, with the arms of the first lines.
 
 ## What was checked
+
+- [SDL file tests](../tools/test_standalone_host.c) include checksums, renamed files, cancelled
+  writes and saves beyond the first page. [Menu tests](../tools/test_menu.c) exercise keeping
+  and replacing a save by name. See the [release checks](release-checks.md) to run them.
 
 - `tools/test_keep.c`, with the game's files: in each of the 23 worlds somebody flies and shoots at random, the flight is kept, and a new one goes on from the bytes.
   From then on both do the same, and every second what is kept of them is compared: 20 and 60 seconds before and after, three different ways, not a byte otherwise.

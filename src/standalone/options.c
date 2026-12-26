@@ -1,25 +1,10 @@
 /* options.c - see app.h: where the game is, and what the command line asks for (main.c has the list) */
 #include "app.h"
+#include "local_file.h"
 
 #include <string.h>
 
 /* ---- the game's files */
-#ifdef _WIN32
-#include <wchar.h>
-#endif
-
-/* SDL paths and command lines are UTF-8. fopen on Windows uses a legacy code page. */
-static int open_pod(OhbPod *pod, const char *path) {
-#ifdef _WIN32
-    wchar_t *wide = (wchar_t *)SDL_iconv_string("UTF-16LE", "UTF-8", path, SDL_strlen(path) + 1);
-    FILE *file = wide ? _wfopen(wide, L"rb") : NULL;
-    SDL_free(wide);
-    return ohb_pod_open_file(pod, file);
-#else
-    return ohb_pod_open(pod, path);
-#endif
-}
-
 static int archive(OhbPod *pod, const char *folder, const char *name, const char *expected) {
     static const char *const in[] = { "", "system/", "SYSTEM/", "data/", "DATA/" };
     char path[1024], other[32];
@@ -28,7 +13,7 @@ static int archive(OhbPod *pod, const char *folder, const char *name, const char
         if (k) SDL_strlwr(other);
         for (size_t i = 0; i < SDL_arraysize(in); i++) {
             int n = SDL_snprintf(path, sizeof path, "%s/%s%s", folder, in[i], other);
-            if (n < 0 || (size_t)n >= sizeof path || !open_pod(pod, path)) continue;
+            if (n < 0 || (size_t)n >= sizeof path || !ohb_pod_open_file(pod, ohb_open_local(path))) continue;
             const OhbPodEntry *found = ohb_pod_find(pod, expected);
             if (found && found->size) return 1;
             ohb_pod_close(pod);
@@ -95,7 +80,11 @@ int app_options(Args *a, int argc, char **argv) {
         else if (IS("--antialias")) a->antialias = SDL_atoi(s);
         else if (IS("--textures")) a->textures = s;
         else if (IS("--tall")) a->tall = (float)SDL_atof(s);
-        else if (IS("--run")) a->run = (float)SDL_atof(s);
+        else if (IS("--run")) {
+            char *end;
+            a->run = (float)SDL_strtod(s, &end);
+            ok = end != s && !*end && a->run > 0 && a->run * STEPS < (float)SDL_MAX_SINT32;
+        }
         else if (IS("--hold")) ok = hold(a, s);
         else if (IS("--view")) a->view = !strcmp(s, "behind") ? OHB_FROM_BEHIND : OHB_FROM_SHIP, a->instruments = strcmp(s, "cockpit") ? OHB_DISPLAY : OHB_COCKPIT;
         else if (IS("--difficulty")) a->difficulty = SDL_atoi(s), ok = a->difficulty >= 0 && a->difficulty <= 3;
@@ -117,5 +106,8 @@ int app_options(Args *a, int argc, char **argv) {
         else ok = 0;
         if (!ok) { SDL_Log("What is %s %s?", k, s ? s : ""); return 0; }
     }
+    if (a->frames && (a->film || a->run <= 0)) { SDL_Log("--frames needs a timed flight or scene"); return 0; }
+    if (a->wav && !a->film && a->run <= 0) { SDL_Log("--wav needs --run or --film"); return 0; }
+    if (a->serve && (a->film || a->shot || a->wav || a->frames)) { SDL_Log("A dedicated server cannot capture audio or pictures"); return 0; }
     return 1;
 }
