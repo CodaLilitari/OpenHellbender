@@ -7,13 +7,18 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { M = OHB_CELLS - 1, CELLS = OHB_CELLS * OHB_CELLS, UNIT = 0x10000, CELL = 8 * UNIT, HALF = CELL / 2, HIGH = 2 * UNIT + UNIT / 8 /* a ship's two, and a little */, WIDE = UNIT /* half of one */, OFF = 2 * UNIT /* the floor, where there is room */,
-       ROOMS = 4 * CELLS, KEPT = 10, NO_WAY = 0xFFFF, STRAIGHT = 2, ASLANT = 3, UP = 3, DOOR = 12 /* what it costs, 4 units each */,
+enum { M = OHB_CELLS - 1, CELLS = OHB_CELLS * OHB_CELLS, UNIT = 0x10000, CELL = 8 * UNIT, HALF = CELL / 2, HIGH = 2 * UNIT + UNIT / 32 /* a ship's two, and less than 1/16 to spare */, WIDE = UNIT /* half of one */, OFF = 2 * UNIT /* the floor, where there is room */,
+       ROOMS = 4 * CELLS, KEPT = 10, ENDS = 11 * 11 * 2, NO_WAY = 0xFFFF, STRAIGHT = 2, ASLANT = 3, UP = 3, DOOR = 12 /* what it costs, 4 units each */,
        SHOT = 50 * UNIT /* from no farther one shoots at a switch */ };
 enum { UNDER = 0 /* the box in a cell of the caves */, ABOVE, ROOFED /* under the box that stands on the ground, or hangs over it */, OUT /* and above that */ };
 static const int8_t k_x[8] = { 1, 0, -1, 0, 1, -1, -1, 1 }, k_z[8] = { 0, 1, 0, -1, 1, 1, -1, -1 };   /* the four sides, and the corners */
 
-typedef struct { int32_t to; uint32_t as, used; uint16_t far[ROOMS]; } Field;         /* how far it is from everywhere to there */
+typedef struct {
+    uint32_t as, used;
+    int      ends, avoid;                               /* for a switch, the door still to be opened */
+    uint16_t to[ENDS];                                   /* every room that would do, in order */
+    uint16_t far[ROOMS];                                 /* how far it is from everywhere to there */
+} Field;
 struct OhbWays {
     uint32_t as, used;                                   /* how often the ways have changed, and the last time that one of the fields was asked for */
     uint32_t now, looked;                                /* when that was looked at, and that it was at all */
@@ -81,30 +86,64 @@ static int is_open(const OhbHeights *h, int cell) {      /* neither ground nor c
 
 /* ---- doors ------------------------------------------------------------- */
 static const OhbQuake *quake(const OhbQuakes *q, int i) { return i < q->boxes ? &q->box[i] : &q->ground[i - q->boxes]; }
-static int is_box(const OhbQuakes *q, const OhbQuake *o) { return o >= q->box && o < q->box + q->boxes; }
-/* When that one is set off, the other one is, too (follow in quakes.c). */
-static int sets_off(const OhbQuakes *q, const OhbQuake *o, const OhbQuake *other) {
+/* When that one is set off, the other one is, too (follow in quakes.c).
+ * A place names a quake in the same table. A number can cross tables. */
+static int sets_off(const OhbQuakes *q, int from, int to) {
+    const OhbQuake *o = quake(q, from), *other = quake(q, to);
     if (other->by == OHB_BY_A_NUMBER) return o->number && other->whom[0] == o->number;
-    return other->by == OHB_BY_A_PLACE && is_box(q, o) == is_box(q, other) && other->whom[0] == o->z1 && other->whom[1] == o->x1 && (other->whom[2] & 255) == (o->layer & 255);
+    const int box = from < q->boxes;
+    return other->by == OHB_BY_A_PLACE && box == (to < q->boxes) && other->whom[0] == (box ? o->z : o->z1) &&
+           other->whom[1] == (box ? o->x : o->x1) && (other->whom[2] & 255) == (o->layer & 255);
 }
 static int any_shot(const OhbQuake *o) { return o->on && (o->by == OHB_BY_A_SHOT || o->breaks) && o->whom[0] < 0; }
-/* What opens it: 0 nothing now, 1 it does so by itself, or when somebody comes, 2 a shot. */
-static int opens(const OhbQuakes *q, const OhbQuake *o, int deep) {
-    int by = 0;
-    if (!o->on) return 0;
-    if (any_shot(o)) return 2;
-    if (o->on == 3 || (o->by == OHB_BY_ITSELF && o->often == OHB_FOR_EVER)) return 1;
-    for (int i = 0; deep < 4 && by < 2 && i < q->boxes + q->grounds; i++) {
-        const OhbQuake *other = quake(q, i);
-        if (other != o && sets_off(q, other, o)) { const int is = opens(q, other, deep + 1); if (is > by) by = is; }
+/* 0 shut, 1 opens by itself, 2 a shot. Follow the same links
+ * forward that switches() follows back. Mark a quake when queued,
+ * so a loop of relays neither starts itself nor fills the queue.
+ * A moving shutter stays on the map even after a one-use trigger
+ * is gone. Queues here and in switches() reuse the flood storage. */
+static void triggers(OhbWays *w, const OhbQuakes *q) {
+    const int all = q->boxes + q->grounds;
+    uint8_t *by = w->waits;
+    for (int i = 0; i < all; i++) {
+        const OhbQuake *o = quake(q, i);
+        by[i] = !o->on ? 0 : any_shot(o) ? 2 :
+                o->state != OHB_QUAKE_STILL || o->on == 3 || (o->by == OHB_BY_ITSELF && o->often == OHB_FOR_EVER);
     }
-    return by;
+    /* Prefer a switch over waiting when either can open the door. */
+    for (int kind = 2; kind; kind--) {
+        int queued = 0;
+        for (int i = 0; i < all; i++) if (by[i] == kind) w->line[queued++] = (uint16_t)i;
+        for (int k = 0; k < queued; k++) for (int i = 0; i < all; i++) {
+            if (!by[i] && quake(q, i)->on && sets_off(q, w->line[k], i))
+                by[i] = (uint8_t)kind, w->line[queued++] = (uint16_t)i;
+        }
+    }
 }
 /* It is this one that moves in a cell: its box, or a corner of it. Door: as in an OhbWay. */
-static int moves_in(const OhbQuakes *q, const OhbQuake *o, int door) {
+static int moves_in(const OhbQuakes *q, int i, int door) {
+    const OhbQuake *o = quake(q, i);
     const int x = x_of(door), z = z_of(door), out = door >> 14;
-    if (is_box(q, o)) return (o->layer & 255) == (out ? 1 : 2) && (o->x & M) == x && (o->z & M) == z && (o->high || o->low || o->breaks);
-    return (o->layer == OHB_QUAKE_GROUND) == out && ((x + 1 - o->x) & M) <= ((o->x1 - o->x + 1) & M) && ((z + 1 - o->z) & M) <= ((o->z1 - o->z + 1) & M);
+    if (i < q->boxes) return o->on && (o->layer & 255) == (out ? 1 : 2) && (o->x & M) == x && (o->z & M) == z && (o->high || o->low || o->breaks);
+    /* A zero excursion only plays a sound (step_corner in quakes.c). */
+    return o->on && (o->on == 3 || o->low || o->high) && (o->layer == OHB_QUAKE_GROUND) == out && ((x + 1 - o->x) & M) <= ((o->x1 - o->x + 1) & M) && ((z + 1 - o->z) & M) <= ((o->z1 - o->z + 1) & M);
+}
+/* A floor can span several cells. Two shutters can also have just
+ * one switch between them. Crossing either to reach that same switch
+ * would send the pilot back and forth between them. */
+static int same_gate(const OhbQuakes *q, int door, int other) {
+    if (other < 0) return 0;
+    if (door == other) return 1;
+    const int n = q->boxes + q->grounds;
+    for (int i = 0; i < n; i++) if (moves_in(q, i, door)) {
+        const OhbQuake *part = quake(q, i);
+        if (moves_in(q, i, other)) return 1;
+        if (part->by != OHB_BY_A_NUMBER || !part->whom[0]) continue;
+        for (int k = 0; k < n; k++) {
+            const OhbQuake *p = quake(q, k);
+            if (p->by == OHB_BY_A_NUMBER && p->whom[0] == part->whom[0] && moves_in(q, k, other)) return 1;
+        }
+    }
+    return 0;
 }
 /* The level as open as it can be. */
 static OhbHeights opened(const OhbWays *w) {
@@ -114,9 +153,12 @@ static void open_all(OhbWays *w, const OhbHeights *h, const OhbQuakes *q) {
     const OhbHeights is = opened(w);
     memcpy(w->ground, h->ground, sizeof w->ground), memcpy(w->box, h->box, sizeof w->box), memcpy(w->cave, h->cave, sizeof w->cave), memcpy(w->cave_box, h->cave_box, sizeof w->cave_box);
     memset(w->door, 0, sizeof w->door);
+    if (q->boxes + q->grounds > ROOMS) return;
+    triggers(w, q);
     for (int i = q->boxes; i < q->boxes + q->grounds; i++) {
         const OhbQuake *o = quake(q, i);
-        const int out = o->layer == OHB_QUAKE_GROUND, by = out && o->low ? 0 : opens(q, o, 0);    /* hills that come and go are no doors */
+        if (o->on != 3 && !o->low && !o->high) continue;
+        const int out = o->layer == OHB_QUAKE_GROUND, by = out && o->low ? 0 : w->waits[i];    /* hills that come and go are no doors */
         for (int k = 0; by && k <= ((o->z1 - o->z) & M); k++) for (int n = 0; n <= ((o->x1 - o->x) & M); n++) {
             const int x = (o->x + n) & M, z = (o->z + k) & M;
             int16_t *at = out ? &w->ground[z][x].height : o->layer == OHB_QUAKE_FLOOR ? &w->cave[z][x].floor : &w->cave[z][x].ceiling;
@@ -126,8 +168,14 @@ static void open_all(OhbWays *w, const OhbHeights *h, const OhbQuakes *q) {
     }
     for (int i = 0; i < q->boxes; i++) {                 /* down, or up: where there is room below it and above, or else more of it */
         const OhbQuake *o = &q->box[i];
-        const int out = (o->layer & 255) == 1, room = room_of(o->x, o->z, out ? ROOFED : UNDER), by = o->high || o->low || o->breaks ? opens(q, o, 0) : 0;
-        if (o->state != OHB_QUAKE_STILL) for (int k = 0; k < 8; k++) w->barred[room_of(x_of(room) + k_x[k >> 1], z_of(room) + k_z[k >> 1], (out ? ROOFED : UNDER) + (k & 1))] &= (uint8_t)~(3 << ((k >> 1 ^ 2) * 2));
+        const int out = (o->layer & 255) == 1, room = room_of(o->x, o->z, out ? ROOFED : UNDER), by = o->high || o->low || o->breaks ? w->waits[i] : 0;
+        if (o->state != OHB_QUAKE_STILL) {
+            /* A door that sinks into the ground is crossed from the room
+             * above it. It can bar the way out as well as the way in. */
+            w->barred[room] = w->barred[room + CELLS] = 0;
+            for (int k = 0; k < 8; k++)
+                w->barred[room_of(x_of(room) + k_x[k >> 1], z_of(room) + k_z[k >> 1], (out ? ROOFED : UNDER) + (k & 1))] &= (uint8_t)~(3 << ((k >> 1 ^ 2) * 2));
+        }
         if (!by) continue;
         OhbBlock *b = &(out ? w->box : w->cave_box)[z_of(room)][x_of(room)], best = *b;
         const int16_t high = (int16_t)(b->top - b->bottom);
@@ -153,8 +201,9 @@ static uint8_t up_from(const OhbHeights *h, int cell) {
 }
 void ohb_ways_look(OhbWays *w, const OhbHeights *h, const OhbQuakes *q, uint32_t now) {
     const OhbHeights is = opened(w);
-    uint8_t leads[ROOMS] = { 0 }, up[CELLS] = { 0 }, here[ROOMS] = { 0 };
-    if (w->looked && now >= w->now && now < w->now + 60) return;
+    if (w->looked && now >= w->now && now - w->now < 60) return;
+    uint8_t leads[ROOMS] = { 0 }, up[CELLS] = { 0 }, here[ROOMS] = { 0 }, doors[2 * CELLS];
+    memcpy(doors, w->door, sizeof doors);
     if (now < w->now) memset(w->barred, 0, sizeof w->barred);                         /* another flight */
     w->now = now, w->looked = 1;
     open_all(w, h, q);
@@ -166,7 +215,7 @@ void ohb_ways_look(OhbWays *w, const OhbHeights *h, const OhbQuakes *q, uint32_t
         leads[room] |= (uint8_t)(1 << (side * 2 + above)), leads[other] |= (uint8_t)(1 << (side * 2 + 4 + (layer_of(room) & 1)));
     }
     for (int room = 0; room < ROOMS; room++) leads[room] &= (uint8_t)~w->barred[room];
-    if (w->as && !memcmp(leads, w->leads, sizeof leads) && !memcmp(up, w->up, sizeof up)) return;
+    if (w->as && !memcmp(doors, w->door, sizeof doors) && !memcmp(leads, w->leads, sizeof leads) && !memcmp(up, w->up, sizeof up)) return;
     memcpy(w->leads, leads, sizeof leads), memcpy(w->up, up, sizeof up), w->as++;
 }
 
@@ -203,6 +252,7 @@ static void flood(OhbWays *w, Field *f, const uint16_t *start, int starts) {
     while (many) {
         const int room = w->line[first];
         first = (first + 1) % ROOMS, many--, w->waits[room] = 0;
+        if (layer_of(room) != OUT && half_of(room) == f->avoid) continue;
         for (int way = 0, cost, other; (other = next(w, room, 1, &way, &cost)) >= 0;) {
             const int far = f->far[room] + cost;
             if (f->far[other] <= far) continue;
@@ -232,7 +282,7 @@ int ohb_ways_sees(const OhbHeights *h, const int32_t from[3], const int32_t to[3
 }
 static int is_there(const OhbWays *w, int room) {       /* one gets to it from somewhere */
     const int up = w->up[cell_of(room)], layer = layer_of(room);
-    return layer == OUT || w->leads[room] || (up && layer == (layer == ROOFED ? ROOFED : up & 1));
+    return layer == OUT || w->leads[room] || (up && (layer == (up & 1) || (layer == ROOFED && !(up & 2))));
 }
 /* The room that a place is in, or that it is not far off; or, where there is none, those that one can see it from, as near as there are any; and else simply
  * the nearest. How many. */
@@ -287,17 +337,16 @@ static int rooms_about(const OhbWays *w, const OhbHeights *h, const int32_t at[3
     return n;
 }
 /* To those rooms. */
-static const Field *field_to(OhbWays *w, const uint16_t *start, int starts) {
+static const Field *field_to(OhbWays *w, const uint16_t *start, int starts, int avoid) {
     Field *f = &w->field[0];
-    int32_t is = starts;
-    for (int i = 0; i < starts; i++) is = is * 31 + start[i];
+    const size_t bytes = (size_t)starts * sizeof *start;
     w->used++;
     for (int i = 0; i < KEPT; i++) {
         Field *o = &w->field[i];
-        if (o->as == w->as && o->to == is) { o->used = w->used; return o; }
+        if (o->as == w->as && o->avoid == avoid && o->ends == starts && !memcmp(o->to, start, bytes)) { o->used = w->used; return o; }
         if (o->used < f->used) f = o;
     }
-    f->to = is, f->as = w->as, f->used = w->used;
+    memcpy(f->to, start, bytes), f->ends = starts, f->avoid = avoid, f->as = w->as, f->used = w->used;
     flood(w, f, start, starts);
     return f;
 }
@@ -319,7 +368,7 @@ static int closes(const OhbWays *w, const OhbHeights *h, const OhbQuakes *q, int
     const int x = x_of(room), z = z_of(room), out = room >> 15;
     for (int i = 0; w->door[half_of(room)] && i < q->boxes + q->grounds; i++) {
         const OhbQuake *o = quake(q, i);
-        if (!o->on || (o->state != OHB_QUAKE_UP && o->state != OHB_QUAKE_DOWN) || o->breaks || !moves_in(q, o, half_of(room))) continue;
+        if (!o->on || (o->state != OHB_QUAKE_UP && o->state != OHB_QUAKE_DOWN) || o->breaks || !moves_in(q, i, half_of(room))) continue;
         if (i >= q->boxes) return (o->state == OHB_QUAKE_DOWN) == (o->layer == OHB_QUAKE_CEILING);
         return (o->state == OHB_QUAKE_UP) != ((out ? w->box : w->cave_box)[z][x].top > (out ? h->box : h->cave_box)[z][x].top);
     }
@@ -334,14 +383,42 @@ static int beside(int room, int by) { return room_of(x_of(room) + k_x[by >> 1], 
 int ohb_ways_shut(const OhbWays *w, const OhbHeights *h, const OhbQuakes *q, const OhbDoor *door) {
     return is_shut(w, h, q, door->before, door->by < 0 ? door->before : beside(door->before, door->by), door->by);
 }
-static int find(OhbWays *w, const OhbHeights *h, const OhbQuakes *q, const int32_t from[3], const int32_t to[3], int box, OhbWay *way) {
-    uint16_t here[96], there[96];
-    const int starts = rooms_at(w, h, from, here, 96), ends = box ? rooms_about(w, h, to, there, 96) : rooms_at(w, h, to, there, 96);
+/* Checkpoints count horizontal distance. The route to the middle
+ * can go all the way around a wall although the near edge is in
+ * the tunnel we are flying through. Take a point inside each room. */
+static int inside(const OhbHeights *h, int room, const int32_t to[3], int32_t at[3]) {
+    int64_t d = 0;
+    place(at, room, to[1]);
+    for (int i = 0; i < 3; i += 2) {
+        int32_t a = ohb_less(to[i], at[i]), step = UNIT / 2;
+        at[i] = ohb_add(at[i], a > step ? step : a < -step ? -step : a);
+        a = ohb_less(to[i], at[i]);
+        d += (int64_t)a * a;
+    }
+    if (d >= (int64_t)(40 * UNIT) * (40 * UNIT)) return 0;
+    const Span room_at = span_at(h, room, at[0], at[2], -1);
+    if (!fits(room_at)) return 0;
+    at[1] = within(room_at, to[1]);
+    return 1;
+}
+static int checkpoint_rooms(const OhbWays *w, const OhbHeights *h, const int32_t to[3], uint16_t *out) {
+    int n = 0;
+    int32_t at[3];
+    for (int z = -5; z <= 5; z++) for (int x = -5; x <= 5; x++) for (int l = UNDER; l <= ABOVE; l++) {
+        const int room = room_of(ohb_cell(to[0]) + x, ohb_cell(to[2]) + z, l);
+        if (is_there(w, room) && inside(h, room, to, at)) out[n++] = (uint16_t)room;
+    }
+    return n;
+}
+static int find(OhbWays *w, const OhbHeights *h, const OhbQuakes *q, const int32_t from[3], const int32_t to[3], int avoid, int mark, OhbWay *way) {
+    const int box = avoid >= 0;
+    uint16_t here[ENDS], there[ENDS];
+    const int starts = rooms_at(w, h, from, here, ENDS), ends = mark ? checkpoint_rooms(w, h, to, there) : box ? rooms_about(w, h, to, there, ENDS) : rooms_at(w, h, to, there, ENDS);
     int32_t at[3], y = from[1];
-    way->points = 0, way->door.cell = -1, way->far = ohb_far(from, to) / UNIT;
+    way->points = 0, way->door = (OhbDoor){ -1, 0, -1 }, way->far = ohb_far(from, to) / UNIT;
     if (!starts || !ends) return 0;
     if (ends == 1 && layer_of(here[0]) == OUT && layer_of(there[0]) == OUT) { add(way, to); return 1; }
-    const Field *f = field_to(w, there, ends);
+    const Field *f = field_to(w, there, ends, avoid);
     int room = here[0], was = 0;
     for (int i = 1; i < starts; i++) if (f->far[here[i]] < f->far[room]) room = here[i];
     if (f->far[room] == NO_WAY) return 0;
@@ -349,8 +426,11 @@ static int find(OhbWays *w, const OhbHeights *h, const OhbQuakes *q, const int32
     way->far = f->far[room] * 4;
     for (; f->far[room]; was = 1) {
         int best = -1, least = NO_WAY;
-        for (int k = 0, cost, other; (other = next(w, room, 0, &k, &cost)) >= 0;) if (f->far[other] + cost < least) best = other, least = f->far[other] + cost;
-        if (best < 0 || f->far[best] >= f->far[room]) break;   /* that cannot be */
+        for (int k = 0, cost, other; (other = next(w, room, 0, &k, &cost)) >= 0;) {
+            if (layer_of(other) != OUT && half_of(other) == avoid) continue;
+            if (f->far[other] + cost < least) best = other, least = f->far[other] + cost;
+        }
+        if (best < 0 || f->far[best] >= f->far[room]) return 0;
         const int layer = layer_of(room), then = layer_of(best);
         if (way->points >= POINTS - 3) return 1;
         if (layer == OUT && then == OUT) { room = best; continue; }
@@ -378,23 +458,39 @@ static int find(OhbWays *w, const OhbHeights *h, const OhbQuakes *q, const int32
     if (box) {                                           /* to where one sees it from */
         if (layer_of(room) == OUT && was) place(at, room, clear(h, room)), add(way, at);
         place(at, room, within(middle(h, room), to[1])), add(way, at);
-    } else add(way, to);
+    } else if (mark && inside(h, room, to, at)) add(way, at);
+    else add(way, to);
     return 1;
 }
 
-int ohb_ways_find(OhbWays *w, const OhbHeights *h, const OhbQuakes *q, const int32_t from[3], const int32_t to[3], OhbWay *way) { return find(w, h, q, from, to, 0, way); }
+int ohb_ways_find(OhbWays *w, const OhbHeights *h, const OhbQuakes *q, const int32_t from[3], const int32_t to[3], OhbWay *way) { return find(w, h, q, from, to, -1, 0, way); }
+int ohb_ways_checkpoint(OhbWays *w, const OhbHeights *h, const OhbQuakes *q, const int32_t from[3], const int32_t to[3], OhbWay *way) {
+    return find(w, h, q, from, to, -1, 1, way);
+}
 
 /* Everything that opens it when it is shot, itself or a switch: the nearest first. How many; -1 when it moves already. */
 enum { MANY = 8 };
-static int switches(const OhbHeights *h, const OhbQuakes *q, int32_t door, const int32_t from[3], int32_t at[MANY][3]) {
-    uint8_t is[1024] = { 0 };                            /* 1: it opens the door when it is set off */
-    const int all = q->boxes + q->grounds < (int)sizeof is ? q->boxes + q->grounds : (int)sizeof is;
-    int n = 0;
-    for (int i = 0; i < all; i++) if ((is[i] = (uint8_t)moves_in(q, quake(q, i), door)) && quake(q, i)->state != OHB_QUAKE_STILL && !quake(q, i)->breaks) return -1;
-    for (int turn = 0; turn < 4; turn++) for (int i = 0; i < all; i++) for (int k = 0; !is[i] && k < all; k++) is[i] = is[k] && sets_off(q, quake(q, i), quake(q, k));
+static int switches(OhbWays *w, const OhbHeights *h, const OhbQuakes *q, int32_t door, const int32_t from[3], int32_t at[MANY][3]) {
+    /* Work back from the actual moving parts. The two quake tables can
+     * have 2048 entries each. Reuse the flood queue between searches. */
+    const int all = q->boxes + q->grounds;
+    int n = 0, queued = 0, moving = 0;
+    uint8_t *is = w->waits;
+    if (all > ROOMS) return 0;
+    memset(is, 0, (size_t)all);
+    for (int i = 0; i < all; i++) if (moves_in(q, i, door)) {
+        const OhbQuake *o = quake(q, i);
+        if (o->state != OHB_QUAKE_STILL && !o->breaks) { moving = 1; continue; }
+        w->line[queued++] = (uint16_t)i, is[i] = 1;
+    }
+    for (int k = 0; k < queued; k++) for (int i = 0; i < all; i++) {
+        if (!is[i] && quake(q, i)->on && sets_off(q, i, w->line[k])) w->line[queued++] = (uint16_t)i, is[i] = 1;
+    }
     for (int i = 0; i < all; i++) {
         const OhbQuake *o = quake(q, i);
-        if (!is[i] || !any_shot(o) || (o->state != OHB_QUAKE_STILL && !o->breaks)) continue;
+        if (!is[i] || !any_shot(o)) continue;
+        /* The switch is already struck. The door may follow a little later. */
+        if (o->state != OHB_QUAKE_STILL && !o->breaks) return -1;
         const int box = i < q->boxes, layer = o->layer & 255, cell = room_of(box ? o->x : o->x + ((o->x1 - o->x) & M) / 2, box ? o->z : o->z + ((o->z1 - o->z) & M) / 2, 0);
         const OhbBlock *its = &(layer == 1 ? h->box : h->cave_box)[z_of(cell)][x_of(cell)];
         int32_t there[3];
@@ -404,21 +500,27 @@ static int switches(const OhbHeights *h, const OhbQuakes *q, int32_t door, const
         for (; k > 0 && ohb_far(from, at[k - 1]) > ohb_far(from, there); k--) if (k < MANY) memcpy(at[k], at[k - 1], sizeof there);
         if (k < MANY) memcpy(at[k], there, sizeof there);
     }
-    return n;
+    return !n && (moving || w->door[door] == 1) ? -1 : n;
 }
-int ohb_ways_open(OhbWays *w, const OhbHeights *h, const OhbQuakes *q, const OhbDoor *door, const int32_t from[3], int32_t at[3], OhbWay *way) {
+int ohb_ways_open(OhbWays *w, const OhbHeights *h, const OhbQuakes *q, OhbDoor *door, const int32_t from[3], int32_t at[3], OhbWay *way) {
     int32_t asked[4], there[MANY][3];
     for (int deep = 0; deep < 4; deep++) {
+        /* Stay with a nearer door that blocks the way to the switch.
+         * Turning back to the first door as soon as the second is far
+         * enough away sends the pilot back and forth between them. */
         const OhbDoor this = deep ? way->door : *door;
         OhbWay one;
         int best = -1;
-        const int n = switches(h, q, this.cell, from, there);
-        if (n < 0) return 0;
+        const int n = switches(w, h, q, this.cell, from, there);
+        /* A moving gate needs no switch. Stay on the trip through
+         * it, lest waiting lead him back toward the original goal. */
+        if (n < 0) return deep ? 1 : 0;
+        *door = this;
         for (int i = 0; i < n; i++) if (ohb_far(from, there[i]) < SHOT && beside_it(from, there[i]) && is_hit(h, from, there[i])) { memcpy(at, there[i], sizeof there[i]); return 2; }
         asked[deep] = this.cell;
         for (int i = 0; i < n; i++) {                    /* not one that is behind the same door, or behind one that brought him to this one */
-            int behind = !find(w, h, q, from, there[i], 1, &one);
-            for (int k = 0; k <= deep; k++) behind |= one.door.cell == asked[k];
+            int behind = !find(w, h, q, from, there[i], this.cell, 0, &one);
+            for (int k = 0; k <= deep && !behind; k++) behind = same_gate(q, asked[k], one.door.cell);
             if (!behind && (best < 0 || one.far < way->far)) best = i, *way = one;
         }
         if (best < 0) {

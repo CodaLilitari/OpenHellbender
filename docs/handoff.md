@@ -16,8 +16,8 @@ it does, how to build it, how it is made, and what was checked.
   gives the shape of a function faster, and the truth decides where it is vague.
 - **The quickest check of a new piece** is [both, one after the
   other](replacements.md#both-one-after-the-other): `tools/test_both.py`, which takes any replacement as it is.
-- **Tests without the game:** CTest's `world`, `battle`, `things`, `goals`, `match`, `net`, `display`, `models`, `sound` and `film` (`tools/test_world.c` and so on).
-  **With it:** `tools/test_flight.c` (the ship at random through every world, shooting), `test_campaign.c` (every mission won),
+- **Tests without game files** include CTest's `world`, `battle`, `things`, `goals`, `match`, `ways`, `net`, `display`, `models`, `sound` and `film`.
+  **With game files** use `tools/test_flight.c` (random flight in every world), `test_campaign.c` (all missions won), `test_bots.c` ([mission pilots](#mission-bots)),
   `test_keep.c` (a flight that is saved, and one that goes on from there),
   `test_world_data.py` (the readers against the original's memory), `test_traces.py` and
   `test_quakes.py` (collisions, and ground that moves, against the original's code, on a build with
@@ -37,8 +37,7 @@ In this order, which is [Andrei's](roadmap.md):
 
 1. **[Multiplayer](multiplayer.md)**, in our own program. One can host, join, fight and talk now; [who does what](standalone.md#how-it-is-made) in the code. What is left:
    - **A way in for those whose router does not open one.** It is [asked](multiplayer.md#the-way-in) (NAT-PMP, UPnP), and where it says no it takes a server somewhere that knows both sides and brings them together: where it would run is Andrei's decision.
-   - **Bots that find their way through caves**: in `NETLVL2` they fight only who is in the same one, and in the [missions flown together](multiplayer.md#missions-together) there are none yet: they would fly with somebody, and help him.
-     Begun here, on the branch `ways`, and not ready for main: [how far it is and what is left](#bots-that-find-their-way-begun-on-23-december-2026).
+   - **[Mission bots](#mission-bots)** now fly in the campaign and the caves of `NETLVL2`. Try them alongside a human pilot, especially in the bases under the snow.
 2. **Play both on Andrei's PC**, with him there. Both are built, as above, but before the way out of mission 10 was [mended](replacements.md#repairs). `Build OpenHellbender 64-bit.cmd` in his
    game folder updates both checkouts, builds the recompiled game, and flies the three
    scripts, and the third twice more on the card, all hidden. Look at: the start and
@@ -62,40 +61,122 @@ In this order, which is [Andrei's](roadmap.md):
    and the numbers that quote them all change: a pull request of its own, with
    the replays compared across it.
 
-## Bots that find their way, begun on 23 December 2026
+## Mission bots
 
-On the branch `ways` only. It builds, CTest's 15 tests pass, and three missions of three minutes ran without a word from the address and undefined behaviour sanitizers. The recompiled game was not built with it.
+Red's `ways` work (`520cecd`) added cave navigation and objective pilots. The host can now put them in mission seats
+from [the lobby](../src/standalone/lobby.c). Each bot flies through the same controls as a player. A new flight starts with
+fresh routes and pilots, including on a repeat of the same level. See [the session](../src/engine/net/session.c)
+and [the local autopilot](../src/standalone/fight.c).
 
-- **[`src/engine/world/ways.c`](../src/engine/world/ways.c)** knows a level as rooms, below and above the box of each cell, in the caves and on the ground, and which of them a ship of its true size gets through between.
-  It looks once a second, with every door open that a shot opens or that opens by itself, and gives the way from any place to another up to the first door that is shut. For that door it finds the switch, and the place from which both wings can hit it.
-- **[`src/engine/flight/bot.c`](../src/engine/flight/bot.c)** goes by it. In a mission a bot does what there is to do, or stays with a player (`with`) and shoots at what comes near him; in a session it is the player who is nearest.
-  He holds his fire when a friend is before the guns, and asks for another ship when he has known no way for a while.
-- **[`tools/test_bots.c`](../tools/test_bots.c)** flies them through the missions without a window and says how far they get. It is built like `tools/test_campaign.c`. With `ways` it lists where there is no way at the start.
+- [`ways.c`](../src/engine/world/ways.c) follows the quake links in [`quakes.c`](../src/engine/world/quakes.c).
+  A place refers to a quake in the same table. A number can cross between tables. An already struck switch may set a door moving later.
+  A route to a switch excludes the gate it opens. A nearer shutter needing its own shot can interrupt that route.
+- [`bot.c`](../src/engine/flight/bot.c) keeps up to four such detours. A pilot can keep moving over a rising gate,
+  change height after a repeated sidestep around a wreck, and brake under a low roof. Pilots check the firing line for
+  friendly ships, including during a weapon change. The lower barrels of the Valkyrie can hit a ledge where the sight is clear.
+  See [`guns`](../src/engine/battle/weapons.c) and `over_ledge`. A pilot who has lost the route can ask for a new ship at most twice
+  per mission, provided another ship is still flying.
+- For a timed checkpoint in a tunnel the pilot looks for a reachable point inside the 40-unit horizontal circle.
+  [`points` and `step`](../src/engine/battle/goals.c) test this distance for `OHB_CHECKPOINT`. An `OHB_WAY_UP`
+  also checks height. A win in mission 23 can register at the last checkpoint inside the tunnel.
 
-**How far they get**, in twenty minutes at the highest skill:
+### Repeating the checks
 
-| | Won | Not won |
-| --- | --- | --- |
-| Four who all go for the objectives | 1, 4, 5, 6, 8, 9, 10, 12, 13, 14, 15, 16, 17, 21, 22 | 2, 3, 7, 11, 18, 19, 20, 23 |
-| One who does, and three who stay with him | 2, 3, 4, 5, 6, 8, 9, 10, 12, 13, 14, 15, 16, 17, 21, 22 | 1, 7, 11, 18, 19, 20, 23 |
+Use a build directory outside the checkout. [`test_ways`](../tools/test_ways.c) uses a made-up hall and mission.
+[`test_net`](../tools/test_net.c) checks the roster on both sides of a delayed link and carries the team into another mission.
+[`test_bots`](../tools/test_bots.c) is a separate, optional target that reads the player's files.
 
-A run comes out the same each time, but any change to the bots moves which of 1, 2, 3, 7 and 9 they win. Where they stay:
+```sh
+cmake -S . -B ../ohb-check -G Ninja -DHELLBENDER_GEOMETRY_ONLY=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS_RELEASE="-O2 -DNDEBUG"
+cmake --build ../ohb-check -j 1 --target test_ways test_net test_bots
+ctest --test-dir ../ohb-check -R '^(ways|net)$' --output-on-failure
+data=/path/to/system
+fly() { ../ohb-check/test_bots "$data/GAME.POD" "$data/STARTUP.POD" "$@"; }
+fly 0 4 20 3 0 0
+fly 0 4 20 3 0 1
+fly NETLVL2 4 3 3
+fly 0 ways
+../ohb-check/test_net "$data/GAME.POD" "$data/STARTUP.POD" NETLVL3
+```
 
-- **1**: at a switch by the reactor in section 17J (at 68 25 180), which one of them aims at for ever and does not hit. **2**: on the way out of the caves. **3**: before the relay station's message pod.
-- **7**: a third friend is lost after five and a half minutes.
-- **11**: on the way to the Death Ankh, with ship after ship given up. **18**: the docking station with Nyx's support ships. **23**: SHIVA, or the reactor substation before it.
-- **19 and 20**: they lose about twenty ships in the bases under the snow, and the time.
+Each mission starts from scratch on difficulty 1, with four skill-3 pilots, seeds 77 through 80 and at most 20 simulated
+minutes. The last argument counts leaders. Zero sends each pilot after the objectives. One sends the other three with
+a single leader. Look for `won` in the output. `goes on` means time ran out in the test. A zero exit status means
+the runs completed. Some victories, including a jump, leave objectives unmarked. The game decides victory in
+[`mission`](../src/engine/flight/match.c).
 
-**Left before it can go to main:**
+### Recorded on 26 December 2026
 
-1. The missions above, as far as it is worth it. Giving up ships without end has to stop: a limit in `ohb_bot_asks`, where it asks for another.
-2. Bots in the room before a mission: `bots()` in `src/standalone/lobby.c` takes none there, and the row says nothing of them.
-3. `NETLVL2`, where they have ways now too: not looked at.
-4. Tests: ways and doors on the made-up level, and bots in the made-up mission of `test_net`.
-5. The recompiled game compiles `goals.c`, which has a function more for this: its builds, the short scripts, the sweep and the agent's flights.
-6. The pages that say there are none: [multiplayer.md](multiplayer.md) (twice), standalone.md, the README, the roadmap, the changelog.
+The comparison uses the pilots and test from `520cecd` with `0578262` merged in (`2e27bcf`). Start each of those levels
+in a separate process, since the original test retains its route cache. These are the Windows results with
+Clang 20, `-O2 -fwrapv -ffp-contract=off`, on both revisions.
 
-A step of a mission with four of them takes 75 to 335 microseconds here, 25 to 235 of that for the bots. A step has 16,667.
+| Pilots | Wins before | Wins now | Ships lost before | Ships lost now | Replacement requests now |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Four independent | 14/23 | 23/23 | 520 | 130 | 6 |
+| Leader and three wingmen | 16/23 | 23/23 | 149 | 103 | 6 |
+
+Losses count deaths recorded by the game. The last column counts requests to give up a ship.
+On Ubuntu with GCC 15.2 the original pilots won 15 and 16 levels with 510 and 148 losses.
+The extra win came in mission 22. On Windows the four independent pilots ran out of time, while on Linux
+they took 1,026 seconds. With the changes they took 629 seconds on both systems. The two updated sweeps and
+the `NETLVL2` run gave identical summaries under Windows Clang and Ubuntu GCC.
+
+In mission 11 four independent pilots went from 221 ships lost and a timeout to eight lost and a win in 545 seconds.
+The team with one leader had the least time to spare in mission 19, won in 1,166 of the allotted 1,200 seconds.
+In mission 22 the two groups lost 29 and 25 ships. Those flights deserve another look.
+
+In `NETLVL2` the four pilots entered 261 distinct underground cells. One reached 489 units
+from its spawn point in a single life. `0 ways` still finds four pairs with no path at the start (objectives 12 and 14 in mission 3, 5 and
+6 in mission 11). Moving ground, doors and actors can change which paths are accessible during play.
+
+The Windows and Linux `test_net` runs also printed the same results. The `NETLVL3` command above exercises
+a late join over a line with delay and loss. The last client had only two common one-second samples after the initial
+four seconds. [`same`](../tools/test_net.c) now compares four seconds later, when that client had six samples.
+It still requires three or more and compares every common sample.
+Four simulated players and two bots then won `IOWAH` in 144 seconds without a loss and went on to `IOWAH2`.
+The test checks that their Dead-On ammunition came with them. All connections are simulated in one process.
+
+In a GCC build with the address and undefined behaviour sanitizers, the made-up cases in `test_ways`,
+`NETLVL2` and missions 2, 3, 19 and 23 finished without a diagnostic. Use `-fsanitize=address,undefined`
+with `-fno-sanitize-recover=all`. The flight arguments after the two POD files were `NETLVL2 4 3 3`,
+`2 4 10 3 0 1`, `3 4 10 3 0 0`, `19 4 20 3 0 1` and `23 4 20 3 0 0`.
+
+### An offline flight with equipment carried forward
+
+Run the standalone program against the directory containing the game files. With `--host`, `--run` and
+no `--port`, [the private clock](../src/standalone/stills.c) keeps the game offline.
+
+```sh
+openhellbender --game /path/to/game --host Practice --together --level MORBOS --difficulty 1 --autopilot --bots 3 --skill 3 --run 15000
+```
+
+[`test_own_campaign.py`](../tools/test_own_campaign.py) runs this command and fails if the game stops early,
+repeats a mission, finishes with fewer than four pilots or fails to report the last sample. From the checkout run
+`python3 tools/test_own_campaign.py ../own/openhellbender /path/to/game`. This needs a graphics device even
+without a window. The script prints the results for comparison. It allows different winning times.
+
+[The lobby](../src/standalone/lobby.c) carries the local autopilot and three host bots to the next mission.
+On Windows and Linux the team won all 23 without a retry and the program exited with status 0.
+All 184 lines from the game agreed after normalising line endings. The last mission result was
+`ship2 won at step 56620 (total 868949)`. The last periodic checksum was `380c78b2` at step 56,580 of that mission.
+The total includes 22 transitions of 600 steps each. The longest flights were `roid4` (Tricerius Asteroid Belt)
+and `hoth` (Snow City), at 1,447 and 1,292 seconds. The 20-minute limit above applies only to `test_bots`.
+
+The test uses one fixed set of inputs. It does not establish success at every skill or with a human leader.
+Two physical machines remain to be tried. A useful next flight is on `ship` with the human leading the wingmen
+through the sentries and down to the reactors.
+
+### Checks on the recompiled game
+
+The recompiled game also builds the new
+[`ohb_goal_place`](../src/engine/battle/goals.c) helper. In [the replay test](../tools/test_polygon_replay.py) against `0578262`
+the three short Linux frame logs agreed
+through 2,015, 2,019 and 2,038 frames (software, D3D and wide). The software sweep skipped through all 23 levels. Its logs agreed on 33,617 frames and final data
+`6ae4e7e427e6a3f0`. The profile counted 130,286,741 textured spans.
+The [agent flights](../tools/test_agent_mcp.py) on Windows passed in all three modes. Software on Windows and
+Linux both returned frame 311, `0bbd656e97882fdd` and `6e659d47fd8089f7`. These checks exercise the recompiled host.
+The mission pilots run in the standalone program.
 
 ## New menus, 23 December 2026
 

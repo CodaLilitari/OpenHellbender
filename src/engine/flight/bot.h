@@ -21,8 +21,12 @@ typedef struct {
     int32_t  next[3], waits, opens;                      /* where he flies to on his way; that he has to stop before that; and that he has to shoot there */
     int32_t  close;                                      /* there is little room about him, or on his way */
     OhbDoor  door;                                       /* what he wants open, and is about to open: */
+    OhbDoor  back[4];                                    /* doors still to open after a nearer switch */
+    int32_t  depth, goal;                                /* only for the current objective */
     int32_t  tries;                                      /* for so many looks */
     int32_t  was[3], stuck;                              /* where he was a while ago, and for how long he has hardly moved */
+    int32_t  given_up;                                   /* ships he has asked to replace in this flight */
+    int32_t  around[3], leaving;                         /* a short detour past a hull or a tight corner */
     int32_t  lost;                                       /* ... and has known no way */
 } OhbBot;
 

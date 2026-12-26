@@ -63,9 +63,9 @@ taken](screenshots/README.md#openhellbenders-own-program))
 - **[Texture packs](textures.md)**, the recompiled game's: `hd` is on by itself if it is there. The level
   begins with the game's textures, and the pack's take their places as they are read.
 
-- **[Multiplayer](multiplayer.md#playing)**: up to eight in the three arenas of 1996, each against all or in teams, in the house or over the
-  internet, with bots in the seats that are free. One's own ship answers at once, whatever the line is like. Or all of them fly
-  [the campaign together](multiplayer.md#missions-together).
+- **[Multiplayer](multiplayer.md#playing)**. Up to eight pilots can fight in the three arenas of 1996, each against all or in teams,
+  or fly [the campaign together](multiplayer.md#missions-together). The host can put bots in empty seats in either game.
+  One's own ship answers at once, whatever the line is like.
 
 ## Build and run
 
@@ -98,7 +98,7 @@ beside either. The card needs Vulkan. What is set in the menus stays in
 | `--join ADDRESS` | to somebody's [game](multiplayer.md#playing): `192.168.1.5`, `example.org:2000`, `[2001:db8::5]:1996` |
 | `--host NAME` | a game of one's own, and its fight at once, in `--level NETLVL1` to `NETLVL3`; `--serve NAME` the same without a window or a ship, until it is stopped |
 | `--bots 3 --skill 2`, `--kills 10`, `--minutes 5`, `--teams`, `--port 1996`, `--internet` | what is hosted, and whether the router is asked to [let others in](multiplayer.md#the-way-in); skill is 0 to 3, and 0 kills or minutes are no limit |
-| `--together --level MORBOS --difficulty 1` | with `--host` or `--serve`: the [campaign for several](multiplayer.md#missions-together), from that mission on |
+| `--together --level MORBOS --difficulty 1` | with `--host` or `--serve`, the [campaign for several](multiplayer.md#missions-together) from that mission on. Add `--bots 3 --skill 2` for three wingmen. |
 | `--name NAME`, `--ship 2` | who one is, in which of nine ships |
 
 **Without a window**, for tests and pictures: `--shot FILE.png` draws one picture and ends.
@@ -109,7 +109,9 @@ what comes before that one in the list were done, `--difficulty 0` to `3`
 is this flight's, `--display` draws the display too, and `--wav FILE.wav` writes what one would hear. `--frames FILE` writes a picture for each 30th
 of a second, 32 bits a pixel, one after the other, to make a film of it (`ffmpeg -f rawvideo -pix_fmt bgra -video_size 1280x720 -framerate 30 -i FILE -i FILE.wav`). `--film NAME` is a film instead, and `--scene arrives` or `leaves` one of the [scenes](films.md#the-scenes). `--view cockpit`, `ship` (the same place without it) or `behind`; `--map 32` opens the map, so many cells wide; `--at X,Y,Z --look
 PITCH,BANK,HEADING --tall 0.75` takes the picture from anywhere else. With `--host` it is a fight, by a clock of its own, in which nobody can join: the same each time, with
-`--autopilot` for a program that flies one's own ship. With `--port` or `--join` it goes by everybody's clock. On a machine without a
+`--autopilot` for a program that flies one's own ship. In a [private campaign run](handoff.md#an-offline-flight-with-equipment-carried-forward)
+it prints the result at the end of each mission and finishes at the last victory or the time limit, whichever comes first.
+With `--port` or `--join` it goes by everybody's clock. On a machine without a
 screen, `SDL_VIDEODRIVER=offscreen`.
 
 ## How it is made

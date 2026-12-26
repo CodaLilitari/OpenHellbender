@@ -46,7 +46,13 @@ what he has left.
 - **It is won** when the first of you is at the jump zone.
 - **A beacon** (`B`) is an objective for the others too, and a mark on their maps: *come here*. The map also shows where the others are, and their names stand over their ships, through hills and walls.
 
-Bots do not come along yet. `openhellbender --game FOLDER --serve "Friday night" --together --level MORBOS --difficulty 1` keeps a house where whoever comes flies the campaign.
+**Wingmen.** Choose **Bots** and **How good they are** when hosting or in the room before takeoff. A bot follows the nearest player
+still flying and helps in a fight. When time is running out it heads for the objective. You can leave the seats free with zero bots.
+A player can take a bot's seat in a full game. Skill runs from 0 to 3.
+
+To host the first mission with three wingmen, run
+`openhellbender --game FOLDER --host "Friday night" --together --level MORBOS --difficulty 1 --bots 3 --skill 2`.
+Use `--serve` in place of `--host` for a host without a ship or a window.
 
 ## In 1996
 
@@ -97,7 +103,11 @@ a rocket, a missile's way or a turret does what it does in a mission, and the re
 **A mission for several.** The original's code for [objectives](objectives.md) (`goals.c`) knows one player, and stays as it is: `ohb_goals_several` calls it for each pilot in his turn, with what he is after, where that is from him, and how far. The list itself is one for
 all, so whatever one step of it does is done: a gate opens, a guardian wakes, the ground moves. E.V.E. says to all what is about the mission, and to each what is about him alone.
 
-**A pilot who is a program** (`bot.c`) asks for what a player can ask for, at four levels of skill, and sees no one who is cloaked. He knows no way through caves: in `NETLVL2` he finds only who is in the same one. In a mission (`--autopilot`) he goes straight for what is next, and so he seldom gets farther than to the first tunnel.
+The host runs [each bot](../src/engine/flight/bot.c) and sends its controls with the players' controls
+([`settle`](../src/engine/net/session.c)). Pilots use the same controls as players. They steer by
+[rooms and passages](../src/engine/world/ways.c), including in `NETLVL2`. They can wait for a gate or leave the route
+to shoot a switch. If a bot loses the route entirely it can ask for a fresh ship at most twice per mission, while another
+pilot is flying. Ships destroyed in a fight still follow the usual rules. See [the tests and their limits](handoff.md#mission-bots).
 
 ## Between the machines
 
@@ -154,7 +164,10 @@ That is `tools/test_net.c` in the arenas, with three to six machines; the ships 
 - CTest's `net`, and the same with the game's levels (`test_net GAME.POD STARTUP.POD NETLVL3`): up to nine machines in one program, each with its own clock, frame rate and flight, over lines that hold packets up, lose them,
   double them and turn them round. They come and go, fall silent, stand still for seconds, get another address in the middle of it. Afterwards all have the same sums, and the flight ahead, taken back, is the truth to the last byte. With damaged packets, and with 60,000 of anything at all from somebody who is in, under the address and
   undefined behaviour sanitizers: nothing breaks. In the middle of it
-  four of them fly a mission, on lines that lose packets, win it (`IOWAH`, by programs, in under three minutes), and go on into the next one, all with the same arms and the same sums. The Windows program (clang, under Wine) and the one for Linux (GCC) print the same, down to the last sum.
+  four simulated players and two host bots fly together. One bot stayed from the arena and one joined for the mission.
+  The Windows run won `IOWAH` in 144 seconds with no losses. All four instances agreed on the win, carried their Dead-On
+  ammunition into `IOWAH2` and agreed on checksums there. See [`together`](../tools/test_net.c).
+- [Mission bot checks](handoff.md#mission-bots) include a fresh start on each level and a run through the caves of `NETLVL2`.
 - One who flies alone flies as before: `tools/test_flight.c` gives the same to the last digit in all 23 worlds, and `tools/test_campaign.c` in all but one, where he now
   feels it when he is crushed between the ground and a ceiling, as in the original (`0x429980`).
 - The recompiled game with these files: its reference flights and its agent's give the same sums ([traces](traces.md)).

@@ -34,10 +34,13 @@ typedef struct {
 } OhbWay;
 /* From a place to another, with the doors as they are now. 0 when there is no way. */
 int ohb_ways_find(OhbWays *w, const OhbHeights *h, const OhbQuakes *q, const int32_t from[3], const int32_t to[3], OhbWay *way);
+/* After ohb_ways_look, seek a reachable point in the horizontal
+ * checkpoint circle underground. 0 lets the pilot try the centre. */
+int ohb_ways_checkpoint(OhbWays *w, const OhbHeights *h, const OhbQuakes *q, const int32_t from[3], const int32_t to[3], OhbWay *way);
 int ohb_ways_shut(const OhbWays *w, const OhbHeights *h, const OhbQuakes *q, const OhbDoor *door);   /* it still is, or closes */
 /* What there is to do for it to open: 2 to shoot there, at the door or at a switch in sight; 1 to fly there first, by this way, perhaps past another door;
- * 0 to wait. -1: it cannot be opened from this side, and till it moves there is no way through it from here. */
-int ohb_ways_open(OhbWays *w, const OhbHeights *h, const OhbQuakes *q, const OhbDoor *door, const int32_t from[3], int32_t at[3], OhbWay *way);
+ * If a door on that trip needs a switch of its own, *door becomes that door. 0 to wait. -1: it cannot be opened from this side, and till it moves there is no way through it from here. */
+int ohb_ways_open(OhbWays *w, const OhbHeights *h, const OhbQuakes *q, OhbDoor *door, const int32_t from[3], int32_t at[3], OhbWay *way);
 /* Nothing of the level is between two places, but for the box that the other one is in. */
 int ohb_ways_sees(const OhbHeights *h, const int32_t from[3], const int32_t to[3]);
 

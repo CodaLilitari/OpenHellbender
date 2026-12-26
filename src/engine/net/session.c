@@ -830,7 +830,8 @@ int ohb_session_start(OhbSession *s) {
     if (!s->host.begin(s->host.ctx, s->set.level, &s->rules, both)) return 0;
     s->fight++, s->phase = OHB_FIGHTS, s->settled = s->have = 0, s->step = 1, s->clock = s->now;
     memset(s->is_sure, 0, sizeof s->is_sure), memset(s->sure, 0, sizeof s->sure), memset(s->sum_of, 0, sizeof s->sum_of);
-    if (!s->ways) s->ways = ohb_ways_new();              /* without memory they fly straight for everything */
+    /* A different map can start on exactly the same step. */
+    ohb_ways_end(s->ways), s->ways = ohb_ways_new();      /* without memory they fly straight for everything */
     s->fresh = tries(s, &s->truth);
     ohb_match_look(&s->truth, s->me);
     for (int i = 0; i < OHB_PILOTS; i++) {
