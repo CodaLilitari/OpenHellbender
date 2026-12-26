@@ -27,7 +27,7 @@ typedef struct {
     int    w, h, elsewhere, antialias, view, instruments, difficulty, display, placed, objective, map, scene;
     float  sight, tall, run, at[3], look[3], start[4];
     struct { int control; float from, to; } hold[HOLDS];
-    int    holds;
+    int    holds, check_game;
     const char *host, *serve, *join, *name;              /* a fight with others: a game's name, or where one is */
     int    port, bots, skill, kills, minutes, teams, together, looks, internet, autopilot;
 } Args;

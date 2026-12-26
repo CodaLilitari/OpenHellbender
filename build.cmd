@@ -12,8 +12,8 @@ call "%VS%\VC\Auxiliary\Build\vcvarsall.bat" amd64_x86 >nul || exit /b 1
 if not defined BUILD_DIR set "BUILD_DIR=build"
 if not defined BUILD_TYPE set "BUILD_TYPE=RelWithDebInfo"
 if defined PCRECOMP (
-  cmake -S . -B "%BUILD_DIR%" -G Ninja "-DCMAKE_BUILD_TYPE=%BUILD_TYPE%" "-DPCRECOMP=%PCRECOMP%" %CMAKE_ARGS% || exit /b 1
+  cmake -S . -B "%BUILD_DIR%" -G Ninja -DOHB_STANDALONE=OFF "-DCMAKE_BUILD_TYPE=%BUILD_TYPE%" "-DPCRECOMP=%PCRECOMP%" %CMAKE_ARGS% || exit /b 1
 ) else (
-  cmake -S . -B "%BUILD_DIR%" -G Ninja "-DCMAKE_BUILD_TYPE=%BUILD_TYPE%" %CMAKE_ARGS% || exit /b 1
+  cmake -S . -B "%BUILD_DIR%" -G Ninja -DOHB_STANDALONE=OFF "-DCMAKE_BUILD_TYPE=%BUILD_TYPE%" %CMAKE_ARGS% || exit /b 1
 )
 cmake --build "%BUILD_DIR%" %*

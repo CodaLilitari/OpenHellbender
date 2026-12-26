@@ -2,6 +2,40 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
+## Standalone setup, 26 December 2026
+
+The [standalone engine](standalone.md) is the normal way to play.
+[Installation and packaging](install.md) covers the Windows installer, portable copy,
+Linux launcher and builds. Neither package carries game assets. The
+[recompiled host](recompiled.md) remains the reference for comparisons and the
+[agent MCP](agent.md). Use its own setup commands to reproduce an old test.
+
+- [Setup.cmd](../Setup.cmd) runs [setup_windows.py](../tools/setup_windows.py).
+  [package_windows.py](../tools/package_windows.py) builds one Windows launcher and
+  embeds the portable ZIP into a second copy for installation. See the
+  [source for setup](../launcher/windows/Install.cs) and [media discovery](../launcher/windows/Media.cs).
+- [setup.sh](../setup.sh) keeps a Linux build and launcher outside the checkout.
+  New CMake builds and [build_windows.py](../tools/build_windows.py) default to standalone.
+  The lower-level `build.cmd` and `build-linux.sh` remain dedicated to recompiled hosts.
+- The engine's `--check-game` checks both POD directories and the 23 level entries before
+  installation. [Data tests](../tools/test_standalone_data.py) use made-up indexes.
+  [Package tests](../tools/test_package_windows.py) cover a portable first run, an install
+  split between two folders, a locked file during an update, and preservation of saves,
+  settings and unrelated files. They use neither retail files nor a graphics device.
+- With player files, the Windows setup form found the two archives and 32 movies across
+  separate installation and CD folders. A windowed smoke test on an isolated Windows
+  desktop saved a Morbos flight with F5. Updating both executables preserved the save and
+  settings byte for byte. After starting Hoth, F9 restored Morbos with the headlight on.
+  Across two updates, the [save's](../src/engine/flight/keep.c) third-person step count
+  advanced from 135 to 221 and then 307.
+  Reproduce with a writable test install, films off, the rear view and an enabled headlight.
+  This used dummy audio. It does not establish subjective performance, controller behavior
+  or play across two physical machines.
+- In a [four-pilot campaign](../tools/test_own_campaign.py), the Windows launcher and the
+  Linux launcher produced the same 185 lines after normalizing line endings. Each ended
+  with `23 wins in 868949 steps, last sum 380c78b2`. This is a repeatable check against
+  the previous standalone build, separate from comparing individual functions with retail.
+
 ## OpenHellbender's own program, 23 December 2026
 
 `openhellbender` flies through all 23 worlds from the player's `GAME.POD` and
@@ -29,7 +63,7 @@ it does, how to build it, how it is made, and what was checked.
 HD pack, each in less than a second and the ship where it is here. The recompiled game's three scripts gave the logs of [the references](#the-64-bit-program-on-windows-21-and-22-december-2026) there, and two flights on the card ended as they should.
 It lies in `OpenHellbender\build-standalone-windows`, with his settings and saves beside the program, so that folder stays. `Build our own OpenHellbender.cmd` in his game folder brings it up to date.
 
-**Not seen yet:** a window there, how smooth it is, a real controller, two real machines. **Not heard yet:** any of it, by anyone; the records look right.
+As of 23 December, a real window, a controller, two physical machines and listening tests were still open. See the newer Windows smoke test above.
 
 ### Next
 
@@ -46,7 +80,7 @@ In this order, which is [Andrei's](roadmap.md):
    widescreen is, in a window and in full screen, with 1, 4 and 8 samples; the mouse and the
    arrows; `F1`, `F4`, `F11`, Alt+Tab, the pause; saving, loading, a setting that comes back,
    and leaving. Then our own program, the same way, and the 32-bit program with its new
-   stick. When the 64-bit one holds up, `Setup.cmd` can build it, and `src/runtime` can go.
+   stick. The 64-bit reference host keeps its own `Setup-64bit.cmd` entry point.
 3. **The HD pack in flight** there, where it lies ready (**Settings > Picture >
    Textures**, `hd`): several worlds, with Smoothed beside it. What it shows may want
    changes: whether the ground's tiles still meet, faces and signs that the model
@@ -371,7 +405,7 @@ window there yet, so how smooth it is, and how it looks in motion, is still open
 ## The 64-bit program on Windows, 21 and 22 December 2026
 
 The host in `src/portable` (it was `src/linux`) builds for 64-bit Windows too:
-`Setup-64bit.cmd` from nothing, or `python3 tools/build_windows.py`, on Windows
+`Setup-64bit.cmd` from nothing, or `python3 tools/build_windows.py --recompiled`, on Windows
 or on Linux. The compiler is zig's clang with mingw-w64's headers and libraries,
 one Python package, so the program tried here under Wine is the one a PC builds.
 
@@ -645,7 +679,7 @@ includes the 512/740/740-frame comparisons and the synthetic test commands.
 ## Local review, 19 December 2026
 
 Tested against `646f67e` and pcrecomp `f4a8386` with the retail executable
-above the [setup instructions](../README.md#getting-started). Under WSL,
+above the [recompiled setup instructions](recompiled.md#build-the-recompiled-edition). Under WSL,
 include all 32 Story movies to reproduce the 512-frame software reference.
 The same script without the movies produced 621 frames. With movies,
 the [software script](usage.md#replays) ended at `a877c11b02f024d1` both
@@ -692,7 +726,7 @@ December), and leaves all `--wide` off paths (software, Direct3D, and 4:3
 - The fork's other branches were not touched, the four open upstream ones included: `linux-win32hle`, `win32hle-mfc-mdi`, `win32hle-waveout`, `selftests-pkgconf-depth`.
 - Both repositories are public, as Andrei wants them.
 
-**How to run it.** Set up as the README's Linux steps say (or `./setup.sh`, which clones the toolkit at `win32hle-d3d-dx3` into `../pcrecomp` and checks it is new enough), then:
+**How to run it.** Follow the [recompiled Linux instructions](recompiled.md) (or `./setup.sh --recompiled`, which clones the toolkit at `win32hle-d3d-dx3` into `../pcrecomp` and checks it is new enough), then:
 
 ```sh
 ./build-linux.sh

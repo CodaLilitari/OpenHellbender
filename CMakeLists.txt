@@ -1,5 +1,9 @@
 # =============================================================================
-# Hellbender (1996) - static recompilation host on pcrecomp
+# OpenHellbender (1996 game data, standalone engine by default)
+#
+#   cmake -S . -B ../ohb -G Ninja && cmake --build ../ohb
+#
+# For the optional static recompilation (-DOHB_STANDALONE=OFF):
 #
 #   py -3 tools/catalog.py && py -3 run_lift.py     # -> src/recomp/gen/
 #   build.cmd                 # Windows: vcvarsall amd64_x86 + Ninja -> build/hellbender.exe (runtime/native32)
@@ -124,7 +128,7 @@ if(HELLBENDER_GEOMETRY_ONLY)
 endif()
 
 # Our own program instead of the recompiled one.
-option(OHB_STANDALONE "Build src/standalone, which needs no HELLBEND.EXE and no lift, and nothing else" OFF)
+option(OHB_STANDALONE "Build src/standalone, which needs no HELLBEND.EXE and no lift, and nothing else" ON)
 if(OHB_STANDALONE)
   include(cmake/standalone.cmake)
   return()

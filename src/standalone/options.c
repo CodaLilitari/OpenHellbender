@@ -4,15 +4,34 @@
 #include <string.h>
 
 /* ---- the game's files */
-static int archive(OhbPod *pod, const char *folder, const char *name) {
+#ifdef _WIN32
+#include <wchar.h>
+#endif
+
+/* SDL paths and command lines are UTF-8. fopen on Windows uses a legacy code page. */
+static int open_pod(OhbPod *pod, const char *path) {
+#ifdef _WIN32
+    wchar_t *wide = (wchar_t *)SDL_iconv_string("UTF-16LE", "UTF-8", path, SDL_strlen(path) + 1);
+    FILE *file = wide ? _wfopen(wide, L"rb") : NULL;
+    SDL_free(wide);
+    return ohb_pod_open_file(pod, file);
+#else
+    return ohb_pod_open(pod, path);
+#endif
+}
+
+static int archive(OhbPod *pod, const char *folder, const char *name, const char *expected) {
     static const char *const in[] = { "", "system/", "SYSTEM/", "data/", "DATA/" };
     char path[1024], other[32];
     for (int k = 0; k < 2; k++) {
         SDL_strlcpy(other, name, sizeof other);
         if (k) SDL_strlwr(other);
         for (size_t i = 0; i < SDL_arraysize(in); i++) {
-            SDL_snprintf(path, sizeof path, "%s/%s%s", folder, in[i], other);
-            if (ohb_pod_open(pod, path)) return 1;
+            int n = SDL_snprintf(path, sizeof path, "%s/%s%s", folder, in[i], other);
+            if (n < 0 || (size_t)n >= sizeof path || !open_pod(pod, path)) continue;
+            const OhbPodEntry *found = ohb_pod_find(pod, expected);
+            if (found && found->size) return 1;
+            ohb_pod_close(pod);
         }
     }
     return 0;
@@ -25,8 +44,14 @@ int app_find_game(App *a) {
     SDL_snprintf(beside, sizeof beside, "%s/game", mine);
     const char *const all[] = { ".", "game", mine, beside };
     const char *const *folder = a->args.game ? &a->args.game : all;
-    for (int i = 0; i < (a->args.game ? 1 : 4); i++)
-        if (archive(&a->game, folder[i], "GAME.POD")) return SDL_strlcpy(a->folder, folder[i], sizeof a->folder), archive(&a->startup, folder[i], "STARTUP.POD"), 1;
+    for (int i = 0; i < (a->args.game ? 1 : 4); i++) {
+        if (!*folder[i] || !archive(&a->game, folder[i], "GAME.POD", "MORBOS.LVL")) continue;
+        if (archive(&a->startup, folder[i], "STARTUP.POD", "SPLASH.BMP")) {
+            SDL_strlcpy(a->folder, folder[i], sizeof a->folder);
+            return 1;
+        }
+        ohb_pod_close(&a->game);                         /* a partial install must not hide a good one */
+    }
     return 0;
 }
 /* ---- the command line */
@@ -52,6 +77,7 @@ int app_options(Args *a, int argc, char **argv) {
         const char *k = argv[i], *s = i + 1 < argc ? argv[i + 1] : NULL;
         int ok = 1;
         #define IS(name) (!strcmp(k, name) && s && ++i)
+        if (!strcmp(k, "--check-game")) { a->check_game = 1; continue; }
         if (!strcmp(k, "--display")) { a->display = 1; continue; }
         if (!strcmp(k, "--teams")) { a->teams = 1; continue; }
         if (!strcmp(k, "--together")) { a->together = 1; continue; }

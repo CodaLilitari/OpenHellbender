@@ -1,20 +1,58 @@
-# The installer for this commit (recomp-launcher with launcher/launcher.json):
-# an artifact on every push to main, a release file on a v* tag. It holds no
-# game code: it builds from the player's own copy.
-name: installer
+name: OpenHellbender for Windows
 
 on:
   push:
     branches: [main, master]
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      recompiled:
+        description: Also build the optional recompiled edition
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  installer:
-    uses: sp00nznet/recomp-launcher/.github/workflows/installer.yml@main
+  standalone:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Build the standalone engine and setup outside the checkout
+        shell: pwsh
+        run: |
+          python -m pip install ziglang==0.17.1 cmake ninja
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B tools/setup_windows.py --build "$env:RUNNER_TEMP/ohb" --package-only
+      - name: Check the archives, installer, portable copy and upgrades
+        shell: pwsh
+        run: |
+          python -B tools/test_standalone_data.py "$env:RUNNER_TEMP/ohb/openhellbender.exe"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B tools/test_package_windows.py "$env:RUNNER_TEMP/ohb/package"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenHellbender-Windows-x64
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/ohb/package/OpenHellbender-Setup.exe
+            ${{ runner.temp }}/ohb/package/OpenHellbender-Windows-x64.zip
+            ${{ runner.temp }}/ohb/package/OpenHellbender.sha256
+
+  recompiled:
+    # The existing reusable workflow declares a release job. Only a manual branch
+    # build may call it here, so that job's tag condition cannot be met.
+    if: github.event_name == 'workflow_dispatch' && inputs.recompiled && startsWith(github.ref, 'refs/heads/')
+    permissions:
+      contents: write
+    uses: sp00nznet/recomp-launcher/.github/workflows/installer.yml@ccdd98746b6afe91e1b589447057af2940377149
     with:
       name: Hellbender-Recomp-Installer
+      launcher-ref: ccdd98746b6afe91e1b589447057af2940377149
       platforms: windows

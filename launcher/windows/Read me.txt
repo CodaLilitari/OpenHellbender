@@ -1,0 +1,41 @@
+OpenHellbender for 64-bit Windows
+=================================
+
+Play OpenHellbender.exe starts the standalone engine. You need a graphics
+driver with Vulkan support and the data from your own copy of Hellbender
+(Microsoft, 1996). Windows supplies .NET Framework for the launcher.
+
+First run
+---------
+Run OpenHellbender-Setup.exe or extract the entire portable ZIP into a
+writable folder and open Play OpenHellbender.exe. Select your Hellbender
+folder, its system folder, or the mounted game disc. If your installation
+left GAME.POD on the CD, use the second box for the CD drive.
+
+Setup copies GAME.POD, STARTUP.POD and optionally the Story movies into
+game\system. It never runs the CD's setup program. No retail executable,
+Python, compiler, or Internet connection is required. To add movies later,
+run "Play OpenHellbender.exe" --setup in this folder.
+
+Choose New game at the title. Esc skips a movie or pauses a flight.
+Use the mouse or arrows to steer and X and Z for the throttle. Settings
+shows the bindings. F5 makes a quick save and F9 loads it.
+
+Keep your progress
+------------------
+Run a newer installer and pick this same installation folder to update.
+Keep OpenHellbender.files with the program. Your saves, openhellbender.ini
+and texture packs belong to you and are outside the package file list.
+If the game cannot write beside the program, check %APPDATA%\OpenHellbender.
+Before removing a portable copy, keep any saves, settings, texture packs
+and game data you want. Remove the program folder and your shortcuts.
+
+For scripts or a custom data location use openhellbender.exe directly.
+Run openhellbender.exe --check-game to check the two archives without a GPU.
+Run openhellbender.exe --game "D:\Games\Hellbender" to use another folder.
+
+OpenHellbender is an independent project, still in development.
+https://github.com/CodaLilitari/OpenHellbender
+See NOTICE, LICENSE, LICENSE-ADDENDUM.md, LICENSE-MIT and licenses\.
+Portions of this software are copyright © 2026 The FreeType Project
+(www.freetype.org). All rights reserved.
