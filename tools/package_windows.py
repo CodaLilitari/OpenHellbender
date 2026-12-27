@@ -37,13 +37,13 @@ def require(condition, explanation):
 def payload(build):
     cache = dict(re.findall(r'^(\w+):\w+=(.*)$', (build / 'CMakeCache.txt').read_text(encoding='utf8'), re.M))
     for key, value in [('OHB_STANDALONE', 'ON'), ('CMAKE_BUILD_TYPE', 'Release'),
-                       ('SDLTTF_VENDORED', 'ON'), ('SDL_STATIC', 'ON')]:
+                       ('SDLTTF_VENDORED', 'ON'), ('SDL_STATIC', 'ON'), ('OHB_WEBP', 'build')]:
         require(cache.get(key) == value, f'Expected {key}={value}. See docs/install.md for the packaging build.')
     exe = (build / ENGINE).read_bytes()
     require(exe[:2] == b'MZ' and exe[struct.unpack_from('<I', exe, 60)[0]:][:6] == b'PE\0\0\x64\x86'
             and b'OpenHellbender: GAME.POD and STARTUP.POD' in exe, 'Expected the standalone x64 engine.')
     sdl, ttf = Path(cache['SDL3_SOURCE_DIR']), Path(cache['SDL3_ttf_SOURCE_DIR'])
-    ft = ttf / 'external/freetype'
+    ft, webp = ttf / 'external/freetype', Path(cache['WebP_SOURCE_DIR'])
     items = {ENGINE: exe, 'Read me.txt': (GUI / 'Read me.txt').read_bytes()}
     for name in ('LICENSE', 'LICENSE-MIT', 'LICENSE-ADDENDUM.md', 'NOTICE'):
         items[name] = (ROOT / name).read_bytes()
@@ -52,6 +52,8 @@ def payload(build):
         'Michroma-OFL.txt': ROOT / 'assets/fonts/Michroma-OFL.txt',
         'SDL.txt': sdl / 'LICENSE.txt',
         'SDL_ttf.txt': ttf / 'LICENSE.txt',
+        'libwebp.txt': webp / 'COPYING',
+        'libwebp-patents.txt': webp / 'PATENTS',
         'HIDAPI.txt': sdl / 'src/hidapi/LICENSE-bsd.txt',
         'yuv2rgb.txt': sdl / 'src/video/yuv2rgb/LICENSE',
         'FreeType.txt': ft / 'docs/FTL.TXT',

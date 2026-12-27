@@ -31,11 +31,17 @@ HD audio works on its own. For an optional sound pack made from your
 copy, put hd.pod in a sounds folder beside openhellbender.exe.
 Turn HD audio on after starting the game. "On + pack" means it opened.
 
+For movies, open Settings, then Picture > Cinematics. Original is the
+default. Enhanced cleans and scales each frame on the fly. Remastered
+looks for private .ohm files in a cinematics folder beside the program,
+using Enhanced for any missing or mismatched film. Keep your Story
+movies. They supply the timing and sound in every mode.
+
 Keep your progress
 ------------------
 Run a newer installer and pick this same installation folder to update.
 Keep OpenHellbender.files with the program. Your saves, openhellbender.ini
-and any sound and texture packs stay outside the package file list.
+and your movie, sound and texture packs stay outside the package file list.
 If the game cannot write beside the program, check %APPDATA%\OpenHellbender.
 Before removing a portable copy, keep any saves, settings, sound or
 texture packs and game data you want. Remove the program folder and your shortcuts.

@@ -85,6 +85,13 @@ int app_options(Args *a, int argc, char **argv) {
             else if (!strcmp(s, "lifted")) a->picture = OHB_PICTURE_LIFTED;
             else ok = 0;
         }
+        else if (IS("--cinematics")) {
+            if (!strcmp(s, "original")) a->cinematics = OHB_FILM_ORIGINAL;
+            else if (!strcmp(s, "enhanced")) a->cinematics = OHB_FILM_ENHANCED;
+            else if (!strcmp(s, "remastered")) a->cinematics = OHB_FILM_REMASTERED;
+            else ok = 0;
+        }
+        else if (IS("--film-pack")) a->film_pack = s, ok = s[0] != 0;
         else if (IS("--audio")) ok = (a->hd_audio = !strcmp(s, "hd")) || !strcmp(s, "original");
         else if (IS("--sound-pack")) a->sound_pack = s, ok = s[0] != 0;
         else if (IS("--tall")) a->tall = (float)SDL_atof(s);
@@ -114,6 +121,10 @@ int app_options(Args *a, int argc, char **argv) {
         else ok = 0;
         if (!ok) { SDL_Log("What is %s %s?", k, s ? s : ""); return 0; }
     }
+    if (a->film_pack && a->cinematics >= 0 && a->cinematics != OHB_FILM_REMASTERED) {
+        SDL_Log("--film-pack needs Remastered cinematics"); return 0;
+    }
+    if (a->film_pack) a->cinematics = OHB_FILM_REMASTERED;
     if (a->sound_pack && a->hd_audio == 0) { SDL_Log("--sound-pack conflicts with --audio original"); return 0; }
     if (a->frames && (a->film || a->run <= 0)) { SDL_Log("--frames needs a timed flight or scene"); return 0; }
     if (a->wav && !a->film && a->run <= 0) { SDL_Log("--wav needs --run or --film"); return 0; }

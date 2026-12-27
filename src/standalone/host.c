@@ -1,5 +1,6 @@
 /* host.c - see host.h */
 #include "host.h"
+#include "movie_pack.h"
 #include "replace.h"
 #include "ui_sdl.h"
 
@@ -8,11 +9,18 @@
 #include <string.h>
 
 enum { PAGE_PICTURE, PAGE_SOUND, PAGE_CONTROLS, PAGE_KEYS, PAGES };
-enum { FULL_SCREEN = 1, SYNC, SIGHT, EDGES, TEXTURES, COLOURS, MOUSE, MOUSE_SPEED, MOUSE_INVERT, PAD_INVERT, LEVEL, KEYS_AS_USUAL, SOUNDS, MUSIC, SPEAKS, WORDS, INSTRUMENTS, FILMS, FINAL_PICTURE, HD_AUDIO, KEYS = 100 };
+enum { FULL_SCREEN = 1, SYNC, SIGHT, EDGES, TEXTURES, COLOURS, MOUSE, MOUSE_SPEED, MOUSE_INVERT, PAD_INVERT, LEVEL, KEYS_AS_USUAL, SOUNDS, MUSIC, SPEAKS, WORDS, INSTRUMENTS, FILMS, FINAL_PICTURE, HD_AUDIO, CINEMATICS, KEYS = 100 };
 
 static const struct { float times; const char *name; } k_sight[] = {
     { 1.0f, "As in 1996" }, { 2.0f, "Twice as far" }, { 4.0f, "Four times as far" }, { 7.0f, "All the way" }
 };
+#ifdef OHB_HAVE_WEBP
+static const char *const k_films[] = { "Original", "Enhanced", "Remastered" };
+static const char *const film_help = "Enhanced smooths palette steps. Remastered uses a local 4x pack where available, Enhanced elsewhere.";
+#else
+static const char *const k_films[] = { "Original", "Enhanced" };
+static const char *const film_help = "Enhanced smooths palette steps and follows the edges in each film.";
+#endif
 static const char *const k_picture[OHB_PICTURE_MODES] = { "Original", "Clear", "Lifted" };
 static const char *const k_mouse[] = { "Off", "Toward the pointer", "As it moves" };
 static const char *const k_yes[] = { "Off", "On" };
@@ -82,6 +90,16 @@ static int setting(void *ctx, int which, int i, OhbSetting *s) {
         case 7: choice(s, SYNC, "Wait for the screen", "Pictures only when the screen is ready for one, so that none is torn.", h->sync, 2, k_yes[h->sync]); return 1;
         case 8: choice(s, FINAL_PICTURE, "Final picture", "Clear reduces shimmer in flight. Lifted adds detail in the shadows. Both leave the instruments and text alone.",
                        h->draw.picture, OHB_PICTURE_MODES, k_picture[h->draw.picture]); return 1;
+        case 9: {
+            const char *help = film_help;
+            if (h->cinematics == OHB_FILM_REMASTERED) {
+                if (h->film_pack == 2) help = "Showing this frame with the live filter while the movie pack catches up.";
+                if (h->film_pack == 1) help = "Playing this film from its 1280 x 960 pack. The original still supplies the sound.";
+                if (h->film_pack < 0) help = "No usable pack for this film. Using the original movie with the live filter where supported.";
+            }
+            choice(s, CINEMATICS, "Cinematics", help, h->cinematics, SDL_arraysize(k_films), k_films[h->cinematics]);
+            return 1;
+        }
         default: return 0;
     }
     if (which == PAGE_SOUND) switch (i) {
@@ -147,6 +165,7 @@ static void set(void *ctx, int id, int v) {
     case COLOURS: h->set.artists_colours = h->draw.artists_colours = v != 0; break;
     case FINAL_PICTURE: h->set.picture = h->draw.picture = SDL_clamp(v, 0, OHB_PICTURE_MODES - 1); break;
     case INSTRUMENTS: h->instruments = SDL_clamp(v, 0, OHB_INSTRUMENT_WAYS - 1); return;
+    case CINEMATICS: h->set.cinematics = h->cinematics = SDL_clamp(v, 0, (int)SDL_arraysize(k_films)-1); return;
     case FILMS: h->films = v != 0; return;
     case HD_AUDIO: h->set.hd_audio = h->hd_audio = v != 0, h->heard = 2; return;
     case SOUNDS: h->sounds = SDL_clamp(v, 0, 10), h->heard = 2; return;
@@ -273,6 +292,7 @@ static int kept(OhbHost *h, Kept out[KEPT]) {
     out[n++] = (Kept){ "full_screen", &h->full_screen }, out[n++] = (Kept){ "sync", &h->sync };
     out[n++] = (Kept){ "sight_percent", &h->set.sight }, out[n++] = (Kept){ "antialias", &h->set.antialias };
     out[n++] = (Kept){ "artists_colors", &h->set.artists_colours };
+    out[n++] = (Kept){ "cinematics", &h->set.cinematics };
     out[n++] = (Kept){ "final_picture", &h->set.picture }, out[n++] = (Kept){ "hd_audio", &h->set.hd_audio };
     out[n++] = (Kept){ "mouse", &h->input->mouse }, out[n++] = (Kept){ "mouse_speed", &h->input->mouse_speed };
     out[n++] = (Kept){ "mouse_invert", &h->input->mouse_invert }, out[n++] = (Kept){ "pad_invert", &h->input->pad_invert };
@@ -312,6 +332,8 @@ static void read_settings(OhbHost *h) {
     }
     SDL_free(text);
     h->draw.picture = h->set.picture = SDL_clamp(h->set.picture, 0, OHB_PICTURE_MODES - 1);
+    if (h->set.cinematics < 0 || h->set.cinematics >= OHB_FILM_MODES) h->set.cinematics = OHB_FILM_ORIGINAL;
+    h->cinematics = SDL_min(h->set.cinematics, (int)SDL_arraysize(k_films)-1);
     h->hd_audio = h->set.hd_audio = h->set.hd_audio != 0;
     h->set.sight = SDL_clamp(h->set.sight, 50, 700), h->set.antialias = SDL_clamp(h->set.antialias, 1, 8);
     h->full_screen = h->full_screen != 0, h->sync = h->sync != 0, h->set.artists_colours = h->set.artists_colours != 0;

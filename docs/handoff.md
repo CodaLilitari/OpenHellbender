@@ -2,6 +2,39 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
+## Optional cinematics, 27 December 2026
+
+Try `--film MORBIN --cinematics enhanced` in the standalone engine. Press F10
+and open **Picture > [Cinematics](films.md#cinematics)** to compare a paused
+frame. Original remains the default. Enhanced needs only the SMKs. Remastered
+can read a separate picture pack made with [the builder](../tools/upscale_films.py).
+Keep the player's Story folder, generated packs and local model out of Git and
+out of installers. The [player](../src/standalone/films.c) takes timing
+and sound from each original movie. Skip and pause still work in all three modes.
+
+- Start with MORBIN at 7 seconds and MORBBRF at 21. The second lets you check
+  a moving image against fixed controls and letters. Use the [pack test](../tools/test_standalone_films.c)
+  with `GAME PACK MORBIN.SMK MORBBRF.SMK CREDITS.SMK` to decode every frame,
+  compare the panels and credit ink, and switch modes without restarting a film.
+- Watch the white clock on IOWAH1, the orange labels on MORBOS1 and the red
+  dossier in ASTROUT for small stroke changes. The [live overlay](../src/engine/data/film_scale.c)
+  uses palette colours. Check the green diagram in SNOWOUT (frames 245 to
+  246, counting from 1) and the red dossier in SHIV1OUT (31 to 32). Their
+  borders and existing letters should stay still as new characters appear.
+  The synthetic lettering test covers both. Keep a visual check of small text
+  during fades and of faces in motion.
+- Run [test_standalone_data.py](../tools/test_standalone_data.py) for lookup,
+  damaged pictures and fallback, and [test_upscale_films.py](../tools/test_upscale_films.py)
+  in the optional builder environment for the pack writer and motion checks.
+  Source builds with `-DOHB_WEBP=off` still support Original and Enhanced.
+- Watch storage stalls on slower drives or shared Windows folders. The
+  [decoder](../src/engine/data/film.c) can reuse one compressed source in
+  either optional mode. The [pack reader](../src/standalone/movie_pack.c)
+  works ahead. If the next group is late, the window shows that same SMK
+  frame through Enhanced and returns to the pack as soon as it catches up.
+  The synthetic `late_read` test jumps beyond the four buffered groups.
+  Scripted captures wait for the exact picture. Keep both paths covered.
+
 ## Optional picture and sound, 26 December 2026
 
 Both [settings](../src/standalone/host.c) start off. Try them together with

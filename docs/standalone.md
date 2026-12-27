@@ -87,8 +87,11 @@ Both work with [texture packs](textures.md) and without multisampling. They leav
 films alone. Try the rainy slopes in MORBOS, then the snow on HOTH. Use Original
 if the extra texture samples cost too much on your graphics card.
 
-Under **Settings > Sound**, [HD audio](sound.md#hd-audio) works independently.
-The [settings file](../src/standalone/host.c) stores `final_picture` and `hd_audio`.
+Under **Settings > Picture > [Cinematics](films.md#cinematics)**, choose Original,
+Enhanced for a live filter, or Remastered for private movie packs. The separate
+**Films** switch decides whether to play the movies. Under **Settings > Sound**,
+[HD audio](sound.md#hd-audio) works independently.
+The [settings file](../src/standalone/host.c) stores `final_picture`, `cinematics` and `hd_audio`.
 Command line overrides apply to the current run. Older settings files need no edits.
 
 ## Build and run
@@ -124,6 +127,8 @@ stay beside the program when possible.
 | `--size 1920x1080` | the window's size, or the picture's |
 | `--sight 4`, `--antialias 4`, `--textures hd` | for this run, not the settings'; a pack's name or folder, or `smooth` for the game's own textures |
 | `--picture original`, `--picture clear`, `--picture lifted` | choose the [final picture](#final-picture) |
+| `--cinematics original`, `--cinematics enhanced`, `--cinematics remastered` | choose the [movie presentation](films.md#cinematics) |
+| `--film-pack FOLDER` | use a folder of private movie packs and select Remastered for this run |
 | `--audio hd`, `--audio original` | choose [HD audio](sound.md#hd-audio) or the original mix |
 | `--sound-pack FILE.pod` | use this sound pack and enable HD audio for this run |
 | `--join ADDRESS` | to somebody's [game](multiplayer.md#playing): `192.168.1.5`, `example.org:2000`, `[2001:db8::5]:1996` |

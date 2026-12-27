@@ -20,7 +20,7 @@ from test_standalone_data import data, silent_movie
 RECEIPT = 'OpenHellbender.files'
 LICENSES = {'licenses/' + name + '.txt' for name in (
     'Barlow-OFL', 'Michroma-OFL', 'SDL', 'SDL_ttf', 'HIDAPI', 'yuv2rgb', 'FreeType',
-    'FreeType-BDF', 'FreeType-PCF', 'zlib', 'HarfBuzz', 'FreeType-hash')}
+    'libwebp', 'libwebp-patents', 'FreeType-BDF', 'FreeType-PCF', 'zlib', 'HarfBuzz', 'FreeType-hash')}
 FILES = LICENSES | {ENGINE, PLAYER, 'Read me.txt', 'LICENSE', 'LICENSE-MIT', 'LICENSE-ADDENDUM.md', 'NOTICE'}
 GAME = {'game/system/GAME.POD', 'game/system/STARTUP.POD'}
 
@@ -168,7 +168,7 @@ class PackageTest(unittest.TestCase):
             (self.target / name).write_bytes(older)
             listing = listing.replace(expected[name].encode(), hashlib.sha256(older).hexdigest().encode())
         (self.target / RECEIPT).write_bytes(listing)
-        for extra in ['saves/Pilot.ohb', 'textures/mod/probe', 'sounds/hd.pod', 'openhellbender.ini', 'notes.txt']:
+        for extra in ['saves/Pilot.ohb', 'textures/mod/probe', 'sounds/hd.pod', 'cinematics/INTRO.ohm', 'openhellbender.ini', 'notes.txt']:
             file = self.target / extra
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(b'keep this file')

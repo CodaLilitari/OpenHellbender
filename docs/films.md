@@ -71,8 +71,8 @@ Missing movies, short reads and failed writes return a failure status. The
 [synthetic test](../tools/test_standalone_data.py) checks timing and output in a Unicode game folder.
 
 - `src/engine/data/film.c` reads a film: its pictures and its sound, one after the other. `src/standalone/films.c` shows them, as
-  large as the window has room for with their shape kept, twice as wide and as high by a curve through four pixels each way, and
-  the graphics card does the rest.
+  large as the window has room for with their shape kept. The default doubles the picture along each axis by a curve
+  through four pixels, and the graphics card does the rest. See [Cinematics](#cinematics) for the optional treatments.
 - `src/engine/flight/cinema.c` has the two scenes. The ship, the battle and the ground are those of the flight, with nobody at the stick.
 - `Esc`, `Enter`, `Space`, a mouse button or a controller's lower or right button goes past a film or a scene; any other key
   says so. `F10` opens the settings over it. Both wait while the window is not the one in front.
@@ -85,7 +85,148 @@ Missing movies, short reads and failed writes return a failure status. The
 `openhellbender --film morbos1` plays one. Without a window `--film morbbrf --run 20 --shot FILE.png --wav FILE.wav` writes its
 picture after 20 seconds and what is heard till then, and `--level MORBOS --scene leaves --run 3 --shot FILE.png` one of a scene.
 
+## Cinematics
+
+**Settings > Picture > Cinematics** controls the Story movies in the standalone player.
+The **Films** switch still skips them. **Final picture** affects the 3D world.
+**HD audio** still controls sound. Try F10 during a film to switch treatments on a paused frame.
+
+| Setting | What the player displays |
+| --- | --- |
+| Original (default) | The usual 640 × 480 cubic interpolation of the original 320 × 240 picture. |
+| Enhanced | A 1280 × 960 live filter. No pack or model needed. |
+| Remastered | A matching private 1280 × 960 pack for each film. Any absent or incompatible pack falls back to Enhanced. |
+
+[Playback](../src/standalone/films.c) fits all three pictures inside the window at 4:3.
+A wider screen has bars at the sides. The original SMK supplies the audio, frame number,
+and time per frame (0.06666 seconds on the CD). There are no invented intermediate frames.
+A movie pack alone cannot play. If a picture is damaged, the player draws that frame
+and the rest of the movie from the SMK. If the reader runs late, the player uses Enhanced
+for the affected frames and resumes Remastered as soon as the data arrives. The Cinematics
+help in F10 shows which one you see. Other sizes of SMK retain their usual presentation.
+
+[Enhanced](../src/engine/data/film_scale.c) reduces small palette steps, holds isolated bright
+points and thin straight lines, and interpolates along supported diagonals. The briefing
+text and side panel bypass the noise filter. It cannot recover detail missing from the CD.
+
+To try a single setting without changing the saved preference, use any of these commands.
+Append `--game FOLDER` if the player needs help finding the archives.
+
+```sh
+openhellbender --film MORBIN --cinematics original
+openhellbender --film MORBIN --cinematics enhanced
+openhellbender --film MORBIN --cinematics remastered --audio hd
+openhellbender --film MORBBRF --film-pack "/path/to/cinematics"
+```
+
+The normal folder is `cinematics` beside the engine. `OHB_FILM_PACK` selects
+another folder without enabling it. The Linux launcher also reads a single absolute path
+from `film-folder.txt` beside the launcher if that variable is unset. `--film-pack FOLDER`
+overrides both and selects Remastered for that run. Pack filenames use the uppercase
+film stem, for example `cinematics/MORBIN.ohm` on a case-sensitive disk.
+Choose Original to turn all movie enhancement off. Moving the pack away while
+Remastered is selected leaves the live Enhanced filter on.
+
+### Building a private pack
+
+Only the [offline builder](../tools/upscale_films.py) needs Python, FFmpeg and the model.
+Keep the output, virtual environment and model outside Git. Keep your own Story files
+in place. Do not distribute the generated pictures with the player.
+
+1. Install Python 3.10+ and FFmpeg 5.1+ or use the bundled FFmpeg provided by
+   `imageio-ffmpeg`. In your Python environment run
+   `python -m pip install numpy opencv-python-headless pillow ncnn imageio-ffmpeg`.
+2. From Xintao Wang's [Real-ESRGAN v0.2.5.0](https://github.com/xinntao/Real-ESRGAN/releases/tag/v0.2.5.0),
+   use the `realesrgan-ncnn-vulkan-20220424-windows.zip` archive. Extract **only**
+   `models/realesr-animevideov3-x4.param` and `models/realesr-animevideov3-x4.bin`
+   into the models folder, on either system. The builder checks their SHA-256 hashes.
+   No executable from the archive is needed. The builder never downloads or uploads anything.
+3. Try one short film, then run the same command without `--film MORBIN` for all 32.
+   Substitute your own paths. The output may take several GiB and hours on a CPU.
+   By default one model thread runs on the CPU. `--gpu 0` selects the first Vulkan device.
+
+```sh
+python tools/upscale_films.py "/path/to/system/Story" "/path/to/cinematics" --models "/path/to/models" --film MORBIN
+python tools/upscale_films.py "/path/to/system/Story" "/path/to/cinematics" --models "/path/to/models"
+python tools/upscale_films.py "/path/to/system/Story" "/path/to/cinematics" --verify
+```
+
+Completed films are checked and reused. Each new file is decoded in full before it
+replaces a previous copy. Use `--replace` to rebuild one deliberately, `--reserve-mib N`
+to check for N MiB of free space plus a 4 MiB buffer before each picture write,
+and `--verify` for a read-only check. A failed or stopped
+conversion can be restarted at film boundaries. Temporary `.part` files never play.
+
+The builder treats the [4× video model](https://github.com/xinntao/Real-ESRGAN/blob/master/docs/anime_video_model.md)
+as an estimate. It corrects the result toward each original picture's colours,
+protects points of light and selected overlays, and tests motion in both directions
+before allowing either adjacent picture to contribute. A cut or poor match rejects
+that contribution. The briefing panel and cyan credit lettering use spatial interpolation.
+After decoding the pack, the player draws those areas directly from the original
+SMK to avoid compression around the letters. For maps, message cards and camera
+displays, the player uses the colour of the border and the lettering that goes
+with it. The border is visible even before the first letter appears, so typing a
+word need not change the outline of the whole diagram. Without a border it looks
+for short strokes in a repeated palette colour. It draws matching colours from
+the SMK. This can miss small captions or treat a similar detail as lettering.
+No face replacement or text generation runs.
+Some texture, especially in dark scenes or fast movement, can still be inferred incorrectly.
+
+### Storage and checks
+
+[The reader](../src/standalone/movie_pack.c) accepts independent RGB [WebP](https://developers.google.com/speed/webp/docs/api)
+pictures, one per SMK frame, in an `.ohm` file. The 32-byte header contains
+`OHBMOV1` and a zero byte, then six little-endian 32-bit words giving width, height,
+frame count, source byte count, source CRC-32 and index CRC-32. The index contains a
+byte count and CRC-32 per picture, followed by the pictures in order. The engine
+checks the source, index and file length, then checks each requested picture's bytes,
+dimensions and format before display. Use your own trusted packs. The checksums
+detect accidental damage and mismatches.
+
+During live playback the player tries to read the [compressed SMK](../src/engine/data/film.c)
+before the clock starts. All three modes can share that copy for pictures,
+sound and the source check. It keeps one 320 × 240 movie at a time, up to
+32 MiB, and releases it at the end of the movie. Larger files, low memory
+and scripted captures in Original mode use direct file reads.
+
+A background reader keeps up to four groups of compressed pack pictures in memory,
+each at most 2 MiB. The first group loads before the soundtrack starts. Switching to
+Remastered while paused starts at the current picture. During play a late group
+never holds up the clock. Scripted captures wait for the actual pack pictures.
+Small packs, very large individual pictures and systems without enough memory or a
+spare thread use direct reads. Slow direct reads or slow decoding can still cost frames.
+
+- With `-DOHB_STANDALONE_TESTS=ON`, CTest's `standalone_films` exercises the live filter,
+  a paused switch, texture sizes, the clock and sound starts/stops using synthetic data.
+  It also checks the edge and first stroke of a red and a green diagram before
+  and after the other strokes appear.
+  With WebP enabled it also jumps ahead of the reader, checks that the live picture
+  still appears and verifies that the next capture uses the same open pack.
+- `python tools/test_standalone_data.py PROGRAM` tests two coloured frames, a missing
+  pack, incorrect dimensions, damaged pictures, file lengths, a different source and Unicode paths.
+  A seven-picture file exercises reusing a read-ahead slot, closing early and
+  switching to Enhanced on a damaged last picture.
+- `python tools/test_upscale_films.py` runs the builder tests in its Python environment
+  without the model, an original game or a GPU.
+- `test_standalone_films GAME PACK MORBIN.SMK MORBBRF.SMK` reads every picture of
+  those films through the player's own code and fails on fallback. It compares
+  protected briefing panels and cyan credit ink against a full spatial pass. Supply more names
+  to check other films. It also switches away and back near the start and three quarters
+  of the way through each film, checking the clock, picture number and displayed pixels.
+
 ## What was checked
+
+The Windows and Linux [film tests](../tools/test_standalone_films.c) read
+all 32 private packs, 21,299 pictures. Each film produced the same rolling
+picture checksum on both platforms. For example, the final credit sequence
+reported `CREDITS.SMK 1028 frames 0ba6fcd9` with the local packs. Other
+conversions can give different checksums. The tests compared the panels across
+3,180 briefing frames and the cyan credit ink across 1,028 frames. They also
+switched to Original and back twice per film. The 32 Original samples matched the
+earlier player at 640 × 480. Use `--shot` and `--run` to compare a selected
+frame, and `--wav` for a whole movie's audio.
+
+Earlier checks of the original decoder and game scenes follow.
 
 - All 32 films, 21,299 pictures and their sound, against [FFmpeg](https://ffmpeg.org/)'s decoder: every pixel and every sample the same.
   `tools/test_film.c --raw` writes them to compare again.

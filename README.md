@@ -40,10 +40,12 @@ and **Esc** to skip a film or pause. **F5** makes a quick save and **F9** restor
 See [controls and options](docs/standalone.md#build-and-run), [saves](docs/saves.md) and
 [multiplayer](docs/multiplayer.md).
 
-Two optional settings work with the original game files. Under **Picture > [Final picture](docs/standalone.md#final-picture)**,
+Three optional settings work with the original game files. Under **Picture > [Final picture](docs/standalone.md#final-picture)**,
 choose **Clear** for steadier detail in flight or **Lifted** to brighten shadows too.
 **Sound > [HD audio](docs/sound.md#hd-audio)** covers voices, effects, music and films.
-Both start off. Use `--picture clear --audio hd` to try them for one session.
+**Picture > [Cinematics](docs/films.md#cinematics)** offers a live filter or your own 4× movie pack.
+All three leave the original presentation selected by default.
+Try `--picture clear --audio hd --cinematics enhanced` for one session.
 
 <table>
 <tr>

@@ -410,6 +410,9 @@ static void show(App *a, float part) {
     const SDL_FRect all = { 0, 0, (float)w, (float)h };
     if (t) SDL_RenderTexture(a->renderer, t, NULL, &all);
     if (film) ohb_films_draw(&a->films, a->renderer, w, h);
+    a->host.film_pack = 0;
+    if (a->films.film && a->films.mode == OHB_FILM_REMASTERED)
+        a->host.film_pack = a->films.waiting ? 2 : a->films.pack ? 1 : -1;
     if (menu || t || (film && a->skips > 0)) {
         const OhbCanvas *c = ui_sdl_begin(a->renderer, w, h);
         if (c && looks && !menu && a->skips > 0) ohb_menu_skip(c, a->menu.with, (float)SDL_min(a->skips * 2, 1.0));
@@ -442,6 +445,7 @@ static void emblem(const OhbPod *startup) {              /* the game's, at the t
 }
 
 static int with_window(App *a) {
+    a->films.live = 1;
     a->window = SDL_CreateWindow("OpenHellbender", a->args.w, a->args.h, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN);
     a->renderer = a->window ? SDL_CreateGPURenderer(a->card, a->window) : NULL;
     if (!a->renderer) { SDL_Log("No window: %s", SDL_GetError()); return 1; }
@@ -466,6 +470,7 @@ static int with_window(App *a) {
         const int typing = ohb_menu_typing(&a->menu) || a->talks;
         if (typing != a->typing) (a->typing = typing) ? SDL_StartTextInput(a->window) : SDL_StopTextInput(a->window);
         if (a->host.changed && !settings_changed(a)) return 1;
+        ohb_films_mode(&a->films, a->host.cinematics);
         if (a->host.heard) {
             ohb_audio_set(a->audio, (float)a->host.sounds / 10.0f, (float)a->host.music / 10.0f, a->host.speaks);
             a->host.has_pack = ohb_audio_hd(a->audio, a->host.hd_audio, a->args.sound_pack);
@@ -537,6 +542,12 @@ static int SDLCALL run_app(int argc, char **argv) {
         puts("OpenHellbender (standalone)\n"
              "  openhellbender [--game FOLDER] [--level MORBOS]\n"
              "  --picture original|clear|lifted   finish the world before the cockpit\n"
+#ifdef OHB_HAVE_WEBP
+             "  --cinematics original|enhanced|remastered   set movie presentation\n"
+             "  --film-pack FOLDER                override cinematics/ and use Remastered\n"
+#else
+             "  --cinematics original|enhanced   movie presentation (built without packs)\n"
+#endif
              "  --audio original|hd               48 kHz enhancement, with an optional pack\n"
              "  --sound-pack FILE.pod             override sounds/hd.pod and enable HD audio\n"
              "  openhellbender --check-game [--game FOLDER]\n\n"
@@ -548,7 +559,7 @@ static int SDLCALL run_app(int argc, char **argv) {
     }
     static App a;
     a.map_cells = 64, a.now = &a.flight;
-    a.args = (Args){ .picture = -1, .hd_audio = -1, .w = 1280, .h = 720, .tall = 1.0f, .view = -1, .difficulty = -1, .bots = -1, .skill = -1, .kills = -1, .minutes = -1 };
+    a.args = (Args){ .picture = -1, .hd_audio = -1, .cinematics = -1, .w = 1280, .h = 720, .tall = 1.0f, .view = -1, .difficulty = -1, .bots = -1, .skill = -1, .kills = -1, .minutes = -1 };
     if (!app_options(&a.args, argc, argv)) return 2;
     const int window = !a.args.shot && a.args.run <= 0.0f && !(a.args.film && a.args.wav) && !a.args.serve;
     int failed = 1;
@@ -576,6 +587,15 @@ static int SDLCALL run_app(int argc, char **argv) {
     ohb_host_begin(&a.host, &a.answers, &a.input, &a.party, &a.game, a.folder, window);
     app_fight_options(&a);
     if (a.args.sight > 0) a.host.draw.sight = a.args.sight;
+    if (a.args.cinematics >= 0) a.host.cinematics = a.args.cinematics;
+#ifndef OHB_HAVE_WEBP
+    if (a.host.cinematics == OHB_FILM_REMASTERED) {
+        SDL_Log("Built without movie packs, using Enhanced");
+        a.host.cinematics = OHB_FILM_ENHANCED;
+    }
+#endif
+    a.films.pack_folder = a.args.film_pack ? a.args.film_pack : SDL_getenv("OHB_FILM_PACK");
+    if (a.films.pack_folder && !a.films.pack_folder[0]) a.films.pack_folder = NULL;
     if (a.args.picture >= 0) a.host.draw.picture = a.args.picture;
     if (a.args.hd_audio >= 0 || a.args.sound_pack) a.host.hd_audio = a.args.hd_audio != 0;
     if (a.args.antialias > 0) a.host.draw.antialias = a.args.antialias;
@@ -585,6 +605,7 @@ static int SDLCALL run_app(int argc, char **argv) {
     if (a.args.map) a.host.map = 1, a.map_cells = a.args.map;
     a.flight.view = (OhbViewFrom)a.host.view;
     ohb_films_find(&a.films, a.folder);
+    ohb_films_mode(&a.films, a.host.cinematics);
     if (a.args.film) {
         char name[32];
         SDL_snprintf(name, sizeof name, "%s%s", a.args.film, SDL_strrchr(a.args.film, '.') ? "" : ".smk");

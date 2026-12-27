@@ -7,7 +7,7 @@ For the optional host built from the original executable, see [Recompiled editio
 ## Windows package
 
 Use a **64-bit Windows** machine with .NET Framework 4.8 for the setup and launcher.
-If you have a package, it already contains the game engine, SDL3, SDL3_ttf, FreeType,
+If you have a package, it already contains the game engine, SDL3, SDL3_ttf, FreeType, libwebp,
 fonts, instructions and licenses. It needs no Internet connection, Python or build tools.
 
 Choose one way to play.
@@ -98,7 +98,14 @@ Use Bash, a C11 compiler, CMake 3.20 or newer, Ninja and Git. The build uses SDL
 [cmake/sdl3.cmake](../cmake/sdl3.cmake) builds the pinned releases and needs the
 development headers for your desktop, audio and FreeType. For example, on a system
 with Debian-style packages that provide compatible versions, install
-`build-essential cmake ninja-build pkg-config git libsdl3-dev libsdl3-ttf-dev`.
+`build-essential cmake ninja-build pkg-config git libsdl3-dev libsdl3-ttf-dev libwebp-dev`.
+
+[Remastered movies](films.md#cinematics) use libwebp. The Windows package and
+`-DOHB_SDL=build` use a pinned decoder. For an offline build, point
+`-DFETCHCONTENT_SOURCE_DIR_OHB_WEBP=/path/to/libwebp-1.6.0` to the unpacked source.
+With system SDL, install the libwebp development files or pass `-DOHB_WEBP=build`.
+Use `-DOHB_WEBP=system` to require the installed library, or `-DOHB_WEBP=off` to
+omit pack support. Original and Enhanced work without it.
 
 ```sh
 ./setup.sh --game-dir "$HOME/HELLBEND"

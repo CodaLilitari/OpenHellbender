@@ -29,7 +29,7 @@ def main():
         p.error('--package-only needs no game or install folder.')
     os.environ.setdefault('CMAKE_BUILD_PARALLEL_LEVEL', '2')
     args = [sys.executable, '-B', ROOT / 'tools/build_windows.py', '--standalone', '--build', build,
-            '--define', 'CMAKE_BUILD_TYPE=Release', '--define', 'OHB_SDL=build',
+            '--define', 'CMAKE_BUILD_TYPE=Release', '--define', 'OHB_SDL=build', '--define', 'OHB_WEBP=build',
             '--define', 'CMAKE_DISABLE_FIND_PACKAGE_Freetype=ON']
     if a.install_tools:
         args.append('--install')
