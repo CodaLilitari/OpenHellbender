@@ -12,7 +12,7 @@ layout(set = 2, binding = 0) uniform sampler2DArray art;
 layout(std430, set = 2, binding = 1) readonly buffer Lamps { vec4 lamp[]; };
 /* For each cell, 256 times where its list of lamps begins, and how many are on it; then the lists. */
 layout(std430, set = 2, binding = 2) readonly buffer Near { uint near[]; };
-layout(set = 3, binding = 0) uniform Block { View view; };
+layout(set = 3, binding = 0) uniform Block { View view; float clear_picture; };
 
 layout(location = 0) out vec4 o_colour;
 
@@ -40,7 +40,18 @@ float lamps() {
     return sum;
 }
 
+/* Four samples across one pixel with the footprint of a picture twice
+ * as wide and high. Keep the mipmaps and anisotropy even on steep slopes.
+ * Ramps and cutouts retain the original coverage test. */
+vec4 surface(vec2 dx, vec2 dy) {
+    if (clear_picture < 0.5 || v_light > 1.5) return texture(art, v_uvw);
+    vec3 a = vec3(0.5 * (dx + dy), 0.0), b = vec3(0.5 * (dx - dy), 0.0);
+    return 0.25 * (textureGrad(art, v_uvw + a, dx, dy) + textureGrad(art, v_uvw - a, dx, dy)
+                 + textureGrad(art, v_uvw + b, dx, dy) + textureGrad(art, v_uvw - b, dx, dy));
+}
+
 void main() {
+    vec2 dx = 0.5 * dFdx(v_uvw.xy), dy = 0.5 * dFdy(v_uvw.xy);
     /* The clouds hide what is on their other side. */
     float over = v_from.y + view.eye.y - view.sky.x;
     if (view.sky.w == 0.0 && over * (view.eye.y - view.sky.x) < 0.0) discard;
@@ -49,7 +60,7 @@ void main() {
     vec3 colour = view.fog.rgb;
     if (fog < 1.0) {
         float light = v_light > 1.5 ? 1.0 : min(v_light + lamps(), 1.0);
-        vec4 texel = v_uvw.z < -0.5 ? texture(art, vec3(light * 63.0 / 64.0 + 0.5 / 64.0, 0.5, -1.0 - v_uvw.z)) : texture(art, v_uvw);
+        vec4 texel = v_uvw.z < -0.5 ? texture(art, vec3(light * 63.0 / 64.0 + 0.5 / 64.0, 0.5, -1.0 - v_uvw.z)) : surface(dx, dy);
         if (v_light > 1.5 && texel.a < 0.5) discard;
         vec3 lit = v_uvw.z < -0.5 ? texel.rgb : texel.rgb * light;
         colour = mix(lit, view.fog.rgb, fog);

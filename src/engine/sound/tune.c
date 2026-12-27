@@ -45,7 +45,7 @@ static void notes(OhbTune *t, int rate) {
         if (sample && sample < OHB_TUNE_SAMPLES) ch->sample = sample;
         if (period) ch->period = period;
         /* A note without a sample is the last one's, and a sample without a note begins again, both as loud as it is by itself: not as others play them. */
-        if ((period || sample) && ch->sample && ch->period) ch->at = 0, ch->begins = 1, ch->step = (double)CLOCK / ch->period / rate, ch->volume = t->sample[ch->sample].volume;
+        if ((period || sample) && ch->sample && ch->period) ch->at = 0, ch->begins = 1, ch->wrapped = 0, ch->step = (double)CLOCK / ch->period / rate, ch->volume = t->sample[ch->sample].volume;
         switch (cell[2] & 15) {
         case 0xB: place = value - 1, next = OHB_TUNE_ROWS; break;
         case 0xC: ch->volume = value > 64 ? 64 : value; break;
@@ -59,7 +59,7 @@ static void notes(OhbTune *t, int rate) {
     t->row = next, t->place = place;
 }
 /* A channel's sample from here on; the odd ones are on the right, the even ones on the left, and half as loud on the other side. */
-static void channel(const OhbTune *t, OhbTuneChannel *ch, int side, float *out, int frames, int rate, float volume) {
+static void channel(const OhbTune *t, OhbTuneChannel *ch, int side, float *out, int frames, int rate, float volume, const OhbQuality *q, int offset) {
     const int samples = ch->sample ? t->sample[ch->sample].samples : 0, again = t->sample[ch->sample].again, round = t->sample[ch->sample].round;
     const int8_t *data = t->sample[ch->sample].data;
     const float loud = (float)ch->volume / 64.0f * volume * 0.5f, slow = 200.0f / (float)rate;   /* it gets louder or softer within 5 ms */
@@ -70,7 +70,10 @@ static void channel(const OhbTune *t, OhbTuneChannel *ch, int side, float *out, 
     }
     for (int i = 0; i < frames; i++, out += 2) {
         for (int k = 0; k < 2; k++) out[k] += ch->rest[k], ch->rest[k] = fabsf(ch->rest[k]) < 1e-5f ? 0 : ch->rest[k] * fade;
-        if (round && ch->at >= again + round) ch->at -= round;
+        if (round && ch->at >= again + round) {
+            ch->at -= round;
+            ch->wrapped = 1;
+        }
         if (ch->at >= samples) {                         /* it is over */
             if (ch->last[0] == 0 && ch->last[1] == 0 && ch->rest[0] == 0 && ch->rest[1] == 0) return;
             for (int k = 0; k < 2; k++) ch->rest[k] += ch->last[k], ch->last[k] = 0;
@@ -78,7 +81,12 @@ static void channel(const OhbTune *t, OhbTuneChannel *ch, int side, float *out, 
         }
         const int n = (int)ch->at;
         const float s[4] = { n ? data[n - 1] : 0, data[n], n + 1 < samples ? data[n + 1] : 0, n + 2 < samples ? data[n + 2] : 0 };
-        const float v = ohb_between(s, (float)(ch->at - n)) / 128.0f;
+        float v = ohb_between(s, (float)(ch->at - n)) / 128.0f;
+        if (q && ch->step < 1.0) {
+            const float hd = ohb_filtered(q->filter, NULL, data, ch->at, round ? again + round : samples, round, ch->wrapped);
+            const int blend = ohb_blend(q, offset + i);
+            v = blend == OHB_FADE ? hd : v + (hd - v) * ((float)blend / OHB_FADE);
+        }
         ch->left += to[0] > ch->left ? (to[0] - ch->left < slow ? to[0] - ch->left : slow) : (ch->left - to[0] < slow ? to[0] - ch->left : -slow);
         ch->right += to[1] > ch->right ? (to[1] - ch->right < slow ? to[1] - ch->right : slow) : (ch->right - to[1] < slow ? to[1] - ch->right : -slow);
         ch->last[0] = v * ch->left, ch->last[1] = v * ch->right;
@@ -87,7 +95,11 @@ static void channel(const OhbTune *t, OhbTuneChannel *ch, int side, float *out, 
     }
 }
 void ohb_tune_mix(OhbTune *t, float *out, int frames, int rate, float volume) {
+    ohb_tune_mix_quality(t, out, frames, rate, volume, NULL);
+}
+void ohb_tune_mix_quality(OhbTune *t, float *out, int frames, int rate, float volume, const OhbQuality *q) {
     if (!t->file) return;
+    int offset = 0;
     while (frames > 0) {
         if (t->left < 1) {                               /* the next tick */
             if (!t->tick) notes(t, rate);
@@ -95,7 +107,7 @@ void ohb_tune_mix(OhbTune *t, float *out, int frames, int rate, float volume) {
             t->left += (double)rate * 2.5 / t->tempo;
         }
         const int n = t->left < frames ? (int)t->left : frames;
-        for (int c = 0; c < t->channels; c++) channel(t, &t->channel[c], c & 1, out, n, rate, volume);
-        t->left -= n, out += 2 * n, frames -= n;
+        for (int c = 0; c < t->channels; c++) channel(t, &t->channel[c], c & 1, out, n, rate, volume, q, offset);
+        t->left -= n, out += 2 * n, frames -= n, offset += n;
     }
 }

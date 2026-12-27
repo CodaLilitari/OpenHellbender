@@ -8,11 +8,12 @@
 #include <string.h>
 
 enum { PAGE_PICTURE, PAGE_SOUND, PAGE_CONTROLS, PAGE_KEYS, PAGES };
-enum { FULL_SCREEN = 1, SYNC, SIGHT, EDGES, TEXTURES, COLOURS, MOUSE, MOUSE_SPEED, MOUSE_INVERT, PAD_INVERT, LEVEL, KEYS_AS_USUAL, SOUNDS, MUSIC, SPEAKS, WORDS, INSTRUMENTS, FILMS, KEYS = 100 };
+enum { FULL_SCREEN = 1, SYNC, SIGHT, EDGES, TEXTURES, COLOURS, MOUSE, MOUSE_SPEED, MOUSE_INVERT, PAD_INVERT, LEVEL, KEYS_AS_USUAL, SOUNDS, MUSIC, SPEAKS, WORDS, INSTRUMENTS, FILMS, FINAL_PICTURE, HD_AUDIO, KEYS = 100 };
 
 static const struct { float times; const char *name; } k_sight[] = {
     { 1.0f, "As in 1996" }, { 2.0f, "Twice as far" }, { 4.0f, "Four times as far" }, { 7.0f, "All the way" }
 };
+static const char *const k_picture[OHB_PICTURE_MODES] = { "Original", "Clear", "Lifted" };
 static const char *const k_mouse[] = { "Off", "Toward the pointer", "As it moves" };
 static const char *const k_yes[] = { "Off", "On" };
 
@@ -79,6 +80,8 @@ static int setting(void *ctx, int which, int i, OhbSetting *s) {
         }
         case 6: choice(s, FILMS, "Films", "Before the campaign, on the way from world to world, and when you are lost.", h->films, 2, k_yes[h->films]); return 1;
         case 7: choice(s, SYNC, "Wait for the screen", "Pictures only when the screen is ready for one, so that none is torn.", h->sync, 2, k_yes[h->sync]); return 1;
+        case 8: choice(s, FINAL_PICTURE, "Final picture", "Clear reduces shimmer in flight. Lifted adds detail in the shadows. Both leave the instruments and text alone.",
+                       h->draw.picture, OHB_PICTURE_MODES, k_picture[h->draw.picture]); return 1;
         default: return 0;
     }
     if (which == PAGE_SOUND) switch (i) {
@@ -86,6 +89,8 @@ static int setting(void *ctx, int which, int i, OhbSetting *s) {
         case 1: loudness(s, MUSIC, "Music", "Each world has its tune, and each guardian.", h->music); return 1;
         case 2: choice(s, SPEAKS, "E.V.E. speaks", "The ship's voice.", h->speaks, 2, k_yes[h->speaks]); return 1;
         case 3: choice(s, WORDS, "E.V.E. in words", "What she says, to read.", h->words, 2, k_yes[h->words]); return 1;
+        case 4: choice(s, HD_AUDIO, "HD audio", "Higher quality at 48 kHz for sounds, voices, music and films. Uses sounds/hd.pod if present.",
+                       h->hd_audio, 2, !h->hd_audio ? "Off" : h->has_pack ? "On + pack" : "On"); return 1;
         default: return 0;
     }
     if (which == PAGE_CONTROLS) switch (i) {
@@ -140,8 +145,10 @@ static void set(void *ctx, int id, int v) {
         SDL_strlcpy(h->set.textures, h->textures, sizeof h->set.textures);
         break;
     case COLOURS: h->set.artists_colours = h->draw.artists_colours = v != 0; break;
+    case FINAL_PICTURE: h->set.picture = h->draw.picture = SDL_clamp(v, 0, OHB_PICTURE_MODES - 1); break;
     case INSTRUMENTS: h->instruments = SDL_clamp(v, 0, OHB_INSTRUMENT_WAYS - 1); return;
     case FILMS: h->films = v != 0; return;
+    case HD_AUDIO: h->set.hd_audio = h->hd_audio = v != 0, h->heard = 2; return;
     case SOUNDS: h->sounds = SDL_clamp(v, 0, 10), h->heard = 2; return;
     case MUSIC: h->music = SDL_clamp(v, 0, 10), h->heard = 1; return;
     case SPEAKS: h->speaks = v != 0, h->heard = 1; return;
@@ -266,6 +273,7 @@ static int kept(OhbHost *h, Kept out[KEPT]) {
     out[n++] = (Kept){ "full_screen", &h->full_screen }, out[n++] = (Kept){ "sync", &h->sync };
     out[n++] = (Kept){ "sight_percent", &h->set.sight }, out[n++] = (Kept){ "antialias", &h->set.antialias };
     out[n++] = (Kept){ "artists_colors", &h->set.artists_colours };
+    out[n++] = (Kept){ "final_picture", &h->set.picture }, out[n++] = (Kept){ "hd_audio", &h->set.hd_audio };
     out[n++] = (Kept){ "mouse", &h->input->mouse }, out[n++] = (Kept){ "mouse_speed", &h->input->mouse_speed };
     out[n++] = (Kept){ "mouse_invert", &h->input->mouse_invert }, out[n++] = (Kept){ "pad_invert", &h->input->pad_invert };
     out[n++] = (Kept){ "level", &h->input->level }, out[n++] = (Kept){ "difficulty", &h->difficulty };
@@ -303,6 +311,8 @@ static void read_settings(OhbHost *h) {
         if (c >= 0) h->input->key[c] = (uint8_t)SDL_clamp(v, 0, 127);
     }
     SDL_free(text);
+    h->draw.picture = h->set.picture = SDL_clamp(h->set.picture, 0, OHB_PICTURE_MODES - 1);
+    h->hd_audio = h->set.hd_audio = h->set.hd_audio != 0;
     h->set.sight = SDL_clamp(h->set.sight, 50, 700), h->set.antialias = SDL_clamp(h->set.antialias, 1, 8);
     h->full_screen = h->full_screen != 0, h->sync = h->sync != 0, h->set.artists_colours = h->set.artists_colours != 0;
     h->draw.sight = (float)h->set.sight / 100.0f, h->draw.antialias = h->set.antialias, h->draw.artists_colours = h->set.artists_colours;

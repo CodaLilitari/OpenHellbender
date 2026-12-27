@@ -168,7 +168,7 @@ class PackageTest(unittest.TestCase):
             (self.target / name).write_bytes(older)
             listing = listing.replace(expected[name].encode(), hashlib.sha256(older).hexdigest().encode())
         (self.target / RECEIPT).write_bytes(listing)
-        for extra in ['saves/Pilot.ohb', 'textures/mod/probe', 'openhellbender.ini', 'notes.txt']:
+        for extra in ['saves/Pilot.ohb', 'textures/mod/probe', 'sounds/hd.pod', 'openhellbender.ini', 'notes.txt']:
             file = self.target / extra
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(b'keep this file')

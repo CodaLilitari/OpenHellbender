@@ -46,10 +46,13 @@ typedef struct {
     OhbFrame ship;
 } OhbShow;
 
+enum { OHB_PICTURE_ORIGINAL, OHB_PICTURE_CLEAR, OHB_PICTURE_LIFTED, OHB_PICTURE_MODES };
+
 typedef struct {
     float sight;                                         /* how far one sees: 1 is the original's 64 units */
     int   antialias;                                     /* samples, 1 to 8 */
     int   artists_colours;                               /* textures drawn with their own 256 colours keep them */
+    int   picture;                                       /* OHB_PICTURE_* */
     char  pack[OHB_PACK_PATH];                           /* the folder of a texture pack, or empty */
 } OhbDrawOptions;
 

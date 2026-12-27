@@ -79,6 +79,14 @@ int app_options(Args *a, int argc, char **argv) {
         else if (IS("--sight")) a->sight = (float)SDL_atof(s);
         else if (IS("--antialias")) a->antialias = SDL_atoi(s);
         else if (IS("--textures")) a->textures = s;
+        else if (IS("--picture")) {
+            if (!strcmp(s, "original")) a->picture = OHB_PICTURE_ORIGINAL;
+            else if (!strcmp(s, "clear")) a->picture = OHB_PICTURE_CLEAR;
+            else if (!strcmp(s, "lifted")) a->picture = OHB_PICTURE_LIFTED;
+            else ok = 0;
+        }
+        else if (IS("--audio")) ok = (a->hd_audio = !strcmp(s, "hd")) || !strcmp(s, "original");
+        else if (IS("--sound-pack")) a->sound_pack = s, ok = s[0] != 0;
         else if (IS("--tall")) a->tall = (float)SDL_atof(s);
         else if (IS("--run")) {
             char *end;
@@ -106,6 +114,7 @@ int app_options(Args *a, int argc, char **argv) {
         else ok = 0;
         if (!ok) { SDL_Log("What is %s %s?", k, s ? s : ""); return 0; }
     }
+    if (a->sound_pack && a->hd_audio == 0) { SDL_Log("--sound-pack conflicts with --audio original"); return 0; }
     if (a->frames && (a->film || a->run <= 0)) { SDL_Log("--frames needs a timed flight or scene"); return 0; }
     if (a->wav && !a->film && a->run <= 0) { SDL_Log("--wav needs --run or --film"); return 0; }
     if (a->serve && (a->film || a->shot || a->wav || a->frames)) { SDL_Log("A dedicated server cannot capture audio or pictures"); return 0; }

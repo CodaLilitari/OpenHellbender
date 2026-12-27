@@ -69,6 +69,28 @@ taken](screenshots/README.md#openhellbenders-own-program))
   or fly [the campaign together](multiplayer.md#missions-together). The host can put bots in empty seats in either game.
   One's own ship answers at once, whatever the line is like.
 
+## Final picture
+
+**Settings > Picture > Final picture** starts at **Original**.
+
+- **Clear** reduces shimmer on sloping surfaces in motion. The
+  [world shader](../src/standalone/shaders/world.frag) takes four samples across
+  each textured pixel with half-size gradients, keeping mipmaps and anisotropy.
+  Color ramps and cutouts keep their original sampling.
+- **Lifted** starts with Clear. A [final pass](../src/standalone/shaders/finish.frag)
+  brightens shadow detail after the world resolves and before the cockpit, HUD
+  and menus. It scales the color channels together and leaves black and white alone.
+  The [renderer](../src/standalone/draw.c) uses one more color target for this
+  pass and falls back to Clear if it cannot create it.
+
+Both work with [texture packs](textures.md) and without multisampling. They leave
+films alone. Try the rainy slopes in MORBOS, then the snow on HOTH. Use Original
+if the extra texture samples cost too much on your graphics card.
+
+Under **Settings > Sound**, [HD audio](sound.md#hd-audio) works independently.
+The [settings file](../src/standalone/host.c) stores `final_picture` and `hd_audio`.
+Command line overrides apply to the current run. Older settings files need no edits.
+
 ## Build and run
 
 See [installation and upgrades](install.md) for the Windows installer, the portable ZIP
@@ -101,6 +123,9 @@ stay beside the program when possible.
 | `--level NAME` | begin there and not at the title: `MORBOS`, `HOTH2`, `SHIP`, ... |
 | `--size 1920x1080` | the window's size, or the picture's |
 | `--sight 4`, `--antialias 4`, `--textures hd` | for this run, not the settings'; a pack's name or folder, or `smooth` for the game's own textures |
+| `--picture original`, `--picture clear`, `--picture lifted` | choose the [final picture](#final-picture) |
+| `--audio hd`, `--audio original` | choose [HD audio](sound.md#hd-audio) or the original mix |
+| `--sound-pack FILE.pod` | use this sound pack and enable HD audio for this run |
 | `--join ADDRESS` | to somebody's [game](multiplayer.md#playing): `192.168.1.5`, `example.org:2000`, `[2001:db8::5]:1996` |
 | `--host NAME` | a game of one's own, and its fight at once, in `--level NETLVL1` to `NETLVL3`; `--serve NAME` the same without a window or a ship, until it is stopped |
 | `--bots 3 --skill 2`, `--kills 10`, `--minutes 5`, `--teams`, `--port 1996`, `--internet` | what is hosted, and whether the router is asked to [let others in](multiplayer.md#the-way-in); skill is 0 to 3, and 0 kills or minutes are no limit |

@@ -468,6 +468,7 @@ static int with_window(App *a) {
         if (a->host.changed && !settings_changed(a)) return 1;
         if (a->host.heard) {
             ohb_audio_set(a->audio, (float)a->host.sounds / 10.0f, (float)a->host.music / 10.0f, a->host.speaks);
+            a->host.has_pack = ohb_audio_hd(a->audio, a->host.hd_audio, a->args.sound_pack);
             if (a->host.heard > 1) ohb_audio_play(a->audio, "laser3.wav", 1);   /* so loud */
             a->host.heard = 0;
         }
@@ -535,6 +536,9 @@ static int SDLCALL run_app(int argc, char **argv) {
     if (argc == 2 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h"))) {
         puts("OpenHellbender (standalone)\n"
              "  openhellbender [--game FOLDER] [--level MORBOS]\n"
+             "  --picture original|clear|lifted   finish the world before the cockpit\n"
+             "  --audio original|hd               48 kHz enhancement, with an optional pack\n"
+             "  --sound-pack FILE.pod             override sounds/hd.pod and enable HD audio\n"
              "  openhellbender --check-game [--game FOLDER]\n\n"
              "Use your own GAME.POD and STARTUP.POD, together or under system/.\n"
              "With no arguments, open the title screen. Select New game to fly.\n"
@@ -544,7 +548,7 @@ static int SDLCALL run_app(int argc, char **argv) {
     }
     static App a;
     a.map_cells = 64, a.now = &a.flight;
-    a.args = (Args){ .w = 1280, .h = 720, .tall = 1.0f, .view = -1, .difficulty = -1, .bots = -1, .skill = -1, .kills = -1, .minutes = -1 };
+    a.args = (Args){ .picture = -1, .hd_audio = -1, .w = 1280, .h = 720, .tall = 1.0f, .view = -1, .difficulty = -1, .bots = -1, .skill = -1, .kills = -1, .minutes = -1 };
     if (!app_options(&a.args, argc, argv)) return 2;
     const int window = !a.args.shot && a.args.run <= 0.0f && !(a.args.film && a.args.wav) && !a.args.serve;
     int failed = 1;
@@ -572,6 +576,8 @@ static int SDLCALL run_app(int argc, char **argv) {
     ohb_host_begin(&a.host, &a.answers, &a.input, &a.party, &a.game, a.folder, window);
     app_fight_options(&a);
     if (a.args.sight > 0) a.host.draw.sight = a.args.sight;
+    if (a.args.picture >= 0) a.host.draw.picture = a.args.picture;
+    if (a.args.hd_audio >= 0 || a.args.sound_pack) a.host.hd_audio = a.args.hd_audio != 0;
     if (a.args.antialias > 0) a.host.draw.antialias = a.args.antialias;
     if (a.args.textures && !ohb_host_textures(&a.host, a.args.textures)) SDL_Log("no texture pack %s in %s", a.args.textures, a.host.packs_in);
     if (a.args.view >= 0) a.host.view = a.args.view, a.host.instruments = a.args.instruments;
@@ -589,6 +595,8 @@ static int SDLCALL run_app(int argc, char **argv) {
     }
     if (window || a.args.wav) a.audio = ohb_audio_open(&a.game, &a.startup, a.folder, window ? NULL : a.args.wav);
     ohb_audio_set(a.audio, (float)a.host.sounds / 10.0f, (float)a.host.music / 10.0f, a.host.speaks);
+    a.host.has_pack = ohb_audio_hd(a.audio, a.host.hd_audio, a.args.sound_pack);
+    if (a.host.has_pack < 0) goto done;
     a.films.audio = a.audio;
     if (a.args.wav && !window && !a.audio) goto done;
     if (!a.args.serve && !movie_only) a.card = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, NULL);

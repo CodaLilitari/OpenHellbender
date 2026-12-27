@@ -51,7 +51,24 @@ void ohb_mixer_hear(OhbMixer *m, const OhbFrame *ear) {
 }
 
 static float toward(float v, float to, float by) { return to > v ? (to - v < by ? to : v + by) : v - to < by ? to : v - by; }
-static void voice(OhbVoice *v, float *out, int frames, float loud, float slow, int waits) {
+static float cubic(const int16_t *data, double at, int n, int loop) {
+    const int k = (int)at;
+    #define AT(j) ((j) >= 0 && (j) < n ? (float)data[j] : loop ? (float)data[((j) + n) % n] : 0.0f)
+    const float s[4] = { AT(k - 1), AT(k), AT(k + 1), AT(k + 2) };
+    #undef AT
+    return ohb_between(s, (float)(at - k)) / 32768.0f;
+}
+/* The native samples are the clock even with a pack. A loop may be a
+ * fraction of a 48 kHz sample long, and switching never restarts a sound. */
+static float enhanced(const OhbVoice *v, const OhbFilter *filter) {
+    const OhbWave *w = v->wave;
+    if (w->hd) {
+        const double at = v->loops ? v->at * w->hd_samples / w->samples : v->at * OHB_HD_RATE / w->rate;
+        return cubic(w->hd, at, w->hd_samples, v->loops);
+    }
+    return ohb_filtered(filter, w->sample, NULL, v->at, w->samples, v->loops ? w->samples : 0, v->loops);
+}
+static void voice(OhbVoice *v, float *out, int frames, float loud, float slow, int waits, const OhbQuality *q) {
     const int n = v->wave->samples;
     const float left = v->ends || waits ? 0 : v->left * loud, right = v->ends || waits ? 0 : v->right * loud;
     if (!v->begun) v->begun = 1, v->l = left, v->r = right;   /* a sound begins as loud as it is */
@@ -64,11 +81,10 @@ static void voice(OhbVoice *v, float *out, int frames, float loud, float slow, i
             if (v->ends) v->wave = NULL;
             return;
         }
-        const int k = (int)v->at;
-        #define AT(j) ((j) >= 0 && (j) < n ? (float)v->wave->sample[j] : v->loops ? (float)v->wave->sample[((j) + n) % n] : 0.0f)
-        const float s[4] = { AT(k - 1), AT(k), AT(k + 1), AT(k + 2) };
-        #undef AT
-        const float x = ohb_between(s, (float)(v->at - k)) / 32768.0f;
+        const int blend = q && v->step < 1.0 ? ohb_blend(q, i) : 0;
+        float x = 0;
+        if (blend < OHB_FADE) x = cubic(v->wave->sample, v->at, n, v->loops);
+        if (blend) x += (enhanced(v, q->filter) - x) * ((float)blend / OHB_FADE);
         out[0] += x * (v->l = toward(v->l, left, slow)), out[1] += x * (v->r = toward(v->r, right, slow));
         v->at += v->step;
     }
@@ -85,9 +101,11 @@ void ohb_mixer_mix(OhbMixer *m, float *out, int frames) {
     const float duck = ohb_mixer_has(m, OHB_SOUND_SPEECH) ? 0.5f : 1.0f;
     memset(out, 0, (size_t)frames * 2 * sizeof *out);
     m->ducked = toward(m->ducked, duck, (float)frames * 5.0f / (float)m->rate);
-    if (m->tune && m->music > 0) ohb_tune_mix(m->tune, out, frames, m->rate, m->music);
+    OhbQuality *q = m->quality.filter && (m->quality.on || m->quality.blend) ? &m->quality : NULL;
+    if (m->tune && m->music > 0) ohb_tune_mix_quality(m->tune, out, frames, m->rate, m->music, q);
     for (OhbVoice *v = m->voice; v < m->voice + OHB_VOICES; v++)
-        if (v->wave) voice(v, out, frames, m->sounds * 0.5f * (v->of == OHB_SOUND_SPEECH || v->of == OHB_SOUND_FILM ? 2.0f : m->ducked), slow, m->held && v->of != OHB_SOUND_MENU);
+        if (v->wave) voice(v, out, frames, m->sounds * 0.5f * (v->of == OHB_SOUND_SPEECH || v->of == OHB_SOUND_FILM ? 2.0f : m->ducked), slow, m->held && v->of != OHB_SOUND_MENU, q);
+    if (q) q->blend = ohb_blend(q, frames);
     for (int i = 0; i < 2 * frames; i++) out[i] = soft(out[i]);
     if (m->swapped) for (int i = 0; i < frames; i++) { const float t = out[2 * i]; out[2 * i] = out[2 * i + 1], out[2 * i + 1] = t; }
 }

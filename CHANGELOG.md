@@ -7,6 +7,10 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **[Final picture](docs/standalone.md#final-picture)** offers Clear for steadier detail
+  in flight and Lifted to brighten shadows too. **[HD audio](docs/sound.md#hd-audio)**
+  improves resampling across the standalone mixer and supports a private sound pack
+  built from the player's own archives. Both are optional and start off.
 - **[Standalone installation](docs/install.md)** is now the default. The Windows setup and
   portable launcher import the player's two archives and optional movies. A packaged
   game runs offline without the retail executable, Python or build tools. Linux setup

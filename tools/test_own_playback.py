@@ -67,6 +67,29 @@ def check(program, game, work):
                 "the flight never moved")
     print("Three seconds of flight, 90 frames and two distinct sound mixes.")
 
+    # Both enhancements are independent of the simulation and each other.
+    run = [*flight, "--hold", "fire@300:1700", "--shot", shot, "--view", "cockpit", "--display"]
+    fly(*run)
+    original, view = audio(sound, 180), shot.read_bytes()
+    fly(*run, "--audio", "hd", "--picture", "original")
+    require(audio(sound, 180) != original and shot.read_bytes() == view,
+            "HD sound should change the recording alone")
+    fly(*run, "--picture", "clear", "--audio", "original")
+    picture(shot)
+    require(audio(sound, 180) == original and shot.read_bytes() != view,
+            "Clear should change the picture alone")
+    clear = shot.read_bytes()
+    result = fly(*run, "--picture", "lifted", "--audio", "original")
+    picture(shot)
+    require(audio(sound, 180) == original and shot.read_bytes() not in (view, clear)
+            and "Using Clear without" not in result, "the shadow lift did not run independently")
+    fly(*run, "--audio", "original", "--picture", "original")
+    require(audio(sound, 180) == original and shot.read_bytes() == view,
+            "the enhancements must both be opt-in")
+    fly(*flight, "--sound-pack", work / "missing.pod", ok=False)
+    require(audio(sound, 180) == original, "bad pack destroyed a previous recording")
+    print("Picture and audio switches are independent. Missing pack preserved the recording.")
+
     result = fly(*flight, "--scene", "arrives", "--shot", shot)
     match = re.search(r"step (\d+): at ", result)
     require(match and 0 < int(match[1]) <= 180, f"missing arrival scene {result}")

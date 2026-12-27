@@ -40,6 +40,11 @@ and **Esc** to skip a film or pause. **F5** makes a quick save and **F9** restor
 See [controls and options](docs/standalone.md#build-and-run), [saves](docs/saves.md) and
 [multiplayer](docs/multiplayer.md).
 
+Two optional settings work with the original game files. Under **Picture > [Final picture](docs/standalone.md#final-picture)**,
+choose **Clear** for steadier detail in flight or **Lifted** to brighten shadows too.
+**Sound > [HD audio](docs/sound.md#hd-audio)** covers voices, effects, music and films.
+Both start off. Use `--picture clear --audio hd` to try them for one session.
+
 <table>
 <tr>
 <td width="50%"><img src="docs/screenshots/own-fight.jpg" alt="A fight from behind the player's ship: rockets fly between large steel boxes at two ships ahead, with the names Ada and Clio over them, under a violet sky"></td>

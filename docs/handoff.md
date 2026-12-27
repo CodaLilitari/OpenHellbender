@@ -2,6 +2,35 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
+## Optional picture and sound, 26 December 2026
+
+Both [settings](../src/standalone/host.c) start off. Try them together with
+`--picture clear --audio hd`. They apply to the standalone player.
+Use the [playback check](../tools/test_own_playback.py) to test them independently.
+
+- [Clear](standalone.md#final-picture) takes four texture samples over a pixel.
+  Lifted adds a shadow lift after resolving the world. A separate sharpening pass
+  made motion less stable, especially on snow, so leave that out.
+  Compare the rain-dark slopes in MORBOS as the ship moves.
+  For the Windows check, record 30 BGRA frames
+  with `--level MORBOS --size 512x288 --view behind --antialias 4 --hold faster@0:1000 --run 1 --frames FILE`.
+  Compare Original and Clear against the mean of each 2×2 block of a 1024×576
+  Original run. In the rectangle x = 16…163, y = 96…184, compare luma
+  (2R + 5G + B) / 8 after removing each frame's mean in that rectangle. The
+  mean RMS change of the error between successive frames fell from 4.825 to
+  1.575 on this test. A different view, driver or texture pack can give different
+  results. Original matched captures from `7af043a` in all 23 opening views.
+- [HD audio](sound.md#hd-audio) switches the live mixer, including films and
+  tracker instruments. A [private pack](../tools/upscale_sound.py) can add
+  matched 48 kHz WAVs. Keep it out of builds and source control. The
+  [engine test](../tools/test_sound.c) read all 332 entries on the CD, matched
+  all of them to 331 names, rejected a changed sample in each, and checked
+  tracker positions for all 15 tunes. The two loops keep their own overtones.
+  Use the [builder tests](../tools/test_upscale_sound.py) for the offline pass.
+- Keep the [release checklist](release-checks.md) open. Compare the modes
+  on the intended monitor and speakers, especially warning loops, the quietest
+  lines, snow in motion and the cost of Clear on slower GPUs.
+
 ## Standalone release candidate checks, 26 December 2026
 
 Start from the [release checklist](release-checks.md). The

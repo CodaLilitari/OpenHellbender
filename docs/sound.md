@@ -100,7 +100,61 @@ the program knows the numbers that our own code uses, with words of ours, and wh
 
 `--wav FILE.wav`, with `--run`, writes what one would hear of a flight without a window, as seen by `--view`.
 
-**Not there:** the disc's music, the settings for mono and for swapped sides (the mixer can do both), sound packs.
+Disc audio tracks and the mono and swapped-side controls still belong to the recompiled edition.
+
+## HD audio
+
+**Settings > Sound > HD audio** starts **Off**. Turn it on to change the sound during play.
+Both settings mix at 48 kHz. With HD on, a [48-tap windowed sinc filter](../src/engine/sound/resample.c)
+uses the original samples on either side of each playback position. This reduces the extra
+high-frequency images from interpolation. It applies to effects, E.V.E., the instruments in
+[MOD tunes](../src/engine/sound/tune.c) and [film audio](../src/standalone/audio.c). Playback
+keeps the original sample positions, tracker timing, stereo placement and volume controls.
+The [mixer](../src/engine/sound/mixer.c) crossfades a live change over 8 ms. No pack is required.
+
+Try `--audio hd` or `--audio original` for one run. For a direct comparison, make two
+short recordings with different filenames and the same flight. Use your own game folder.
+
+```sh
+./openhellbender --game "/path/to/game" --level MORBOS --run 3 --hold fire@300:1700 --audio original --wav original.wav
+./openhellbender --game "/path/to/game" --level MORBOS --run 3 --hold fire@300:1700 --audio hd --wav hd.wav
+```
+
+### Private sound pack
+
+To also clean up and level the WAVs, build **one local file** from the archives you play.
+Use a separate Python 3.11+ environment with `numpy`, `scipy`, `soxr` and `pyloudnorm`.
+The player itself needs none of these. From the repository, substitute your game folder
+and an external installation or build directory.
+
+```sh
+python -B tools/upscale_sound.py "/path/to/game" "/path/to/player/sounds/hd.pod"
+```
+
+- The [builder](../tools/upscale_sound.py) reads GAME.POD and STARTUP.POD and refuses
+  to overwrite an existing file. Keep this pack private and outside source control.
+  To rebuild, choose a new output and try it with `--sound-pack /path/to/test.pod`.
+  This enables HD for one run. An unreadable explicit path is an error.
+- Put `sounds/hd.pod` beside the engine and restart. With HD enabled, **On + pack**
+  indicates an open pack. The [loader](../src/engine/data/wave.c) checks each original
+  by name, rate and decoded samples, and checks the replacement format and duration.
+  A missing or mismatched entry falls back to the built-in filter. Turning HD off
+  bypasses the pack. A player update leaves it in place.
+- On the checked CD there are 332 WAV entries and 331 names. Both copies of
+  `switch.wav` have identical PCM. The output is mono 48 kHz PCM16 with dither.
+  The builder corrects DC offset and bounds interpolated peaks, treats the turbo and
+  warning as loops, and keeps the silent pause silent. It levels 263 distinct voice
+  filenames identified from the [sentence table](../src/engine/sound/speech.c) at
+  `0x505C20`. The target range is −15 to −13 LUFS. Quiet lines may stay below
+  it to limit gain and compression. Effects keep their relative dynamics.
+- The optional `--flashsr /path/to/FlashSR_Inference --weights /path/to/weights --device cuda`
+  uses an existing trusted [FlashSR installation](https://github.com/jakeoneijk/FlashSR_Inference)
+  and its [three checkpoints](https://huggingface.co/datasets/jakeoneijk/FlashSR_weights/tree/main).
+  Check the upstream requirements and terms before use. The script does not fetch code
+  or weights. For one-shots, only estimates above the source bandwidth are mixed in, with local level
+  and loudness limits. This is inferred detail. The words, effects and timing come from
+  the game. The loops use circular resampling without generated overtones. Music
+  and movies stay in their original files and use the live filter.
 
 ## What was checked
 
@@ -112,7 +166,10 @@ the program knows the numbers that our own code uses, with words of ours, and wh
   them near enough to be heard, our numbers beside the original's after each call of `0x452580`: never more than 2 of 63 apart, which is what the
   original loses in whole numbers.
 - **The files.** All 332 sounds and 15 tunes can be read, and each of the 273 sentences that has a file has one that is there:
-  `test_sound GAME.POD STARTUP.POD HELLBEND.EXE`.
+  `test_sound GAME.POD STARTUP.POD HELLBEND.EXE`. Append the pack path to check
+  [all matches and rejection of changed samples](../tools/test_sound.c). The same test
+  compares five seconds of tracker positions per tune with both filters.
+  `python -B tools/test_upscale_sound.py` checks the offline builder on synthetic inputs.
 - **What asks for a sound** is compared with the rest of what the [replaced functions](replacements.md) do, since the channels are in the
   same memory.
 - **Without game files**, CTest's `sound`: files that are cut short or nonsense, the notes of a made-up tune, sides, distances, the

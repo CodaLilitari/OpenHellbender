@@ -7,6 +7,7 @@
 #ifndef OHB_TUNE_H
 #define OHB_TUNE_H
 
+#include "resample.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -16,7 +17,7 @@ typedef struct {
     double at, step;                                     /* where in it, and how far with each of ours */
     int    volume;                                       /* 0 to 64 */
     float  left, right;                                  /* how loud it is just now, on its way there */
-    int    begins;
+    int    begins, wrapped;
     float  last[2], rest[2];                             /* what it gave last; and what is left of a note that was cut off, so that it does not click */
 } OhbTuneChannel;
 typedef struct {
@@ -35,5 +36,6 @@ void ohb_tune_free(OhbTune *t);
 void ohb_tune_begin(OhbTune *t);                         /* from its first note again */
 /* Adds so much of it to left and right in turn, at that rate; 1 is as loud as it gets. It goes on for ever. */
 void ohb_tune_mix(OhbTune *t, float *out, int frames, int rate, float volume);
+void ohb_tune_mix_quality(OhbTune *t, float *out, int frames, int rate, float volume, const OhbQuality *quality);
 
 #endif

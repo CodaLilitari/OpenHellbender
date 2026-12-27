@@ -23,7 +23,8 @@ enum { STEPS = 60, STEP = 0x10000 / STEPS, HOLDS = 32 };   /* the flight's steps
 enum { THEN_FLY = -1 };
 
 typedef struct {
-    const char *game, *level, *shot, *textures, *wav, *film, *frames;
+    const char *game, *level, *shot, *textures, *wav, *film, *frames, *sound_pack;
+    int    picture, hd_audio;                             /* -1 follows the settings */
     int    w, h, elsewhere, antialias, view, instruments, difficulty, display, placed, objective, map, scene;
     float  sight, tall, run, at[3], look[3], start[4];
     struct { int control; float from, to; } hold[HOLDS];

@@ -2,12 +2,13 @@
 #include "audio.h"
 #include "replace.h"
 #include "mixer.h"
+#include "local_file.h"
 #include "speech.h"
 
 #include <SDL3/SDL.h>
 #include <stdlib.h>
 
-enum { RATE = 48000, WAVES = 512, WAITING = 2, PLAYED = 256, ABOUT = 8 /* steps */ };
+enum { RATE = OHB_HD_RATE, WAVES = 512, WAITING = 2, PLAYED = 256, ABOUT = 8 /* steps */ };
 typedef struct { char name[24]; OhbWave wave; } Kept;
 typedef struct { char name[16]; int of; uint32_t step; int time; } Played;
 struct OhbAudio {
@@ -17,6 +18,9 @@ struct OhbAudio {
     Uint32   written;
     int      write_failed;
     OhbMixer mixer;
+    OhbFilter filter;
+    OhbPod    pack;
+    int       prepared, configured;
     OhbTune  tune;
     OhbWave  film;
     char     playing[40], level[40];                     /* the tune now, and the level's own */
@@ -42,6 +46,7 @@ static const OhbWave *wave(OhbAudio *a, const char *name) {
     Kept *k = &a->kept[a->keeps++];
     SDL_strlcpy(k->name, name, sizeof k->name);
     if (!ohb_wave_load(&k->wave, a->game, name)) ohb_wave_load(&k->wave, a->startup, name);
+    if (a->pack.file) ohb_wave_detail(&k->wave, &a->pack, name);
     return k->wave.samples ? &k->wave : NULL;            /* one that is not there is looked for once */
 }
 static void speech(OhbAudio *a, const char *folder) {
@@ -126,7 +131,7 @@ int ohb_audio_close(OhbAudio *a, int keep) {
         ok = ohb_replace_end(&a->recording, keep && !a->write_failed && header(a));
         if (keep && !ok) SDL_Log("Could not finish the WAV recording");
     }
-    ohb_tune_free(&a->tune), ohb_wave_free(&a->film);
+    ohb_tune_free(&a->tune), ohb_wave_free(&a->film), ohb_pod_close(&a->pack);
     for (int i = 0; i < a->keeps; i++) ohb_wave_free(&a->kept[i].wave);
     SDL_free(a);
     return ok;
@@ -135,6 +140,44 @@ void ohb_audio_set(OhbAudio *a, float sounds, float music, int speaks) {
     if (!a) return;
     lock(a), a->mixer.sounds = sounds, a->mixer.music = music, unlock(a);
     a->speaks = speaks;
+}
+/* The ordinary archive reader checks the table and extents. Bound the extra
+ * cache and distinguish a sound pack from one of the original archives. */
+static int sound_pack(OhbPod *pack, const char *path) {
+    if (!ohb_pod_open_file(pack, ohb_open_local(path))) return 0;
+    uint64_t total = 0;
+    for (uint32_t i = 0; i < pack->count; i++) total += pack->entries[i].size;
+    char id[sizeof "OpenHellbender HD Sound 1"];
+    if (pack->count && pack->count <= WAVES && total <= 96 * 1024 * 1024 &&
+        !fseek(pack->file, 4, SEEK_SET) && fread(id, 1, sizeof id, pack->file) == sizeof id &&
+        !SDL_memcmp(id, "OpenHellbender HD Sound 1", sizeof id)) return 1;
+    ohb_pod_close(pack);
+    return 0;
+}
+int ohb_audio_hd(OhbAudio *a, int on, const char *path) {
+    if (!a) return 0;
+    if (on && !a->prepared) {
+        /* Until the filter is published under the lock the callback only
+         * reads the native samples. Never wait for disk with that lock held. */
+        const char *base = SDL_GetBasePath();
+        char file[1200];
+        const int n = SDL_snprintf(file, sizeof file, "%ssounds/hd.pod", base ? base : "./");
+        ohb_filter_begin(&a->filter);
+        if (path || (n > 0 && (size_t)n < sizeof file)) sound_pack(&a->pack, path ? path : file);
+        if (path && !a->pack.file) { SDL_Log("Cannot read sound pack: %s", path); return -1; }
+        if (a->pack.file) {
+            for (int i = 0; i < a->keeps; i++) ohb_wave_detail(&a->kept[i].wave, &a->pack, a->kept[i].name);
+            SDL_Log("HD audio: %u sound pack entries", (unsigned)a->pack.count);
+        } else SDL_Log("HD audio: built-in filter");
+        a->prepared = 1;
+    }
+    lock(a);
+    OhbQuality *q = &a->mixer.quality;
+    q->filter = a->prepared ? &a->filter : NULL, q->on = on;
+    if (!a->configured) q->blend = on ? OHB_FADE : 0;
+    a->configured = 1;
+    unlock(a);
+    return a->pack.file != NULL;
 }
 void ohb_audio_pause(OhbAudio *a, int on) { if (a) lock(a), a->mixer.held = on, unlock(a); }
 void ohb_audio_away(OhbAudio *a, int on) {
@@ -166,7 +209,7 @@ void ohb_audio_film(OhbAudio *a, int16_t *sample, int samples, int rate) {
     quiet(a), tune(a, "");
     lock(a);
     for (OhbVoice *v = a->mixer.voice; v < a->mixer.voice + OHB_VOICES; v++) if (v->wave == &a->film) v->wave = NULL;
-    a->film = (OhbWave){ sample, samples, rate };
+    a->film = (OhbWave){ sample, samples, rate, NULL, 0 };
     ohb_mixer_play(&a->mixer, &a->film, OHB_SOUND_FILM, NULL);
     unlock(a);
     ohb_wave_free(&was);
@@ -244,15 +287,19 @@ void ohb_audio_step(OhbAudio *a, const OhbFlight *f) {
     tune(a, s->music[0] ? s->music : a->level);          /* a guardian has one of its own */
     for (int i = 0; i < s->noises; i++) wave(a, s->noise[i].name);   /* read before the device has to wait */
     for (int i = 0; i < w->hears; i++) wave(a, w->heard[i].name);
+    if (s->turbo) wave(a, "engine4.wav");
+    if (s->hunted) wave(a, "m-lock7.wav");
+    const int second = g->time > 0 ? g->time >> 16 : -1; /* the time for what there is to do runs out */
+    if (second >= 0 && a->last_second >= 0 && second != a->last_second) wave(a, "beep.wav");
+    for (int i = 0; i < s->says; i++) says(a, &s->said[i]);
+    for (int i = 0; a->speaks && i < a->nexts; i++) if (a->next[i].file[0]) wave(a, a->next[i].file);
     lock(a);
     for (int i = 0; i < s->noises; i++) ohb_mixer_play(&a->mixer, wave(a, s->noise[i].name), s->noise[i].of, s->noise[i].here ? NULL : s->noise[i].at);
     for (int i = 0; i < w->hears; i++) ohb_mixer_play(&a->mixer, wave(a, w->heard[i].name), OHB_SOUND_NEAR, w->heard[i].at);
     round_and_round(a, OHB_SOUND_TURBO, "engine4.wav", s->turbo);
     round_and_round(a, OHB_SOUND_WARNING, "m-lock7.wav", s->hunted);
-    const int second = g->time > 0 ? g->time >> 16 : -1; /* the time for what there is to do runs out */
     if (second >= 0 && a->last_second >= 0 && second != a->last_second) ohb_mixer_play(&a->mixer, wave(a, "beep.wav"), OHB_SOUND_NEAR, NULL);
     a->last_second = second;
-    for (int i = 0; i < s->says; i++) says(a, &s->said[i]);
     for (int i = 0; i < s->noises && s->battle.pilot; i++) remember(a, s->noise[i].name, s->noise[i].of, f->several.steps, 0);
     for (int i = 0; i < w->hears && s->battle.pilot; i++) remember(a, w->heard[i].name, OHB_SOUND_NEAR, f->several.steps, 0);
     for (int i = 0; i < s->says && s->battle.pilot; i++) remember(a, sentence(&s->said[i], (char[16]){ 0 }), OHB_SOUND_SPEECH, f->several.steps, 0);

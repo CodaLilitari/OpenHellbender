@@ -102,7 +102,7 @@ if(HELLBENDER_GEOMETRY_ONLY)
     endif()
     add_test(NAME net COMMAND test_net)
     # What one hears, without a device.
-    add_executable(test_sound tools/test_sound.c src/engine/sound/mixer.c src/engine/sound/speech.c src/engine/data/wave.c src/engine/data/pod.c)
+    add_executable(test_sound tools/test_sound.c src/engine/sound/resample.c src/engine/sound/mixer.c src/engine/sound/speech.c src/engine/data/wave.c src/engine/data/pod.c)
     target_include_directories(test_sound PRIVATE src/engine/battle src/engine/data src/engine/math src/engine/sound)
     if(UNIX)
       target_link_libraries(test_sound PRIVATE m)
