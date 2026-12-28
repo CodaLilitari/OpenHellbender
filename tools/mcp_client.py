@@ -83,9 +83,9 @@ class Client:
     def start_call(self, tool, **arguments):
         return self.send("tools/call", name=tool, arguments=arguments)
 
-    def finish_call(self, number):
+    def finish_call(self, number, *, seconds=300):
         """The tool's blocks: JSON decoded, a picture as (width, height, RGB), other text as it is."""
-        answer = self.receive(number)
+        answer = self.receive(number, seconds)
         if "error" in answer:
             raise RuntimeError(answer["error"]["message"])
         out = []

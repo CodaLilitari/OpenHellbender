@@ -28,12 +28,13 @@ else:
     from private_game import CONTROLS
 
 
-ADVANCE, PICTURE, THINGS, GOALS, SAVE, RESTORE, ROUTE, RADAR, PICKUPS = range(1, 10)  # src/standalone/agent.c
+ADVANCE, PICTURE, THINGS, GOALS, SAVE, RESTORE, ROUTE, RADAR, PICKUPS, NEXT_MISSION = range(1, 11)  # src/standalone/agent.c
 STEP = struct.Struct("<IQQ5iI")
 HZ, SLOTS = 60, 4
 EVENTS = ("lock", "lost_lock", "incoming", "damage", "wrecked", "destroyed", "objective", "failed", "contact",
           "moving_terrain", "crushed")
 FORMAT = "openhellbender-flight-1"
+CAMPAIGN = "openhellbender-campaign-1"
 ENDS = ("flying", "won", "ejected", "failed", "lost")
 CAMERAS = ("cockpit", "behind")
 PICTURES = ("original", "clear", "lifted")
@@ -87,6 +88,29 @@ def event_names(names):
 
 
 def recording_frames(recording):
+    """Check the complete chain and return the duration of the current mission."""
+    if not isinstance(recording, dict) or recording.get("format") != CAMPAIGN:
+        return _flight_frames(recording)
+    previous = recording.get("previous")
+    if not isinstance(previous, list) or not 1 <= len(previous) < 23:
+        raise ValueError("Expected the earlier missions of this campaign")
+    current = _current(recording)
+    total = _flight_frames(current)
+    for i, leg in enumerate(previous):
+        if not _flight_frames(leg):
+            raise ValueError("A completed mission needs inputs")
+        if leg["mission"] != current["mission"] - len(previous) + i:
+            raise ValueError("Campaign missions must be consecutive")
+        if any(leg[key] != current[key] for key in ("difficulty", "camera", "size", "render")):
+            raise ValueError("Campaign settings changed")
+    return total
+
+
+def _current(recording):
+    return {**{k: v for k, v in recording.items() if k != "previous"}, "format": FORMAT}
+
+
+def _flight_frames(recording):
     """Check the shape and duration before starting a replay. The engine
     checks the actual controls and hashes while flying the requested part."""
     keys = {"format", "mission", "difficulty", "size", "camera", "initial_hash", "render", "steps"}
@@ -130,6 +154,8 @@ class StandaloneGame(Session):
         if type(state_only) is not bool or type(display) is not bool:
             raise ValueError("state_only and display must be booleans")
         self.state_only = state_only
+        self._previous = []
+        self._wins = []
         self._steps, self._events, self._saves = [], [], {}
         self.verified_steps, self.verified_through = 0, 0
         args = [str(Path(host).resolve(strict=True)), "--agent", "--mission", str(mission), "--difficulty", str(difficulty),
@@ -181,7 +207,9 @@ class StandaloneGame(Session):
         view = {"camera": state.CAMERAS[raw["camera"]], "cockpit": ("full", "gauges", "none")[raw["cockpit"]],
                 "map": bool(raw["map"]), "crosshair": bool(raw["crosshair"])}
         self._state = {
-            "mode": "standalone", "start": "new", "level_index": raw["level_index"], "mission": raw["level_index"] + 1,
+            "mode": "standalone", "start": "continue" if self._previous else "new",
+            "campaign_start": self._previous[0]["mission"] if self._previous else raw["level_index"] + 1,
+            "level_index": raw["level_index"], "mission": raw["level_index"] + 1,
             "level": raw["level"], "difficulty": raw["difficulty"], "frame": raw["frame"], "hz": HZ,
             "virtual_us": raw["frame"] * 1_000_000 // HZ, "in_flight": not raw["end"], "end": ENDS[raw["end"]],
             "data_hash": raw["data_hash"], "held": self._names_for(raw["held"][0] | raw["held"][1] << 32),
@@ -401,52 +429,98 @@ class StandaloneGame(Session):
             raise RuntimeError(f"Checkpoint {slot} did not restore exactly at frame {expected['frame']}")
         return self.state()
 
-    def recording(self):
-        """A JSON-compatible flight plan, with a reference hash at every pause."""
-        return deepcopy({**self._start, "steps": self._steps})
+    def next_mission(self):
+        """Continue a win, retaining the pilot's inventory and discarding the old slots."""
+        raw = json.loads(self._ask(NEXT_MISSION, b"", 90))
+        state = self._state
+        self._wins.append({key: state[key] for key in ("mission", "level", "end", "frame", "data_hash",
+                                                       "difficulty", "failed", "wards_lost", "destroyed")})
+        self._wins[-1].update(hull=state["ship"]["hull"], steps=len(self._steps))
+        self._previous.append({**self._start, "steps": self._steps})
+        self._steps, self._events, self._saves = [], [], {}
+        self.verified_steps, self.verified_through = 0, 0
+        self._pause(raw)
+        self._start = {**self._start, "mission": self._state["mission"], "initial_hash": self._state["data_hash"]}
+        return self.state()
 
-    def recording_page(self, offset=0, limit=400):
-        """Copy a bounded slice, so a long flight need not fit into one message."""
-        total = len(self._steps)
+    def previous_wins(self):
+        """Results from the running engine, never supplied by a recording."""
+        return deepcopy(self._wins)
+
+    def recording(self, *, max_bytes=None):
+        """A JSON-compatible input history. A continuation includes every earlier win."""
+        data = {**self._start, "steps": self._steps}
+        if self._previous:
+            data.update(format=CAMPAIGN, previous=self._previous)
+        if max_bytes is not None:
+            # Each exported step includes at least a frame count and a 16-digit
+            # hash. Avoid copying or encoding a whole campaign just to refuse it.
+            steps = len(self._steps) + sum(len(leg["steps"]) for leg in self._previous)
+            if steps * 40 > max_bytes or len(json.dumps(data)) > max_bytes:
+                raise ValueError("Recording too large for one MCP message. Start with offset=0 or replay in place")
+        return deepcopy(data)
+
+    def recording_page(self, offset=0, limit=400, mission=None):
+        """One page of one mission. Its header and steps use the single-flight shape."""
+        last = self._start["mission"]
+        first = last - len(self._previous)
+        if mission is None or _integer("mission", mission, first, last) == last:
+            header, steps = self._start, self._steps
+            frame, stamp = self._state["frame"], self._state["data_hash"]
+        else:
+            leg = self._previous[mission - first]
+            header = {k: v for k, v in leg.items() if k != "steps"}
+            steps = leg["steps"]
+            frame, stamp = sum(s["frames"] for s in steps), steps[-1]["data_hash"]
+        total = len(steps)
         _integer("offset", offset, 0, total)
         _integer("limit", limit, 1, 400)
         end = min(offset + limit, total)
-        return {"header": deepcopy(self._start), "steps": deepcopy(self._steps[offset:end]),
+        return {"header": deepcopy(header), "steps": deepcopy(steps[offset:end]),
+                "first_mission": first, "last_mission": last,
                 "offset": offset, "next_offset": end if end < total else None, "total_steps": total,
-                "frame": self._state["frame"], "data_hash": self._state["data_hash"]}
+                "frame": frame, "data_hash": stamp}
 
     @classmethod
     def replay(cls, host, game, recording, *, state_only=False, frame=None):
-        """Replay to a tick or the end. Verify all steps up to and including
-        the one containing that tick. Return a new paused session."""
+        """Replay earlier missions to victory and the last to a requested tick.
+        Check every pause up to and including the step that contains the tick."""
         total = recording_frames(recording)
-        size, steps, render = recording["size"], recording["steps"], recording["render"]
         stop = total if frame is None else _integer("frame", frame, 0, total)
-        flight = cls(host, game, mission=recording["mission"], difficulty=recording["difficulty"], size=size,
-                     camera=recording["camera"], state_only=state_only, **render)
+        first = recording["previous"][0] if "previous" in recording else recording
+        flight = cls(host, game, mission=first["mission"], difficulty=first["difficulty"], size=first["size"],
+                     camera=first["camera"], state_only=state_only, **first["render"])
         try:
-            if flight._state["data_hash"] != recording["initial_hash"]:
-                raise ValueError("Replay differs at mission start. Check the archives and engine version")
-            for i, step in enumerate(steps, 1):
-                left = stop - flight._state["frame"]
-                if not left:
-                    break
-                controls = {k: v for k, v in step.items() if k not in ("data_hash", "frames")}
-                # An arbitrary tick has no reference hash. Check the full
-                # step first, then return to its start and fly just the prefix.
-                if left < step["frames"]:
-                    flight.save()
-                result = flight.step(frames=step["frames"], **controls)
-                if result["advanced_frames"] != step["frames"] or result["data_hash"] != step["data_hash"]:
-                    raise ValueError(f"Replay differs at step {i}, frame {result['frame']}: "
-                                     f"expected {step['data_hash']}, got {result['data_hash']}")
-                flight.verified_steps, flight.verified_through = i, result["frame"]
-                if left < step["frames"]:
-                    flight.restore()
-                    flight._saves.clear()
-                    flight.step(frames=left, **controls)
-                    break
+            for leg in recording.get("previous", []):
+                flight._verify(leg, _flight_frames(leg))
+                if flight._state["end"] != "won":
+                    raise ValueError(f"Mission {leg['mission']} did not end in a win")
+                flight.next_mission()
+            flight._verify(recording, stop)
             return flight
         except BaseException:
             flight.close()
             raise
+
+    def _verify(self, recording, stop):
+        if self._state["mission"] != recording["mission"] or self._state["data_hash"] != recording["initial_hash"]:
+            raise ValueError(f"Replay differs at mission start ({recording['mission']}). Check the archives and engine version")
+        for i, step in enumerate(recording["steps"], 1):
+            left = stop - self._state["frame"]
+            if not left:
+                break
+            controls = {k: v for k, v in step.items() if k not in ("data_hash", "frames")}
+            # An arbitrary tick has no reference hash. Check the full
+            # step first, then return to its start and fly just the prefix.
+            if left < step["frames"]:
+                self.save()
+            result = self.step(frames=step["frames"], **controls)
+            if result["advanced_frames"] != step["frames"] or result["data_hash"] != step["data_hash"]:
+                raise ValueError(f"Replay differs at step {i}, frame {result['frame']} in mission {recording['mission']}: "
+                                 f"expected {step['data_hash']}, got {result['data_hash']}")
+            self.verified_steps, self.verified_through = i, result["frame"]
+            if left < step["frames"]:
+                self.restore()
+                self._saves.clear()
+                self.step(frames=left, **controls)
+                break

@@ -23,10 +23,12 @@ import zlib
 
 if __package__:
     from .ohb_agent import MODES, STARTS, Game, Refused
-    from .standalone_agent import CAMERAS, CATEGORIES, EVENTS, FORMAT, HZ, PICTURES, SLOTS, StandaloneGame, recording_frames
+    from .standalone_agent import (CAMERAS, CAMPAIGN, CATEGORIES, EVENTS, FORMAT, HZ, PICTURES, SLOTS,
+                                   StandaloneGame, recording_frames)
 else:
     from ohb_agent import MODES, STARTS, Game, Refused
-    from standalone_agent import CAMERAS, CATEGORIES, EVENTS, FORMAT, HZ, PICTURES, SLOTS, StandaloneGame, recording_frames
+    from standalone_agent import (CAMERAS, CAMPAIGN, CATEGORIES, EVENTS, FORMAT, HZ, PICTURES, SLOTS,
+                                  StandaloneGame, recording_frames)
 
 VERSION = "2.1.0"
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
@@ -280,7 +282,7 @@ STICK = {
     "center": {"type": "boolean", "description": "Center the mouse before moving it.", "default": False},
     "shift": {"type": "boolean", "description": "With next_objective, go to the previous objective.", "default": False},
 }
-RECORDING = {
+FLIGHT = {
     "description": "A complete ohb_recording result. Omit to replay the current flight from the beginning.",
     "type": "object", "additionalProperties": False,
     "required": ["format", "mission", "difficulty", "camera", "size", "initial_hash", "render", "steps"],
@@ -300,6 +302,14 @@ RECORDING = {
 }
 
 
+RECORDING = {**FLIGHT, "properties": {
+    **FLIGHT["properties"],
+    "format": {"type": "string", "enum": [FORMAT, CAMPAIGN]},
+    "previous": {"type": "array", "minItems": 1, "maxItems": 22, "items": FLIGHT,
+                 "description": "Earlier consecutive wins, oldest first. Required only in a campaign recording."},
+}}
+
+
 def load_examples(pairs):
     """Only the operator picks files, once, before the server starts."""
     examples = {}
@@ -315,7 +325,8 @@ def load_examples(pairs):
 class StandaloneTools(Tools):
     instructions = (
         "Fly the standalone OpenHellbender campaign in a private, muted simulation. ohb_start begins a mission at tick zero. "
-        "Only ohb_step advances time. Hold accelerate for a second, then steer with turn and pitch. The throttle stays put. "
+        "After a win, ohb_next_mission continues with your equipment. Only ohb_step flies the ship. "
+        "Hold accelerate for a second, then steer with turn and pitch. The throttle stays put. "
         "A positive objective bearing means turn right. Use ohb_radar for live threats and ohb_pickups for repairs. "
         "Tap a weapon or missile_lock, hold fire. "
         "Use ohb_route for the next waypoint or switch, and until on ohb_step to pause on a lock or hit. "
@@ -363,7 +374,8 @@ class StandaloneTools(Tools):
 
     def _started(self):
         game = self.playing()
-        return {**game.state(), "buttons": sorted(game.keys), "step_events": list(EVENTS), "size": [game.full_width, game.full_height]}
+        return {**game.state(), "buttons": sorted(game.keys), "step_events": list(EVENTS),
+                "size": [game.full_width, game.full_height], "previous_wins": game.previous_wins()}
 
     @tool("Start a campaign flight", "Open a mission directly at frame zero, using the operator's game archives. "
           "End any existing flight with ohb_stop first.", catalog=STANDALONE_TOOLS,
@@ -382,6 +394,13 @@ class StandaloneTools(Tools):
         o = self.options
         self.game = StandaloneGame(o.host, o.game, mission=mission, difficulty=difficulty, camera=camera,
                                    size=(width, height or max(200, width * 9 // 16)), state_only=not o.gpu, **render)
+        return self._started()
+
+    @tool("Continue after a win", "Start the next mission at tick zero with the equipment earned in this flight. "
+          "Clears old checkpoints. The recording retains every completed mission. No skips or retries.",
+          catalog=STANDALONE_TOOLS)
+    def ohb_next_mission(self):
+        self.playing().next_mission()
         return self._started()
 
     @tool("Fly and pause", "Give flight controls for exact ticks or milliseconds. Stops at mission end. "
@@ -449,17 +468,16 @@ class StandaloneTools(Tools):
 
     @tool("Export inputs", "Return a portable recording of the active branch. For a long flight, set offset=0 and "
           "repeat with next_offset until null. Keep the flight paused. Combine the header and concatenated steps "
-          "into one recording before replay.", catalog=STANDALONE_TOOLS, reads=True,
+          "for each mission. For multiple missions use format openhellbender-campaign-1 on the last one, "
+          "with previous containing the earlier flights in order.", catalog=STANDALONE_TOOLS, reads=True,
           offset=number("Zero-based step index. Supply this for a page.", 0, 3600 * HZ),
+          mission=number("Page this mission of the active campaign. Defaults to the latest.", 1, 23),
           limit=number("Steps per page. Implies offset=0 if omitted.", 1, 400))
-    def ohb_recording(self, offset=None, limit=None):
+    def ohb_recording(self, offset=None, limit=None, mission=None):
         game = self.playing()
-        if offset is not None or limit is not None:
-            return game.recording_page(offset or 0, limit or 400)
-        recording = game.recording()
-        if len(json.dumps(recording)) > PICTURE_BYTES:
-            raise ValueError("Recording too large for one MCP message. Start with offset=0 or replay in place")
-        return recording
+        if offset is not None or limit is not None or mission is not None:
+            return game.recording_page(offset or 0, limit or 400, mission)
+        return game.recording(max_bytes=PICTURE_BYTES)
 
     @tool("Inspect a past tick", "Replay the current input history up to frame in a temporary flight. Check the "
           "containing step. Leave the live flight, its recording and save slots alone.", reads=True, catalog=STANDALONE_TOOLS,
@@ -473,10 +491,11 @@ class StandaloneTools(Tools):
                 report["things"] = past.things(nearest)
             return [report, *self.picture(game=past)] if view else report
 
-    @tool("Verify a flight", "Replay to the end or an earlier frame. Check each pause through that step. Success replaces the current game, "
+    @tool("Verify a flight", "Replay to the end or an earlier frame. Check prior wins and report them "
+          "in previous_wins. Success replaces the game, "
           "including its checkpoint slots. A mismatch leaves the current game intact.",
           catalog=STANDALONE_TOOLS, recording=RECORDING,
-          frame=number("Branch from this tick instead of flying all the way to the end.", 0, 3600 * HZ))
+          frame=number("Branch from this tick of the last recorded mission.", 0, 3600 * HZ))
     def ohb_replay(self, recording=None, frame=None, example=None):
         recording = self._inputs(example, recording)
         o = self.options

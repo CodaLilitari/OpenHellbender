@@ -18,11 +18,13 @@ import unittest
 from unittest.mock import patch
 
 if __package__:
+    from .fly_morbos import fly
     from .mcp_client import Client, ToolError
     from .ohb_agent import HEAD, Refused
     from .standalone_agent import HZ, StandaloneGame
     from .test_own_campaign import LEVELS
 else:
+    from fly_morbos import fly
     from mcp_client import Client, ToolError
     from ohb_agent import HEAD, Refused
     from standalone_agent import HZ, StandaloneGame
@@ -308,6 +310,69 @@ class Flight(unittest.TestCase):
             self.assertEqual(replay.state()["end"], "lost")
             self.assertEqual(replay.state()["frame"], end["frame"])
 
+    def test_continue_requires_win(self):
+        with self.flight() as g:
+            g.step(frames=4)
+            before = g.state()
+            with self.assertRaises(Refused):
+                g.next_mission()
+            self.assertEqual(g.state(), before)
+            with self.assertRaises(ValueError):
+                g.recording_page(mission=2)
+            leg = g.recording()
+        # A valid flight shape is not proof of a victory. Neither a gap nor
+        # a setting change nor an unfinished mission can advance the pilot.
+        for prior, mission in (([], 2), ([leg], 3), ([dict(leg, difficulty=2)], 2), ([leg], 2)):
+            bad = dict(leg, format="openhellbender-campaign-1", mission=mission, previous=prior)
+            with self.assertRaises(ValueError):
+                StandaloneGame.replay(HOST, GAME, bad, state_only=True)
+
+    def test_continue_mcp(self):
+        if not ALL_MISSIONS:
+            self.skipTest("Use --all-missions for a complete flight")
+        with Client("--engine", "standalone", "--host", HOST, "--game", GAME, "--no-gpu") as c:
+            call = c.call
+            end = fly(call)
+            self.assertEqual(end["end"], "won")
+            first = call("ohb_recording")
+            call("ohb_save")
+            start = call("ohb_next_mission")
+            self.assertEqual((start["start"], start["campaign_start"], start["mission"], start["frame"]),
+                             ("continue", 1, 2, 0))
+            self.assertEqual(start["held"], [])
+            self.assertEqual([x["data_hash"] for x in start["previous_wins"]], [end["data_hash"]])
+            self.assertEqual(start["ammo"], end["ammo"])
+            for key in ("ship_energy", "weapon_energy", "shield_energy"):
+                self.assertEqual(start["ship"][key], end["ship"][key])
+            self.assertEqual(start["ship"]["hull"], 100)
+            with self.assertRaises(ToolError):
+                call("ohb_restore")
+            with self.assertRaises(ToolError):
+                call("ohb_next_mission")
+            first_page = call("ohb_recording", mission=1, limit=3)
+            self.assertEqual(first_page["steps"], first["steps"][:3])
+            self.assertEqual(first_page["data_hash"], end["data_hash"])
+            self.assertEqual((first_page["first_mission"], first_page["last_mission"]), (1, 2))
+            call("ohb_save")
+            call("ohb_step", frames=15, tap=["next_objective"])
+            self.assertEqual(call("ohb_restore")["data_hash"], start["data_hash"])
+            call("ohb_step", frames=10, buttons=["accelerate"])
+            live = call("ohb_state")
+            second_page = call("ohb_recording", mission=2)
+            recording = call("ohb_recording")
+            self.assertEqual(recording, dict(second_page["header"], format="openhellbender-campaign-1",
+                                             steps=second_page["steps"], previous=[first]))
+            bad = deepcopy(recording)
+            bad["previous"][0]["steps"][0]["data_hash"] = "0" * 16
+            with self.assertRaises(ToolError):
+                call("ohb_replay", recording=bad)
+            self.assertEqual(call("ohb_review", frame=0)["data_hash"], start["data_hash"])
+            self.assertEqual(call("ohb_state"), live)
+            checked = call("ohb_replay", recording=recording)
+            self.assertEqual(checked["data_hash"], live["data_hash"])
+            self.assertEqual(checked["previous_wins"], start["previous_wins"])
+            self.assertEqual(call("ohb_recording"), recording)
+
     def test_campaign(self):
         if not ALL_MISSIONS:
             self.skipTest("use --all-missions to load and replay each mission")
@@ -468,7 +533,7 @@ class Flight(unittest.TestCase):
     def test_mcp(self):
         base = {"ohb_start", "ohb_step", "ohb_state", "ohb_things", "ohb_mission", "ohb_log", "ohb_stop",
                 "ohb_save", "ohb_restore", "ohb_recording", "ohb_replay", "ohb_route", "ohb_review", "ohb_events",
-                "ohb_radar", "ohb_pickups"}
+                "ohb_radar", "ohb_pickups", "ohb_next_mission"}
         for pictures in ([False] if NO_GPU else [False, True]):
             extra = [] if pictures else ["--no-gpu"]
             if HOST.stem.lower() != "openhellbender" or not pictures:

@@ -14,6 +14,8 @@ All notable changes to this project are documented here. The format follows
   State-only sessions work without a graphics device.
 - Standalone agents can aim with radar, find repair drops, follow a switch
   route around a closed gate and export long recordings a page at a time.
+- After a solo win, [continue the campaign](docs/agent.md#continue-the-campaign)
+  with the same equipment and verify the entire sequence through MCP.
 - **[Final picture](docs/standalone.md#final-picture)** offers Clear for steadier detail
   in flight and Lifted to brighten shadows too. **[HD audio](docs/sound.md#hd-audio)**
   improves resampling across the standalone mixer and supports a private sound pack

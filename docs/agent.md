@@ -83,6 +83,7 @@ paths or pick another executable.
 | `ohb_view` | Read the paused renderer as PNG. Optional `crop` is [x, y, width, height] in the original picture. Optional `width` reduces the crop. Large replies are reduced to fit the client. |
 | `ohb_save`, `ohb_restore` | Keep or return to a pause in slot 1–4, default 1. A restore also returns to that point in the input history. Other slots remain usable. |
 | `ohb_events` | Find event ticks on the active branch, for example the first damage or a missile lock. |
+| `ohb_next_mission` | Start the next mission after a win with the same pilot. See [Continue the campaign](#continue-the-campaign). |
 | `ohb_recording` | Return the active branch as JSON, with mission, settings, controls, tick counts and a reference hash for each pause. |
 | `ohb_review` | Inspect an earlier `frame` without changing the live game, its input history or checkpoints. Add `nearest` for nearby actors and `view: true` for a picture. |
 | `ohb_replay` | Check a supplied `recording` in a fresh flight, or omit it to replay the current one. Optionally branch at `frame`. A mismatch reports the first differing step and preserves the old flight. Success replaces it and clears the slots. |
@@ -91,7 +92,7 @@ paths or pick another executable.
 Each tick is one 60 Hz flight update. Milliseconds round up to a tick. Giving
 both durations picks the earlier stop. With neither, MCP advances 500 ms and
 Python advances 100 ms. Ask for up to 3,600 ticks at a time, up to one hour of
-flight. `frame` counts simulation ticks. Only input advances it. `end` is
+flight per mission. `frame` counts simulation ticks. Only input advances it. `end` is
 `flying`, `won`, `ejected`, `failed` or `lost`. A long step stops at the first
 terminal tick. You can inspect the result, restore or start another flight.
 
@@ -262,6 +263,47 @@ and `total_steps` stay the same. Save the fields of `header` with one
 `steps` array containing all the pages' steps in order. Name the resulting
 file at server launch to replay it without sending a large request.
 Omit the recording to verify the active branch in place.
+
+### Continue the campaign
+
+After `end` reaches `won`, call `ohb_next_mission` with no arguments. The
+[host](../src/standalone/agent.c) starts the next level through the same
+[launch path](../src/standalone/flying.c) as the player menu. The
+[pilot](../src/engine/battle/player.c) keeps equipment, ammunition and
+energy. Hull returns to full. Input, the frame counter, events and save
+slots start fresh. The new state reports `start` as `continue` and
+`campaign_start` as the original mission number. You cannot choose a
+destination, advance after a loss or continue beyond mission 23.
+
+A recording of a continued flight has format `openhellbender-campaign-1`.
+The current mission has the same fields as a single flight, with an extra
+`previous` array of completed `openhellbender-flight-1` recordings in order.
+For a paged export, use the `first_mission` and `last_mission` on the first
+page. Pass each `mission` with its own `offset`, starting at 0. Assemble
+each flight as above, then put the earlier flights in `previous` on the
+last one and change the outer format. Keep the last flight's start hash.
+
+`ohb_replay` and `ohb_review` check every prior leg through its win before
+applying `frame` to the **last** mission. A supplied initial state cannot
+replace those inputs. In `ohb_replay`, `verified_steps` and
+`verified_through` refer to that last mission. The `previous_wins` list
+reports the results observed during replay. Python offers
+`flight.next_mission()`, `flight.previous_wins()` and `flight.recording()`.
+
+Use [verify_missions.py](../tools/verify_missions.py) to check solo wins at
+difficulty 1. Keep the recordings outside the checkout. The first command
+expects independent starts named `mission01.json` through `mission23.json`.
+The second checks one unbroken sequence from mission 1 through mission 23.
+
+```sh
+python3 -B tools/verify_missions.py --host PROGRAM --game DIR --recordings RUNS
+python3 -B tools/verify_missions.py --host PROGRAM --game DIR --campaign RUN.json
+```
+
+Both commands start a fresh state-only engine via MCP and return a nonzero
+status on a mismatch. Each result includes the recording's SHA-256 and the
+engine's final state hash. Replay verifies a sequence of controls. It cannot
+tell you how many attempts were made while finding that sequence.
 
 ### Named recordings
 

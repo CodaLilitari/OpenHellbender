@@ -21,7 +21,7 @@
 #include <io.h>
 #endif
 
-enum { ADVANCE = 1, PICTURE, THINGS, GOALS, SAVE, RESTORE, ROUTE, RADAR, PICKUPS, SLOTS = 4, WORDS = 11 };
+enum { ADVANCE = 1, PICTURE, THINGS, GOALS, SAVE, RESTORE, ROUTE, RADAR, PICKUPS, NEXT_MISSION, SLOTS = 4, WORDS = 11 };
 
 typedef struct {
     OhbControls controls;
@@ -453,6 +453,36 @@ static int picture(Agent *g, const uint32_t *w) {
     return sent;
 }
 
+static void fresh_controls(Agent *g) {
+    App *a = g->app;
+    ohb_input_fly(&a->input, 1);
+    g->now.pilot = (Pilot){ 0 };
+    g->now.pilot.controls.level = a->input.level, g->now.pilot.controls.boost = 1;
+}
+
+/* Like Next in the campaign menu. There is no destination or inventory
+ * in this request. The completed battle supplies both. Only a full win
+ * qualifies for a verified run, even where the menu also offers ejection. */
+static int next_mission(Agent *g) {
+    App *a = g->app;
+    const int next = a->host.mission + 1;
+    if (ohb_flight_end(a->now) != OHB_HAS_WON) return refuse("Win this mission first");
+    if (next <= 0 || next >= OHB_LEVELS) return refuse("No more campaign missions");
+    const char *level = a->host.campaign.level[next].level;
+    if (!level[0] || !app_take_off(a, level, &a->now->scene->battle.arms, NULL, 0) || a->host.mission != next) {
+        refuse("Cannot load the next campaign mission");
+        return 0;
+    }
+    for (int i = 0; i < SLOTS; i++) {
+        SDL_free(g->saved[i].bytes);
+        g->saved[i].bytes = NULL;
+    }
+    a->was = 0, a->input.mx = a->input.my = 0;
+    a->goal_since = 0, a->eve = 0;
+    fresh_controls(g);
+    return paused(g, 0, NULL);
+}
+
 static int session(Agent *g) {
     App *a = g->app;
     const int mission = a->args.mission ? a->args.mission : 1;
@@ -461,8 +491,7 @@ static int session(Agent *g) {
         refuse("Cannot load this campaign mission");
         return 0;
     }
-    ohb_input_fly(&a->input, 1);
-    g->now.pilot.controls.level = a->input.level, g->now.pilot.controls.boost = 1;
+    fresh_controls(g);
     int ok = paused(g, 1, NULL);
     while (ok) {
         uint32_t head[2], w[WORDS];
@@ -475,6 +504,7 @@ static int session(Agent *g) {
         if (op == ADVANCE && size == sizeof w) ok = advance(g, w);
         else if (op == PICTURE && size == 20) ok = picture(g, w);
         else if ((op == THINGS || op == GOALS) && !size) ok = list(&a->now->scene->battle, op == GOALS);
+        else if (op == NEXT_MISSION && !size) ok = next_mission(g);
         else if (op == RADAR && !size) ok = radar(&a->now->scene->battle);
         else if (op == PICKUPS && !size) ok = pickups(&a->now->scene->battle);
         else if (op == ROUTE && (size == 8 || size == 20)) ok = route(a->now, w, size == 20);

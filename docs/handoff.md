@@ -2,6 +2,17 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
+## Campaign continuation, 28 December 2026
+
+[Continue a win](agent.md#continue-the-campaign) with `ohb_next_mission`.
+The [pipe](../src/standalone/agent.c) accepts no mission index or equipment.
+The [test](../tools/test_standalone_agent.py) with `--all-missions` flies a
+real solo Morbos win through MCP, checks the second mission's inventory and
+discards a corrupted replay without replacing the active flight. The
+[verifier](../tools/verify_missions.py) distinguishes 23 independent launches
+from a campaign that carries equipment from one win into the next. No
+recordings or game assets are required in this repository.
+
 ## Solo campaign navigation, 28 December 2026
 
 The [agent guide](agent.md#aim-and-resupply) covers live contacts, projectile
