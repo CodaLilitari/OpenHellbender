@@ -2,6 +2,48 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
+## Standalone agent, 28 December 2026
+
+Start with the [standalone guide](agent.md#standalone). A private mission
+begins paused at tick zero. The [engine](../src/standalone/agent.c) uses
+the normal flight loop and reads the player's two archives. The [Python
+controller](../tools/standalone_agent.py) and [MCP server](../tools/ohb_mcp.py)
+can run without graphics or use the offscreen renderer. Register input files
+with `--recording NAME FILE` to review or branch from them without transferring
+the inputs through a chat. Keep recordings and captures outside Git.
+
+Run these from the source tree with the standalone executable and game folder.
+Use `py -3` on Windows.
+
+```sh
+python3 -B tools/test_standalone_agent.py --host PROGRAM --game DIR --all-missions
+python3 -B tools/fly_morbos.py --host PROGRAM --game DIR --check-restores
+python3 -B tools/test_own_campaign.py PROGRAM DIR
+```
+
+- The [agent tests](../tools/test_standalone_agent.py) briefly fly all 23
+  missions. They compare the initial compass and distance with tick one and
+  check whether a combat flash survives a restore. Compare pixels on the
+  same renderer. Drivers can disagree on pixels even when the inputs and
+  flight hashes match.
+- The [Morbos pilot](../tools/fly_morbos.py) flew alone at difficulty 1 on
+  Windows and Linux. Both gave 2,843 decisions, victory at tick 25,201,
+  52.4% hull and flight hash `20cffab6a903bce4`. Eight restores at moving
+  terrain reproduced every subsequent hash. The separate [campaign
+  test](../tools/test_own_campaign.py) uses the engine pilot and three wingmen.
+- Watch the switch after a reload in the tunnels. A missing door link
+  initially left the right picture but changed the switch later. Saving
+  at tick 15,627 in the Morbos run exposed the difference at 16,003.
+  [Single-player saves](saves.md) now retain that link.
+  [CTest battle](../tools/test_battle.c) covers it without player files.
+
+For another mission, use `ohb_events` to find the first sign of trouble,
+inspect that tick with `ohb_review` and use `ohb_replay` to try different
+controls. The standalone interface covers direct solo flights. Use the
+[recompiled edition](agent.md#recompiled-edition) for legacy menu clicks,
+memory reads and span comparisons. These checks leave physical input and
+network play to the [release checks](release-checks.md).
+
 ## Optional cinematics, 27 December 2026
 
 Try `--film MORBIN --cinematics enhanced` in the standalone engine. Press F10

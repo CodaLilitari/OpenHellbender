@@ -58,10 +58,22 @@ static int hold(Args *a, const char *s) {
     return a->hold[a->holds++].control >= 0;
 }
 int app_options(Args *a, int argc, char **argv) {
+    int other = 0;
     for (int i = 1; i < argc; i++) {
         const char *k = argv[i], *s = i + 1 < argc ? argv[i + 1] : NULL;
         int ok = 1;
         #define IS(name) (!strcmp(k, name) && s && ++i)
+        if (!strcmp(k, "--agent")) { a->agent = 1; continue; }
+        if (!strcmp(k, "--state-only")) { a->state_only = 1; continue; }
+        if (IS("--mission")) {
+            char *end;
+            const long n = SDL_strtol(s, &end, 10);
+            if (*end || n < 1 || n > OHB_LEVELS) { SDL_Log("--mission needs 1 to %d", OHB_LEVELS); return 0; }
+            a->mission = (int)n;
+            continue;
+        }
+        if (strcmp(k, "--game") && strcmp(k, "--difficulty") && strcmp(k, "--view") && strcmp(k, "--display") &&
+            strcmp(k, "--size") && strcmp(k, "--textures") && strcmp(k, "--picture") && strcmp(k, "--antialias")) other = 1;
         if (!strcmp(k, "--check-game")) { a->check_game = 1; continue; }
         if (!strcmp(k, "--display")) { a->display = 1; continue; }
         if (!strcmp(k, "--teams")) { a->teams = 1; continue; }
@@ -120,6 +132,10 @@ int app_options(Args *a, int argc, char **argv) {
         else if (IS("--look")) ok = numbers(s, a->look, 3);
         else ok = 0;
         if (!ok) { SDL_Log("What is %s %s?", k, s ? s : ""); return 0; }
+    }
+    if (!a->agent && (a->mission || a->state_only)) { SDL_Log("--mission and --state-only require --agent"); return 0; }
+    if (a->agent && (other || a->w > 3840 || a->h > 2160)) {
+        SDL_Log("--agent accepts only campaign and display settings up to 3840x2160"); return 0;
     }
     if (a->film_pack && a->cinematics >= 0 && a->cinematics != OHB_FILM_REMASTERED) {
         SDL_Log("--film-pack needs Remastered cinematics"); return 0;

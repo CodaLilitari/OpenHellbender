@@ -54,6 +54,13 @@ before it, and of the world only what has changed since the level began. So it n
 missing or has another size, as it will be after some change of the program, or when a number points at something that the level has not, the mission begins again from
 its beginning, with the arms of the first lines.
 
+A switch learns which door to watch when it first sets it in motion.
+[Single-player saves](../src/engine/flight/keep.c) now keep this link. In each
+`quake` record the low byte of `ways` still holds the movement flags. The upper
+bytes store the watched box's index plus one. Zero means unknown, as in older
+saves. Those files still load, but a switch that already fired may need to fire
+again to learn the link. Multiplayer snapshots keep their existing format.
+
 ## What was checked
 
 - [SDL file tests](../tools/test_standalone_host.c) include checksums, renamed files, cancelled
@@ -63,5 +70,6 @@ its beginning, with the arms of the first lines.
 - `tools/test_keep.c`, with the game's files: in each of the 23 worlds somebody flies and shoots at random, the flight is kept, and a new one goes on from the bytes.
   From then on both do the same, and every second what is kept of them is compared: 20 and 60 seconds before and after, three different ways, not a byte otherwise.
 - The same with bytes that are damaged on purpose, 40 times in each world, with sanitizers: about half are refused, and nothing falls over with the others.
-- CTest's `battle` does it without game files.
+- CTest's [battle](../tools/test_battle.c) does it without game files. It also
+  checks a switch watching box zero, an unknown link and an out-of-range link.
 - In a window: a quick save, another one by name, back to each, on from the title, and one with a changed byte.

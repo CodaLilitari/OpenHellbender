@@ -29,6 +29,7 @@ typedef struct {
     float  sight, tall, run, at[3], look[3], start[4];
     struct { int control; float from, to; } hold[HOLDS];
     int    holds, check_game;
+    int    agent, state_only, mission;                    /* a private flight over pipes, mission 1 to OHB_LEVELS */
     const char *host, *serve, *join, *name;              /* a fight with others: a game's name, or where one is */
     int    port, bots, skill, kills, minutes, teams, together, looks, internet, autopilot;
 } Args;
@@ -97,6 +98,7 @@ int  app_looks(uint64_t held);                           /* where he looks from 
 void app_tell(App *a);                                   /* what he is to do is written out for him */
 OhbEnd app_step(App *a, const OhbControls *c, const OhbTriggers *t);   /* and whether the mission is over with it */
 OhbTriggers app_hands(App *a, OhbControls *c, uint64_t *asked);        /* what he does in a step; and a bit more for each control that went down */
+OhbTriggers app_buttons(App *a, OhbControls *c, uint64_t held, int back);
 OhbTriggers app_held(App *a, OhbControls *c, float seconds);           /* or what the options say that is held then */
 void app_eve(App *a, const OhbControls *c, const OhbTriggers *t);      /* E.V.E. holds the stick as he does */
 void app_switches(App *a, uint64_t asked);               /* what those do that are for the eye alone */
@@ -130,7 +132,11 @@ void app_talk(App *a);
 int  app_talk_event(App *a, const SDL_Event *e);         /* 1: it was for the line that he is typing */
 OhbOthers app_read_others(App *a, OhbDisplay *d, const OhbCamera *c, float width, float height);
 
+/* agent.c */
+int  app_agent(App *a);
+
 /* stills.c */
+int  app_still(App *a, OhbCapture *p);
 int  app_frame_now(App *a, OhbCapture *p, int step);
 int  app_without_window(App *a);
 

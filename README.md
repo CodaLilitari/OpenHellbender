@@ -62,8 +62,12 @@ The [Windows package checks](tools/test_package_windows.py) cover installation, 
 updates and rollback. [Campaign tests](tools/test_own_campaign.py) check every mission with bots.
 Those tests leave human playtesting, especially real controllers and different machines, open.
 
+The [standalone agent and MCP server](docs/agent.md#standalone) can start a private flight,
+step it at 60 Hz, inspect the ship and mission, take pictures and replay recorded controls.
+Use `--no-gpu` on the server for state-only flight. The player needs no Python to run normally.
+
 The [optional recompiled edition](docs/recompiled.md) keeps the original game running for
-comparison, DirectPlay and the [agent interface](docs/agent.md). It needs the original executable.
+comparison, DirectPlay and [retail memory inspection](docs/agent.md#recompiled-edition). It needs the original executable.
 Use **Setup-64bit.cmd**, **Setup-Recompiled.cmd** (32-bit), or **./setup.sh --recompiled**.
 It has its own settings and save format.
 

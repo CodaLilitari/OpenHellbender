@@ -66,18 +66,28 @@ static void patches(Keeper *k, OhbWorld *w) {
     }
     if (marked) k->bad = 1;                              /* one where nothing moves */
 }
-typedef struct { int32_t on, state, since, bottom, top, lit, ways; } Quake;
-static void quake(Keeper *k, OhbQuake *q) {
-    Quake is = { q->on, q->state, q->since, q->bottom_now, q->top_now, q->lit, q->ways };
+typedef struct { int32_t on, state, since, bottom, top, lit; uint32_t ways; } Quake;
+static void quake(Keeper *k, OhbQuake *q, int boxes) {
+    /* A fired switch remembers which door to watch (step_box in quakes.c).
+     * Keep the record size and the low byte of ways. The upper bytes were
+     * zero in old saves, so use box index + 1 there (0 means unknown).
+     * Multiplayer snapshots and their checksums retain their wire format. */
+    const uint32_t link = !k->several && q->is_switch ? (uint32_t)q->watches + 1 : 0;
+    Quake is = { q->on, q->state, q->since, q->bottom_now, q->top_now, q->lit, q->ways | (link << 8) };
     PART("quake", is);
+    if (k->in && !k->bad && !k->several) {
+        const int watched = (int)(is.ways >> 8) - 1;
+        if (watched >= boxes || (watched >= 0 && !q->is_switch)) { k->bad = 1; return; }
+        q->watches = watched;
+    }
     q->on = is.on, q->state = (OhbQuakeState)is.state, q->since = is.since, q->bottom_now = is.bottom, q->top_now = is.top, q->lit = is.lit, q->ways = (uint8_t)is.ways;
 }
 typedef struct { int32_t blinks, since, left, state; } Lamp;
 static void world(Keeper *k, OhbWorld *w) {
     PART("seconds", w->seconds), PART("drift", w->drift);
     if (!k->several) PART("weather", w->weather);
-    for (int i = 0; i < w->quakes.grounds; i++) quake(k, &w->quakes.ground[i]);
-    for (int i = 0; i < w->quakes.boxes; i++) quake(k, &w->quakes.box[i]);
+    for (int i = 0; i < w->quakes.grounds; i++) quake(k, &w->quakes.ground[i], 0);
+    for (int i = 0; i < w->quakes.boxes; i++) quake(k, &w->quakes.box[i], w->quakes.boxes);
     for (int i = 0; i < w->lamps.lamps; i++) {
         OhbLamp *l = &w->lamps.lamp[i];
         Lamp is = { l->blinks, l->since, l->left, l->state };

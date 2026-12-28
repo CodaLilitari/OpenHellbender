@@ -12,6 +12,7 @@ void app_land(App *a) {
 /* The world that is flown in now, to the card. */
 int app_lay_out(App *a) {
     a->goal = -1, a->mapped = 0, a->late = 0, a->now->view = (OhbViewFrom)a->host.view, a->host.battle = &a->now->scene->battle;
+    if (a->args.state_only) return a->flying = 1;
     ohb_shown_begin(&a->shown, a->now->world, a->now->scene->battle.pilot != NULL);
     if (!a->painted) ohb_instruments(&a->startup, &a->now->world->palette), a->painted = 1;
     return a->flying = ohb_draw_level(a->draw, a->now->world);
@@ -77,13 +78,16 @@ OhbTriggers app_hands(App *a, OhbControls *c, uint64_t *asked) {
     return app_triggers(held, pressed, (SDL_GetModState() & SDL_KMOD_SHIFT) != 0);
 }
 OhbTriggers app_held(App *a, OhbControls *c, float seconds) {
-    static const uint8_t turns[OHB_TURN_KEYS] = { OHB_LEFT, OHB_RIGHT, OHB_NOSE_DOWN, OHB_NOSE_UP, OHB_ROLL_LEFT, OHB_ROLL_RIGHT };
     const Args *g = &a->args;
     uint64_t held = 0;
     for (int i = 0; i < g->holds; i++) if (seconds >= g->hold[i].from && seconds < g->hold[i].to) held |= (uint64_t)1 << g->hold[i].control;
+    return app_buttons(a, c, held, 0);
+}
+OhbTriggers app_buttons(App *a, OhbControls *c, uint64_t held, int back) {
+    static const uint8_t turns[OHB_TURN_KEYS] = { OHB_LEFT, OHB_RIGHT, OHB_NOSE_DOWN, OHB_NOSE_UP, OHB_ROLL_LEFT, OHB_ROLL_RIGHT };
     for (int i = 0; i < OHB_TURN_KEYS; i++) c->held[i] = ohb_key_way(c->held[i], (int)(held >> turns[i] & 1), STEP);
     c->faster = (int)(held >> OHB_FASTER & 1), c->slower = (int)(held >> OHB_SLOWER & 1);
-    const OhbTriggers t = app_triggers(held, held & ~a->was, 0);
+    const OhbTriggers t = app_triggers(held, held & ~a->was, back);
     a->was = held, a->now->look = app_looks(held);
     return t;
 }
@@ -94,6 +98,10 @@ void app_eve(App *a, const OhbControls *c, const OhbTriggers *t) {
 }
 void app_switches(App *a, uint64_t asked) {
     #define ASKED(control) (asked >> (control) & 1)
+    if (a->alone && ASKED(OHB_NAV_COMPUTER)) {
+        a->tells = !a->tells, ohb_audio_play(a->audio, a->tells ? "scrn2u.wav" : "scrn2d.wav", 0);
+        if (a->tells) app_tell(a);
+    }
     if (ASKED(OHB_CHANGE_VIEW)) a->host.view = a->now->view = (OhbViewFrom)((a->now->view + 1) % OHB_VIEWS);
     if (ASKED(OHB_INSTRUMENTS)) a->host.instruments = (a->host.instruments + 1) % OHB_INSTRUMENT_WAYS;
     if (ASKED(OHB_CROSSHAIR)) a->host.crosshair = !a->host.crosshair;

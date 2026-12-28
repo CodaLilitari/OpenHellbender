@@ -183,16 +183,22 @@ const int32_t *ohb_goal_place(const OhbBattle *b, int32_t goal) {
     const int32_t one = g->aim == OHB_DESTROY ? standing(b, g) : -1;
     return a ? a->at : one >= 0 ? b->actors.actor[one].at : g->aim == OHB_MESSAGE ? b->gift[g->number[IT]].at : g->at;
 }
-/* His arrow points there; and how far that is. */
-static float points(OhbBattle *b, const int32_t there[3]) {
-    memcpy(b->there, there, sizeof b->there);
+/* The cockpit can ask for the bearing and distance before the first step
+ * or when the objective changes, without running any mission rules. */
+double ohb_goal_direction(const OhbBattle *b, const int32_t there[3], int32_t *bearing, int32_t *distance) {
     const int32_t x = ohb_less(b->ship.at[0], there[0]), z = ohb_less(b->ship.at[2], there[2]);
     const double far = sqrt((double)x * x + (double)z * z);
+    *bearing = (ohb_whole(ohb_fpatan(x, z) * 10430.378350768575) - b->ship.angle[2]) & 0xFFFF;
+    *distance = ohb_whole((float)far / 65536.0);
+    return far;
+}
+static float points(OhbBattle *b, const int32_t there[3]) {
+    memcpy(b->there, there, sizeof b->there);
+    const double far = ohb_goal_direction(b, there, &b->bearing, &b->distance);
     b->close = far < 60 * UNITS;
-    b->bearing = (ohb_whole(ohb_fpatan(x, z) * 10430.378350768575) - b->ship.angle[2]) & 0xFFFF, b->distance = ohb_whole((float)far / 65536.0);
     return (float)far;
 }
-/* When one of several has gone down, the others' arrow goes on pointing to the way there, as long as they are not down themselves; and up the same. */
+/* In co-op, keep pointing to the way down or up until this pilot follows. */
 int32_t ohb_goal_shown(const OhbBattle *b) {
     if (!b->pilot || b->now >= b->goals) return b->now;
     const int under = ohb_goal_place(b, b->now)[1] < 0;

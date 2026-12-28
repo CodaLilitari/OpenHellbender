@@ -37,7 +37,7 @@ static int film_alone(App *a) {
     return !ok;
 }
 /* What there is to see now, with the display if that was asked for. */
-static int still(App *a, OhbCapture *p) {
+int app_still(App *a, OhbCapture *p) {
     const Args *g = &a->args;
     if (!p->page && (p->page = SDL_CreateSurface(g->w, g->h, SDL_PIXELFORMAT_ARGB8888)) && g->display) p->over = SDL_CreateSoftwareRenderer(p->page);
     SDL_Surface *s = p->page && app_picture(a, 1.0f, g->w, g->h) ? ohb_draw_read(a->draw) : NULL;
@@ -50,7 +50,7 @@ static int still(App *a, OhbCapture *p) {
 }
 int app_frame_now(App *a, OhbCapture *p, int step) {
     if (!p->frames || step % 2) return 1;
-    if (!still(a, p)) return 0;
+    if (!app_still(a, p)) return 0;
     const size_t bytes = (size_t)p->page->pitch * (size_t)p->page->h;
     return SDL_WriteIO(p->frames, p->page->pixels, bytes) == bytes;
 }
@@ -130,7 +130,7 @@ int app_without_window(App *a) {
     if (g->shot) {
         ohb_draw_settle(a->draw);
         const Uint64 t = SDL_GetTicksNS();
-        ok = still(a, &page) && picture_file(page.page, g->shot);
+        ok = app_still(a, &page) && picture_file(page.page, g->shot);
         SDL_Log(ok ? "picture: %.1f ms" : "no picture", (double)(SDL_GetTicksNS() - t) / 1e6);
     }
 done:

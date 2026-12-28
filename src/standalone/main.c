@@ -418,7 +418,6 @@ static void show(App *a, float part) {
         if (c && looks && !menu && a->skips > 0) ohb_menu_skip(c, a->menu.with, (float)SDL_min(a->skips * 2, 1.0));
         if (c && !looks && !menu) {
             app_readings(a, c, part);
-            if (a->now->scene->battle.arms.hull > 0 && a->host.crosshair && !a->now->look) app_crosshair(c, &a->input, SDL_GetWindowPixelDensity(a->window), app_in_cockpit(a) ? OHB_COCKPIT_RISE : 0);
         }
         if (c && menu) {
             const float amount = (float)((double)(SDL_GetTicksNS() - a->opened) / 1.4e8);
@@ -506,10 +505,6 @@ static int with_window(App *a) {
                 flight_over(a, end);
                 break;
             }
-            if (asked >> OHB_NAV_COMPUTER & 1) {
-                a->tells = !a->tells, ohb_audio_play(a->audio, a->tells ? "scrn2u.wav" : "scrn2d.wav", 0);
-                if (a->tells) app_tell(a);
-            }
             app_switches(a, asked);
         }
         a->last = now;
@@ -550,7 +545,8 @@ static int SDLCALL run_app(int argc, char **argv) {
 #endif
              "  --audio original|hd               48 kHz enhancement, with an optional pack\n"
              "  --sound-pack FILE.pod             override sounds/hd.pod and enable HD audio\n"
-             "  openhellbender --check-game [--game FOLDER]\n\n"
+             "  openhellbender --check-game [--game FOLDER]\n"
+             "  openhellbender --agent [--mission 1..23] [--state-only]   private agent pipes\n\n"
              "Use your own GAME.POD and STARTUP.POD, together or under system/.\n"
              "With no arguments, open the title screen. Select New game to fly.\n"
              "F5 saves, F9 loads, and Esc pauses or skips a movie.\n"
@@ -561,7 +557,7 @@ static int SDLCALL run_app(int argc, char **argv) {
     a.map_cells = 64, a.now = &a.flight;
     a.args = (Args){ .picture = -1, .hd_audio = -1, .cinematics = -1, .w = 1280, .h = 720, .tall = 1.0f, .view = -1, .difficulty = -1, .bots = -1, .skill = -1, .kills = -1, .minutes = -1 };
     if (!app_options(&a.args, argc, argv)) return 2;
-    const int window = !a.args.shot && a.args.run <= 0.0f && !(a.args.film && a.args.wav) && !a.args.serve;
+    const int window = !a.args.agent && !a.args.shot && a.args.run <= 0.0f && !(a.args.film && a.args.wav) && !a.args.serve;
     int failed = 1;
     if (!app_find_game(&a)) {
         const char *why = "OpenHellbender needs readable GAME.POD and STARTUP.POD archives from the system folder "
@@ -576,7 +572,7 @@ static int SDLCALL run_app(int argc, char **argv) {
     }
     if (a.args.check_game) return check_game(&a);
     const int movie_only = a.args.film && !window;
-    if (!SDL_Init(a.args.serve || movie_only ? SDL_INIT_EVENTS : SDL_INIT_VIDEO | (window ? SDL_INIT_GAMEPAD : 0))) {
+    if (!SDL_Init(a.args.serve || movie_only || a.args.state_only ? SDL_INIT_EVENTS : SDL_INIT_VIDEO | (window ? SDL_INIT_GAMEPAD : 0))) {
         SDL_Log("SDL: %s", SDL_GetError());
         if (window) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "OpenHellbender", SDL_GetError(), NULL);
         ohb_pod_close(&a.game), ohb_pod_close(&a.startup);
@@ -620,8 +616,9 @@ static int SDLCALL run_app(int argc, char **argv) {
     if (a.host.has_pack < 0) goto done;
     a.films.audio = a.audio;
     if (a.args.wav && !window && !a.audio) goto done;
-    if (!a.args.serve && !movie_only) a.card = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, NULL);
-    if (movie_only) failed = app_without_window(&a);
+    if (!a.args.serve && !movie_only && !a.args.state_only) a.card = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, NULL);
+    if (a.args.state_only) failed = app_agent(&a);
+    else if (movie_only) failed = app_without_window(&a);
     else if (a.args.serve) failed = app_serve(&a);
     else if (!a.card) {
         char why[768];
@@ -629,7 +626,7 @@ static int SDLCALL run_app(int argc, char **argv) {
         SDL_Log("%s", why);
         if (window) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "OpenHellbender", why, NULL);
     } else {
-        if (open_draw(&a)) failed = window ? with_window(&a) : app_without_window(&a);
+        if (open_draw(&a)) failed = window ? with_window(&a) : a.args.agent ? app_agent(&a) : app_without_window(&a);
         if (failed && window) {
             char why[768];
             SDL_snprintf(why, sizeof why, "OpenHellbender could not start the display. Check your Vulkan driver and display settings.\n\n%s", SDL_GetError());

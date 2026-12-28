@@ -11,6 +11,7 @@ import base64
 import json
 from pathlib import Path
 import queue
+import re
 import shutil
 import struct
 import sys
@@ -22,10 +23,12 @@ import zlib
 
 if __package__:
     from .ohb_agent import MODES, STARTS, Game, Refused
+    from .standalone_agent import CAMERAS, EVENTS, FORMAT, HZ, PICTURES, SLOTS, StandaloneGame, recording_frames
 else:
     from ohb_agent import MODES, STARTS, Game, Refused
+    from standalone_agent import CAMERAS, EVENTS, FORMAT, HZ, PICTURES, SLOTS, StandaloneGame, recording_frames
 
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 ROOT = Path(__file__).resolve().parent.parent
 PICTURE_BYTES = 700_000                 # Claude's apps refuse an answer over 1 MB, and base64 adds a third
@@ -71,14 +74,12 @@ VIEW = {"type": "boolean", "description": "Add the picture at the end of the ste
 TOOLS = {}
 
 
-def tool(title, about, reads=False, **properties):
-    required = [name for name, schema in properties.items() if schema.pop("required", False)]
-
+def tool(title, about, reads=False, *, catalog=TOOLS, required=(), **properties):
     def add(method):
-        TOOLS[method.__name__] = {
+        catalog[method.__name__] = {
             "name": method.__name__, "title": title, "description": about,
             "inputSchema": {"type": "object", "properties": properties, "additionalProperties": False,
-                            **({"required": required} if required else {})},
+                            **({"required": list(required)} if required else {})},
             "annotations": {"title": title, "readOnlyHint": reads, "destructiveHint": False, "openWorldHint": False}}
         return method
     return add
@@ -94,12 +95,12 @@ def check(schema, value, name):
     if not fits[kind]:
         raise ValueError(f"{name} must be of type {kind}")
     if "enum" in schema and value not in schema["enum"]:
-        raise ValueError(f"{name} is one of: {', '.join(schema['enum'])}")
+        raise ValueError(f"{name} is one of: {', '.join(map(str, schema['enum']))}")
     if kind in ("integer", "number") and not schema.get("minimum", value) <= value <= schema.get("maximum", value):
         raise ValueError(f"{name} is from {schema['minimum']} to {schema['maximum']}")
     if kind == "array":
         if len(value) < schema.get("minItems", 0) or len(value) > schema.get("maxItems", len(value)):
-            raise ValueError(f"{name} has {schema['minItems']} values")
+            raise ValueError(f"Invalid number of values for {name}")
         value = [check(schema["items"], v, name) for v in value]
     if kind == "object":
         for key in value.keys() - schema["properties"].keys():
@@ -113,6 +114,9 @@ def check(schema, value, name):
 
 
 class Tools:
+    catalog = TOOLS
+    instructions = INSTRUCTIONS
+
     def __init__(self, options):
         self.options, self.game = options, None
 
@@ -121,15 +125,18 @@ class Tools:
             raise ValueError("No game is running: call ohb_start")
         return self.game
 
-    def picture(self, enhanced=True, crop=None, width=0):
+    def picture(self, enhanced=True, crop=None, width=0, *, game=None):
         """The label and the PNG, made smaller until an app takes it."""
-        game = self.playing()
+        if game is None:
+            game = self.playing()
         while True:
             w, h, source, rgb = game.image(enhanced, crop, width)
             data = png(w, h, rgb)
-            if len(data) <= PICTURE_BYTES or w <= 160:
+            if len(data) <= PICTURE_BYTES:
                 break
-            width = int(w * max(0.5, min(0.9, (PICTURE_BYTES / len(data)) ** 0.5)))
+            if w <= 1 or (width and w > width):
+                raise Refused("The picture could not be reduced to fit an MCP reply")
+            width = max(1, int(w * max(0.5, min(0.9, (PICTURE_BYTES / len(data)) ** 0.5))))
         state = game.state()
         of = "" if (w, h) == (game.full_width, game.full_height) else f" of a {game.full_width}x{game.full_height} picture"
         label = f"Frame {state['frame']} at {state['virtual_us']} us, {source} {w}x{h}{of}"
@@ -224,7 +231,7 @@ class Tools:
 
     @tool("Read the game's memory", "Dwords of the game's own data at a paused moment, for finding out what they mean "
           "(symbols/hellbender_retail.csv names those already known).", reads=True,
-          address={"type": "string", "description": "Hexadecimal: 0x5B3830", "required": True},
+          required=("address",), address={"type": "string", "description": "Hexadecimal: 0x5B3830"},
           count=number("How many dwords.", 1, 256, 1))
     def ohb_read(self, address, count):
         at = int(address, 16)
@@ -250,12 +257,208 @@ class Tools:
 
     def call(self, name, arguments):
         """The answer's content blocks."""
-        if name not in TOOLS:
+        if not isinstance(name, str) or name not in self.catalog:
             raise KeyError(name)
-        out = getattr(self, name)(**check(TOOLS[name]["inputSchema"], arguments, "arguments"))
+        out = getattr(self, name)(**check(self.catalog[name]["inputSchema"], arguments, "arguments"))
         return [block if isinstance(block, dict) and block.get("type") == "image" else
                 {"type": "text", "text": block if isinstance(block, str) else json.dumps(block)}
                 for block in (out if isinstance(out, list) else [out])]
+
+
+# ---- standalone campaign --------------------------------------------------------------------
+
+STANDALONE_TOOLS = {name: TOOLS[name] for name in ("ohb_state", "ohb_things", "ohb_mission", "ohb_log", "ohb_stop")}
+SLOT = number("In-memory slot in this flight.", 1, SLOTS, 1)
+STICK = {
+    "turn": number("Turn right (+1) or left (-1).", -1, 1, 0, "number"),
+    "pitch": number("Nose up (+1) or down (-1).", -1, 1, 0, "number"),
+    "roll": number("Roll right (+1) or left (-1).", -1, 1, 0, "number"),
+    "buttons": {**BUTTONS, "description": "Hold through this step. Repeat to keep holding. ohb_start lists the names."},
+    "tap": {**BUTTONS, "description": "Hold for the first six ticks or until this step ends. Release before tapping again."},
+    "mouse": {"type": "array", "items": {"type": "integer", "minimum": -65536, "maximum": 65536},
+              "minItems": 2, "maxItems": 2, "description": "Move the flight pointer once in pixels [right, down]. It stays there."},
+    "center": {"type": "boolean", "description": "Center the mouse before moving it.", "default": False},
+    "shift": {"type": "boolean", "description": "With next_objective, go to the previous objective.", "default": False},
+}
+RECORDING = {
+    "description": "A complete ohb_recording result. Omit to replay the current flight from the beginning.",
+    "type": "object", "additionalProperties": False,
+    "required": ["format", "mission", "difficulty", "camera", "size", "initial_hash", "render", "steps"],
+    "properties": {
+        "format": {"type": "string", "enum": [FORMAT]}, "mission": number("Mission.", 1, 23),
+        "difficulty": number("Difficulty.", 0, 3), "camera": {"type": "string", "enum": list(CAMERAS)},
+        "size": {"type": "array", "items": {"type": "integer", "minimum": 200, "maximum": 3840}, "minItems": 2, "maxItems": 2},
+        "initial_hash": {"type": "string"},
+        "render": {"type": "object", "additionalProperties": False, "required": ["display", "picture", "antialias", "textures"],
+                   "properties": {"display": {"type": "boolean"}, "picture": {"type": "string", "enum": list(PICTURES)},
+                                  "antialias": {"type": "integer", "enum": [1, 2, 4, 8]},
+                                  "textures": {"type": "string", "enum": ["smooth", "auto"]}}},
+        "steps": {"type": "array", "maxItems": 3600 * HZ, "items": {
+            "type": "object", "additionalProperties": False, "required": ["frames", "data_hash"],
+            "properties": {"frames": number("Ticks.", 1, 60 * HZ), "data_hash": {"type": "string"}, **STICK}}},
+    },
+}
+
+
+def load_examples(pairs):
+    """Only the operator picks files, once, before the server starts."""
+    examples = {}
+    for name, filename in pairs:
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", name) or name in examples:
+            raise ValueError("Use unique recording names of 1 to 48 letters, digits, underscores or hyphens")
+        data = json.loads(Path(filename).read_text(encoding="utf-8"))
+        total = recording_frames(data)
+        examples[name] = (data, total)
+    return examples
+
+
+class StandaloneTools(Tools):
+    instructions = (
+        "Fly the standalone OpenHellbender campaign in a private, muted simulation. ohb_start begins a mission at tick zero. "
+        "Only ohb_step advances time. Hold accelerate for a second, then steer with turn and pitch. The throttle stays put. "
+        "A positive objective bearing means turn right. ohb_things lists nearby actors. Tap a weapon or missile_lock, hold fire. "
+        "Use ohb_route for the next waypoint or switch, and until on ohb_step to pause on a lock or hit. "
+        "Save with ohb_save and branch with ohb_restore. Export the current input history with ohb_recording. "
+        "Find event ticks with ohb_events, then inspect one with ohb_review without losing progress. "
+        "ohb_replay verifies a recording in a fresh flight. "
+        "ohb_stop discards the flight and its checkpoints."
+    )
+    catalog = STANDALONE_TOOLS
+
+    def __init__(self, options, examples=None):
+        super().__init__(options)
+        self.examples = examples or {}
+        self.catalog = self.catalog.copy()
+        if options.gpu:
+            self.instructions += " Use ohb_view for a paused picture, or set view on a step."
+        else:
+            self.instructions += " This session is state only. There is no renderer."
+            del self.catalog["ohb_view"]
+            for name, omit in (("ohb_step", {"view"}), ("ohb_review", {"view"}),
+                               ("ohb_start", {"antialias", "picture", "textures", "display"})):
+                item = self.catalog[name]
+                schema = item["inputSchema"]
+                props = {k: v for k, v in schema["properties"].items() if k not in omit}
+                self.catalog[name] = {**item, "inputSchema": {**schema, "properties": props}}
+
+        if self.examples:
+            titles = ", ".join(f"{key} (mission {data['mission']}, frames 0 to {total})"
+                               for key, (data, total) in self.examples.items())
+            self.instructions += " Use example on ohb_review or ohb_replay without starting a flight. Available: " + titles
+            option = {"type": "string", "enum": list(self.examples),
+                      "description": "A recording selected at server launch. Omit recording. Available: " + titles}
+            for name in ("ohb_review", "ohb_replay"):
+                item = self.catalog[name]
+                schema = item["inputSchema"]
+                props = {**schema["properties"], "example": option}
+                self.catalog[name] = {**item, "inputSchema": {**schema, "properties": props}}
+
+    def _inputs(self, example, recording=None):
+        if example is not None:
+            if recording is not None:
+                raise ValueError("Choose either example or recording")
+            return self.examples[example][0]
+        return self.playing().recording() if recording is None else recording
+
+    def _started(self):
+        game = self.playing()
+        return {**game.state(), "buttons": sorted(game.keys), "step_events": list(EVENTS), "size": [game.full_width, game.full_height]}
+
+    @tool("Start a campaign flight", "Open a mission directly at frame zero, using the operator's game archives. "
+          "End any existing flight with ohb_stop first.", catalog=STANDALONE_TOOLS,
+          mission=number("Campaign mission, one-based.", 1, 23, 1),
+          difficulty=number("Difficulty.", 0, 3, 1),
+          camera=choice("Starting camera.", CAMERAS, "cockpit"),
+          width=number("Width in pixels, also used for mouse steering.", 320, 3840, 960),
+          height=number("Height in pixels. Defaults to 16:9, at least 200.", 200, 2160),
+          picture=choice("Final picture filter.", PICTURES, "original"),
+          textures=choice("Smooth or use the player's installed texture pack if present.", ("smooth", "auto"), "smooth"),
+          antialias={"type": "integer", "description": "Samples per pixel.", "enum": [1, 2, 4, 8], "default": 1},
+          display={"type": "boolean", "description": "Include the cockpit and instruments.", "default": True})
+    def ohb_start(self, mission, difficulty, camera, width, height=None, **render):
+        if self.game is not None and self.game.channel is not None:
+            raise ValueError("A game is running: ohb_stop ends it")
+        o = self.options
+        self.game = StandaloneGame(o.host, o.game, mission=mission, difficulty=difficulty, camera=camera,
+                                   size=(width, height or max(200, width * 9 // 16)), state_only=not o.gpu, **render)
+        return self._started()
+
+    @tool("Fly and pause", "Give flight controls for exact ticks or milliseconds. Stops at mission end. "
+          "No inputs means release all keys. The mouse pointer is persistent.", catalog=STANDALONE_TOOLS,
+          milliseconds=number("Rounds up to 60 Hz. Defaults to 500 ms if no duration is given.", 1, 60000),
+          until={"type": "array", "items": {"type": "string", "enum": list(EVENTS)}, "default": [],
+                 "description": "Pause on the first of these events. The step reports the first tick of each event as events.",
+                 "uniqueItems": True, "maxItems": len(EVENTS)},
+          frames=number("Exact ticks, or an earlier stop if milliseconds is also set.", 1, 60 * HZ), view=VIEW, **STICK)
+    def ohb_step(self, milliseconds=None, frames=0, view=False, **controls):
+        state = self.playing().step(milliseconds if frames or milliseconds else 500, frames=frames, **controls)
+        return [state, *self.picture()] if view else state
+
+    @tool("Look", "Read the paused standalone picture. Crop before reducing the size.", reads=True, catalog=STANDALONE_TOOLS,
+          crop=TOOLS["ohb_view"]["inputSchema"]["properties"]["crop"],
+          width=number("Reduce to at most this width.", 16, 3840))
+    def ohb_view(self, crop=None, width=0):
+        return self.picture(crop=crop, width=width)
+
+    @tool("Plan a route", "Ask the campaign pilot for a waypoint toward the active objective, a numbered objective, "
+          "or a living actor. Includes terrain sight, clearance, local floor and ceiling and door hints. No time passes.",
+          reads=True, catalog=STANDALONE_TOOLS, objective=number("An index from ohb_mission.", 0, 49),
+          actor=number("An index from ohb_things. Omit objective.", 0, 0x7fffffff))
+    def ohb_route(self, objective=None, actor=None):
+        return self.playing().route(objective=objective, actor=actor)
+
+    @tool("Save checkpoint", "Remember this pause in memory, replacing any previous save in this slot.",
+          catalog=STANDALONE_TOOLS, slot=SLOT)
+    def ohb_save(self, slot):
+        return self.playing().save(slot)
+
+    @tool("Restore checkpoint", "Return to the saved pause and its input history. Other slots stay available.",
+          catalog=STANDALONE_TOOLS, slot=SLOT)
+    def ohb_restore(self, slot):
+        return self.playing().restore(slot)
+
+    @tool("Find event ticks", "List the first tick of each event type per step on this branch. "
+          "Review a tick with ohb_review. Use next_after as after for the next page.",
+          catalog=STANDALONE_TOOLS, reads=True,
+          after=number("Only later ticks.", 0, 3600 * HZ, 0), limit=number("Maximum number of ticks.", 1, 100, 24),
+          types={"type": "array", "items": {"type": "string", "enum": list(EVENTS)}, "default": [],
+                 "description": "Ticks with any of these events. Simultaneous events stay together. Empty means all.",
+                 "uniqueItems": True, "maxItems": len(EVENTS)})
+    def ohb_events(self, after, limit, types):
+        return self.playing().events(after=after, limit=limit, types=types)
+
+    @tool("Export inputs", "Return a portable JSON recording of the active branch with per-step flight hashes.",
+          catalog=STANDALONE_TOOLS, reads=True)
+    def ohb_recording(self):
+        recording = self.playing().recording()
+        if len(json.dumps(recording)) > PICTURE_BYTES:
+            raise ValueError("Recording too large for an MCP message. Replay it in place, or record long runs with Python")
+        return recording
+
+    @tool("Inspect a past tick", "Replay the current input history up to frame in a temporary flight. Check the "
+          "containing step. Leave the live flight, its recording and save slots alone.", reads=True, catalog=STANDALONE_TOOLS,
+          required=("frame",), frame=number("Tick to inspect, starting at zero.", 0, 3600 * HZ),
+          nearest=number("Also return this many nearby actors.", 0, 24, 0), view=VIEW)
+    def ohb_review(self, frame, nearest, view=False, example=None):
+        o = self.options
+        with StandaloneGame.replay(o.host, o.game, self._inputs(example), state_only=not o.gpu, frame=frame) as past:
+            report = {**past.state(), "verified_steps": past.verified_steps, "verified_through": past.verified_through}
+            if nearest:
+                report["things"] = past.things(nearest)
+            return [report, *self.picture(game=past)] if view else report
+
+    @tool("Verify a flight", "Replay to the end or an earlier frame. Check each pause through that step. Success replaces the current game, "
+          "including its checkpoint slots. A mismatch leaves the current game intact.",
+          catalog=STANDALONE_TOOLS, recording=RECORDING,
+          frame=number("Branch from this tick instead of flying all the way to the end.", 0, 3600 * HZ))
+    def ohb_replay(self, recording=None, frame=None, example=None):
+        recording = self._inputs(example, recording)
+        o = self.options
+        fresh = StandaloneGame.replay(o.host, o.game, recording, state_only=not o.gpu, frame=frame)
+        if self.game is not None:
+            self.game.close()
+        self.game = fresh
+        return {**self._started(), "verified_steps": fresh.verified_steps, "verified_through": fresh.verified_through}
 
 
 # ---- JSON-RPC over standard input and output ------------------------------------------------
@@ -299,13 +502,13 @@ class Server:
             self.send(id=number, result={"protocolVersion": asked if asked in PROTOCOLS else PROTOCOLS[0],
                                          "capabilities": {"tools": {"listChanged": False}},
                                          "serverInfo": {"name": "openhellbender", "title": "OpenHellbender", "version": VERSION},
-                                         "instructions": INSTRUCTIONS})
+                                         "instructions": self.tools.instructions})
         elif method == "ping":
             self.send(id=number, result={})
         elif method == "tools/list":
-            self.send(id=number, result={"tools": list(TOOLS.values())})
+            self.send(id=number, result={"tools": list(self.tools.catalog.values())})
         elif method == "tools/call":
-            self.calls.put((number, params.get("name"), params.get("arguments") or {}))
+            self.calls.put((number, params.get("name"), params.get("arguments", {})))
         else:
             self.send(id=number, error={"code": -32601, "message": f"Unknown method: {method}"})
 
@@ -340,27 +543,68 @@ def sweep(days=2):
             pass
 
 
-def built():
-    """The 64-bit program this checkout has built, if it has (build_windows.py --recompiled, build-linux.sh)."""
-    program = ROOT / ("build-windows/hellbender.exe" if sys.platform == "win32" else "build-linux/hellbender")
+def built(engine="recompiled"):
+    """The default out-of-tree standalone build, or the optional recompiled program."""
+    if engine == "standalone":
+        program = ROOT.parent / ("build-standalone-windows/openhellbender.exe" if sys.platform == "win32"
+                                 else "build-standalone-linux/openhellbender")
+    else:
+        program = ROOT / ("build-windows/hellbender.exe" if sys.platform == "win32" else "build-linux/hellbender")
     return program if program.is_file() else None
+
+
+def backend(parser, options):
+    # Preserve the old command lines, including custom names for the recompiled host.
+    if options.engine is None:
+        if options.recording:
+            standalone = True
+        elif options.host:
+            standalone = options.host.stem.lower() == "openhellbender"
+        else:
+            standalone = not (options.ini or options.span_drawer or options.span_replay or built()) and built("standalone")
+        options.engine = "standalone" if standalone else "recompiled"
+    if not options.host:
+        options.host = built(options.engine)
+    if options.engine == "standalone":
+        if options.ini or options.span_drawer or options.span_replay:
+            parser.error("The standalone engine has no HELLBEND.INI or recompiled span drawer")
+        if options.game is None and options.host:
+            # setup.sh remembers the archive location. Otherwise let the engine
+            # look beside its executable, including the installer's game/ folder.
+            config = options.host.resolve().with_name("game-folder.txt")
+            if config.is_file():
+                with config.open(encoding="utf-8") as f:
+                    folder = f.readline(4096).rstrip("\r\n")
+                if folder:
+                    options.game = Path(folder)
+        try:
+            return StandaloneTools(options, load_examples(options.recording))
+        except (OSError, ValueError) as error:
+            parser.error(f"--recording: {error}")
+    if options.recording:
+        parser.error("--recording needs the standalone engine")
+    options.game = options.game or ROOT / "game"
+    sweep()
+    return Tools(options)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--host", type=Path, default=built(), help="the 64-bit program (default: this checkout's build)")
-    parser.add_argument("--game", type=Path, default=ROOT / "game", help="the installed game (default: this checkout's game folder)")
+    parser.add_argument("--engine", choices=("standalone", "recompiled"), help="select the engine explicitly for custom builds")
+    parser.add_argument("--host", type=Path, help="engine executable (openhellbender selects standalone automatically)")
+    parser.add_argument("--game", type=Path, help="archive directory for standalone, or the installed game for recompiled")
+    parser.add_argument("--recording", nargs=2, metavar=("NAME", "FILE"), action="append", default=[],
+                        help="offer a named input recording for standalone review and replay (repeatable)")
     parser.add_argument("--ini", type=Path, help="a HELLBEND.INI for every session (default: a copy of the game's own)")
-    parser.add_argument("--no-gpu", dest="gpu", action="store_false", help="draw wide and d3d with the processor")
+    parser.add_argument("--no-gpu", dest="gpu", action="store_false", help="state-only standalone flight, or recompiled software rendering")
     parser.add_argument("--span-drawer", choices=("native", "lifted"),
                         help="compare 0x4A7C18 and count its paths in the state (docs/spans.md)")
     parser.add_argument("--span-replay", choices=("campaign", "flight"),
                         help="run a fixed software comparison script; a step then takes no controls")
-    options = parser.parse_args()
-    sweep()
+    tools = backend(parser, parser.parse_args())
     source, sink = sys.stdin.buffer, sys.stdout.buffer
     sys.stdout = sys.stderr             # nothing but messages goes to the client
-    Server(Tools(options), source, sink).run()
+    Server(tools, source, sink).run()
 
 
 if __name__ == "__main__":

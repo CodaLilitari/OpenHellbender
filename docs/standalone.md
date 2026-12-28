@@ -96,6 +96,12 @@ Command line overrides apply to the current run. Older settings files need no ed
 
 ## Build and run
 
+The [standalone agent](agent.md#standalone) uses this same executable over private pipes.
+The `--agent` switch is for the Python and MCP clients. It begins a paused campaign
+flight in `--mission N` (1–23). With `--state-only` it needs no graphics driver. To
+capture pictures, let the client start the offscreen renderer. Regular play and
+timed flights need none of those switches.
+
 See [installation and upgrades](install.md) for the Windows installer, the portable ZIP
 and the two source setup commands. A packaged game requires no build tools. It looks for
 both archives in a single installation and skips incomplete candidates. You can also run

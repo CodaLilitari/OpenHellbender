@@ -75,6 +75,23 @@ static float shaped(float x, float y, float dead, float full, float *out_y) {
     return x * s;
 }
 
+void ohb_input_mouse(OhbInput *in, int h, int32_t seconds, int center, float *x, float *y) {
+    const float tall = (float)SDL_max(h, 120), speed = 100.0f / (float)SDL_max(in->mouse_speed, 10), dt = (float)seconds / 65536.0f;
+    if (in->mouse == OHB_MOUSE_TOWARD) {             /* mx and my are the pointer, from the crosshair */
+        const float full = SDL_max(tall * 0.30f * speed, tall * 0.08f);
+        if (center) in->mx = in->my = 0;
+        in->mx += in->moved_x, in->my += in->moved_y;
+        const float far = sqrtf(in->mx * in->mx + in->my * in->my);
+        if (far > full) in->mx *= full / far, in->my *= full / far;
+        float py;
+        *x += shaped(in->mx, in->my, tall * 0.04f, full, &py), *y += in->mouse_invert ? -py : py;
+    } else {
+        const float full = tall * 0.5f * speed, a = 1.0f - expf(-dt / 0.08f);
+        in->mx += (in->moved_x / dt / full - in->mx) * a, in->my += (in->moved_y / dt / full - in->my) * a;
+        *x += in->mx, *y += in->mouse_invert ? -in->my : in->my;
+    }
+}
+
 void ohb_input_step(OhbInput *in, int32_t seconds, OhbControls *out) {
     const bool *keys = SDL_GetKeyboardState(NULL);
     uint8_t down[128];
@@ -104,21 +121,9 @@ void ohb_input_step(OhbInput *in, int32_t seconds, OhbControls *out) {
     if (in->flying) {
         int w = 640, h = 480;
         SDL_GetWindowSize(in->window, &w, &h);
-        const float tall = (float)SDL_max(h, 120), speed = 100.0f / (float)SDL_max(in->mouse_speed, 10), dt = (float)seconds / 65536.0f;
+        const float dt = (float)seconds / 65536.0f;
         const SDL_MouseButtonFlags b = SDL_GetMouseState(NULL, NULL);
-        if (in->mouse == OHB_MOUSE_TOWARD) {             /* mx and my are the pointer, from the crosshair */
-            const float full = SDL_max(tall * 0.30f * speed, tall * 0.08f);
-            if (b & SDL_BUTTON_MMASK) in->mx = in->my = 0;
-            in->mx += in->moved_x, in->my += in->moved_y;
-            const float far = sqrtf(in->mx * in->mx + in->my * in->my);
-            if (far > full) in->mx *= full / far, in->my *= full / far;
-            float py;
-            x += shaped(in->mx, in->my, tall * 0.04f, full, &py), y += in->mouse_invert ? -py : py;
-        } else {
-            const float full = tall * 0.5f * speed, a = 1.0f - expf(-dt / 0.08f);
-            in->mx += (in->moved_x / dt / full - in->mx) * a, in->my += (in->moved_y / dt / full - in->my) * a;
-            x += in->mx, y += in->mouse_invert ? -in->my : in->my;
-        }
+        ohb_input_mouse(in, h, seconds, (b & SDL_BUTTON_MMASK) != 0, &x, &y);
         if (b & SDL_BUTTON_LMASK || in->mouse_tapped >> SDL_BUTTON_LEFT & 1) held |= (uint64_t)1 << OHB_FIRE;
         if (b & SDL_BUTTON_RMASK || in->mouse_tapped >> SDL_BUTTON_RIGHT & 1) held |= (uint64_t)1 << OHB_NEXT_WEAPON;
         if (in->wheel != 0) {
