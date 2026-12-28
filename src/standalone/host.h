@@ -21,13 +21,15 @@ typedef struct {
     OhbInput   *input;
     OhbLobby    lobby;                                   /* multiplayer's screens */
     OhbDrawOptions draw;                                 /* in use: what is set, but for this run's options on the command line */
-    struct { int sight /* percent */, antialias, artists_colours; char textures[OHB_PACK_NAME]; } set;
+    struct { int sight /* percent */, antialias, artists_colours, picture, hd_audio, cinematics; char textures[OHB_PACK_NAME]; } set;
     int  full_screen, sync, mission;                     /* being flown, or -1 */
     const OhbBattle *battle;                             /* its */
     int  difficulty;                                     /* 0 to 3, for the next mission */
     int  changed;                                        /* the picture's settings, since the last look */
+    int  hd_audio, has_pack;                            /* for this run, and whether a sound pack is open */
     int  sounds, music;                                  /* how loud, 0 to 10 */
     int  speaks, words;                                  /* whether E.V.E. is heard, and read */
+    int  cinematics, film_pack;                          /* preference and pack: 2 waiting, 1 playing, -1 missing, 0 unused */
     int  films;                                          /* whether they are shown */
     int  view, instruments, crosshair, map;              /* an OhbViewFrom, one of the above, and whether these two are shown */
     int  heard;                                          /* the sound's settings have changed; 2: how loud sounds are */
@@ -44,6 +46,6 @@ void ohb_host_begin(OhbHost *h, OhbMenuHost *menu, OhbInput *input, OhbParty *pa
 void ohb_host_look(OhbHost *h);                          /* what saves there are */
 /* Another texture pack from now on: its name, or a path to one; "smooth" for the game's own, "auto" for hd if it is there. 0: there is none. */
 int  ohb_host_textures(OhbHost *h, const char *name);
-void ohb_host_end(OhbHost *h);                           /* writes the settings */
+void ohb_host_end(OhbHost *h, int keep);                           /* writes the settings */
 
 #endif

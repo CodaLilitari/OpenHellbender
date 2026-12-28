@@ -32,11 +32,20 @@ void ohb_input_end(OhbInput *in) {
     in->pad = NULL;
 }
 
-void ohb_input_event(OhbInput *in, const SDL_Event *e) {
+/* All buttons, including Start and movie skip, belong to the pad that steers.
+ * A second pad already plugged in gets no new ADDED event on removal. */
+int ohb_input_event(OhbInput *in, const SDL_Event *e) {
+    if ((e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || e->type == SDL_EVENT_GAMEPAD_BUTTON_UP) &&
+        (!in->pad || e->gbutton.which != SDL_GetGamepadID(in->pad))) return 0;
     if (e->type == SDL_EVENT_GAMEPAD_ADDED && !in->pad) in->pad = SDL_OpenGamepad(e->gdevice.which);
-    else if (e->type == SDL_EVENT_GAMEPAD_REMOVED && in->pad && SDL_GetGamepadID(in->pad) == e->gdevice.which)
-        SDL_CloseGamepad(in->pad), in->pad = NULL;
-    else if (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat) in->tapped[ohb_scan_code(e->key.scancode) & 127] = 1;
+    else if (e->type == SDL_EVENT_GAMEPAD_REMOVED && in->pad && SDL_GetGamepadID(in->pad) == e->gdevice.which) {
+        SDL_CloseGamepad(in->pad);
+        in->pad = NULL, in->pad_tapped = 0;
+        SDL_JoystickID *pads = SDL_GetGamepads(NULL);
+        for (int i = 0; pads && pads[i] && !in->pad; i++)
+            if (pads[i] != e->gdevice.which) in->pad = SDL_OpenGamepad(pads[i]);
+        SDL_free(pads);
+    } else if (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat) in->tapped[ohb_scan_code(e->key.scancode) & 127] = 1;
     else if (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN) in->mouse_tapped |= 1u << (e->button.button & 31);
     else if (e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) in->pad_tapped |= 1u << (e->gbutton.button & 31);
     else if (e->type == SDL_EVENT_MOUSE_MOTION) in->moved_x += e->motion.xrel, in->moved_y += e->motion.yrel;
@@ -44,6 +53,7 @@ void ohb_input_event(OhbInput *in, const SDL_Event *e) {
         const float notch = 0.15f * e->wheel.y;          /* the throttle's key, a while a notch */
         in->wheel = in->wheel * notch < 0 ? notch : SDL_clamp(in->wheel + notch, -0.6f, 0.6f);
     }
+    return 1;
 }
 
 void ohb_input_fly(OhbInput *in, int on) {
@@ -53,6 +63,7 @@ void ohb_input_fly(OhbInput *in, int on) {
     in->mx = in->my = in->moved_x = in->moved_y = in->wheel = 0;
     in->was = ~(uint64_t)0;                              /* what is held already was not meant for the ship */
     memset(in->tapped, 0, sizeof in->tapped);
+    SDL_zeroa(in->way);
     in->mouse_tapped = in->pad_tapped = 0, in->pressed = 0;
 }
 
@@ -62,6 +73,23 @@ static float shaped(float x, float y, float dead, float full, float *out_y) {
     const float s = far > 0 ? way * (0.4f + 0.6f * way) / far : 0;
     *out_y = y * s;
     return x * s;
+}
+
+void ohb_input_mouse(OhbInput *in, int h, int32_t seconds, int center, float *x, float *y) {
+    const float tall = (float)SDL_max(h, 120), speed = 100.0f / (float)SDL_max(in->mouse_speed, 10), dt = (float)seconds / 65536.0f;
+    if (in->mouse == OHB_MOUSE_TOWARD) {             /* mx and my are the pointer, from the crosshair */
+        const float full = SDL_max(tall * 0.30f * speed, tall * 0.08f);
+        if (center) in->mx = in->my = 0;
+        in->mx += in->moved_x, in->my += in->moved_y;
+        const float far = sqrtf(in->mx * in->mx + in->my * in->my);
+        if (far > full) in->mx *= full / far, in->my *= full / far;
+        float py;
+        *x += shaped(in->mx, in->my, tall * 0.04f, full, &py), *y += in->mouse_invert ? -py : py;
+    } else {
+        const float full = tall * 0.5f * speed, a = 1.0f - expf(-dt / 0.08f);
+        in->mx += (in->moved_x / dt / full - in->mx) * a, in->my += (in->moved_y / dt / full - in->my) * a;
+        *x += in->mx, *y += in->mouse_invert ? -in->my : in->my;
+    }
 }
 
 void ohb_input_step(OhbInput *in, int32_t seconds, OhbControls *out) {
@@ -93,21 +121,9 @@ void ohb_input_step(OhbInput *in, int32_t seconds, OhbControls *out) {
     if (in->flying) {
         int w = 640, h = 480;
         SDL_GetWindowSize(in->window, &w, &h);
-        const float tall = (float)SDL_max(h, 120), speed = 100.0f / (float)SDL_max(in->mouse_speed, 10), dt = (float)seconds / 65536.0f;
+        const float dt = (float)seconds / 65536.0f;
         const SDL_MouseButtonFlags b = SDL_GetMouseState(NULL, NULL);
-        if (in->mouse == OHB_MOUSE_TOWARD) {             /* mx and my are the pointer, from the crosshair */
-            const float full = SDL_max(tall * 0.30f * speed, tall * 0.08f);
-            if (b & SDL_BUTTON_MMASK) in->mx = in->my = 0;
-            in->mx += in->moved_x, in->my += in->moved_y;
-            const float far = sqrtf(in->mx * in->mx + in->my * in->my);
-            if (far > full) in->mx *= full / far, in->my *= full / far;
-            float py;
-            x += shaped(in->mx, in->my, tall * 0.04f, full, &py), y += in->mouse_invert ? -py : py;
-        } else {
-            const float full = tall * 0.5f * speed, a = 1.0f - expf(-dt / 0.08f);
-            in->mx += (in->moved_x / dt / full - in->mx) * a, in->my += (in->moved_y / dt / full - in->my) * a;
-            x += in->mx, y += in->mouse_invert ? -in->my : in->my;
-        }
+        ohb_input_mouse(in, h, seconds, (b & SDL_BUTTON_MMASK) != 0, &x, &y);
         if (b & SDL_BUTTON_LMASK || in->mouse_tapped >> SDL_BUTTON_LEFT & 1) held |= (uint64_t)1 << OHB_FIRE;
         if (b & SDL_BUTTON_RMASK || in->mouse_tapped >> SDL_BUTTON_RIGHT & 1) held |= (uint64_t)1 << OHB_NEXT_WEAPON;
         if (in->wheel != 0) {

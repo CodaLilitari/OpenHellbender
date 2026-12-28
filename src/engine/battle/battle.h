@@ -328,6 +328,8 @@ void ohb_goal_beacon(OhbBattle *b, int32_t now);         /* he drops one where h
 int  ohb_goal_words(const OhbBattle *b, int32_t goal, char out[48]);                  /* what the display says of one: 1, or 0 when it goes on as it was */
 int32_t ohb_goal_sought(const OhbBattle *b, int32_t aim);                             /* one of such a kind that somebody is after just now: which, or -1 */
 const int32_t *ohb_goal_place(const OhbBattle *b, int32_t goal);                      /* where that is just now: the first of its things that still stands, or its own place */
+/* The compass without changing the active objective. Returns the horizontal distance in fixed-point units. */
+double ohb_goal_direction(const OhbBattle *b, const int32_t there[3], int32_t *bearing, int32_t *distance);
 int32_t ohb_goal_shown(const OhbBattle *b);              /* the one that his arrow points to: what he is after; or, with others, first the way down or up to it */
 
 /* doings.c. What one of those near does in a step, by its kind (0x40BB00); 0 when that is a kind that is not here yet: nothing was done then. */

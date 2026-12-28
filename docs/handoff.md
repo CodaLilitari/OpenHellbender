@@ -2,6 +2,154 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
+## Standalone agent, 28 December 2026
+
+Start with the [standalone guide](agent.md#standalone). A private mission
+begins paused at tick zero. The [engine](../src/standalone/agent.c) uses
+the normal flight loop and reads the player's two archives. The [Python
+controller](../tools/standalone_agent.py) and [MCP server](../tools/ohb_mcp.py)
+can run without graphics or use the offscreen renderer. Register input files
+with `--recording NAME FILE` to review or branch from them without transferring
+the inputs through a chat. Keep recordings and captures outside Git.
+
+Run these from the source tree with the standalone executable and game folder.
+Use `py -3` on Windows.
+
+```sh
+python3 -B tools/test_standalone_agent.py --host PROGRAM --game DIR --all-missions
+python3 -B tools/fly_morbos.py --host PROGRAM --game DIR --check-restores
+python3 -B tools/test_own_campaign.py PROGRAM DIR
+```
+
+- The [agent tests](../tools/test_standalone_agent.py) briefly fly all 23
+  missions. They compare the initial compass and distance with tick one and
+  check whether a combat flash survives a restore. Compare pixels on the
+  same renderer. Drivers can disagree on pixels even when the inputs and
+  flight hashes match.
+- The [Morbos pilot](../tools/fly_morbos.py) flew alone at difficulty 1 on
+  Windows and Linux. Both gave 2,843 decisions, victory at tick 25,201,
+  52.4% hull and flight hash `20cffab6a903bce4`. Eight restores at moving
+  terrain reproduced every subsequent hash. The separate [campaign
+  test](../tools/test_own_campaign.py) uses the engine pilot and three wingmen.
+- Watch the switch after a reload in the tunnels. A missing door link
+  initially left the right picture but changed the switch later. Saving
+  at tick 15,627 in the Morbos run exposed the difference at 16,003.
+  [Single-player saves](saves.md) now retain that link.
+  [CTest battle](../tools/test_battle.c) covers it without player files.
+
+For another mission, use `ohb_events` to find the first sign of trouble,
+inspect that tick with `ohb_review` and use `ohb_replay` to try different
+controls. The standalone interface covers direct solo flights. Use the
+[recompiled edition](agent.md#recompiled-edition) for legacy menu clicks,
+memory reads and span comparisons. These checks leave physical input and
+network play to the [release checks](release-checks.md).
+
+## Optional cinematics, 27 December 2026
+
+Try `--film MORBIN --cinematics enhanced` in the standalone engine. Press F10
+and open **Picture > [Cinematics](films.md#cinematics)** to compare a paused
+frame. Original remains the default. Enhanced needs only the SMKs. Remastered
+can read a separate picture pack made with [the builder](../tools/upscale_films.py).
+Keep the player's Story folder, generated packs and local model out of Git and
+out of installers. The [player](../src/standalone/films.c) takes timing
+and sound from each original movie. Skip and pause still work in all three modes.
+
+- Start with MORBIN at 7 seconds and MORBBRF at 21. The second lets you check
+  a moving image against fixed controls and letters. Use the [pack test](../tools/test_standalone_films.c)
+  with `GAME PACK MORBIN.SMK MORBBRF.SMK CREDITS.SMK` to decode every frame,
+  compare the panels and credit ink, and switch modes without restarting a film.
+- Watch the white clock on IOWAH1, the orange labels on MORBOS1 and the red
+  dossier in ASTROUT for small stroke changes. The [live overlay](../src/engine/data/film_scale.c)
+  uses palette colours. Check the green diagram in SNOWOUT (frames 245 to
+  246, counting from 1) and the red dossier in SHIV1OUT (31 to 32). Their
+  borders and existing letters should stay still as new characters appear.
+  The synthetic lettering test covers both. Keep a visual check of small text
+  during fades and of faces in motion.
+- Run [test_standalone_data.py](../tools/test_standalone_data.py) for lookup,
+  damaged pictures and fallback, and [test_upscale_films.py](../tools/test_upscale_films.py)
+  in the optional builder environment for the pack writer and motion checks.
+  Source builds with `-DOHB_WEBP=off` still support Original and Enhanced.
+- Watch storage stalls on slower drives or shared Windows folders. The
+  [decoder](../src/engine/data/film.c) can reuse one compressed source in
+  either optional mode. The [pack reader](../src/standalone/movie_pack.c)
+  works ahead. If the next group is late, the window shows that same SMK
+  frame through Enhanced and returns to the pack as soon as it catches up.
+  The synthetic `late_read` test jumps beyond the four buffered groups.
+  Scripted captures wait for the exact picture. Keep both paths covered.
+
+## Optional picture and sound, 26 December 2026
+
+Both [settings](../src/standalone/host.c) start off. Try them together with
+`--picture clear --audio hd`. They apply to the standalone player.
+Use the [playback check](../tools/test_own_playback.py) to test them independently.
+
+- [Clear](standalone.md#final-picture) takes four texture samples over a pixel.
+  Lifted adds a shadow lift after resolving the world. A separate sharpening pass
+  made motion less stable, especially on snow, so leave that out.
+  Compare the rain-dark slopes in MORBOS as the ship moves.
+  For the Windows check, record 30 BGRA frames
+  with `--level MORBOS --size 512x288 --view behind --antialias 4 --hold faster@0:1000 --run 1 --frames FILE`.
+  Compare Original and Clear against the mean of each 2×2 block of a 1024×576
+  Original run. In the rectangle x = 16…163, y = 96…184, compare luma
+  (2R + 5G + B) / 8 after removing each frame's mean in that rectangle. The
+  mean RMS change of the error between successive frames fell from 4.825 to
+  1.575 on this test. A different view, driver or texture pack can give different
+  results. Original matched captures from `7af043a` in all 23 opening views.
+- [HD audio](sound.md#hd-audio) switches the live mixer, including films and
+  tracker instruments. A [private pack](../tools/upscale_sound.py) can add
+  matched 48 kHz WAVs. Keep it out of builds and source control. The
+  [engine test](../tools/test_sound.c) read all 332 entries on the CD, matched
+  all of them to 331 names, rejected a changed sample in each, and checked
+  tracker positions for all 15 tunes. The two loops keep their own overtones.
+  Use the [builder tests](../tools/test_upscale_sound.py) for the offline pass.
+- Keep the [release checklist](release-checks.md) open. Compare the modes
+  on the intended monitor and speakers, especially warning loops, the quietest
+  lines, snow in motion and the cost of Clear on slower GPUs.
+
+## Standalone release candidate checks, 26 December 2026
+
+Start from the [release checklist](release-checks.md). The
+[Windows workflow on the standalone merge](https://github.com/CodaLilitari/OpenHellbender/actions/runs/51976307678)
+built the package and then stopped before upload. The [package test](../tools/test_package_windows.py)
+compared a short Windows temporary path to an expanded one. It now checks that the
+reported launcher and the expected one refer to the same file. A successful hosted run
+on the candidate is still needed.
+
+- [Saves](saves.md) stay in the existing format. The [host](../src/standalone/saves.c)
+  checks the header and contents before loading. [Continue](../src/standalone/main.c)
+  honors checkpoint difficulty and waits for the chosen flight before handling another key.
+  The [menu](../src/engine/ui/menu.c) asks before replacing a named save.
+- [Input](../src/standalone/input.c) clears damped movement across a pause and takes
+  buttons from the same gamepad as the sticks. See the [host tests](../tools/test_standalone_host.c)
+  for virtual controllers and save selection, and the [menu tests](../tools/test_menu.c)
+  for overwrite confirmation.
+- [Setup](../launcher/windows/Install.cs) checks the size of each optional movie,
+  including a loop frame where present. The [movie player](../src/standalone/films.c)
+  and [archive reader](../src/standalone/options.c) share the
+  [UTF-8 file opener](../src/standalone/local_file.h).
+  The [playback test](../tools/test_own_playback.py) checks failed captures, sound,
+  frame counts and a private arena.
+- A late join used to count the host's earlier steps as the player's run.
+  [Timed flights](../src/standalone/fight.c) now advance the capture after each
+  local step. The [late join test](../tools/test_own_join.py) connects twice to
+  a running cooperative game in a private Linux network namespace.
+
+Both packaged Windows and local Linux launchers finished the
+[campaign run](../tools/test_own_campaign.py) with the same 185 report lines as
+the standalone merge, ending in `23 wins in 868949 steps, last sum 380c78b2`.
+This was a private autopilot game with three wingmen. In a separate windowed
+test using the [objective driver](../tools/test_campaign.c) to reach the first
+jump, both **Next mission** and restarting with **Continue** reached Morbos 2
+at difficulty 2 with the same 78 saved equipment values. The [save](saves.md)
+also traveled from Windows to Linux and back in a separate flight, with the
+headlight on and step counts 276, 522 and 651.
+
+Before release, repeat the [playback and multiplayer checks](release-checks.md)
+on the final package, including a late guest in a running session. Check later
+mission transitions and the end of the game through the menus. Try a physical
+controller, speakers, a disc and two machines on a LAN. The automated runs use
+virtual controllers, sampled audio, local folders and isolated loopback.
+
 ## Standalone setup, 26 December 2026
 
 The [standalone engine](standalone.md) is the normal way to play.

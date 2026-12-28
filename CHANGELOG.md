@@ -7,6 +7,15 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The [standalone Python and MCP interface](docs/agent.md#standalone) flies a private
+  campaign mission without the original executable. It supports exact steps, flight controls,
+  route guidance, event stops, live actors, pictures, checkpoints and verified input replay.
+  Agents can find event ticks, inspect a past frame or take over a recorded flight.
+  State-only sessions work without a graphics device.
+- **[Final picture](docs/standalone.md#final-picture)** offers Clear for steadier detail
+  in flight and Lifted to brighten shadows too. **[HD audio](docs/sound.md#hd-audio)**
+  improves resampling across the standalone mixer and supports a private sound pack
+  built from the player's own archives. Both are optional and start off.
 - **[Standalone installation](docs/install.md)** is now the default. The Windows setup and
   portable launcher import the player's two archives and optional movies. A packaged
   game runs offline without the retail executable, Python or build tools. Linux setup
@@ -132,6 +141,23 @@ All notable changes to this project are documented here. The format follows
   older logs; their picture hashes still hold.
 
 ### Fixed
+- The [cockpit](src/standalone/view.c) shows the current objective's distance and
+  bearing immediately on entering a solo flight and on changing objectives.
+- New [single-player saves](docs/saves.md) keep the link between a switch and the
+  door it monitors. Its indicator continues to change after a reload.
+- [Saved games](docs/saves.md) now start checkpoints at the saved difficulty. Continue finds
+  the newest flight in large folders. F9 leaves a running mission intact if the file fails its
+  checksum. Naming a save after an existing one asks for confirmation.
+- [Controls](src/standalone/input.c) clear lingering turns on pause and follow the active
+  controller when two are connected. Unplugging the active pad hands off to the other.
+  [Menu transitions](src/standalone/main.c) keep queued keys out of a flight while it loads.
+- Movies play under Windows paths containing non-ANSI characters. Setup checks for incomplete
+  movies and [offscreen captures](docs/films.md) report failures. Settings and captures use
+  temporary files so interrupted writes leave existing files intact.
+- [Timed multiplayer captures](src/standalone/stills.c) start when the pilot joins.
+  An existing session no longer consumes the requested run time or skips held controls.
+- The [Windows package test](tools/test_package_windows.py) checks the actual launcher file
+  even when Windows expands a short name in the temporary path.
 - **Mission 10 can be finished.** Its only way out of the caves is a floor that one shoots to pieces. The original left
   something there that nobody could see, and one got past it only at the frame rates of 1996, 24 a second or fewer, and
   with the turbo ([repairs](docs/replacements.md#repairs)). In both programs.

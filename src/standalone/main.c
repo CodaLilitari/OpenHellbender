@@ -111,11 +111,11 @@ static SDL_Surface *small_picture(App *a) {
 /* The flight, or, without one, a mission that is yet to begin. */
 static int save(App *a, const char *name, const char *level, const OhbArms *arms, const OhbFlight *flight) {
     OhbSaved s = { .difficulty = a->flying ? a->now->scene->difficulty : a->host.difficulty, .armed = arms != NULL };
+    if (!a->host.home[0]) return 0;
     const size_t size = flight ? ohb_keep(flight, NULL, 0) : 0;
     uint8_t *bytes = size ? (uint8_t *)SDL_malloc(size) : NULL;
-    if (!a->host.home[0] || (size && !bytes)) return 0;
+    if (flight && (!bytes || ohb_keep(flight, bytes, size) != size)) { SDL_free(bytes); return 0; }
     if (arms) s.arms = *arms;
-    if (bytes) ohb_keep(flight, bytes, size);
     SDL_strlcpy(s.name, name, sizeof s.name), SDL_strlcpy(s.level, level, sizeof s.level), SDL_GetCurrentTime(&s.when);
     SDL_Surface *picture = small_picture(a);
     const int ok = ohb_saves_write(&a->host.saves, &s, picture, bytes, size);
@@ -128,15 +128,26 @@ static void save_flight(App *a, const char *name) {
     tells_him(a, save(a, name, a->level, a->armed ? &a->arms : NULL, a->now) ? "Game saved" : "The game could not be saved", 3);
 }
 static void after_films(App *a);
-static void load(App *a, int i) {
-    size_t size = 0;
-    if (i < 0 || i >= a->host.saves.saves) return;
+static void load(App *a, int i, int quick) {
+    size_t size;
+    void *kept;
+    if (!ohb_saves_read(&a->host.saves, i, &kept, &size)) {
+        const char *why = i < 0 ? "No quick save yet" : "That save is damaged or no longer available";
+        if (quick) tells_him(a, why, 4);
+        else {
+            open_menu(a, a->menu.kind);
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "OpenHellbender", why, a->window);
+        }
+        a->last = 0;
+        return;
+    }
     const OhbSaved s = a->host.saves.save[i];
-    void *kept = ohb_saves_flight(&a->host.saves, i, &size);
+    /* A mission checkpoint has no scene to restore later. Start it with the saved rules. */
+    a->host.difficulty = s.difficulty;
+    a->args.difficulty = -1;
     const int flies = kept && app_take_off(a, s.level, s.armed ? &s.arms : NULL, kept, size);
     SDL_free(kept);
     if (!flies && !app_take_off(a, s.level, s.armed ? &s.arms : NULL, NULL, 0)) { open_menu(a, OHB_MENU_TITLE); return; }
-    a->host.difficulty = s.difficulty;
     if (flies) { ohb_audio_level(a->audio, a->now->world), fly_on(a); return; }
     a->then = THEN_FLY, after_films(a);
     if (s.flight) tells_him(a, "That flight cannot go on: the mission begins again", 8);
@@ -209,7 +220,7 @@ static void do_as_chosen(App *a) {
         break;
     }
     case OHB_DO_SAVE: save_flight(a, name), fly_on(a); break;
-    case OHB_DO_LOAD: load(a, index); break;
+    case OHB_DO_LOAD: load(a, index, 0); break;
     case OHB_DO_LEAVE: app_land(a), open_menu(a, OHB_MENU_TITLE); break;
     case OHB_DO_PART: ohb_party_leave(&a->party); break;
     case OHB_DO_QUIT: a->quit = 1; break;
@@ -272,7 +283,10 @@ static void menu_pad(App *a) {
     static uint32_t was = ~0u;
     static int way_was = -1;
     static Uint64 again;
+    static SDL_JoystickID previous;
     SDL_Gamepad *pad = a->input.pad;
+    const SDL_JoystickID id = pad ? SDL_GetGamepadID(pad) : 0;
+    if (previous != id) { previous = id; was = ~0u; way_was = -1; }
     if (!pad || !ohb_menu_is_open(&a->menu)) { was = ~0u, way_was = -1; return; }   /* what is held as it opens is not for it */
     uint32_t held = 0;
     for (int b = 0; b < SDL_GAMEPAD_BUTTON_COUNT; b++) held |= (uint32_t)SDL_GetGamepadButton(pad, (SDL_GamepadButton)b) << b;
@@ -315,15 +329,18 @@ static int is_taunt(const App *a, const SDL_Event *e) {
 static void event(App *a, const SDL_Event *e) {
     const int menu = ohb_menu_is_open(&a->menu), others = ohb_party_fights(&a->party);
     if (!menu && app_talk_event(a, e)) return;
-    ohb_input_event(&a->input, e);
+    if (!ohb_input_event(&a->input, e)) return;
     if (e->type == SDL_EVENT_QUIT) {
         if (!a->flying || looks_on(a)) a->quit = 1;
         else { if (!menu) open_over(a); ohb_menu_go(&a->menu, OHB_DO_QUIT); }
         return;
     }
     if (e->type == SDL_EVENT_WINDOW_FOCUS_LOST || e->type == SDL_EVENT_WINDOW_FOCUS_GAINED) ohb_audio_away(a->audio, a->away = e->type == SDL_EVENT_WINDOW_FOCUS_LOST);
+    /* A choice closes the menu immediately, but only do_as_chosen loads
+     * the world. Keys in the same event batch must not reach a flight yet. */
+    if (a->menu.todo != OHB_DO_NOTHING) return;
     if (others && !menu && (e->type == SDL_EVENT_WINDOW_FOCUS_LOST || e->type == SDL_EVENT_WINDOW_FOCUS_GAINED)) ohb_input_fly(&a->input, !a->away);
-    if (e->type == SDL_EVENT_WINDOW_FOCUS_LOST && !menu && !looks_on(a) && !others) { open_menu(a, OHB_MENU_PAUSE); return; }   /* the ship does not fly on alone */
+    if (e->type == SDL_EVENT_WINDOW_FOCUS_LOST && a->alone && !menu && !looks_on(a)) { open_menu(a, OHB_MENU_PAUSE); return; }
     if (is_taunt(a, e)) return;
     if (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat &&
         (e->key.scancode == SDL_SCANCODE_F11 || (e->key.scancode == SDL_SCANCODE_RETURN && (e->key.mod & SDL_KMOD_ALT)))) {
@@ -332,6 +349,7 @@ static void event(App *a, const SDL_Event *e) {
     }
     if (menu) { menu_event(a, e); return; }
     if (looks_on(a)) { looking_event(a, e); return; }
+    if (!a->flying) return;
     if ((e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat && (e->key.scancode == SDL_SCANCODE_ESCAPE || e->key.scancode == SDL_SCANCODE_PAUSE)) ||
         (e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e->gbutton.button == SDL_GAMEPAD_BUTTON_START)) open_over(a);
     if (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat && e->key.scancode == SDL_SCANCODE_F10) open_menu(a, OHB_MENU_SETTINGS);
@@ -341,7 +359,7 @@ static void event(App *a, const SDL_Event *e) {
     }
     if (e->type != SDL_EVENT_KEY_DOWN || e->key.repeat || a->now->scene->battle.arms.hull <= 0) return;
     if (e->key.scancode == SDL_SCANCODE_F5 || (e->key.scancode == SDL_SCANCODE_S && e->key.mod & SDL_KMOD_CTRL)) save_flight(a, OHB_QUICK), a->last = 0;
-    if (e->key.scancode == SDL_SCANCODE_F9) load(a, ohb_saves_named(&a->host.saves, OHB_QUICK));
+    if (e->key.scancode == SDL_SCANCODE_F9) load(a, ohb_saves_named(&a->host.saves, OHB_QUICK), 1);
 }
 
 static int open_draw(App *a) {
@@ -392,12 +410,14 @@ static void show(App *a, float part) {
     const SDL_FRect all = { 0, 0, (float)w, (float)h };
     if (t) SDL_RenderTexture(a->renderer, t, NULL, &all);
     if (film) ohb_films_draw(&a->films, a->renderer, w, h);
+    a->host.film_pack = 0;
+    if (a->films.film && a->films.mode == OHB_FILM_REMASTERED)
+        a->host.film_pack = a->films.waiting ? 2 : a->films.pack ? 1 : -1;
     if (menu || t || (film && a->skips > 0)) {
         const OhbCanvas *c = ui_sdl_begin(a->renderer, w, h);
         if (c && looks && !menu && a->skips > 0) ohb_menu_skip(c, a->menu.with, (float)SDL_min(a->skips * 2, 1.0));
         if (c && !looks && !menu) {
             app_readings(a, c, part);
-            if (a->now->scene->battle.arms.hull > 0 && a->host.crosshair && !a->now->look) app_crosshair(c, &a->input, SDL_GetWindowPixelDensity(a->window), app_in_cockpit(a) ? OHB_COCKPIT_RISE : 0);
         }
         if (c && menu) {
             const float amount = (float)((double)(SDL_GetTicksNS() - a->opened) / 1.4e8);
@@ -424,11 +444,12 @@ static void emblem(const OhbPod *startup) {              /* the game's, at the t
 }
 
 static int with_window(App *a) {
+    a->films.live = 1;
     a->window = SDL_CreateWindow("OpenHellbender", a->args.w, a->args.h, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN);
     a->renderer = a->window ? SDL_CreateGPURenderer(a->card, a->window) : NULL;
     if (!a->renderer) { SDL_Log("No window: %s", SDL_GetError()); return 1; }
     a->input.window = a->window;
-    settings_changed(a);
+    if (!settings_changed(a)) return 1;
     SDL_ShowWindow(a->window);
     emblem(&a->startup);
     a->then = OHB_MENU_TITLE;
@@ -448,13 +469,17 @@ static int with_window(App *a) {
         const int typing = ohb_menu_typing(&a->menu) || a->talks;
         if (typing != a->typing) (a->typing = typing) ? SDL_StartTextInput(a->window) : SDL_StopTextInput(a->window);
         if (a->host.changed && !settings_changed(a)) return 1;
+        ohb_films_mode(&a->films, a->host.cinematics);
         if (a->host.heard) {
             ohb_audio_set(a->audio, (float)a->host.sounds / 10.0f, (float)a->host.music / 10.0f, a->host.speaks);
+            a->host.has_pack = ohb_audio_hd(a->audio, a->host.hd_audio, a->args.sound_pack);
             if (a->host.heard > 1) ohb_audio_play(a->audio, "laser3.wav", 1);   /* so loud */
             a->host.heard = 0;
         }
         do_as_chosen(a);
-        app_with_others(a), follow(a);
+        app_with_others(a, NULL), follow(a);
+        /* The window may have lost focus in the same batch as Continue. */
+        if (a->away && a->alone && !a->quit && !looks_on(a) && !ohb_menu_is_open(&a->menu)) open_menu(a, OHB_MENU_PAUSE);
         if (ohb_menu_own(&a->menu) == OHB_LOBBY_JOIN) ohb_party_looks(&a->party); else ohb_party_looks_away(&a->party);
         Uint64 now = SDL_GetTicksNS();
         const double since = a->last ? (double)(now - a->last) / 1e9 : 0;
@@ -479,10 +504,6 @@ static int with_window(App *a) {
                 if (end == OHB_FLIES_ON) continue;
                 flight_over(a, end);
                 break;
-            }
-            if (asked >> OHB_NAV_COMPUTER & 1) {
-                a->tells = !a->tells, ohb_audio_play(a->audio, a->tells ? "scrn2u.wav" : "scrn2d.wav", 0);
-                if (a->tells) app_tell(a);
             }
             app_switches(a, asked);
         }
@@ -515,7 +536,17 @@ static int SDLCALL run_app(int argc, char **argv) {
     if (argc == 2 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h"))) {
         puts("OpenHellbender (standalone)\n"
              "  openhellbender [--game FOLDER] [--level MORBOS]\n"
-             "  openhellbender --check-game [--game FOLDER]\n\n"
+             "  --picture original|clear|lifted   finish the world before the cockpit\n"
+#ifdef OHB_HAVE_WEBP
+             "  --cinematics original|enhanced|remastered   set movie presentation\n"
+             "  --film-pack FOLDER                override cinematics/ and use Remastered\n"
+#else
+             "  --cinematics original|enhanced   movie presentation (built without packs)\n"
+#endif
+             "  --audio original|hd               48 kHz enhancement, with an optional pack\n"
+             "  --sound-pack FILE.pod             override sounds/hd.pod and enable HD audio\n"
+             "  openhellbender --check-game [--game FOLDER]\n"
+             "  openhellbender --agent [--mission 1..23] [--state-only]   private agent pipes\n\n"
              "Use your own GAME.POD and STARTUP.POD, together or under system/.\n"
              "With no arguments, open the title screen. Select New game to fly.\n"
              "F5 saves, F9 loads, and Esc pauses or skips a movie.\n"
@@ -524,9 +555,9 @@ static int SDLCALL run_app(int argc, char **argv) {
     }
     static App a;
     a.map_cells = 64, a.now = &a.flight;
-    a.args = (Args){ .w = 1280, .h = 720, .tall = 1.0f, .view = -1, .difficulty = -1, .bots = -1, .skill = -1, .kills = -1, .minutes = -1 };
+    a.args = (Args){ .picture = -1, .hd_audio = -1, .cinematics = -1, .w = 1280, .h = 720, .tall = 1.0f, .view = -1, .difficulty = -1, .bots = -1, .skill = -1, .kills = -1, .minutes = -1 };
     if (!app_options(&a.args, argc, argv)) return 2;
-    const int window = !a.args.shot && a.args.run <= 0.0f && !(a.args.film && a.args.wav) && !a.args.serve;
+    const int window = !a.args.agent && !a.args.shot && a.args.run <= 0.0f && !(a.args.film && a.args.wav) && !a.args.serve;
     int failed = 1;
     if (!app_find_game(&a)) {
         const char *why = "OpenHellbender needs readable GAME.POD and STARTUP.POD archives from the system folder "
@@ -540,7 +571,8 @@ static int SDLCALL run_app(int argc, char **argv) {
         return 1;
     }
     if (a.args.check_game) return check_game(&a);
-    if (!SDL_Init(a.args.serve ? SDL_INIT_EVENTS : SDL_INIT_VIDEO | (window ? SDL_INIT_GAMEPAD : 0))) {
+    const int movie_only = a.args.film && !window;
+    if (!SDL_Init(a.args.serve || movie_only || a.args.state_only ? SDL_INIT_EVENTS : SDL_INIT_VIDEO | (window ? SDL_INIT_GAMEPAD : 0))) {
         SDL_Log("SDL: %s", SDL_GetError());
         if (window) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "OpenHellbender", SDL_GetError(), NULL);
         ohb_pod_close(&a.game), ohb_pod_close(&a.startup);
@@ -551,37 +583,59 @@ static int SDLCALL run_app(int argc, char **argv) {
     ohb_host_begin(&a.host, &a.answers, &a.input, &a.party, &a.game, a.folder, window);
     app_fight_options(&a);
     if (a.args.sight > 0) a.host.draw.sight = a.args.sight;
+    if (a.args.cinematics >= 0) a.host.cinematics = a.args.cinematics;
+#ifndef OHB_HAVE_WEBP
+    if (a.host.cinematics == OHB_FILM_REMASTERED) {
+        SDL_Log("Built without movie packs, using Enhanced");
+        a.host.cinematics = OHB_FILM_ENHANCED;
+    }
+#endif
+    a.films.pack_folder = a.args.film_pack ? a.args.film_pack : SDL_getenv("OHB_FILM_PACK");
+    if (a.films.pack_folder && !a.films.pack_folder[0]) a.films.pack_folder = NULL;
+    if (a.args.picture >= 0) a.host.draw.picture = a.args.picture;
+    if (a.args.hd_audio >= 0 || a.args.sound_pack) a.host.hd_audio = a.args.hd_audio != 0;
     if (a.args.antialias > 0) a.host.draw.antialias = a.args.antialias;
     if (a.args.textures && !ohb_host_textures(&a.host, a.args.textures)) SDL_Log("no texture pack %s in %s", a.args.textures, a.host.packs_in);
     if (a.args.view >= 0) a.host.view = a.args.view, a.host.instruments = a.args.instruments;
     else if (!window) a.host.view = OHB_FROM_BEHIND, a.host.instruments = OHB_DISPLAY;
     if (a.args.map) a.host.map = 1, a.map_cells = a.args.map;
     a.flight.view = (OhbViewFrom)a.host.view;
-    if (window || a.args.wav) a.audio = ohb_audio_open(&a.game, &a.startup, a.folder, window ? NULL : a.args.wav);
-    ohb_audio_set(a.audio, (float)a.host.sounds / 10.0f, (float)a.host.music / 10.0f, a.host.speaks);
-    ohb_films_find(&a.films, a.folder, a.audio);
+    ohb_films_find(&a.films, a.folder);
+    ohb_films_mode(&a.films, a.host.cinematics);
     if (a.args.film) {
         char name[32];
         SDL_snprintf(name, sizeof name, "%s%s", a.args.film, SDL_strrchr(a.args.film, '.') ? "" : ".smk");
-        if (!ohb_films_add(&a.films, name)) SDL_Log("no film %s", name);
+        if (!ohb_films_add(&a.films, name)) {
+            SDL_Log("no film %s", name);
+            goto done;
+        }
     }
-    if (!a.args.serve) a.card = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, NULL);
-    if (a.args.serve) failed = app_serve(&a);
+    if (window || a.args.wav) a.audio = ohb_audio_open(&a.game, &a.startup, a.folder, window ? NULL : a.args.wav);
+    ohb_audio_set(a.audio, (float)a.host.sounds / 10.0f, (float)a.host.music / 10.0f, a.host.speaks);
+    a.host.has_pack = ohb_audio_hd(a.audio, a.host.hd_audio, a.args.sound_pack);
+    if (a.host.has_pack < 0) goto done;
+    a.films.audio = a.audio;
+    if (a.args.wav && !window && !a.audio) goto done;
+    if (!a.args.serve && !movie_only && !a.args.state_only) a.card = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, NULL);
+    if (a.args.state_only) failed = app_agent(&a);
+    else if (movie_only) failed = app_without_window(&a);
+    else if (a.args.serve) failed = app_serve(&a);
     else if (!a.card) {
         char why[768];
         SDL_snprintf(why, sizeof why, "OpenHellbender needs a Vulkan graphics driver. Check the driver for your graphics card.\n\n%s", SDL_GetError());
         SDL_Log("%s", why);
         if (window) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "OpenHellbender", why, NULL);
     } else {
-        if (open_draw(&a)) failed = window ? with_window(&a) : app_without_window(&a);
+        if (open_draw(&a)) failed = window ? with_window(&a) : a.args.agent ? app_agent(&a) : app_without_window(&a);
         if (failed && window) {
             char why[768];
             SDL_snprintf(why, sizeof why, "OpenHellbender could not start the display. Check your Vulkan driver and display settings.\n\n%s", SDL_GetError());
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "OpenHellbender", why, a.window);
         }
     }
+done:
     ohb_films_end(&a.films);
-    ohb_audio_close(a.audio);
+    if (!ohb_audio_close(a.audio, !failed)) failed = 1;
     if (a.seen) SDL_DestroyTexture(a.seen);
     ohb_draw_close(a.draw);
     ui_sdl_close();
@@ -590,7 +644,7 @@ static int SDLCALL run_app(int argc, char **argv) {
     SDL_DestroyWindow(a.window);
     if (a.card) SDL_DestroyGPUDevice(a.card);
     app_land(&a), ohb_party_end(&a.party), ohb_ways_end(a.ways);
-    ohb_host_end(&a.host);
+    ohb_host_end(&a.host, !failed);
     ohb_pod_close(&a.game), ohb_pod_close(&a.startup);
     SDL_Quit();
     return failed;

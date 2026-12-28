@@ -2,9 +2,10 @@
 
 The plan follows the path that worked for OpenJKDF2 and OpenOutwars: keep the game running while its code is replaced piece by piece, then drop the original executable entirely.
 
-**26 December 2026.** The [standalone engine](install.md) is now the default for installation,
-play and fresh CMake builds. The [recompiled edition](recompiled.md) remains available
-as a reference for differences in behavior and for the [agent interface](agent.md).
+**28 December 2026.** The [standalone engine](install.md) is the default for installation,
+play and fresh CMake builds. The [agent interface](agent.md) can now drive either engine.
+The [recompiled edition](recompiled.md) remains the reference for behavioral comparisons
+and inspection of the original game's memory.
 
 **The original order** (22 December 2026)
 

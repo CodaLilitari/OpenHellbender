@@ -26,6 +26,7 @@ typedef struct {
 } OhbVoice;
 typedef struct {
     OhbVoice voice[OHB_VOICES];
+    OhbQuality quality;                                  /* optional, its filter belongs to the caller */
     OhbTune *tune;                                       /* the caller's, or NULL */
     OhbFrame ear;                                        /* where it was last */
     int      rate;                                       /* samples a second that are asked for */

@@ -68,22 +68,41 @@ static OhbFilm *open_made(OhbFilmIs *is, size_t n) {
     assert(f && fwrite(g_film, 1, n, f) == n && !fclose(f));
     return ohb_film_open("test_film.smk", is);
 }
-static void whole(void) {
+static void whole(int preload) {
     OhbFilmIs is;
     OhbFilmFrame f;
     make();
     OhbFilm *film = open_made(&is, g_size);
     assert(film && is.w == 8 && is.h == 8 && is.frames == 2 && is.seconds == 0.05 && is.rate == 11025 && is.channels == 1);
     int n;
+    size_t bytes;
+    if (preload == 1) {
+        assert(!ohb_film_preload(film, g_size-1, &bytes));
+        const uint8_t *data = ohb_film_preload(film, g_size, &bytes);
+        assert(data && bytes == g_size && !memcmp(data, g_film, bytes));
+        assert(ohb_film_preload(film, g_size, &bytes) == data);
+    }
     int16_t *all = ohb_film_sound(film, &n);
     assert(all && n == SAMPLES);
     for (int k = 0; k < 2; k++) {
+        if (k && preload == 2) {
+            assert(!ohb_film_preload(film, g_size-1, &bytes));
+            const uint8_t *data = ohb_film_preload(film, g_size, &bytes);
+            assert(data && bytes == g_size && !memcmp(data, g_film, bytes));
+        }
         assert(ohb_film_next(film, &f) && f.samples == (k ? 0 : SAMPLES));
         for (int i = 0; i < 64; i++) assert(f.picture[i] == (i / 32 && i % 8 < 4 ? 0 : 7));   /* the third block is the lower left one */
         assert(f.color[7][0] == 255 && f.color[7][1] == 0 && f.color[7][2] == 65 && f.color[8][0] == 0);
         for (int i = 0; !k && i < SAMPLES; i++) assert(f.sound[i] == (100 + 2 * i - 128) * 256 && all[i] == f.sound[i]);
     }
     assert(!ohb_film_next(film, &f) && !ohb_film_next(film, &f));
+    if (preload) {
+        int again;
+        int16_t *repeated = ohb_film_sound(film, &again);
+        assert(repeated && again == n && !memcmp(all, repeated, (size_t)n * sizeof *all));
+        assert(ohb_film_next(film, &f) && f.samples == SAMPLES);
+        free(repeated);
+    }
     free(all), ohb_film_close(film);
 }
 /* Whatever is wrong with it: no more than an early end. */
@@ -98,6 +117,10 @@ static void damaged(void) {
         OhbFilm *film = open_made(&is, i % 3 ? g_size : (r >> 4) % g_size);
         if (!film) continue;
         int n;
+        if (i % 2) {
+            size_t size;
+            assert(ohb_film_preload(film, sizeof g_film, &size) && size <= g_size);
+        }
         free(ohb_film_sound(film, &n));
         for (n = 0; n < 100 && ohb_film_next(film, &f); n++) {}
         opened++, ohb_film_close(film);
@@ -124,7 +147,7 @@ int main(int argc, char **argv) {
         if (n != is.frames) return 1;
     }
     if (argc > 1) return 0;
-    whole(), damaged();
+    whole(0), whole(1), whole(2), damaged();
     puts("film: OK");
     return 0;
 }

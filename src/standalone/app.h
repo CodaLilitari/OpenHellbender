@@ -23,11 +23,13 @@ enum { STEPS = 60, STEP = 0x10000 / STEPS, HOLDS = 32 };   /* the flight's steps
 enum { THEN_FLY = -1 };
 
 typedef struct {
-    const char *game, *level, *shot, *textures, *wav, *film, *frames;
+    const char *game, *level, *shot, *textures, *wav, *film, *frames, *sound_pack, *film_pack;
+    int    picture, hd_audio, cinematics;                             /* -1 follows the settings */
     int    w, h, elsewhere, antialias, view, instruments, difficulty, display, placed, objective, map, scene;
     float  sight, tall, run, at[3], look[3], start[4];
     struct { int control; float from, to; } hold[HOLDS];
     int    holds, check_game;
+    int    agent, state_only, mission;                    /* a private flight over pipes, mission 1 to OHB_LEVELS */
     const char *host, *serve, *join, *name;              /* a fight with others: a game's name, or where one is */
     int    port, bots, skill, kills, minutes, teams, together, looks, internet, autopilot;
 } Args;
@@ -96,6 +98,7 @@ int  app_looks(uint64_t held);                           /* where he looks from 
 void app_tell(App *a);                                   /* what he is to do is written out for him */
 OhbEnd app_step(App *a, const OhbControls *c, const OhbTriggers *t);   /* and whether the mission is over with it */
 OhbTriggers app_hands(App *a, OhbControls *c, uint64_t *asked);        /* what he does in a step; and a bit more for each control that went down */
+OhbTriggers app_buttons(App *a, OhbControls *c, uint64_t held, int back);
 OhbTriggers app_held(App *a, OhbControls *c, float seconds);           /* or what the options say that is held then */
 void app_eve(App *a, const OhbControls *c, const OhbTriggers *t);      /* E.V.E. holds the stick as he does */
 void app_switches(App *a, uint64_t asked);               /* what those do that are for the eye alone */
@@ -110,18 +113,31 @@ int  app_in_picture(const OhbCamera *c, const int32_t at[3], float width, float 
 void app_readings(App *a, const OhbCanvas *c, float part);              /* what he reads while he flies */
 void app_crosshair(const OhbCanvas *c, const OhbInput *in, float density, float rise);
 
+/* Timed flight. Only steps actually flown here count toward a capture. */
+typedef struct {
+    SDL_Surface  *page;
+    SDL_Renderer *over;
+    SDL_IOStream *frames;
+    uint32_t      steps, target;
+} OhbCapture;
+
 /* fight.c */
 void app_hears(App *a);                                  /* what a fight sounds like */
 void app_fight_options(App *a);                          /* who he is, and what he hosts */
 void app_fight_opens(App *a);                            /* a game of his own, or on the way to somebody else's; whether it is so, a->party knows */
 int  app_fight_begins(App *a);                           /* ... and his own fight begins at once; 0: a->party.why */
 int  app_tracked(const App *a);                          /* whom the arrow points to, or -1 */
-void app_with_others(App *a);                            /* each time round, whatever else there is: what came, this machine's steps, and what goes out */
+int  app_with_others(App *a, OhbCapture *run);           /* NULL in a window, 0 on a capture error */
 void app_talk(App *a);
 int  app_talk_event(App *a, const SDL_Event *e);         /* 1: it was for the line that he is typing */
 OhbOthers app_read_others(App *a, OhbDisplay *d, const OhbCamera *c, float width, float height);
 
+/* agent.c */
+int  app_agent(App *a);
+
 /* stills.c */
+int  app_still(App *a, OhbCapture *p);
+int  app_frame_now(App *a, OhbCapture *p, int step);
 int  app_without_window(App *a);
 
 /* server.c */

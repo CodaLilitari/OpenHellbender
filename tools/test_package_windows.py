@@ -15,12 +15,12 @@ import unittest
 import zipfile
 
 from package_windows import ENGINE, HASHES, PLAYER, PORTABLE, SETUP
-from test_standalone_data import data
+from test_standalone_data import data, silent_movie
 
 RECEIPT = 'OpenHellbender.files'
 LICENSES = {'licenses/' + name + '.txt' for name in (
     'Barlow-OFL', 'Michroma-OFL', 'SDL', 'SDL_ttf', 'HIDAPI', 'yuv2rgb', 'FreeType',
-    'FreeType-BDF', 'FreeType-PCF', 'zlib', 'HarfBuzz', 'FreeType-hash')}
+    'libwebp', 'libwebp-patents', 'FreeType-BDF', 'FreeType-PCF', 'zlib', 'HarfBuzz', 'FreeType-hash')}
 FILES = LICENSES | {ENGINE, PLAYER, 'Read me.txt', 'LICENSE', 'LICENSE-MIT', 'LICENSE-ADDENDUM.md', 'NOTICE'}
 GAME = {'game/system/GAME.POD', 'game/system/STARTUP.POD'}
 
@@ -47,7 +47,7 @@ class PackageTest(unittest.TestCase):
         (self.cd / 'HELLBEND.EXE').write_bytes(b'unused')
         (self.source / 'UNUSED.POD').write_bytes(b'unused')
         (self.source / 'Story').mkdir()
-        (self.source / 'Story/Intro.smk').write_bytes(b'SMK2' + bytes(100))
+        (self.source / 'Story/Intro.smk').write_bytes(silent_movie())
         (self.source / 'Story/OTHER.SMK').write_bytes(b'unused')
 
     def command(self, program, *args, ok=True):
@@ -78,7 +78,13 @@ class PackageTest(unittest.TestCase):
 
     def test_clean_disc_and_launcher(self):
         original = hashes(self.cd)
-        self.assertIn(str(self.target), self.install('--game-dir', self.cd))
+        # Windows can expand an 8.3 TEMP component, e.g. RUNNER~1, on the way out.
+        # Exercise path normalization even on volumes without short names.
+        self.target = self.cd / '..' / self.target.relative_to(self.root)
+        lines = self.install('--game-dir', self.cd).splitlines()
+        ready = [line[len('Ready: '):] for line in lines if line.startswith('Ready: ')]
+        self.assertEqual(len(ready), 1, lines)
+        self.assertTrue(Path(ready[0]).samefile(self.target / PLAYER), ready[0])
         self.assertEqual(hashes(self.cd), original)
         actual = hashes(self.target)
         self.assertEqual(set(actual), FILES | GAME | {RECEIPT, 'game/system/Story/INTRO.SMK'})
@@ -104,9 +110,10 @@ class PackageTest(unittest.TestCase):
         self.assertIn('verify', self.install('--game-dir', self.source, ok=False))
         self.assertFalse(hashes(self.target))
         data(self.source)
-        (self.source / 'Story/Intro.smk').write_bytes(b'broken')
-        self.assertIn('movie', self.install('--game-dir', self.source, ok=False))
-        self.assertFalse(hashes(self.target))
+        for movie in (b'broken', b'SMK4' + silent_movie()[4:], b'SMK2' + bytes(100), silent_movie()[:-1]):
+            (self.source / 'Story/Intro.smk').write_bytes(movie)
+            self.assertIn('movie', self.install('--game-dir', self.source, ok=False))
+            self.assertFalse(hashes(self.target))
         self.install('--game-dir', self.source, '--no-movies')
 
     def test_portable(self):
@@ -161,7 +168,7 @@ class PackageTest(unittest.TestCase):
             (self.target / name).write_bytes(older)
             listing = listing.replace(expected[name].encode(), hashlib.sha256(older).hexdigest().encode())
         (self.target / RECEIPT).write_bytes(listing)
-        for extra in ['saves/Pilot.ohb', 'textures/mod/probe', 'openhellbender.ini', 'notes.txt']:
+        for extra in ['saves/Pilot.ohb', 'textures/mod/probe', 'sounds/hd.pod', 'cinematics/INTRO.ohm', 'openhellbender.ini', 'notes.txt']:
             file = self.target / extra
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(b'keep this file')

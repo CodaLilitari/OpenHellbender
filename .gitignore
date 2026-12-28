@@ -9,6 +9,12 @@ analysis/
 *.dll
 *.POD
 *.pod
+*.SMK
+*.smk
+*.ohm
+*.ohm.*.part
+realesr-animevideov3-x4.param
+film-folder.txt
 *.HLP
 *.zip
 *.iso

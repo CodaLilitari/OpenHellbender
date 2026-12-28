@@ -1,16 +1,27 @@
 /* host.c - see host.h */
 #include "host.h"
+#include "movie_pack.h"
+#include "replace.h"
 #include "ui_sdl.h"
 
+#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 
 enum { PAGE_PICTURE, PAGE_SOUND, PAGE_CONTROLS, PAGE_KEYS, PAGES };
-enum { FULL_SCREEN = 1, SYNC, SIGHT, EDGES, TEXTURES, COLOURS, MOUSE, MOUSE_SPEED, MOUSE_INVERT, PAD_INVERT, LEVEL, KEYS_AS_USUAL, SOUNDS, MUSIC, SPEAKS, WORDS, INSTRUMENTS, FILMS, KEYS = 100 };
+enum { FULL_SCREEN = 1, SYNC, SIGHT, EDGES, TEXTURES, COLOURS, MOUSE, MOUSE_SPEED, MOUSE_INVERT, PAD_INVERT, LEVEL, KEYS_AS_USUAL, SOUNDS, MUSIC, SPEAKS, WORDS, INSTRUMENTS, FILMS, FINAL_PICTURE, HD_AUDIO, CINEMATICS, KEYS = 100 };
 
 static const struct { float times; const char *name; } k_sight[] = {
     { 1.0f, "As in 1996" }, { 2.0f, "Twice as far" }, { 4.0f, "Four times as far" }, { 7.0f, "All the way" }
 };
+#ifdef OHB_HAVE_WEBP
+static const char *const k_films[] = { "Original", "Enhanced", "Remastered" };
+static const char *const film_help = "Enhanced smooths palette steps. Remastered uses a local 4x pack where available, Enhanced elsewhere.";
+#else
+static const char *const k_films[] = { "Original", "Enhanced" };
+static const char *const film_help = "Enhanced smooths palette steps and follows the edges in each film.";
+#endif
+static const char *const k_picture[OHB_PICTURE_MODES] = { "Original", "Clear", "Lifted" };
 static const char *const k_mouse[] = { "Off", "Toward the pointer", "As it moves" };
 static const char *const k_yes[] = { "Off", "On" };
 
@@ -77,6 +88,18 @@ static int setting(void *ctx, int which, int i, OhbSetting *s) {
         }
         case 6: choice(s, FILMS, "Films", "Before the campaign, on the way from world to world, and when you are lost.", h->films, 2, k_yes[h->films]); return 1;
         case 7: choice(s, SYNC, "Wait for the screen", "Pictures only when the screen is ready for one, so that none is torn.", h->sync, 2, k_yes[h->sync]); return 1;
+        case 8: choice(s, FINAL_PICTURE, "Final picture", "Clear reduces shimmer in flight. Lifted adds detail in the shadows. Both leave the instruments and text alone.",
+                       h->draw.picture, OHB_PICTURE_MODES, k_picture[h->draw.picture]); return 1;
+        case 9: {
+            const char *help = film_help;
+            if (h->cinematics == OHB_FILM_REMASTERED) {
+                if (h->film_pack == 2) help = "Showing this frame with the live filter while the movie pack catches up.";
+                if (h->film_pack == 1) help = "Playing this film from its 1280 x 960 pack. The original still supplies the sound.";
+                if (h->film_pack < 0) help = "No usable pack for this film. Using the original movie with the live filter where supported.";
+            }
+            choice(s, CINEMATICS, "Cinematics", help, h->cinematics, SDL_arraysize(k_films), k_films[h->cinematics]);
+            return 1;
+        }
         default: return 0;
     }
     if (which == PAGE_SOUND) switch (i) {
@@ -84,6 +107,8 @@ static int setting(void *ctx, int which, int i, OhbSetting *s) {
         case 1: loudness(s, MUSIC, "Music", "Each world has its tune, and each guardian.", h->music); return 1;
         case 2: choice(s, SPEAKS, "E.V.E. speaks", "The ship's voice.", h->speaks, 2, k_yes[h->speaks]); return 1;
         case 3: choice(s, WORDS, "E.V.E. in words", "What she says, to read.", h->words, 2, k_yes[h->words]); return 1;
+        case 4: choice(s, HD_AUDIO, "HD audio", "Higher quality at 48 kHz for sounds, voices, music and films. Uses sounds/hd.pod if present.",
+                       h->hd_audio, 2, !h->hd_audio ? "Off" : h->has_pack ? "On + pack" : "On"); return 1;
         default: return 0;
     }
     if (which == PAGE_CONTROLS) switch (i) {
@@ -138,8 +163,11 @@ static void set(void *ctx, int id, int v) {
         SDL_strlcpy(h->set.textures, h->textures, sizeof h->set.textures);
         break;
     case COLOURS: h->set.artists_colours = h->draw.artists_colours = v != 0; break;
+    case FINAL_PICTURE: h->set.picture = h->draw.picture = SDL_clamp(v, 0, OHB_PICTURE_MODES - 1); break;
     case INSTRUMENTS: h->instruments = SDL_clamp(v, 0, OHB_INSTRUMENT_WAYS - 1); return;
+    case CINEMATICS: h->set.cinematics = h->cinematics = SDL_clamp(v, 0, (int)SDL_arraysize(k_films)-1); return;
     case FILMS: h->films = v != 0; return;
+    case HD_AUDIO: h->set.hd_audio = h->hd_audio = v != 0, h->heard = 2; return;
     case SOUNDS: h->sounds = SDL_clamp(v, 0, 10), h->heard = 2; return;
     case MUSIC: h->music = SDL_clamp(v, 0, 10), h->heard = 1; return;
     case SPEAKS: h->speaks = v != 0, h->heard = 1; return;
@@ -264,6 +292,8 @@ static int kept(OhbHost *h, Kept out[KEPT]) {
     out[n++] = (Kept){ "full_screen", &h->full_screen }, out[n++] = (Kept){ "sync", &h->sync };
     out[n++] = (Kept){ "sight_percent", &h->set.sight }, out[n++] = (Kept){ "antialias", &h->set.antialias };
     out[n++] = (Kept){ "artists_colors", &h->set.artists_colours };
+    out[n++] = (Kept){ "cinematics", &h->set.cinematics };
+    out[n++] = (Kept){ "final_picture", &h->set.picture }, out[n++] = (Kept){ "hd_audio", &h->set.hd_audio };
     out[n++] = (Kept){ "mouse", &h->input->mouse }, out[n++] = (Kept){ "mouse_speed", &h->input->mouse_speed };
     out[n++] = (Kept){ "mouse_invert", &h->input->mouse_invert }, out[n++] = (Kept){ "pad_invert", &h->input->pad_invert };
     out[n++] = (Kept){ "level", &h->input->level }, out[n++] = (Kept){ "difficulty", &h->difficulty };
@@ -301,6 +331,10 @@ static void read_settings(OhbHost *h) {
         if (c >= 0) h->input->key[c] = (uint8_t)SDL_clamp(v, 0, 127);
     }
     SDL_free(text);
+    h->draw.picture = h->set.picture = SDL_clamp(h->set.picture, 0, OHB_PICTURE_MODES - 1);
+    if (h->set.cinematics < 0 || h->set.cinematics >= OHB_FILM_MODES) h->set.cinematics = OHB_FILM_ORIGINAL;
+    h->cinematics = SDL_min(h->set.cinematics, (int)SDL_arraysize(k_films)-1);
+    h->hd_audio = h->set.hd_audio = h->set.hd_audio != 0;
     h->set.sight = SDL_clamp(h->set.sight, 50, 700), h->set.antialias = SDL_clamp(h->set.antialias, 1, 8);
     h->full_screen = h->full_screen != 0, h->sync = h->sync != 0, h->set.artists_colours = h->set.artists_colours != 0;
     h->draw.sight = (float)h->set.sight / 100.0f, h->draw.antialias = h->set.antialias, h->draw.artists_colours = h->set.artists_colours;
@@ -311,20 +345,38 @@ static void read_settings(OhbHost *h) {
     ohb_lobby_check(&h->lobby);
     h->input->mouse_invert = h->input->mouse_invert != 0, h->input->pad_invert = h->input->pad_invert != 0, h->input->level = h->input->level != 0;
 }
-void ohb_host_end(OhbHost *h) {
-    ohb_lobby_end(&h->lobby);
+/* SDL_IOprintf returns the bytes written, which can be a short write. */
+static int setting_line(SDL_IOStream *file, SDL_PRINTF_FORMAT_STRING const char *format, ...) SDL_PRINTF_VARARG_FUNC(2);
+static int setting_line(SDL_IOStream *file, const char *format, ...) {
+    char *line;
+    va_list args;
+    va_start(args, format);
+    const int n = SDL_vasprintf(&line, format, args);
+    va_end(args);
+    if (n < 0) return 0;
+    const int ok = SDL_WriteIO(file, line, (size_t)n) == (size_t)n;
+    SDL_free(line);
+    return ok;
+}
+static void write_settings(OhbHost *h) {
     Kept k[KEPT];
     Words w[WORDS_KEPT];
     const int n = kept(h, k);
     char file[1100];
     words(h, w);
     SDL_snprintf(file, sizeof file, "%sopenhellbender.ini", h->home);
-    SDL_IOStream *f = h->home[0] ? SDL_IOFromFile(file, "w") : NULL;
-    for (int i = 0; f && i < n; i++) SDL_IOprintf(f, "%s=%d\n", k[i].name, *k[i].value);
-    for (int i = 0; f && i < WORDS_KEPT; i++) SDL_IOprintf(f, "%s=%s\n", w[i].name, w[i].text);
-    for (int i = 0; f && i < OHB_CONTROLS; i++)          /* only the keys that were changed */
-        if (h->input->key[i] != ohb_controls[i].key) SDL_IOprintf(f, "key_%s=%d\n", ohb_controls[i].name, h->input->key[i]);
-    if (f) SDL_CloseIO(f);
+    OhbReplacement to;
+    SDL_IOStream *f = ohb_replace_begin(&to, file);
+    int ok = f != NULL;
+    for (int i = 0; ok && i < n; i++) ok = setting_line(f, "%s=%d\n", k[i].name, *k[i].value);
+    for (int i = 0; ok && i < WORDS_KEPT; i++) ok = setting_line(f, "%s=%s\n", w[i].name, w[i].text);
+    for (int i = 0; ok && i < OHB_CONTROLS; i++)         /* only the keys that were changed */
+        if (h->input->key[i] != ohb_controls[i].key) ok = setting_line(f, "key_%s=%d\n", ohb_controls[i].name, h->input->key[i]);
+    if (!ohb_replace_end(&to, ok)) SDL_Log("Cannot save settings: %s", SDL_GetError());
+}
+void ohb_host_end(OhbHost *h, int keep) {
+    if (keep && h->home[0]) write_settings(h);
+    ohb_lobby_end(&h->lobby);
     ohb_campaign_free(&h->campaign);
 }
 

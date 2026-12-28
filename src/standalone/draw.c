@@ -16,6 +16,7 @@ enum { CHUNK = OHB_PATCH, CHUNKS = OHB_PATCHES, CHUNK_FACES = CHUNK * CHUNK * OH
 typedef struct {
     float clip[16];
     float eye[4], right[4], up[4], ahead[4], fog[4], reach[4], sky[4], flash[4], above[16][4], lamp[4], beam[4], glow[OHB_MOST_LIGHTS][4];
+    float clear_picture, pad[3];                       /* world.frag, after View */
 } OhbView;
 
 /* struct Part of shaders/thing.vert. */
@@ -33,12 +34,13 @@ struct OhbDraw {
     SDL_GPUDevice *dev;
     OhbDrawOptions options;
     SDL_GPUSampleCount samples;
-    SDL_GPUGraphicsPipeline *world, *sky, *thing, *stroke, *sprite;
+    SDL_GPUGraphicsPipeline *world, *sky, *thing, *stroke, *sprite, *finish;
     SDL_GPUSampler *clamped, *tiled;
     SDL_GPUBuffer *around, *layers;                      /* the order of a face's corners; each texture number's layer */
     SDL_GPUBuffer *lamps, *near;                         /* world.frag's */
     OhbPictures *art;                                    /* the layers */
-    SDL_GPUTexture *many, *depth, *picture;
+    SDL_GPUTexture *many, *depth, *picture, *scene;
+    int no_finish;                                       /* no more attempts until a resize or a change of settings */
     int clouds;                                          /* their layer */
     int w, h;
     Chunk chunk[CHUNKS][CHUNKS];
@@ -67,13 +69,13 @@ struct OhbDraw {
 };
 
 /* ---- making things */
-static SDL_GPUShader *shader(SDL_GPUDevice *dev, const uint32_t *code, size_t size, SDL_GPUShaderStage stage, int samplers, int buffers) {
-    SDL_GPUShaderCreateInfo i = { size, (const Uint8 *)code, "main", SDL_GPU_SHADERFORMAT_SPIRV, stage, (Uint32)samplers, 0, (Uint32)buffers, 1, 0 };
+static SDL_GPUShader *shader(SDL_GPUDevice *dev, const uint32_t *code, size_t size, SDL_GPUShaderStage stage, int samplers, int buffers, int uniforms) {
+    SDL_GPUShaderCreateInfo i = { size, (const Uint8 *)code, "main", SDL_GPU_SHADERFORMAT_SPIRV, stage, (Uint32)samplers, 0, (Uint32)buffers, (Uint32)uniforms, 0 };
     return SDL_CreateGPUShader(dev, &i);
 }
-#define SHADER(code, stage, samplers, buffers) shader(d->dev, code, sizeof code, SDL_GPU_SHADERSTAGE_##stage, samplers, buffers)
+#define SHADER(code, stage, samplers, buffers) shader(d->dev, code, sizeof code, SDL_GPU_SHADERSTAGE_##stage, samplers, buffers, 1)
 
-enum { BEHIND_ALL, SOLID, SEEN_THROUGH };                /* the sky; the world; lines before it */
+enum { BEHIND_ALL, SOLID, SEEN_THROUGH, FINAL };                /* the sky; the world; lines before it */
 static SDL_GPUGraphicsPipeline *pipeline(OhbDraw *d, SDL_GPUShader *vert, SDL_GPUShader *frag, const SDL_GPUVertexAttribute *a, int n,
                                          Uint32 stride, int buffers, int how) {
     const SDL_GPUVertexBufferDescription b[2] = { { 0, stride, SDL_GPU_VERTEXINPUTRATE_VERTEX, 0 }, { 1, stride, SDL_GPU_VERTEXINPUTRATE_VERTEX, 0 } };
@@ -88,10 +90,10 @@ static SDL_GPUGraphicsPipeline *pipeline(OhbDraw *d, SDL_GPUShader *vert, SDL_GP
             .alpha_blend_op = SDL_GPU_BLENDOP_ADD, .enable_blend = true };
     i.rasterizer_state.cull_mode = how == SOLID ? SDL_GPU_CULLMODE_BACK : SDL_GPU_CULLMODE_NONE;
     i.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
-    i.multisample_state.sample_count = d->samples;
+    i.multisample_state.sample_count = how == FINAL ? SDL_GPU_SAMPLECOUNT_1 : d->samples;
     i.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_GREATER;     /* nearer is more */
-    i.depth_stencil_state.enable_depth_test = how != BEHIND_ALL, i.depth_stencil_state.enable_depth_write = how == SOLID;
-    i.target_info = (SDL_GPUGraphicsPipelineTargetInfo){ &c, 1, DEPTHS, true, 0, 0, 0 };
+    i.depth_stencil_state.enable_depth_test = how == SOLID || how == SEEN_THROUGH, i.depth_stencil_state.enable_depth_write = how == SOLID;
+    i.target_info = (SDL_GPUGraphicsPipelineTargetInfo){ &c, 1, how == FINAL ? SDL_GPU_TEXTUREFORMAT_INVALID : DEPTHS, how != FINAL, 0, 0, 0 };
     SDL_GPUGraphicsPipeline *p = vert && frag ? SDL_CreateGPUGraphicsPipeline(d->dev, &i) : NULL;
     SDL_ReleaseGPUShader(d->dev, vert), SDL_ReleaseGPUShader(d->dev, frag);
     return p;
@@ -399,6 +401,9 @@ int ohb_draw_level(OhbDraw *d, OhbWorld *w) {
 int ohb_draw_options(OhbDraw *d, const OhbDrawOptions *o, const OhbWorld *w) {
     if (o->antialias != d->options.antialias) return 0;
     const int pack = strcmp(o->pack, d->options.pack), again = pack || o->artists_colours != d->options.artists_colours;
+    if (o->picture != d->options.picture) {
+        SDL_ReleaseGPUTexture(d->dev, d->scene), d->scene = NULL, d->no_finish = 0;
+    }
     d->options = *o;
     if (d->options.sight <= 0.0f) d->options.sight = 1.0f;
     if (pack && !ohb_pictures_pack(d->art, o->pack)) SDL_Log("no textures in %s", o->pack);
@@ -407,7 +412,8 @@ int ohb_draw_options(OhbDraw *d, const OhbDrawOptions *o, const OhbWorld *w) {
 
 /* ---- a picture */
 static int targets(OhbDraw *d, int w, int h) {
-    if (d->picture && d->w == w && d->h == h) return 1;
+    if (d->picture && d->depth && (d->many || d->samples == SDL_GPU_SAMPLECOUNT_1) && d->w == w && d->h == h) return 1;
+    SDL_ReleaseGPUTexture(d->dev, d->scene), d->scene = NULL, d->no_finish = 0;
     SDL_ReleaseGPUTexture(d->dev, d->many), SDL_ReleaseGPUTexture(d->dev, d->depth), SDL_ReleaseGPUTexture(d->dev, d->picture);
     SDL_GPUTextureCreateInfo i = { SDL_GPU_TEXTURETYPE_2D, COLOURS, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER,
                                    (Uint32)w, (Uint32)h, 1, 1, SDL_GPU_SAMPLECOUNT_1, 0 };
@@ -418,6 +424,26 @@ static int targets(OhbDraw *d, int w, int h) {
     d->depth = SDL_CreateGPUTexture(d->dev, &i);
     d->w = w, d->h = h;
     return d->picture && d->depth && (d->many || d->samples == SDL_GPU_SAMPLECOUNT_1);
+}
+
+/* The picture the host wraps always stays put. Only the optional pass
+ * for lifting shadows needs another texture. Clear works without it. */
+static SDL_GPUTexture *scene(OhbDraw *d) {
+    if (d->options.picture != OHB_PICTURE_LIFTED || d->no_finish) return d->picture;
+    if (!d->finish) {
+        SDL_GPUShader *v = shader(d->dev, spv_finish_vert, sizeof spv_finish_vert, SDL_GPU_SHADERSTAGE_VERTEX, 0, 0, 0);
+        SDL_GPUShader *f = shader(d->dev, spv_finish_frag, sizeof spv_finish_frag, SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 0, 0);
+        d->finish = pipeline(d, v, f, NULL, 0, 0, 0, FINAL);
+    }
+    if (d->finish && !d->scene) {
+        SDL_GPUTextureCreateInfo i = { SDL_GPU_TEXTURETYPE_2D, COLOURS, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER,
+                                       (Uint32)d->w, (Uint32)d->h, 1, 1, SDL_GPU_SAMPLECOUNT_1, 0 };
+        d->scene = SDL_CreateGPUTexture(d->dev, &i);
+    }
+    if (d->scene) return d->scene;
+    d->no_finish = 1;
+    SDL_Log("Using Clear without the shadow lift: %s", SDL_GetError());
+    return d->picture;
 }
 
 static void colour(float out[4], uint32_t rgba) {
@@ -627,10 +653,12 @@ SDL_GPUTexture *ohb_draw_picture(OhbDraw *d, const OhbWorld *w, const OhbCamera 
     const int runs = things(d, w, camera, show, reach, &run, &parts);
     if (parts && !lay_out(d, c, parts)) parts = 0;
     const int lines = strokes(d, c, w, camera, show), pictures = sprites(d, c, camera, show, reach);
+    SDL_GPUTexture *target = scene(d);
+    v.clear_picture = d->options.picture != OHB_PICTURE_ORIGINAL;
     SDL_PushGPUVertexUniformData(c, 0, &v, sizeof v), SDL_PushGPUFragmentUniformData(c, 0, &v, sizeof v);
     SDL_GPUColorTargetInfo t = { 0 };
-    t.texture = d->many ? d->many : d->picture, t.load_op = SDL_GPU_LOADOP_DONT_CARE;
-    t.store_op = d->many ? SDL_GPU_STOREOP_RESOLVE : SDL_GPU_STOREOP_STORE, t.resolve_texture = d->many ? d->picture : NULL;
+    t.texture = d->many ? d->many : target, t.load_op = SDL_GPU_LOADOP_DONT_CARE;
+    t.store_op = d->many ? SDL_GPU_STOREOP_RESOLVE : SDL_GPU_STOREOP_STORE, t.resolve_texture = d->many ? target : NULL;
     t.cycle = d->many != NULL, t.cycle_resolve_texture = false;
     SDL_GPUDepthStencilTargetInfo z = { 0 };
     z.texture = d->depth, z.clear_depth = 0.0f, z.load_op = SDL_GPU_LOADOP_CLEAR, z.store_op = SDL_GPU_STOREOP_DONT_CARE, z.cycle = true;
@@ -679,6 +707,14 @@ SDL_GPUTexture *ohb_draw_picture(OhbDraw *d, const OhbWorld *w, const OhbCamera 
         SDL_DrawGPUPrimitives(p, 6, (Uint32)lines, 0, 0);
     }
     SDL_EndGPURenderPass(p);
+    if (target != d->picture) {
+        SDL_GPUColorTargetInfo last = { .texture = d->picture, .load_op = SDL_GPU_LOADOP_DONT_CARE, .store_op = SDL_GPU_STOREOP_STORE };
+        p = SDL_BeginGPURenderPass(c, &last, 1, NULL);
+        SDL_BindGPUGraphicsPipeline(p, d->finish);
+        SDL_BindGPUFragmentSamplers(p, 0, &(SDL_GPUTextureSamplerBinding){ target, d->clamped }, 1);
+        SDL_DrawGPUPrimitives(p, 3, 1, 0, 0);
+        SDL_EndGPURenderPass(p);
+    }
     if (!SDL_SubmitGPUCommandBuffer(c)) return NULL;
     return d->picture;
 }
@@ -717,6 +753,8 @@ void ohb_draw_close(OhbDraw *d) {
     SDL_ReleaseGPUTransferBuffer(d->dev, d->chunk_up);
     free(d->part), free(d->face);
     SDL_ReleaseGPUSampler(d->dev, d->clamped), SDL_ReleaseGPUSampler(d->dev, d->tiled);
+    SDL_ReleaseGPUGraphicsPipeline(d->dev, d->finish);
+    SDL_ReleaseGPUTexture(d->dev, d->scene);
     SDL_ReleaseGPUBuffer(d->dev, d->around);
     SDL_ReleaseGPUTexture(d->dev, d->many), SDL_ReleaseGPUTexture(d->dev, d->depth), SDL_ReleaseGPUTexture(d->dev, d->picture);
     free(d);

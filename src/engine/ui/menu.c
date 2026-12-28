@@ -174,6 +174,14 @@ static void build(OhbMenu *m) {
 
 /* "kresh 2", then "kresh 2 b". */
 static char low(char c) { return c >= 'A' && c <= 'Z' ? (char)(c + 32) : c; }
+static int named_save(const OhbMenuHost *h, const char *name, OhbSave *s) {
+    for (int i = 0; h->save(h->ctx, i, s); i++) {
+        size_t k = 0;
+        while (name[k] && low(name[k]) == low(s->name[k])) k++;
+        if (!name[k] && !s->name[k]) return i;
+    }
+    return -1;
+}
 static void suggest(const OhbMenuHost *h, char *name, size_t size) {
     char base[48] = "saved";
     OhbMission w;
@@ -185,11 +193,7 @@ static void suggest(const OhbMenuHost *h, char *name, size_t size) {
     }
     for (int k = 0, there = 1; there && k < 26; k++) {
         if (k) snprintf(name, size, "%s %c", base, 'a' + k); else snprintf(name, size, "%s", base);
-        there = 0;
-        for (int i = 0; !there && h->save(h->ctx, i, &s); i++) {
-            for (char *c = s.name; *c; c++) *c = low(*c);
-            there = !strcmp(s.name, name);
-        }
+        there = named_save(h, name, &s) >= 0;
     }
 }
 
@@ -328,7 +332,17 @@ static void choose(OhbMenu *m, int i) {
     case R_QUIT:        if (m->kind == OHB_MENU_PAUSE) go(m, S_ASK, ASK_QUIT, 0); else done(m, OHB_DO_QUIT, 0); break;
     case R_BEGIN:       done(m, OHB_DO_NEW, m->mission); break;
     case R_FRESH:
-        if (m->naming) { if (m->name[0]) done(m, OHB_DO_SAVE, -1); break; }
+        if (m->naming) {
+            if (!m->name[0]) break;
+            OhbSave save;
+            const int old = named_save(h, m->name, &save);
+            if (old < 0) done(m, OHB_DO_SAVE, -1);
+            else {
+                snprintf(m->name, sizeof m->name, "%s", save.name);
+                go(m, S_ASK, ASK_REPLACE, old);
+            }
+            break;
+        }
         suggest(h, m->name, 48);
         m->naming = R_FRESH, m->fresh = 1, m->most = 47;
         build(m);

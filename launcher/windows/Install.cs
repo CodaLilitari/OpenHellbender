@@ -116,6 +116,29 @@ namespace OpenHellbender {
             Queue(relative);
         }
 
+        // A damaged disc may still have the four-byte signature. Match the
+        // standalone reader's limits and make sure the last frame is present.
+        static bool CompleteMovie(BinaryReader input) {
+            long length = input.BaseStream.Length;
+            if (length < 104 || input.ReadUInt32() != 0x324b4d53) return false; // SMK2
+            uint width = input.ReadUInt32(), height = input.ReadUInt32(), frames = input.ReadUInt32();
+            if (width == 0 || width > 1024 || width % 4 != 0 || height == 0 || height > 4096 ||
+                frames == 0 || frames > 1000000) return false;
+            input.BaseStream.Position = 20;
+            frames += input.ReadUInt32() & 1;  // optional loop frame
+            input.BaseStream.Position = 52;
+            uint trees = input.ReadUInt32();
+            long needed = 104 + 5L * frames + trees;
+            if (trees > (1 << 25) || needed > length) return false;
+            input.BaseStream.Position = 104;
+            for (int i = 0; i < frames; i++) {
+                uint size = input.ReadUInt32() & ~3u;
+                needed += size;
+                if (size > (1 << 26) || needed > length) return false;
+            }
+            return true;
+        }
+
         void StageData(Media data) {
             status("Checking the two game archives…");
             Copy(data.Game, "GAME.POD");
@@ -129,8 +152,7 @@ namespace OpenHellbender {
                 if (String.Equals(Path.GetFullPath(film), Destination(SystemDir + name), StringComparison.OrdinalIgnoreCase))
                     continue;
                 using (var input = new BinaryReader(File.OpenRead(film))) {
-                    uint tag = input.BaseStream.Length < 104 ? 0 : input.ReadUInt32();
-                    if (tag != 0x324b4d53 && tag != 0x344b4d53)  // SMK2 or SMK4
+                    if (!CompleteMovie(input))
                         throw new IOException("This movie is unreadable. Clear Include movies to skip the films.\n" + film);
                 }
                 Copy(film, name);

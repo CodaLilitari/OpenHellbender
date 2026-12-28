@@ -86,6 +86,8 @@ static uint32_t big(Big *t, Bits *b) {
 /* ---- the film */
 struct OhbFilm {
     FILE    *file;
+    uint8_t *source;                                     /* optional compressed file, never decoded pictures */
+    size_t   length, cursor;
     OhbFilmIs is;
     int      at, stored, track, double_rows;             /* the next frame; track: which has the sound */
     long     first;                                      /* where in the file the first one is */
@@ -173,9 +175,15 @@ static int sounds(OhbFilm *f, const uint8_t *p, const uint8_t *end) {
 }
 
 OhbFilm *ohb_film_open(const char *path, OhbFilmIs *is) {
+    return ohb_film_open_file(fopen(path, "rb"), is);
+}
+OhbFilm *ohb_film_open_file(FILE *file, OhbFilmIs *is) {
     uint8_t head[104], *trees = NULL, *sizes = NULL;
+    if (!file) return NULL;
     OhbFilm *f = calloc(1, sizeof *f);
-    if (!f || !(f->file = fopen(path, "rb")) || fread(head, 1, sizeof head, f->file) != sizeof head || memcmp(head, "SMK2", 4)) goto none;
+    if (!f) { fclose(file); return NULL; }
+    f->file = file;
+    if (fread(head, 1, sizeof head, f->file) != sizeof head || memcmp(head, "SMK2", 4)) goto none;
     const uint32_t w = dword(head + 4), h = dword(head + 8), frames = dword(head + 12), flags = dword(head + 20), packed = dword(head + 52);
     const int32_t lasts = (int32_t)dword(head + 16);
     if (!w || !h || w > 4096 || h > 4096 || w % 4 || !frames || frames > 1000000 || packed > 1 << 25) goto none;
@@ -200,16 +208,42 @@ none:
     free(trees), free(sizes), ohb_film_close(f);
     return NULL;
 }
+const uint8_t *ohb_film_preload(OhbFilm *f, size_t limit, size_t *bytes) {
+    if (!f || !bytes || f->first < 0) return NULL;
+    if (!f->source) {
+        const long at = ftell(f->file);
+        if (at < f->first || fseek(f->file, 0, SEEK_END)) return NULL;
+        const long end = ftell(f->file);
+        uint8_t *data = end >= at && (uintmax_t)end <= limit ? malloc((size_t)end) : NULL;
+        if (!data || fseek(f->file, 0, SEEK_SET) || fread(data, 1, (size_t)end, f->file) != (size_t)end) {
+            free(data);
+            clearerr(f->file);
+            if (fseek(f->file, at, SEEK_SET)) f->at = f->is.frames;
+            return NULL;
+        }
+        f->source = data, f->length = (size_t)end, f->cursor = (size_t)at;
+    }
+    if (f->length > limit) return NULL;
+    *bytes = f->length;
+    return f->source;
+}
+
 void ohb_film_close(OhbFilm *f) {
     if (!f) return;
     Big *const all[] = { &f->map, &f->two, &f->all, &f->kind };
     for (int i = 0; i < 4; i++) free(all[i]->next), free(all[i]->leaf);
     if (f->file) fclose(f->file);
-    free(f->size), free(f->what), free(f->picture), free(f->chunk), free(f->sound), free(f);
+    free(f->source), free(f->size), free(f->what), free(f->picture), free(f->chunk), free(f->sound), free(f);
 }
 /* The next frame's parts: its colors, if they are wanted, its sound, and where its picture begins; NULL when there is no more. */
 static const uint8_t *parts(OhbFilm *f, int seen, int *samples) {
-    if (f->at >= f->is.frames || fread(f->chunk, 1, f->size[f->at], f->file) != f->size[f->at]) return NULL;
+    if (f->at >= f->is.frames) return NULL;
+    const size_t size = f->size[f->at];
+    if (f->source) {
+        if (size > f->length - f->cursor) return NULL;
+        memcpy(f->chunk, f->source + f->cursor, size);
+        f->cursor += size;
+    } else if (fread(f->chunk, 1, size, f->file) != size) return NULL;
     const uint8_t *p = f->chunk, *const end = p + f->size[f->at];
     const int what = f->what[f->at++];
     *samples = 0;
@@ -236,11 +270,16 @@ int ohb_film_next(OhbFilm *f, OhbFilmFrame *out) {
     *out = (OhbFilmFrame){ f->picture, f->color, f->sound, samples };
     return 1;
 }
+static int to_first(OhbFilm *f) {
+    if (!f->source) return !fseek(f->file, f->first, SEEK_SET);
+    f->cursor = (size_t)f->first;
+    return 1;
+}
 int16_t *ohb_film_sound(OhbFilm *f, int *samples) {
     int16_t *all = NULL;
     int n, have = 0, room = 0;
     *samples = 0;
-    if (!f->is.rate || fseek(f->file, f->first, SEEK_SET)) return NULL;
+    if (!f->is.rate || !to_first(f)) return NULL;
     for (f->at = 0; parts(f, 0, &n); have += n) {
         if ((have + n) * f->is.channels > room) {
             int16_t *more = realloc(all, sizeof *all * (size_t)(room = 2 * (have + n) * f->is.channels));
@@ -250,7 +289,7 @@ int16_t *ohb_film_sound(OhbFilm *f, int *samples) {
         if (n) memcpy(all + have * f->is.channels, f->sound, sizeof *all * (size_t)(n * f->is.channels));
     }
     f->at = 0, *samples = have;
-    if (fseek(f->file, f->first, SEEK_SET)) f->at = f->is.frames;
+    if (!to_first(f)) f->at = f->is.frames;
     memset(f->picture, 0, (size_t)f->is.w * (size_t)f->is.h), memset(f->color, 0, sizeof f->color);
     return all;
 }

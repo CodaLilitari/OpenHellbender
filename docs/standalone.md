@@ -57,6 +57,8 @@ taken](screenshots/README.md#openhellbenders-own-program))
   said, and it can be read too. **Settings > Sound** has how loud all of that is.
 - **Keys, mouse and controller**, as in the recompiled game: the arrows, `X` and `Z` for the
   throttle, the mouse toward its mark. All in **Settings**.
+  The [first connected controller](../src/standalone/input.c) steers, controls the menus and
+  skips movies. Unplug it to switch to another connected controller.
 - **It sees farther**: four times as far as in 1996 at first, up to seven times. Any size of
   window, full screen (`Alt+Enter` or `F11`), smooth edges with up to 8 samples, and
   light worked out for each pixel.
@@ -67,7 +69,38 @@ taken](screenshots/README.md#openhellbenders-own-program))
   or fly [the campaign together](multiplayer.md#missions-together). The host can put bots in empty seats in either game.
   One's own ship answers at once, whatever the line is like.
 
+## Final picture
+
+**Settings > Picture > Final picture** starts at **Original**.
+
+- **Clear** reduces shimmer on sloping surfaces in motion. The
+  [world shader](../src/standalone/shaders/world.frag) takes four samples across
+  each textured pixel with half-size gradients, keeping mipmaps and anisotropy.
+  Color ramps and cutouts keep their original sampling.
+- **Lifted** starts with Clear. A [final pass](../src/standalone/shaders/finish.frag)
+  brightens shadow detail after the world resolves and before the cockpit, HUD
+  and menus. It scales the color channels together and leaves black and white alone.
+  The [renderer](../src/standalone/draw.c) uses one more color target for this
+  pass and falls back to Clear if it cannot create it.
+
+Both work with [texture packs](textures.md) and without multisampling. They leave
+films alone. Try the rainy slopes in MORBOS, then the snow on HOTH. Use Original
+if the extra texture samples cost too much on your graphics card.
+
+Under **Settings > Picture > [Cinematics](films.md#cinematics)**, choose Original,
+Enhanced for a live filter, or Remastered for private movie packs. The separate
+**Films** switch decides whether to play the movies. Under **Settings > Sound**,
+[HD audio](sound.md#hd-audio) works independently.
+The [settings file](../src/standalone/host.c) stores `final_picture`, `cinematics` and `hd_audio`.
+Command line overrides apply to the current run. Older settings files need no edits.
+
 ## Build and run
+
+The [standalone agent](agent.md#standalone) uses this same executable over private pipes.
+The `--agent` switch is for the Python and MCP clients. It begins a paused campaign
+flight in `--mission N` (1–23). With `--state-only` it needs no graphics driver. To
+capture pictures, let the client start the offscreen renderer. Regular play and
+timed flights need none of those switches.
 
 See [installation and upgrades](install.md) for the Windows installer, the portable ZIP
 and the two source setup commands. A packaged game requires no build tools. It looks for
@@ -99,6 +132,11 @@ stay beside the program when possible.
 | `--level NAME` | begin there and not at the title: `MORBOS`, `HOTH2`, `SHIP`, ... |
 | `--size 1920x1080` | the window's size, or the picture's |
 | `--sight 4`, `--antialias 4`, `--textures hd` | for this run, not the settings'; a pack's name or folder, or `smooth` for the game's own textures |
+| `--picture original`, `--picture clear`, `--picture lifted` | choose the [final picture](#final-picture) |
+| `--cinematics original`, `--cinematics enhanced`, `--cinematics remastered` | choose the [movie presentation](films.md#cinematics) |
+| `--film-pack FOLDER` | use a folder of private movie packs and select Remastered for this run |
+| `--audio hd`, `--audio original` | choose [HD audio](sound.md#hd-audio) or the original mix |
+| `--sound-pack FILE.pod` | use this sound pack and enable HD audio for this run |
 | `--join ADDRESS` | to somebody's [game](multiplayer.md#playing): `192.168.1.5`, `example.org:2000`, `[2001:db8::5]:1996` |
 | `--host NAME` | a game of one's own, and its fight at once, in `--level NETLVL1` to `NETLVL3`; `--serve NAME` the same without a window or a ship, until it is stopped |
 | `--bots 3 --skill 2`, `--kills 10`, `--minutes 5`, `--teams`, `--port 1996`, `--internet` | what is hosted, and whether the router is asked to [let others in](multiplayer.md#the-way-in); skill is 0 to 3, and 0 kills or minutes are no limit |
@@ -111,7 +149,11 @@ what is held, in milliseconds (the names are `engine/data/controls.c`'s: `faster
 `fire`, `viper`). `--start X,Y,Z,HEADING` begins the flight somewhere else, `--objective 5` as if
 what comes before that one in the list were done, `--difficulty 0` to `3`
 is this flight's, `--display` draws the display too, and `--wav FILE.wav` writes what one would hear. `--frames FILE` writes a picture for each 30th
-of a second, 32 bits a pixel, one after the other, to make a film of it (`ffmpeg -f rawvideo -pix_fmt bgra -video_size 1280x720 -framerate 30 -i FILE -i FILE.wav`). `--film NAME` is a film instead, and `--scene arrives` or `leaves` one of the [scenes](films.md#the-scenes). `--view cockpit`, `ship` (the same place without it) or `behind`; `--map 32` opens the map, so many cells wide; `--at X,Y,Z --look
+of a second, 32 bits a pixel, one after the other, to make a film of it (`ffmpeg -f rawvideo -pix_fmt bgra -video_size 1280x720 -framerate 30 -i FILE -i FILE.wav`). Supply a positive `--run` duration in seconds for flight audio or frames.
+In a [timed multiplayer flight](../src/standalone/fight.c), `--run` and `--hold` count steps flown
+here. Joining a mission in progress starts the recording at zero. Replaying predicted
+steps adds no extra frames.
+A failed capture leaves the previous file in place. `--film NAME` is a film instead, and `--scene arrives` or `leaves` one of the [scenes](films.md#the-scenes). `--view cockpit`, `ship` (the same place without it) or `behind`; `--map 32` opens the map, so many cells wide; `--at X,Y,Z --look
 PITCH,BANK,HEADING --tall 0.75` takes the picture from anywhere else. With `--host` it is a fight, by a clock of its own, in which nobody can join: the same each time, with
 `--autopilot` for a program that flies one's own ship. In a [private campaign run](handoff.md#an-offline-flight-with-equipment-carried-forward)
 it prints the result at the end of each mission and finishes at the last victory or the time limit, whichever comes first.

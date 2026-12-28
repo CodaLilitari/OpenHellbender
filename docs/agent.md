@@ -1,8 +1,278 @@
 # Agent control and MCP
 
-The MCP controls the [64-bit recompiled edition](recompiled.md), `hellbender`, on Windows and Linux.
-The [standalone player](install.md), `openhellbender`, has its own
-[command-line tests](standalone.md#build-and-run) and ships without this MCP.
+A Python script or MCP client can fly the [standalone engine](standalone.md)
+on 64-bit Windows and Linux. The [recompiled edition](#recompiled-edition)
+still has its own tools for comparison. Both speak MCP over standard input and
+output, open no listening port and leave the player's settings and saves alone.
+The hooks sleep until the program starts with `--agent`.
+
+## Standalone
+
+Use a current build of `openhellbender`, Python 3.10 or newer and the player's
+`GAME.POD` and `STARTUP.POD`. No Python packages, lift, original executable
+or installed MCP client are needed for the tests. The server starts a separate
+muted flight at tick zero, without a window. It reads the two archives in place.
+It never takes over a player's running game.
+
+### Connect a client
+
+From the [source checkout](install.md), the default build locations are
+`../build-standalone-windows/openhellbender.exe` and
+`../build-standalone-linux/openhellbender`. Point `--host` at your build or
+installed **engine**, not the installer or launcher. Point `--game` at the folder
+containing the archives or its parent if they are in `system/`. Without
+`--game` the server honors the Linux setup's `game-folder.txt` beside the
+program, then the engine can look beside itself and in its `game/` folder.
+
+For Codex, use absolute paths in the client configuration. For example, on Windows
+
+```toml
+[mcp_servers.openhellbender_standalone]
+command = "py"
+args = ["-3", "-B", 'D:\src\OpenHellbender\tools\ohb_mcp.py', "--engine", "standalone", "--host", 'D:\Games\OpenHellbender\openhellbender.exe', "--game", 'D:\Games\OpenHellbender\game']
+tool_timeout_sec = 300
+```
+
+For a JSON client on Linux
+
+```json
+{
+  "mcpServers": {
+    "openhellbender_standalone": {
+      "command": "python3",
+      "args": ["-B", "/src/OpenHellbender/tools/ohb_mcp.py", "--engine", "standalone",
+               "--host", "/build/openhellbender", "--game", "/games/Hellbender"]
+    }
+  }
+}
+```
+
+The engine's offscreen renderer requires Vulkan. For a headless Linux system
+with Vulkan, set `SDL_VIDEO_DRIVER=offscreen`. Add `--no-gpu` to the **server**
+arguments to run on a machine without a graphics driver. This uses the engine's
+`--state-only` switch and omits `ohb_view`, step pictures and rendering options.
+Simulation, inspection, checkpoints and input replay work in either mode.
+
+For a Claude extension, build a separate local bundle with
+`python3 -B tools/make_mcpb.py --engine standalone --host PROGRAM --game DIR --out /path/outside/checkout/Standalone.mcpb`.
+Use `py -3` on Windows. Omitting `--out` puts the standalone bundle beside the
+checkout. The bundle starts this checkout's server. It contains
+the configured paths, so keep it local. The program and game data stay outside
+the bundle. Add `--no-gpu` for a state-only bundle. Both the bundle builder and
+server accept [named recordings](#named-recordings).
+
+Use `--engine standalone` or `--engine recompiled` to make the choice explicit.
+A host named `openhellbender` or `openhellbender.exe` selects standalone.
+Old invocations with a custom host name continue to select recompiled.
+Without a host or engine choice the server preserves the recompiled setup if
+present and recognizes a standalone-only build. No tool call can change these
+paths or pick another executable.
+
+### Fly a mission
+
+| Tool | What it does |
+| --- | --- |
+| `ohb_start` | Choose `mission` 1–23, `difficulty` 0–3, and `camera` (`cockpit` or `behind`). Defaults to mission 1, difficulty 1 and cockpit. Returns the starting state and button names. |
+| `ohb_step` | Give controls and advance by `frames` or `milliseconds`. Returns the new state, elapsed microseconds and actual ticks flown. Use `until` to pause on an event or add `view: true` for a picture. |
+| `ohb_state` | Inspect the paused ship, weapon, ammo, objective, lock, view, controls, mission outcome and flight hash. |
+| `ohb_mission` | List the objectives, current coordinates, remaining targets, optional and completion flags. |
+| `ohb_things` | List nearby live actors. Set `nearest`, `within` in map units or `flying` to narrow it down. |
+| `ohb_route` | Ask the mission pilot for a waypoint or door switch on the way to an objective or actor. |
+| `ohb_view` | Read the paused renderer as PNG. Optional `crop` is [x, y, width, height] in the original picture. Optional `width` reduces the crop. Large replies are reduced to fit the client. |
+| `ohb_save`, `ohb_restore` | Keep or return to a pause in slot 1–4, default 1. A restore also returns to that point in the input history. Other slots remain usable. |
+| `ohb_events` | Find event ticks on the active branch, for example the first damage or a missile lock. |
+| `ohb_recording` | Return the active branch as JSON, with mission, settings, controls, tick counts and a reference hash for each pause. |
+| `ohb_review` | Inspect an earlier `frame` without changing the live game, its input history or checkpoints. Add `nearest` for nearby actors and `view: true` for a picture. |
+| `ohb_replay` | Check a supplied `recording` in a fresh flight, or omit it to replay the current one. Optionally branch at `frame`. A mismatch reports the first differing step and preserves the old flight. Success replaces it and clears the slots. |
+| `ohb_log`, `ohb_stop` | Read the end of the host log or close the session. Closing the client pipe also ends it. |
+
+Each tick is one 60 Hz flight update. Milliseconds round up to a tick. Giving
+both durations picks the earlier stop. With neither, MCP advances 500 ms and
+Python advances 100 ms. Ask for up to 3,600 ticks at a time, up to one hour of
+flight. `frame` counts simulation ticks. Only input advances it. `end` is
+`flying`, `won`, `ejected`, `failed` or `lost`. A long step stops at the first
+terminal tick. You can inspect the result, restore or start another flight.
+
+- Hold `buttons: ["accelerate"]` for a second to open the throttle. Supply a
+  held button on the next step to keep it down. `tap` holds a key for the
+  first six ticks or until the step ends. Give a key at least one tick up
+  between presses to trigger a toggle twice.
+- `turn`, `pitch` and `roll` take values from −1 to 1. Positive means right,
+  nose up and roll right. `mouse: [dx, dy]` moves the flight pointer once
+  in pixels, right and down. It stays put across calls. `center: true`
+  recenters it before applying any movement. Use `fire` and `next_weapon`
+  for the mouse buttons. `shift: true` with `next_objective` goes back.
+- State uses the same units as the [recompiled interface](#what-the-state-says).
+  `mission` starts at 1 and `level_index` at 0. A positive bearing is right of
+  the nose. The objective follows its live target. Tap `viper_missile` for a
+  fighter, turn toward it, check `target` and hold `fire`.
+- The initial size is 960 × 540. Set `width` and `height` for other sizes.
+  Set `picture` to `original`, `clear` or `lifted`, `textures` to `smooth` or
+  `auto`, `antialias` to 1, 2, 4 or 8 and `display` to false for a clean view.
+  These settings last for this flight only.
+
+### Stop on an event
+
+For example, send `ohb_step` the following input while flying
+
+```json
+{"frames": 180, "buttons": ["accelerate"], "tap": ["viper_missile"], "until": ["lock", "incoming", "damage"]}
+```
+
+The engine checks each tick. `events` maps each observed event to its first
+absolute frame in that step, including events the agent did not ask to stop on.
+`stopped_on` lists the requested events at the stopping tick. It is empty if
+none occurred. Continuing a step means sending the desired controls again.
+The recording keeps the actual duration and controls, so a replay can verify
+the pause without running a second search for the event.
+
+| Event | What changes |
+| --- | --- |
+| `lock`, `lost_lock` | The ship acquires or loses a missile target. A change to another target raises both. |
+| `incoming` | An enemy missile starts tracking the ship. State also reports the current warning and any cockpit `message`. |
+| `damage`, `wrecked` | Hull integrity falls or reaches zero. Loss of the mission can come later. |
+| `contact` | The ship meets an obstacle during a flight tick. This can recur on consecutive ticks while sliding. |
+| `moving_terrain`, `crushed` | The ship enters moving terrain or gets crushed. Check the matching flags on `ship`. A door or lift may start moving while the pilot is stationary. |
+| `destroyed` | A ground, air or water destruction counter increases. Check `destroyed`, `wards_lost` and the mission for the result. These counters include other actors' actions. |
+| `objective`, `failed` | The selected objective changes, including manual selection, or the mission enters its failure countdown. |
+
+Use `ohb_events` to find the same events after a flight. For example, the
+following request finds the next five ticks with a hit or a terrain warning.
+
+```json
+{"after": 120, "types": ["damage", "moving_terrain"], "limit": 5}
+```
+
+Each row gives the absolute frame, the one-based input step and all its
+coincident event types. As with `ohb_step`, only the first occurrence of a
+given type **within each step** is indexed. For every occurrence of one
+type, ask to stop on it as you fly. The default page holds up to 24 ticks.
+If `next_after` is a number, pass it as `after` for the next page. The index
+follows restores and replay branches. Python exposes it as `flight.events()`.
+
+### Ask for a route
+
+Use `ohb_route` with no arguments for the current goal. Pass `objective` from
+`ohb_mission` to plan ahead, or `actor` from `ohb_things` for a specific living
+actor. Both take an index, including zero. Each actor reports the level's
+`friendly` flag. State includes `last_hit` for the last actor struck and `target`
+for missile lock. The built-in pilot may choose the
+nearest surviving target of a group, while the cockpit points to the first.
+The reply identifies the chosen actor and distinguishes its `destination` from
+the immediate `next` point. Each point includes a relative bearing and a
+`pitch_delta` in degrees. Positive values mean right and up.
+
+- `fly` suggests the next waypoint. `wait_at_point` means to approach it and
+  wait for a door. `shoot_switch` gives a switch or door to aim at. `no_route`
+  leaves `next` empty. A later objective may still be gated.
+- `terrain_line_of_sight` tests the line to the destination against the
+  terrain, including boxes and cave walls. `leg_clear` tests the ship's width
+  on the way to the next point, including nearby solid objects. `floor_y` and
+  `ceiling_y` are heights at the ship. An open sky gives a null ceiling.
+- This is one look with the [mission pilot](../src/engine/flight/bot.c).
+  Check again as the ship, enemies and doors move. A clear line for a shot
+  can still leave too little room to fly through. The query never steers,
+  fires, advances time or carries a search across a restore.
+
+### Python and replay
+
+```python
+from tools.standalone_agent import StandaloneGame
+
+with StandaloneGame(program, game, mission=1, state_only=True) as flight:
+    flight.step(1000, ["accelerate"], tap=["viper_missile"])
+    flight.save()
+    print(flight.route()["next"])
+    print(flight.step(frames=30, turn=.4, until=["damage"])["events"])
+    flight.restore()
+    flight.step(frames=30, turn=-.4)
+    inputs = flight.recording()  # contains only the flight through the left turn
+
+with StandaloneGame.replay(program, game, inputs) as replay:
+    width, height, source, rgb = replay.image(width=480)
+```
+
+Store `inputs` with Python's `json` module to reuse it later. Use Python for
+recordings too large for a single MCP reply. The same recording can run with
+or without a renderer. Use the same game data and engine revision for comparisons.
+The `data_hash` checks the engine's saved flight plus the control and view
+state. It is a diagnostic value, independent of pixels and different from the
+recompiled program's memory hash. Compare RGB bytes on the same renderer and
+settings. Different drivers can produce different pictures.
+
+To investigate a failure, ask `ohb_review` for a frame before the impact.
+For example, `{"frame": 126, "nearest": 3, "view": true}` shows the three
+nearest actors and a picture at tick 126. Use `ohb_replay` with `{"frame": 126}`
+to take over there. Export the original history first if you need both branches.
+Python accepts the same `frame` argument on `StandaloneGame.replay`. Frame zero
+is the start. If the tick falls inside a step, the engine verifies that
+whole step, restores its start, then flies the requested part. `verified_steps`
+and `verified_through` include that check. The new, shorter step has a fresh hash.
+
+The four checkpoints are in memory for the life of one session. They use
+the normal flight serializer plus the held keys, turn ramps, mouse, display
+switches and transient lighting needed at the pause. The engine reads
+length-prefixed requests from its parent on stdin. The Python wrapper
+translates its typed observations and RGB replies for MCP. There is no raw
+address reader on this backend. This interface covers direct campaign flights.
+Title screens, dialog clicks, recomp span tests and raw memory reads still
+belong to the recompiled backend.
+
+### Named recordings
+
+To let a client use a long flight without putting thousands of inputs in a
+message, supply its name and file on the **server command line**. For example,
+append the following three arguments to the configured argument list after
+creating the file with the [Morbos pilot](#test-the-standalone-hooks).
+
+```json
+["--recording", "morbos", "/path/outside/checkout/morbos.json"]
+```
+
+Repeat the option for other flights. Use unique names of 1–48 ASCII letters,
+digits, underscores or hyphens. The server reads these files once at startup
+and lists the names, mission numbers and frame ranges in the tool descriptions.
+Only those names can be passed through `example`. With no registrations the
+field is absent. The server writes no recording to disk.
+
+1. Call `ohb_review` with `{"example": "morbos", "frame": 15627, "view": true}`
+   to inspect a moment without replacing the live flight. This also works
+   before `ohb_start`. Omit `view` on a state-only server.
+2. Call `ohb_replay` with `{"example": "morbos"}` to verify the entire run and
+   make it current. Use either `example` or `recording` in one request.
+3. Find passages through moving terrain with `ohb_events` and `{"types": ["moving_terrain"]}`.
+   Give `ohb_replay` a `frame` to take over at one of the results. Subsequent
+   inputs change the new branch only. The registered flight stays available.
+
+### Test the standalone hooks
+
+```sh
+python3 -B tools/test_standalone_agent.py --host PROGRAM --game DIR --all-missions
+```
+
+This runs the real host and a stdio client. It checks controls, targeting,
+routes, event stops, save branches, input replay, a terminal tick, invalid requests, a combat
+picture and a comparison with ordinary offscreen capture. `--no-gpu`
+skips renderer checks. The campaign option starts, flies briefly, restores
+and replays each mission. The separate `tools/test_own_campaign.py PROGRAM DIR`
+checks a full campaign with bots.
+
+For a longer test through MCP alone, run the [Morbos pilot](../tools/fly_morbos.py)
+
+```sh
+python3 -B tools/fly_morbos.py --host PROGRAM --game DIR
+```
+
+One ship flies the first mission on difficulty 1 using the instruments, route
+guidance and nearby actors. The script uses no graphics device and requires a win
+and a verified replay. Add `--check-restores` for a further pass with a save
+and restore at each moving-terrain warning. It checks every subsequent decision
+against the original run, including changes to switch indicators. To keep
+the inputs, add `--record /path/outside/checkout/morbos.json`
+with a new file name. You can load that JSON in a renderer session to investigate
+a particular tick. See the [handoff](handoff.md) for the tested outcome.
+
+## Recompiled edition
 
 A Python script, Claude, Codex or another MCP client can control the game. It starts a private
 game, hidden and muted, gives it the controls a step at a time, reads the ship,
@@ -15,7 +285,7 @@ starts the game with `--agent`. There is nothing to install but Python 3.10 or
 newer. Your own game, its settings and its saves are never touched: each session
 flies a private copy that is thrown away afterwards.
 
-## Add it to Claude
+### Add it to Claude
 
 Set up the [64-bit recompiled program](recompiled.md) first. `Setup-64bit.cmd` then leaves
 `OpenHellbender for Claude.mcpb` in the folder. Double-click it and press
@@ -33,7 +303,7 @@ The bundle holds neither the program nor the game. It starts
 updates the server (start the app again for new tools to show). Then ask Claude
 to fly.
 
-## Other clients
+### Other clients
 
 The server speaks [MCP over stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)
 and opens no port. It finds this checkout's build (`build-windows` or
@@ -65,7 +335,7 @@ Only the operator chooses files, on that command line. No tool can name one, run
 a program or reach the network, and what an agent types and clicks goes to its
 own game, never to the desktop.
 
-## The tools
+### The tools
 
 | Tool | |
 | --- | --- |
@@ -94,7 +364,7 @@ The game's own words can be typed in flight (`STEROID`, `MAXMEUP`, `IMSTUCK`). P
 a `Q` first: letters that are keys as well, like the `I` and `M` of the cockpit and
 the map, count as the start of a word and spoil the next.
 
-## What the state says
+### What the state says
 
 Lengths are the cockpit's: its `Dist` counts them. Flat out the ship does 16 of
 them a second, on the afterburner 48. `x` grows to the east and `z` to the
@@ -117,7 +387,7 @@ Outside a mission most of it is what the last one left. The addresses and the
 evidence are in the [symbol map](../symbols/hellbender_retail.csv), and
 [`tools/ohb_state.py`](../tools/ohb_state.py) reads them.
 
-## From Python
+### From Python
 
 [`tools/ohb_agent.py`](../tools/ohb_agent.py) is the same without MCP:
 
@@ -140,7 +410,7 @@ with and without one give two pictures to lay side by side. `lifted="489C10"`
 does the same for one of [our functions](replacements.md): the game runs with the
 original's in its place.
 
-## How it works
+### How it works
 
 `--agent` takes the program's own standard input and output for the talk
 ([agent.c](../src/portable/agent.c) has the messages, all little-endian). Only
@@ -166,7 +436,7 @@ An open list of the menu bar, and `GetMessage`, used to stop the replay clock
 for good, since the runtime waits there for input that only time can bring. The
 clock moves in both now.
 
-## Checks
+### Checks
 
 ```sh
 python3 -B tools/test_agent_replay.py --host PROGRAM --game game   # --mode software, d3d, wide

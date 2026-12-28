@@ -62,9 +62,16 @@ def _way(ship, x, y, z):
 def _ship(memory):
     x, y, z, pitch, bank, heading = _words(memory, SHIP, 6)
     velocity = _words(memory, VELOCITY, 3)
+    return motion((x, y, z), (pitch, bank, heading), velocity, _words(memory, SPEED, 1)[0])
+
+
+def motion(at, angles, velocity, speed):
+    """The same positions and rates from typed engine fields or retail memory."""
+    x, y, z = at
+    pitch, bank, heading = angles
     return {"x": round(x / 65536, 2), "y": round(y / 65536, 2), "z": round(z / 65536, 2),
             "heading": round(heading % 65536 * 360 / 65536, 1), "pitch": _degrees(-pitch), "roll": _degrees(-bank),
-            "speed": round(_words(memory, SPEED, 1)[0] / 65536, 2),
+            "speed": round(speed / 65536, 2),
             "velocity": [round(v / 65536, 2) for v in velocity]}
 
 
@@ -125,6 +132,10 @@ def things(memory, nearest=12, within=None):
     """What is alive in the level, the nearest first."""
     ship, (raw, count, types) = _ship(memory), _things(memory)
     found = [t for i in range(count) if _alive(raw, i) and (t := _thing(ship, raw, types, i))]
+    return nearby(found, nearest, within)
+
+
+def nearby(found, nearest, within):
     found.sort(key=lambda t: math.hypot(t["distance"], t["height"]))
     if within is not None:
         found = [t for t in found if t["distance"] <= within]

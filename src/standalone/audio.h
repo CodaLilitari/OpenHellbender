@@ -14,8 +14,10 @@ typedef struct OhbAudio OhbAudio;
 /* The archives are the caller's, and stay open; folder: where they were found, and HELLBEND.EXE may be, for E.V.E.'s words. file: where to write
  * what would be heard, and no device then; or NULL. */
 OhbAudio *ohb_audio_open(const OhbPod *game, const OhbPod *startup, const char *folder, const char *file);
-void ohb_audio_close(OhbAudio *a);
+int  ohb_audio_close(OhbAudio *a, int keep);                        /* zero for an incomplete WAV recording */
 void ohb_audio_set(OhbAudio *a, float sounds, float music, int speaks);   /* how loud, 0 to 1; whether E.V.E. is heard */
+/* 1 with a pack, 0 without, -1 if an explicitly requested pack failed. */
+int  ohb_audio_hd(OhbAudio *a, int on, const char *path);
 void ohb_audio_title(OhbAudio *a);                       /* the title's tune, and nothing else */
 void ohb_audio_level(OhbAudio *a, const OhbWorld *w);    /* a level's, from its beginning */
 void ohb_audio_step(OhbAudio *a, const OhbFlight *f);    /* after each step of the flight */

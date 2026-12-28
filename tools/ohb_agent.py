@@ -129,7 +129,50 @@ def texture_pack(name):
     raise ValueError(f"There is no texture pack {name!r}")
 
 
-class Game:
+class Session:
+    """Common lifetime and error handling of a private game on two pipes."""
+
+    def _over(self, error):
+        """End a game that no longer answers, and say why, with what its log ends in: from the fault on, if it had one."""
+        log = self.log(200)
+        tail = log[log.rindex("=== fault"):].splitlines()[:16] if "=== fault" in log else log.splitlines()[-8:]
+        self.close()
+        if isinstance(error, (RuntimeError, TimeoutError)) and tail:
+            raise RuntimeError(f"{error}. Its log ends:\n" + "\n".join(tail)) from None
+
+    def _ask(self, what, data=b"", seconds=30):
+        if self.channel is None:
+            raise RuntimeError("No live game")
+        try:
+            return self.channel.ask(what, data, seconds)
+        except Refused:
+            raise
+        except BaseException as error:
+            self._over(error)
+            raise
+
+    def log(self, lines=40):
+        """The end of what the program has said so far."""
+        try:
+            return "\n".join(self.log_path.read_text("utf-8", "replace").splitlines()[-lines:])
+        except OSError:
+            return ""
+
+    def close(self):
+        """End this game and discard its temporary files."""
+        channel, self.channel = self.channel, None
+        if channel is not None:
+            channel.close()
+        self.temp.cleanup()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()
+
+
+class Game(Session):
     """One private game. Use it in a with block, or close() it."""
 
     def __init__(self, host, game, mode="software", start="new", ini=None, *, size=None, gpu=False,
@@ -194,14 +237,6 @@ class Game:
             self._over(error)
             raise
 
-    def _over(self, error):
-        """End a game that no longer answers, and say why, with what its log ends in: from the fault on, if it had one."""
-        log = self.log(200)
-        tail = log[log.rindex("=== fault"):].splitlines()[:16] if "=== fault" in log else log.splitlines()[-8:]
-        self.close()
-        if isinstance(error, (RuntimeError, TimeoutError)) and tail:
-            raise RuntimeError(f"{error}. Its log ends:\n" + "\n".join(tail)) from None
-
     def _pause(self, data):
         version, us, frame, picture, game, doing = PAUSE.unpack(data)
         if version != PROTOCOL:
@@ -213,17 +248,6 @@ class Game:
         if self.span_drawer:
             native, lifted = SPAN_COUNTS.unpack(self._ask(SPANS))
             self._state.update(native_spans=native, lifted_spans=lifted)
-
-    def _ask(self, what, data=b"", seconds=30):
-        if self.channel is None:
-            raise RuntimeError("No live game")
-        try:
-            return self.channel.ask(what, data, seconds)
-        except Refused:
-            raise
-        except BaseException as error:
-            self._over(error)
-            raise
 
     def read(self, *ranges):
         """The game's own bytes at (address, size), ..., as they are at this pause."""
@@ -325,23 +349,3 @@ class Game:
         if source > 2 or len(data) != PICTURE_HEAD.size + 3 * ow * oh:
             raise RuntimeError("Invalid game image")
         return ow, oh, ("window", "directdraw", "enhanced")[source], data[PICTURE_HEAD.size:]
-
-    def log(self, lines=40):
-        """The end of what the program has said so far."""
-        try:
-            return "\n".join(self.log_path.read_text("utf-8", "replace").splitlines()[-lines:])
-        except OSError:
-            return ""
-
-    def close(self):
-        """End this game and discard its private copy."""
-        channel, self.channel = self.channel, None
-        if channel is not None:
-            channel.close()
-        self.temp.cleanup()
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_):
-        self.close()

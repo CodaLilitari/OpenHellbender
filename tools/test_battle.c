@@ -249,6 +249,15 @@ static void kept(void) {
     begin();
     ohb_world_patch(&g_w, 1, 0, &first), g_w.first = &first, g_w.firsts = 1;
     choose(OHB_ARM_VIPER), fly(200, (OhbTriggers){ .fire = 1 }), g_w.terrain.ground[3][20].height = 5 * 256, g_w.changes[0][1]++;
+    /* A switch already triggered in this flight follows box zero the next
+     * time it moves. Loading the level starts with that link unknown. */
+    OhbQuake boxes[] = {
+        { .layer = 1, .x = 18, .z = 3, .lit = -1, .watches = -1 },
+        { .layer = 1, .x = 19, .z = 3, .on = 1, .is_switch = 1, .lit = 0, .watches = 0, .ways = 2 }
+    };
+    OhbQuake loaded[] = { boxes[0], boxes[1] };
+    loaded[1].watches = -1;
+    g_w.quakes.box = boxes, g_w.quakes.boxes = 2;
     const size_t n = ohb_keep(&g_f, NULL, 0);
     uint8_t *a = malloc(n), *b = malloc(n);
     int past = 0;
@@ -256,16 +265,28 @@ static void kept(void) {
     CHECK(ohb_keep(&g_f, a, n) == n && ohb_keep(&g_f, b, n / 2) == n);
     for (size_t i = n / 2; i < n; i++) past += b[i] != 0xA5;
     CHECK(!past);                                        /* no more than there is room for */
-    world = g_w, world.terrain.ground[3][20].height = 10 * 256, memset(world.changes, 0, sizeof world.changes);
+    world = g_w, world.quakes.box = loaded, world.terrain.ground[3][20].height = 10 * 256, memset(world.changes, 0, sizeof world.changes);
     CHECK(ohb_flight_begin(&f, &world, &scene, 1, NULL) && ohb_keep_back(&f, a, n) && world.changes[0][1] == 1 && world.terrain.ground[3][20].height == 5 * 256);
+    CHECK(loaded[1].watches == 0 && loaded[1].ways == 2 && loaded[1].lit == 0);
+    world.terrain.box[3][18].bottom = g_w.terrain.box[3][18].bottom = 1;
     for (int i = 0; i < 300; i++) ohb_flight_step(&g_f, &c, &(OhbTriggers){ .fire = i % 100 < 50 }, STEP), ohb_flight_step(&f, &c, &(OhbTriggers){ .fire = i % 100 < 50 }, STEP);
+    CHECK(boxes[1].lit == 1 && loaded[1].lit == 1);
     const size_t m = ohb_keep(&g_f, NULL, 0);
     a = realloc(a, m), b = realloc(b, m);
     CHECK(ohb_keep(&g_f, a, m) == m && ohb_keep(&f, b, m) == m && !memcmp(a, b, m));
+    /* Older saves have only the ways byte here. Never infer a link to
+     * the first box, or accept a saved index past the last one. */
+    boxes[1].watches = -1;
+    CHECK(ohb_keep(&g_f, a, m) == m && ohb_keep_back(&f, a, m) && loaded[1].watches == -1 && loaded[1].ways == 2);
+    boxes[1].watches = 2;
+    CHECK(ohb_keep(&g_f, a, m) == m && !ohb_keep_back(&f, a, m));
+    boxes[1].watches = 0;
+    CHECK(ohb_keep(&g_f, a, m) == m);
     CHECK(!ohb_keep_back(&f, a, m - 1));
     a[0] ^= 1;
     CHECK(!ohb_keep_back(&f, a, m));
     ohb_scene_end(&scene), free(a), free(b);
+    g_w.quakes = world.quakes = (OhbQuakes){ 0 };
 }
 
 int main(void) {

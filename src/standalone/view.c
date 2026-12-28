@@ -66,7 +66,7 @@ int app_in_picture(const OhbCamera *c, const int32_t at[3], float width, float h
     return *scale > 0 && out[0] > 0 && out[0] < width && out[1] > 0 && out[1] < height;
 }
 /* The map: where he is, and all the places that he has yet to go to. */
-static OhbChart chart(App *a) {
+static OhbChart chart(App *a, const int32_t there[3]) {
     const OhbBattle *b = &a->now->scene->battle;
     const OhbShip *s = &a->now->ship;
     const int32_t shown = ohb_goal_shown(b);
@@ -80,7 +80,7 @@ static OhbChart chart(App *a) {
         if (i == shown || g->done || (g->aim != OHB_CHECKPOINT && g->aim != OHB_BEACON && g->aim != OHB_WAY_DOWN && g->aim != OHB_WAY_UP && g->aim != OHB_JUMP)) continue;
         m.mark[m.marks].at[0] = UNITS(g->at[0]), m.mark[m.marks++].at[1] = UNITS(g->at[2]);
     }
-    if (b->goals) m.mark[m.marks].at[0] = UNITS(b->there[0]), m.mark[m.marks].at[1] = UNITS(b->there[2]), m.mark[m.marks++].now = 1;   /* over the others */
+    if (b->goals) m.mark[m.marks].at[0] = UNITS(there[0]), m.mark[m.marks].at[1] = UNITS(there[2]), m.mark[m.marks++].now = 1;   /* over the others */
     /* With others: his side, and the one that the arrow points to. */
     const int me = a->now->scene->local, who = b->pilot ? app_tracked(a) : -1, together = a->now->several.rules.sides == OHB_TOGETHER;
     for (int i = 0; b->pilot && me >= 0 && i < OHB_PILOTS; i++) {
@@ -115,14 +115,20 @@ static OhbDisplay display(App *a, const OhbCamera *from, float width, float heig
     if (b->hit && b->hit->toughness > 0) d.target = ohb_actor_type(&b->actors, b->hit)->said, d.target_left = (float)b->hit->toughness / (float)SDL_max(b->hit->whole, 1);
     static char words[48];
     const OhbGoal *g = &b->goal[b->now];
+    const int32_t *there = b->there;
+    int32_t bearing = b->bearing, distance = b->distance;
+    if (!b->pilot && b->now >= 0 && b->now < b->goals) {
+        there = ohb_goal_place(b, b->now);
+        ohb_goal_direction(b, there, &bearing, &distance);
+    }
     if (ohb_goal_words(b, ohb_goal_shown(b), words) || strcpy(words, g->aim == OHB_BEACON_HERE ? "Drop a Beacon" : "Fly to Beacon")) {
         const float since = (float)(a->now->world->seconds - a->goal_since);
         float scale;
-        d.goal = words, d.goal_far = b->distance, d.goal_way = (float)(int16_t)(b->bearing - 0x8000) * 9.587379924e-05f, d.goal_time = g->time > 0 ? g->time / 65536 : -1;
+        d.goal = words, d.goal_far = distance, d.goal_way = (float)(int16_t)(bearing - 0x8000) * 9.587379924e-05f, d.goal_time = g->time > 0 ? g->time / 65536 : -1;
         d.goal_text = g->text, d.goal_text_typed = since / 2, d.goal_text_seen = a->tells ? 1.0f : SDL_clamp(9.0f - since, 0.0f, 1.0f);
-        d.goal_in_view = app_in_picture(from, b->there, width, height, d.goal_at, &scale);
+        d.goal_in_view = app_in_picture(from, there, width, height, d.goal_at, &scale);
     }
-    d.map = chart(a);
+    d.map = chart(a, there);
     if (arms->target >= 0 && arms->target < b->actors.actors) {
         const OhbActor *t = &b->actors.actor[arms->target];
         const OhbActorType *k = ohb_actor_type(&b->actors, t);
@@ -140,6 +146,8 @@ void app_readings(App *a, const OhbCanvas *c, float part) {
     if (several) others = app_read_others(a, &d, &from, c->w, c->h);
     if (a->host.instruments != OHB_NO_INSTRUMENTS) ohb_display_draw(&d, c);
     if (several) ohb_others_draw(&others, c);
+    if ((a->window || a->args.agent) && a->now->scene->battle.arms.hull > 0 && a->host.crosshair && !a->now->look)
+        app_crosshair(c, &a->input, a->window ? SDL_GetWindowPixelDensity(a->window) : 1.0f, app_in_cockpit(a) ? OHB_COCKPIT_RISE : 0);
 }
 /* What the ship flies at; and with the mouse, where the pointer is that it turns to. */
 void app_crosshair(const OhbCanvas *c, const OhbInput *in, float density, float rise) {

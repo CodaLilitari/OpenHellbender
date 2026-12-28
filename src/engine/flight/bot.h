@@ -34,4 +34,13 @@ void   ohb_bot_begin(OhbBot *bot, uint32_t chance, int32_t skill);
 /* With: whom he stays with in a mission flown together, a player; or -1: he goes for what there is to do himself. Without ways he flies straight for everything. */
 OhbAsk ohb_bot_asks(OhbBot *bot, OhbWays *ways, const OhbFlight *f, int pilot, int with);
 
+/* One look at a route for the local ship, without steering it. Either an
+ * objective or a particular actor (the other argument is -1). The route
+ * has no memory between looks, so that a restore gives the same answer. */
+typedef struct {
+    int32_t actor, at[3], next[3];                       /* destination, and the next leg or switch */
+    int     found, sees, clear, waits, opens;
+} OhbGuide;
+int ohb_bot_guide(const OhbFlight *f, int32_t goal, int32_t actor, OhbGuide *out);
+
 #endif
