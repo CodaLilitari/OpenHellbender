@@ -323,16 +323,16 @@ static int is_hit(const OhbHeights *h, const int32_t from[3], const int32_t it[3
     }
     return 1;
 }
-/* Those from which one can see a box, on every side of it; and from right above it or below only when there are no others. */
-static int rooms_about(const OhbWays *w, const OhbHeights *h, const int32_t at[3], uint16_t *found, int most) {
+/* Vantage points to either side, or on a separate pass those above and below. */
+static int rooms_about(const OhbWays *w, const OhbHeights *h, const int32_t at[3], uint16_t *found, int most, int level_shot) {
     int n = 0;
-    for (int well = 1; well >= 0 && !n; well--) for (int k = -3; k <= 3; k++) for (int i = -3; i <= 3; i++) for (int layer = UNDER; layer <= OUT; layer++) {
+    for (int k = -3; k <= 3; k++) for (int i = -3; i <= 3; i++) for (int layer = UNDER; layer <= OUT; layer++) {
         const int room = room_of(ohb_cell(at[0]) + i, ohb_cell(at[2]) + k, layer);
         const Span s = middle(h, room);
         int32_t from[3];
         if (n == most || !is_there(w, room) || !fits(s)) continue;
         place(from, room, within(s, at[1]));
-        if (beside_it(from, at) == well && is_hit(h, from, at)) found[n++] = (uint16_t)room;
+        if (beside_it(from, at) == level_shot && is_hit(h, from, at)) found[n++] = (uint16_t)room;
     }
     return n;
 }
@@ -410,10 +410,13 @@ static int checkpoint_rooms(const OhbWays *w, const OhbHeights *h, const int32_t
     }
     return n;
 }
-static int find(OhbWays *w, const OhbHeights *h, const OhbQuakes *q, const int32_t from[3], const int32_t to[3], int avoid, int mark, OhbWay *way) {
-    const int box = avoid >= 0;
+enum Arrival { TO_POINT, TO_CHECKPOINT, LEVEL_SHOT, STEEP_SHOT };
+static int find(OhbWays *w, const OhbHeights *h, const OhbQuakes *q, const int32_t from[3], const int32_t to[3], int avoid, enum Arrival goal, OhbWay *way) {
+    const int box = goal == LEVEL_SHOT || goal == STEEP_SHOT;
     uint16_t here[ENDS], there[ENDS];
-    const int starts = rooms_at(w, h, from, here, ENDS), ends = mark ? checkpoint_rooms(w, h, to, there) : box ? rooms_about(w, h, to, there, ENDS) : rooms_at(w, h, to, there, ENDS);
+    const int starts = rooms_at(w, h, from, here, ENDS);
+    const int ends = goal == TO_CHECKPOINT ? checkpoint_rooms(w, h, to, there) :
+                     box ? rooms_about(w, h, to, there, ENDS, goal == LEVEL_SHOT) : rooms_at(w, h, to, there, ENDS);
     int32_t at[3], y = from[1];
     way->points = 0, way->door = (OhbDoor){ -1, 0, -1 }, way->far = ohb_far(from, to) / UNIT;
     if (!starts || !ends) return 0;
@@ -458,14 +461,14 @@ static int find(OhbWays *w, const OhbHeights *h, const OhbQuakes *q, const int32
     if (box) {                                           /* to where one sees it from */
         if (layer_of(room) == OUT && was) place(at, room, clear(h, room)), add(way, at);
         place(at, room, within(middle(h, room), to[1])), add(way, at);
-    } else if (mark && inside(h, room, to, at)) add(way, at);
+    } else if (goal == TO_CHECKPOINT && inside(h, room, to, at)) add(way, at);
     else add(way, to);
     return 1;
 }
 
-int ohb_ways_find(OhbWays *w, const OhbHeights *h, const OhbQuakes *q, const int32_t from[3], const int32_t to[3], OhbWay *way) { return find(w, h, q, from, to, -1, 0, way); }
+int ohb_ways_find(OhbWays *w, const OhbHeights *h, const OhbQuakes *q, const int32_t from[3], const int32_t to[3], OhbWay *way) { return find(w, h, q, from, to, -1, TO_POINT, way); }
 int ohb_ways_checkpoint(OhbWays *w, const OhbHeights *h, const OhbQuakes *q, const int32_t from[3], const int32_t to[3], OhbWay *way) {
-    return find(w, h, q, from, to, -1, 1, way);
+    return find(w, h, q, from, to, -1, TO_CHECKPOINT, way);
 }
 
 /* Everything that opens it when it is shot, itself or a switch: the nearest first. How many; -1 when it moves already. */
@@ -516,12 +519,22 @@ int ohb_ways_open(OhbWays *w, const OhbHeights *h, const OhbQuakes *q, OhbDoor *
          * it, lest waiting lead him back toward the original goal. */
         if (n < 0) return deep ? 1 : 0;
         *door = this;
-        for (int i = 0; i < n; i++) if (ohb_far(from, there[i]) < SHOT && beside_it(from, there[i]) && is_hit(h, from, there[i])) { memcpy(at, there[i], sizeof there[i]); return 2; }
         asked[deep] = this.cell;
-        for (int i = 0; i < n; i++) {                    /* not one that is behind the same door, or behind one that brought him to this one */
-            int behind = !find(w, h, q, from, there[i], this.cell, 0, &one);
-            for (int k = 0; k <= deep && !behind; k++) behind = same_gate(q, asked[k], one.door.cell);
-            if (!behind && (best < 0 || one.far < way->far)) best = i, *way = one;
+        /* A good firing angle may exist only on the far side of this
+         * door. Prefer a level shot, but check that we can reach it
+         * before ruling out a steep one on our side. */
+        for (int level = 1; level >= 0 && best < 0; level--) {
+            for (int i = 0; i < n; i++) {
+                if (ohb_far(from, there[i]) < SHOT && beside_it(from, there[i]) == level && is_hit(h, from, there[i])) {
+                    memcpy(at, there[i], sizeof there[i]);
+                    return 2;
+                }
+            }
+            for (int i = 0; i < n; i++) {
+                int behind = !find(w, h, q, from, there[i], this.cell, level ? LEVEL_SHOT : STEEP_SHOT, &one);
+                for (int k = 0; k <= deep && !behind; k++) behind = same_gate(q, asked[k], one.door.cell);
+                if (!behind && (best < 0 || one.far < way->far)) best = i, *way = one;
+            }
         }
         if (best < 0) {
             if (this.by >= 0) w->barred[this.before] |= (uint8_t)(1 << this.by), w->looked = 0;

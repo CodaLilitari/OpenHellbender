@@ -153,6 +153,44 @@ static void gate(void) {
     ohb_ways_end(ways), ohb_world_free(&w);
 }
 
+/* The switch is directly overhead. A level shot from the upper gallery
+ * would be easier, but the pilot below has only one exit, the closed door. */
+static void overhead(void) {
+    hall();
+    const OhbHeights h = ohb_heights(&w.terrain);
+    OhbWays *ways = ohb_ways_new();
+    OhbWay way, there;
+    const int32_t below[3] = HERE(3, -32), outside[3] = HERE(1, -32), target[3] = HERE(3, -25), gallery[3] = HERE(4, -21);
+    const int32_t approach[3] = { below[0], -38 * UNIT, below[2] + 2 * TILE };
+    OhbQuake boxes[] = {
+        { .x = 3, .z = ROW, .layer = 2, .on = 1, .by = OHB_BY_A_SHOT, .whom = { -1 }, .number = 41,
+          .bottom_now = -27 * 256, .top_now = -23 * 256 },
+        { .x = 2, .z = ROW, .layer = 2, .on = 1, .by = OHB_BY_A_NUMBER, .whom = { 41 }, .often = OHB_ONCE,
+          .bottom_now = -40 * 256, .top_now = -10 * 256, .low = -70 * 256, .high = -10 * 256, .down_first = 1, .down = UNIT }
+    };
+    const OhbQuakes q = { .box = boxes, .boxes = 2 };
+    int32_t at[3];
+    CHECK(ways);
+    w.terrain.cave_box[ROW][1] = empty;
+    w.terrain.cave_box[ROW][2] = wall;
+    w.terrain.cave_box[ROW][3] = (OhbBlock){ .bottom = -27 * 256, .top = -23 * 256 };
+    w.terrain.cave_box[ROW][4] = (OhbBlock){ .bottom = wall.bottom, .top = -23 * 256 };
+    w.terrain.cave_box[ROW + 1][3] = w.terrain.cave_box[ROW + 2][3] = (OhbBlock){ .bottom = -36 * 256, .top = wall.top };
+    ohb_ways_look(ways, &h, &q, 0);
+    CHECK(ohb_ways_sees(&h, below, target) && ohb_ways_sees(&h, gallery, target));
+    CHECK(!ohb_ways_find(ways, &h, &q, below, gallery, &way) || way.door.cell == ROW * OHB_CELLS + 2);
+    /* Under the ledge the shot is still blocked. First get to the
+     * foot of the switch, without crossing the door it controls. */
+    CHECK(!ohb_ways_sees(&h, approach, target));
+    CHECK(ohb_ways_find(ways, &h, &q, approach, outside, &way));
+    CHECK(ohb_ways_open(ways, &h, &q, &way.door, approach, at, &there) == 1);
+    CHECK(there.door.cell < 0 && there.points && there.point[there.points - 1][2] == below[2]);
+    CHECK(ohb_ways_find(ways, &h, &q, below, outside, &way));
+    CHECK(way.door.cell == ROW * OHB_CELLS + 2 && ohb_ways_shut(ways, &h, &q, &way.door));
+    CHECK(ohb_ways_open(ways, &h, &q, &way.door, below, at, &there) == 2 && !memcmp(at, target, sizeof target));
+    ohb_ways_end(ways), ohb_world_free(&w);
+}
+
 /* A wall at the far end and a switch behind a second shutter. The
  * flight deck knows the outer door, so ask for that one first. */
 static void shutters(void) {
@@ -403,7 +441,7 @@ static void pilot(void) {
     ohb_ways_end(ways), ohb_scene_end(&s), ohb_world_free(&w);
 }
 int main(void) {
-    passage(), checkpoint(), gate(), relays(), shutters(), bypass(), wreck(), pilot();
+    passage(), checkpoint(), gate(), relays(), overhead(), shutters(), bypass(), wreck(), pilot();
     puts("ways, doors and pilots passed");
     return 0;
 }

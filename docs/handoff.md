@@ -26,6 +26,17 @@ goal. On Morbos 2 a query without that reference led the pilot back to the
 door while it was still closed. Never land a shot just to check visibility.
 The multipart hit test can change the target.
 
+In mission 22 the pilot under the hangar roof could shoot steeply up at
+a switch, but the [route planner](../src/engine/world/ways.c) saw a better
+angle outside and discarded the indoor shot. `ohb_ways_open` now checks
+reachability before ruling out steep angles. The `overhead` case in
+[test_ways](../tools/test_ways.c) covers both an obstructed approach and
+a clear shot from below. One solo flight reached this spot on objective 8
+at tick 199158, state hash `f1af9dc755fb579b`. The default `ohb_route`
+changed from `no_route` to `shoot_switch` toward (508, 26.2, −156).
+Aiming alone left the ceiling at 22 for 420 ticks. After one trigger
+pull it had risen to 22.33 by tick 199233.
+
 On Hoth 2, objective 9, a single query could report no route even though
 there was a way round. The pilot barred the approach with an unreachable
 switch and the query threw the map away. The guide now retries with the

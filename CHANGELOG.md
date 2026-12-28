@@ -15,6 +15,8 @@ All notable changes to this project are documented here. The format follows
 - Standalone agents can aim with radar, find repair drops, follow a switch
   route around a closed gate, check room for the hull in a tunnel and export
   long recordings a page at a time.
+- Pilots can find a switch overhead when the easier firing position lies
+  beyond the door it opens.
 - After a solo win, [continue the campaign](docs/agent.md#continue-the-campaign)
   with the same equipment, review an earlier mission or replay the whole run.
 - **[Final picture](docs/standalone.md#final-picture)** offers Clear for steadier detail

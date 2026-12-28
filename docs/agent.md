@@ -200,8 +200,9 @@ the immediate `next` point. Each point includes a relative bearing and a
 `pitch_delta` in degrees. Positive values mean right and up.
 
 - `fly` suggests the next waypoint. `wait_at_point` means to approach it and
-  wait for a door. `shoot_switch` gives a switch or door to aim at. `no_route`
-  leaves `next` empty. A later objective may still be gated.
+  wait for a door. `shoot_switch` gives a switch or door to aim at. Look
+  up or down if `pitch_delta` is large. Fire and recheck before moving.
+  `no_route` leaves `next` empty. A later objective may still be gated.
 - `terrain_line_of_sight` tests the line to the destination against the
   terrain, including boxes and cave walls. `leg_clear` tests the ship's width
   on the way to the next point, including nearby solid objects. `floor_y` and
