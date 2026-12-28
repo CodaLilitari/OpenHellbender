@@ -28,7 +28,7 @@ else:
     from private_game import CONTROLS
 
 
-ADVANCE, PICTURE, THINGS, GOALS, SAVE, RESTORE, ROUTE, RADAR, PICKUPS, NEXT_MISSION = range(1, 11)  # src/standalone/agent.c
+ADVANCE, PICTURE, THINGS, GOALS, SAVE, RESTORE, ROUTE, RADAR, PICKUPS, NEXT_MISSION, CLEARANCE = range(1, 12)  # src/standalone/agent.c
 STEP = struct.Struct("<IQQ5iI")
 HZ, SLOTS = 60, 4
 EVENTS = ("lock", "lost_lock", "incoming", "damage", "wrecked", "destroyed", "objective", "failed", "contact",
@@ -263,6 +263,32 @@ class StandaloneGame(Session):
         return {"frame": self._state["frame"], "contacts": state.nearby(contacts, nearest, None),
                 "projectiles": state.nearby(shots, nearest, None)}
 
+    def clearance(self, offsets=None):
+        """Straight-line room for the hull at this pause. World axes, not cockpit axes."""
+        if offsets is None:
+            offsets = [[round(32 * math.sin(i * math.pi / 8), 3), 0, round(32 * math.cos(i * math.pi / 8), 3)]
+                       for i in range(16)] + [[0, 32, 0], [0, -32, 0]]
+        if not isinstance(offsets, (list, tuple)) or not 1 <= len(offsets) <= 32:
+            raise ValueError("Choose 1 to 32 offsets")
+        packed = []
+        for offset in offsets:
+            if (not isinstance(offset, (list, tuple)) or len(offset) != 3
+                    or any(type(v) not in (int, float) or not -128 <= v <= 128 for v in offset)):
+                raise ValueError("Use three numbers from -128 to 128 per offset")
+            way = [round(v * 65536) for v in offset]
+            if not any(way):
+                raise ValueError("Choose a nonzero offset")
+            packed.append(struct.pack("<3i", *way))
+        probes = []
+        for start in range(0, len(packed), 3):
+            batch = packed[start:start + 3]
+            raw = self._ask(CLEARANCE, b"".join(batch))
+            for i, part in enumerate(struct.unpack(f"<{len(batch)}I", raw), start):
+                delta = offsets[i]
+                probes.append({"offset": list(delta), "clear": part == 65536,
+                               "free": round(math.hypot(*delta) * part / 65536, 3)})
+        return {"frame": self._state["frame"], "probes": probes}
+
     def pickups(self, nearest=12, *, category="all"):
         """Untaken power-ups, including new drops. See battle/gifts.c."""
         _integer("nearest", nearest, 1, 299)
@@ -482,10 +508,21 @@ class StandaloneGame(Session):
                 "frame": frame, "data_hash": stamp}
 
     @classmethod
-    def replay(cls, host, game, recording, *, state_only=False, frame=None):
-        """Replay earlier missions to victory and the last to a requested tick.
-        Check every pause up to and including the step that contains the tick."""
+    def replay(cls, host, game, recording, *, state_only=False, frame=None, mission=None):
+        """Replay to a tick of a recorded mission, by default the latest one.
+        Check all prior wins and every pause through the step containing the tick."""
         total = recording_frames(recording)
+        if mission is not None:
+            previous = recording.get("previous", [])
+            first_mission = recording["mission"] - len(previous)
+            i = _integer("mission", mission, first_mission, recording["mission"]) - first_mission
+            if i < len(previous):
+                # Branch on the actual sequence from the first launch. A later
+                # mission's inputs alone would start with the wrong equipment.
+                recording = previous[i]
+                total = _flight_frames(recording)
+                if i:
+                    recording = dict(recording, format=CAMPAIGN, previous=previous[:i])
         stop = total if frame is None else _integer("frame", frame, 0, total)
         first = recording["previous"][0] if "previous" in recording else recording
         flight = cls(host, game, mission=first["mission"], difficulty=first["difficulty"], size=first["size"],

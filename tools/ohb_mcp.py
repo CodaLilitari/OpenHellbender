@@ -428,6 +428,17 @@ class StandaloneTools(Tools):
     def ohb_radar(self, nearest, armed):
         return self.playing().radar(nearest, armed=armed)
 
+    @tool("Check free space", "Test straight paths from the ship against current terrain and solid objects. "
+          "Approximate the hull with its centre and corners. Return clear and free distance in request order. "
+          "Omit offsets for 16 compass rays from +Z towards +X, then up and down, all 32 units. No time passes.",
+          reads=True, catalog=STANDALONE_TOOLS,
+          offsets={"type": "array", "minItems": 1, "maxItems": 32,
+                   "description": "World offsets [dx, dy, dz]. Y points up. Use a nonzero vector.",
+                   "items": {"type": "array", "minItems": 3, "maxItems": 3,
+                             "items": {"type": "number", "minimum": -128, "maximum": 128}}})
+    def ohb_clearance(self, offsets=None):
+        return self.playing().clearance(offsets)
+
     @tool("Find pickups", "Available supplies and mission items ordered by 3D distance. "
           "Fly through one to collect it. Use its index as pickup on ohb_route.",
           reads=True, catalog=STANDALONE_TOOLS, nearest=number("Maximum results.", 1, 299, 12),
@@ -482,10 +493,12 @@ class StandaloneTools(Tools):
     @tool("Inspect a past tick", "Replay the current input history up to frame in a temporary flight. Check the "
           "containing step. Leave the live flight, its recording and save slots alone.", reads=True, catalog=STANDALONE_TOOLS,
           required=("frame",), frame=number("Tick to inspect, starting at zero.", 0, 3600 * HZ),
+          mission=number("Choose a recorded mission. Defaults to the latest one.", 1, 23),
           nearest=number("Also return this many nearby actors.", 0, 24, 0), view=VIEW)
-    def ohb_review(self, frame, nearest, view=False, example=None):
+    def ohb_review(self, frame, nearest, view=False, example=None, mission=None):
         o = self.options
-        with StandaloneGame.replay(o.host, o.game, self._inputs(example), state_only=not o.gpu, frame=frame) as past:
+        with StandaloneGame.replay(o.host, o.game, self._inputs(example), state_only=not o.gpu,
+                                   frame=frame, mission=mission) as past:
             report = {**past.state(), "verified_steps": past.verified_steps, "verified_through": past.verified_through}
             if nearest:
                 report["things"] = past.things(nearest)
@@ -495,11 +508,12 @@ class StandaloneTools(Tools):
           "in previous_wins. Success replaces the game, "
           "including its checkpoint slots. A mismatch leaves the current game intact.",
           catalog=STANDALONE_TOOLS, recording=RECORDING,
-          frame=number("Branch from this tick of the last recorded mission.", 0, 3600 * HZ))
-    def ohb_replay(self, recording=None, frame=None, example=None):
+          mission=number("Branch in this recorded mission. Defaults to the latest one.", 1, 23),
+          frame=number("Branch from this tick of the selected mission.", 0, 3600 * HZ))
+    def ohb_replay(self, recording=None, frame=None, example=None, mission=None):
         recording = self._inputs(example, recording)
         o = self.options
-        fresh = StandaloneGame.replay(o.host, o.game, recording, state_only=not o.gpu, frame=frame)
+        fresh = StandaloneGame.replay(o.host, o.game, recording, state_only=not o.gpu, frame=frame, mission=mission)
         if self.game is not None:
             self.game.close()
         self.game = fresh

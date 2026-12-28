@@ -5,6 +5,10 @@ Where the work stands and what to pick up next. The [roadmap](roadmap.md) says w
 ## Campaign continuation, 28 December 2026
 
 [Continue a win](agent.md#continue-the-campaign) with `ohb_next_mission`.
+Use [clearance probes](agent.md#check-a-tight-passage) to check which side
+of a wall a pickup is on or how far the ship can climb inside a door.
+Use `ohb_review(mission=…, frame=…)` for an earlier leg in a saved run.
+`ohb_replay` with the same arguments branches there and drops later legs.
 The [pipe](../src/standalone/agent.c) accepts no mission index or equipment.
 The [test](../tools/test_standalone_agent.py) with `--all-missions` flies a
 real solo Morbos win through MCP, checks the second mission's inventory and

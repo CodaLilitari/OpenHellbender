@@ -44,7 +44,9 @@ class Flight(unittest.TestCase):
         # Raw requests exercise the C checks independently of Python validation.
         args = [HOST, "--agent", "--state-only", "--game", GAME]
         requests = [HEAD.pack(99, 0), HEAD.pack(1, 44) + bytes(44), HEAD.pack(2, 20) + bytes(20),
-                    HEAD.pack(5, 4) + struct.pack("<I", 4), HEAD.pack(6, 4) + bytes(4)]
+                    HEAD.pack(5, 4) + struct.pack("<I", 4), HEAD.pack(6, 4) + bytes(4),
+                    HEAD.pack(11, 4) + bytes(4), HEAD.pack(11, 12) + bytes(12),
+                    HEAD.pack(11, 12) + struct.pack("<3i", 0, 0, -128 * 65536 - 1)]
         p = subprocess.run(args, input=b"".join(requests), capture_output=True, timeout=45, check=True)
         offset = 0
         for i in range(1 + len(requests)):
@@ -238,6 +240,33 @@ class Flight(unittest.TestCase):
             with self.assertRaises(ValueError):
                 g.radar(armed=1)
 
+    def test_clearance(self):
+        with self.flight() as g:
+            before = g.state()
+            sample = g.clearance()
+            self.assertEqual(sample["frame"], 0)
+            self.assertEqual(len(sample["probes"]), 18)
+            self.assertEqual(sample["probes"][0]["offset"], [0, 0, 32])
+            self.assertEqual(sample["probes"][4]["offset"], [32, 0, 0])
+            self.assertEqual(sample["probes"][-1]["offset"], [0, -32, 0])
+            rays = [[0, 1, 0], [0, -128, 0], [0, -2, 0], [0, -128, 0]]
+            a, b, c, d = g.clearance(rays)["probes"]
+            self.assertTrue(a["clear"] and c["clear"])
+            self.assertFalse(b["clear"])
+            self.assertEqual(b, d)
+            self.assertTrue(c["free"] < b["free"] < 128)
+            self.assertEqual(g.clearance(), sample)
+            for bad in ([], [[1, 0, 0]] * 33, [[0, 0, 0]], [[129, 0, 0]], [[1, math.nan, 2]], [[0]], ["xyz"]):
+                with self.assertRaises(ValueError):
+                    g.clearance(bad)
+            self.assertEqual(g.state(), before)
+            self.assertFalse(g.recording()["steps"])
+            g.step(frames=20, buttons=["accelerate"])
+            self.assertEqual(g.clearance()["frame"], 20)
+            recording = g.recording()
+        with StandaloneGame.replay(HOST, GAME, recording, state_only=True) as g:
+            self.assertEqual(g.recording(), recording)
+
     def test_pickups(self):
         with self.flight(mission=3) as g:
             before = g.recording()
@@ -367,11 +396,17 @@ class Flight(unittest.TestCase):
             with self.assertRaises(ToolError):
                 call("ohb_replay", recording=bad)
             self.assertEqual(call("ohb_review", frame=0)["data_hash"], start["data_hash"])
+            self.assertEqual(call("ohb_review", mission=1, frame=0)["data_hash"], first["initial_hash"])
+            with self.assertRaises(ToolError):
+                call("ohb_replay", mission=3, frame=0)
             self.assertEqual(call("ohb_state"), live)
             checked = call("ohb_replay", recording=recording)
             self.assertEqual(checked["data_hash"], live["data_hash"])
             self.assertEqual(checked["previous_wins"], start["previous_wins"])
             self.assertEqual(call("ohb_recording"), recording)
+            branched = call("ohb_replay", mission=1, frame=first["steps"][0]["frames"])
+            self.assertEqual(branched["data_hash"], first["steps"][0]["data_hash"])
+            self.assertEqual(call("ohb_recording"), dict(first, steps=first["steps"][:1]))
 
     def test_campaign(self):
         if not ALL_MISSIONS:
@@ -533,7 +568,7 @@ class Flight(unittest.TestCase):
     def test_mcp(self):
         base = {"ohb_start", "ohb_step", "ohb_state", "ohb_things", "ohb_mission", "ohb_log", "ohb_stop",
                 "ohb_save", "ohb_restore", "ohb_recording", "ohb_replay", "ohb_route", "ohb_review", "ohb_events",
-                "ohb_radar", "ohb_pickups", "ohb_next_mission"}
+                "ohb_radar", "ohb_pickups", "ohb_next_mission", "ohb_clearance"}
         for pictures in ([False] if NO_GPU else [False, True]):
             extra = [] if pictures else ["--no-gpu"]
             if HOST.stem.lower() != "openhellbender" or not pictures:
@@ -560,6 +595,10 @@ class Flight(unittest.TestCase):
                 self.assertFalse(start["ship"]["moving_terrain"] or start["ship"]["crushed"])
                 self.assertEqual(call("ohb_route"), call("ohb_route", objective=1))
                 self.assertEqual(call("ohb_radar", nearest=1)["frame"], 0)
+                self.assertEqual(len(call("ohb_clearance")["probes"]), 18)
+                self.assertEqual(call("ohb_clearance", offsets=[[0, 0.25, 0]])["probes"][0]["free"], 0.25)
+                with self.assertRaises(ToolError):
+                    call("ohb_clearance", offsets=[[0, 0, 0]])
                 self.assertIn("pickups", call("ohb_pickups", category="repair"))
                 for tool, options in (("ohb_route", {"gate": [0, 0, 999]}), ("ohb_route", {"gate": [0]}),
                                       ("ohb_radar", {"armed": "yes"}), ("ohb_pickups", {"category": "bad"})):

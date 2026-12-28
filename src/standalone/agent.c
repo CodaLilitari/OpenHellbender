@@ -21,7 +21,7 @@
 #include <io.h>
 #endif
 
-enum { ADVANCE = 1, PICTURE, THINGS, GOALS, SAVE, RESTORE, ROUTE, RADAR, PICKUPS, NEXT_MISSION, SLOTS = 4, WORDS = 11 };
+enum { ADVANCE = 1, PICTURE, THINGS, GOALS, SAVE, RESTORE, ROUTE, RADAR, PICKUPS, NEXT_MISSION, CLEARANCE, SLOTS = 4, WORDS = 11 };
 
 typedef struct {
     OhbControls controls;
@@ -225,6 +225,21 @@ static int route(const OhbFlight *f, const uint32_t *w, int resume) {
                               g.next[0], g.next[1], g.next[2], g.clear, g.waits, g.opens);
     SDL_WriteU8(out, '}');
     return send_json(out);
+}
+
+/* Up to three signed XYZ offsets fit in a normal pipe request. */
+static int clearance(const OhbFlight *f, const uint32_t *w, uint32_t count) {
+    uint32_t result[3];
+    for (uint32_t i = 0; i < count; i++) {
+        int32_t way[3];
+        for (int j = 0; j < 3; j++) {
+            way[j] = (int32_t)*w++;
+            if (way[j] < -128 * 65536 || way[j] > 128 * 65536) return refuse("Clearance offset out of range");
+        }
+        if (!(way[0] || way[1] || way[2])) return refuse("Empty clearance direction");
+        result[i] = SDL_Swap32LE((uint32_t)ohb_bot_clearance(f, way));
+    }
+    return answer(0, result, count * 4);
 }
 
 static uint64_t fingerprint(uint64_t h, const void *data, size_t n) {
@@ -504,6 +519,7 @@ static int session(Agent *g) {
         if (op == ADVANCE && size == sizeof w) ok = advance(g, w);
         else if (op == PICTURE && size == 20) ok = picture(g, w);
         else if ((op == THINGS || op == GOALS) && !size) ok = list(&a->now->scene->battle, op == GOALS);
+        else if (op == CLEARANCE && size && size <= 36 && size % 12 == 0) ok = clearance(a->now, w, size / 12);
         else if (op == NEXT_MISSION && !size) ok = next_mission(g);
         else if (op == RADAR && !size) ok = radar(&a->now->scene->battle);
         else if (op == PICKUPS && !size) ok = pickups(&a->now->scene->battle);

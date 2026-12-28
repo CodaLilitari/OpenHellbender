@@ -47,4 +47,8 @@ typedef struct {
 } OhbGuide;
 int ohb_bot_guide(const OhbFlight *f, int32_t goal, int32_t actor, int32_t pickup, const OhbDoor *gate, OhbGuide *out);
 
+/* Fraction clear along a short world-space offset from the ship, 16.16.
+ * Approximate the hull at this instant. No steering or simulation. */
+int32_t ohb_bot_clearance(const OhbFlight *f, const int32_t offset[3]);
+
 #endif

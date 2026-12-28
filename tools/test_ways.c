@@ -271,6 +271,11 @@ static void bypass(void) {
     CHECK(ohb_bot_guide(&f, 1, -1, -1, NULL, &guide));
     CHECK(guide.found && guide.clear && guide.gate.cell < 0 && !guide.opens && !guide.waits);
     CHECK(guide.next[0] < 7 * TILE);
+    /* A short move fits, a longer one along the same line reaches
+     * the wall. Neither measurement opens the door or moves the ship. */
+    CHECK(ohb_bot_clearance(&f, (const int32_t[3]){ TILE, 0, 0 }) == UNIT);
+    const int32_t part = ohb_bot_clearance(&f, (const int32_t[3]){ 8 * TILE, 0, 0 });
+    CHECK(part > UNIT / 3 && part < UNIT / 2 && !memcmp(f.ship.at, from, sizeof from));
     w.terrain.cave_box[ROW + 6][7] = wall;
     CHECK(ohb_bot_guide(&f, 1, -1, -1, NULL, &guide) && !guide.found);
     w.quakes = saved;

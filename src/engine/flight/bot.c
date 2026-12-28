@@ -51,9 +51,7 @@ static int in_sight(const OhbSolids *all, const int32_t from[3], const int32_t t
     return open_for(all, from, way, OHB_SOLID_ALL & ~OHB_SOLID_THINGS, &hit) >= 1;
 }
 /* His ship fits through from where it is: four of its corners, as they look from there. */
-static int fits(const OhbSolids *all, const int32_t from[3], const int32_t to[3]) {
-    float way[3];
-    way_to(from, to, way);
+static float corners(const OhbSolids *all, const int32_t from[3], const float way[3], float clear, int distance) {
     const float flat = sqrtf(way[0] * way[0] + way[2] * way[2]), size = length(way) + 0.001f;
     const float x = flat > 0.1f ? way[2] / flat : 1, z = flat > 0.1f ? -way[0] / flat : 0;                /* to the right of it, */
     const float up[3] = { -way[1] / size * -z, flat / size, -way[1] / size * x };                         /* and up */
@@ -63,9 +61,28 @@ static int fits(const OhbSolids *all, const int32_t from[3], const int32_t to[3]
         int32_t at[3];
         OhbHit hit;
         for (int i = 0; i < 3; i++) at[i] = ohb_add(from[i], (int32_t)(off[i] * UNIT));
-        if (open_for(all, at, way, OHB_SOLID_ALL, &hit) < 1) return 0;
+        const float part = open_for(all, at, way, OHB_SOLID_ALL, &hit);
+        if (part < clear) {
+            if (!distance) return 0;
+            clear = part;
+        }
     }
-    return 1;
+    return clear;
+}
+static int fits(const OhbSolids *all, const int32_t from[3], const int32_t to[3]) {
+    float way[3];
+    way_to(from, to, way);
+    return corners(all, from, way, 1, 0) >= 1;
+}
+
+/* The agent can also ask how far it can go. Include the centre ray,
+ * since a small object can fit between all four corner rays. */
+int32_t ohb_bot_clearance(const OhbFlight *f, const int32_t offset[3]) {
+    const OhbSolids all = ohb_scene_solids(f->scene);
+    const float way[3] = { (float)offset[0] / UNIT, (float)offset[1] / UNIT, (float)offset[2] / UNIT };
+    OhbHit hit;
+    const float middle = open_for(&all, f->ship.at, way, OHB_SOLID_ALL, &hit);
+    return (int32_t)(corners(&all, f->ship.at, way, middle, 1) * UNIT);
 }
 
 /* ---- what he wants ----------------------------------------------------- */

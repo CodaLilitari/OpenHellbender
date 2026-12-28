@@ -79,6 +79,7 @@ paths or pick another executable.
 | `ohb_things` | List nearby live actors. Set `nearest`, `within` in map units or `flying` to narrow it down. |
 | `ohb_radar` | Read active contacts with aim points, velocity and weapon effectiveness, plus hostile bolts and missiles. |
 | `ohb_pickups` | Find uncollected supplies, weapon parts and mission items. |
+| `ohb_clearance` | Estimate room to fly in up to 32 directions at this tick. |
 | `ohb_route` | Ask for a waypoint or door switch on the way to an objective, live actor or pickup. |
 | `ohb_view` | Read the paused renderer as PNG. Optional `crop` is [x, y, width, height] in the original picture. Optional `width` reduces the crop. Large replies are reduced to fit the client. |
 | `ohb_save`, `ohb_restore` | Keep or return to a pause in slot 1–4, default 1. A restore also returns to that point in the input history. Other slots remain usable. |
@@ -153,6 +154,12 @@ type, ask to stop on it as you fly. The default page holds up to 24 ticks.
 If `next_after` is a number, pass it as `after` for the next page. The index
 follows restores and replay branches. Python exposes it as `flight.events()`.
 
+Roid 4 has a `destroy_final` objective followed by a jump in the list.
+If Nyx is already down when the objective becomes current, a live pilot
+wins on that step. An ejection remains a separate result. See the
+[mission rule](../src/engine/battle/goals.c) and its
+[synthetic test](../tools/test_goals.c).
+
 ### Aim and resupply
 
 `ohb_radar` reports the current tick and two lists ordered by 3D distance.
@@ -209,6 +216,22 @@ the immediate `next` point. Each point includes a relative bearing and a
   Check again as the ship, enemies and doors move. A clear line for a shot
   can still leave too little room to fly through. The query never steers,
   fires, advances time or carries a search across a restore.
+
+### Check a tight passage
+
+`ohb_clearance` looks straight ahead along each **world-space** offset you
+supply, starting at the ship. For example, `{"offsets": [[12, 0, 0], [0, 32, 0]]}`
+tests 12 units along positive X and 32 straight up. Send one to 32 nonzero
+triples, each component from −128 to 128. Without arguments it checks 16
+horizontal directions starting at positive Z and turning toward positive X,
+then up and down, all out to 32 units.
+
+The reply contains `frame` and `probes` in request order. Each has the original
+`offset`, `clear` for the whole segment and `free` in world units. The estimate
+uses the first obstruction on the centre ray and four corner rays, including
+terrain and solid objects. It ignores momentum and the time it takes to turn.
+Recheck before crossing a moving door. Like `flight.clearance()` in Python, it
+leaves the flight paused.
 
 ### Python and replay
 
@@ -284,9 +307,12 @@ each flight as above, then put the earlier flights in `previous` on the
 last one and change the outer format. Keep the last flight's start hash.
 
 `ohb_replay` and `ohb_review` check every prior leg through its win before
-applying `frame` to the **last** mission. A supplied initial state cannot
-replace those inputs. In `ohb_replay`, `verified_steps` and
-`verified_through` refer to that last mission. The `previous_wins` list
+applying `frame` to the selected mission. By default that is the latest
+mission. For example, use `ohb_review` with `{"mission": 4, "frame": 120}`
+to inspect the flight two seconds into mission 4. Selecting a past mission with
+`ohb_replay` **discards all later progress** on success. Export your history
+first. An initial state cannot replace the earlier inputs. In `ohb_replay`,
+`verified_steps` and `verified_through` refer to the selected mission. The `previous_wins` list
 reports the results observed during replay. Python offers
 `flight.next_mission()`, `flight.previous_wins()` and `flight.recording()`.
 

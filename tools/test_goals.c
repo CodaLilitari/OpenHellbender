@@ -128,6 +128,23 @@ static void others(void) {
     go(0, 10, 0), CHECK(!g_b.won), g_actor[4].toughness = -5, go(0, 10, 0), CHECK(g_b.won);
 }
 /* He is told of the last twenty seconds and the last ten, and is too late then. */
+/* Roid 4 lists a jump beyond Nyx. Defeating the final target early does
+ * not skip the preceding objectives. Once it counts, a live pilot wins
+ * without visiting that jump. The ejection outcome is in test_battle. */
+static void final_target(void) {
+    static OhbObjectiveFile f[] = {
+        { .aim = OHB_START }, { .aim = OHB_CHECKPOINT, .at = AT(0, 0, 100) }, { .aim = OHB_SYNC },
+        { .aim = OHB_DESTROY_ONE, .numbers = 1, .number = { 4 } }, { .aim = OHB_JUMP, .at = AT(0, 10, -300) } };
+    for (int alive = 0; alive <= 1; alive++) {
+        begin(FILE_OF(f));
+        g_actor[4].toughness = 0;
+        go(0, 10, 0), CHECK(AIM == OHB_CHECKPOINT && !g_b.won);
+        go(0, 10, 100), CHECK(AIM == OHB_DESTROY_ONE && !g_b.won);
+        if (!alive) g_b.arms.hull = 0;
+        go(0, 10, 100), CHECK(g_b.won == alive && !g_b.all_done && !g_b.failed);
+    }
+}
+
 static void late(void) {
     static OhbObjectiveFile f[] = { { .aim = OHB_START }, { .aim = OHB_CHECKPOINT, .at = AT(0, 0, 400), .time = 21 * UNIT }, { .aim = OHB_CHECKPOINT, .at = AT(0, 0, 450) } };
     begin(FILE_OF(f));
@@ -166,7 +183,7 @@ static void gifts(void) {
 }
 
 int main(void) {
-    mission(), others(), late(), gifts();
+    mission(), others(), final_target(), late(), gifts();
     puts(g_failed ? "goals: FAILED" : "goals: ok");
     return g_failed;
 }
