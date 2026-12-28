@@ -35,12 +35,16 @@ void   ohb_bot_begin(OhbBot *bot, uint32_t chance, int32_t skill);
 OhbAsk ohb_bot_asks(OhbBot *bot, OhbWays *ways, const OhbFlight *f, int pilot, int with);
 
 /* One look at a route for the local ship, without steering it. Either an
- * objective or a particular actor (the other argument is -1). The route
- * has no memory between looks, so that a restore gives the same answer. */
+ * objective, actor or pickup (other arguments are -1). The route
+ * has no memory between looks. Pass the returned gate to continue
+ * toward its switch even as the detour takes us away from the door. */
 typedef struct {
     int32_t actor, at[3], next[3];                       /* destination, and the next leg or switch */
     int     found, sees, clear, waits, opens;
+    OhbDoor gate;
+    int     detour;
+    int32_t around[3];
 } OhbGuide;
-int ohb_bot_guide(const OhbFlight *f, int32_t goal, int32_t actor, OhbGuide *out);
+int ohb_bot_guide(const OhbFlight *f, int32_t goal, int32_t actor, int32_t pickup, const OhbDoor *gate, OhbGuide *out);
 
 #endif

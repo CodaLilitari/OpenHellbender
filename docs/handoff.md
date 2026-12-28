@@ -2,6 +2,25 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
+## Solo campaign navigation, 28 December 2026
+
+The [agent guide](agent.md#aim-and-resupply) covers live contacts, projectile
+velocity, repair drops and long recording export. Keep the returned `gate`
+for the next route query when detouring to a switch. Forget it on a new
+goal. On Morbos 2 a query without that reference led the pilot back to the
+door while it was still closed. Never land a shot just to check visibility.
+The multipart hit test can change the target.
+
+On Hoth 2, objective 9, a single query could report no route even though
+there was a way round. The pilot barred the approach with an unreachable
+switch and the query threw the map away. The guide now retries with the
+blocked edge excluded, bounded to eight searches in one request. The same
+solo flight at tick 172,518 went from no route for all three targets to
+a waypoint at (272, −60.5, 260). The [ways test](../tools/test_ways.c)
+builds a short cut and a side hall, then closes the hall too. This changes
+the advice an agent sees. The multiplayer pilots still keep their maps
+between decisions.
+
 ## Standalone agent, 28 December 2026
 
 Start with the [standalone guide](agent.md#standalone). A private mission

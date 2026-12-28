@@ -242,6 +242,41 @@ static void shutters(void) {
     ohb_ways_end(ways), ohb_world_free(&w);
 }
 
+/* A sealed switch controls the shortcut, but a side hall goes round it.
+ * The single-player route query has only this one look to find the hall. */
+static void bypass(void) {
+    hall();
+    ohb_made_up_mission(&w);
+    for (int z = ROW + 1; z <= ROW + 6; z++) w.terrain.cave_box[z][4] = w.terrain.cave_box[z][10] = empty;
+    for (int x = 5; x < 10; x++) w.terrain.cave_box[ROW + 6][x] = empty;
+    w.terrain.cave_box[ROW][7] = wall;
+    OhbQuake q[] = {
+        { .x = 7, .z = ROW - 8, .layer = 2, .on = 1, .by = OHB_BY_A_SHOT, .whom = { -1 }, .number = 1 },
+        { .x = 7, .z = ROW, .layer = 2, .on = 1, .by = OHB_BY_A_NUMBER, .whom = { 1 }, .often = OHB_ONCE,
+          .bottom_now = -40 * 256, .top_now = -10 * 256, .low = -70 * 256, .high = -10 * 256 }
+    };
+    w.terrain.cave_box[ROW - 8][7] = (OhbBlock){ .bottom = -27 * 256, .top = -23 * 256 };
+    CHECK(ohb_flight_begin(&f, &w, &s, 1, NULL));
+    const OhbQuakes saved = w.quakes;
+    w.quakes = (OhbQuakes){ .box = q, .boxes = 2 };
+    ohb_ship_place(&f.ship, from, (const int32_t[3]){ 0, 0, 0 });
+    memcpy(s.battle.goal[1].at, to, sizeof to);
+    OhbWays *ways = ohb_ways_new();
+    OhbWay route;
+    CHECK(ways);
+    ohb_ways_look(ways, &s.battle.ground, &w.quakes, 0);
+    CHECK(ohb_ways_find(ways, &s.battle.ground, &w.quakes, from, to, &route));
+    CHECK(route.door.cell == ROW * OHB_CELLS + 7);
+    OhbGuide guide;
+    CHECK(ohb_bot_guide(&f, 1, -1, -1, NULL, &guide));
+    CHECK(guide.found && guide.clear && guide.gate.cell < 0 && !guide.opens && !guide.waits);
+    CHECK(guide.next[0] < 7 * TILE);
+    w.terrain.cave_box[ROW + 6][7] = wall;
+    CHECK(ohb_bot_guide(&f, 1, -1, -1, NULL, &guide) && !guide.found);
+    w.quakes = saved;
+    ohb_ways_end(ways), ohb_scene_end(&s), ohb_world_free(&w);
+}
+
 /* A wreck occupies the first point of the route, with room above
  * and below. Repeating the same sidestep cannot get us into it. */
 static void wreck(void) {
@@ -363,7 +398,7 @@ static void pilot(void) {
     ohb_ways_end(ways), ohb_scene_end(&s), ohb_world_free(&w);
 }
 int main(void) {
-    passage(), checkpoint(), gate(), relays(), shutters(), wreck(), pilot();
+    passage(), checkpoint(), gate(), relays(), shutters(), bypass(), wreck(), pilot();
     puts("ways, doors and pilots passed");
     return 0;
 }

@@ -28,7 +28,7 @@ else:
     from private_game import CONTROLS
 
 
-ADVANCE, PICTURE, THINGS, GOALS, SAVE, RESTORE, ROUTE = range(1, 8)  # src/standalone/agent.c
+ADVANCE, PICTURE, THINGS, GOALS, SAVE, RESTORE, ROUTE, RADAR, PICKUPS = range(1, 10)  # src/standalone/agent.c
 STEP = struct.Struct("<IQQ5iI")
 HZ, SLOTS = 60, 4
 EVENTS = ("lock", "lost_lock", "incoming", "damage", "wrecked", "destroyed", "objective", "failed", "contact",
@@ -37,6 +37,10 @@ FORMAT = "openhellbender-flight-1"
 ENDS = ("flying", "won", "ejected", "failed", "lost")
 CAMERAS = ("cockpit", "behind")
 PICTURES = ("original", "clear", "lifted")
+CATEGORIES = ("all", "repair", "energy", "weapon", "part", "other")
+PICKUP_NAMES = ("rapid_fire", "1", "dispersion", "dead_on", "viper", "bion_fury", "6", "cloak", "8", "guided_mirv",
+                "afterburner", "can", "cruise", "cluster", "mirv", "mines", "hull", "hull_half", "hull_full",
+                "energy", "energy_half", "energy_full", "message", *(f"part_{n}" for n in range(1, 9)))
 
 
 def _integer(name, n, low, high):
@@ -68,6 +72,9 @@ def _goal(ship, raw):
     kind = raw["kind"]
     return {**_place(ship, raw), "kind": state.KINDS.get(kind, str(kind)), "text": raw["text"].strip(),
             "done": bool(raw["done"]), "optional": bool(raw["optional"]),
+            # Preserve the legacy kind names while explaining the action in the campaign.
+            **({"action": {8: "drop_beacon", 12: "escort", 13: "collect_message", 14: "destroy_final"}[kind]}
+               if kind in (8, 12, 13, 14) else {}),
             **({"seconds_left": round(raw["time"] / 65536, 2)} if "time" in raw else {}),
             **{k: raw[k] for k in ("targets", "targets_left") if k in raw}}
 
@@ -202,16 +209,65 @@ class StandaloneGame(Session):
         found = [_goal(self._state["ship"], g) for g in json.loads(self._ask(GOALS))]
         return [g for g in found if g["kind"] not in ("end", "sync")]
 
-    def route(self, *, objective=None, actor=None):
+    def radar(self, nearest=8, *, armed=False):
+        """Active, uncloaked actors and hostile projectiles. Directions are
+        relative to the ship, velocities use world axes in units per second.
+        Terrain visibility ignores actors and the target's own terrain box."""
+        _integer("nearest", nearest, 1, 64)
+        if type(armed) is not bool:
+            raise ValueError("armed must be a boolean")
+        raw, ship = json.loads(self._ask(RADAR)), self._state["ship"]
+
+        def velocity(item):
+            return [round(v / 65536, 3) for v in item["velocity"]]
+
+        contacts = []
+        for t in raw["contacts"]:
+            if t["thing"] is None or (armed and t["reload"] <= 0):
+                continue
+            contacts.append({**_thing(ship, t["thing"]), "aim": _point(ship, t["aim"]), "velocity": velocity(t),
+                             "terrain_visible": bool(t["lane"]), "weak_spot": bool(t["spot"]), "multipart": bool(t["parts"]),
+                             "reload_seconds": round(t["reload"] / 65536, 3), "bolt_speed": round(t["bolt"] / 65536, 2),
+                             "bolt_damage": round(t["damage"] / 655.36, 2),
+                             "multipliers": {k: round(t[k] / 65536, 3) for k in ("cannon", "laser", "missile")}})
+        shots = [{**_point(ship, t["at"]), "velocity": velocity(t), "missile": bool(t["missile"]),
+                  "seconds_left": round(t["life"] / 65536, 3)} for t in raw["incoming"]]
+        return {"frame": self._state["frame"], "contacts": state.nearby(contacts, nearest, None),
+                "projectiles": state.nearby(shots, nearest, None)}
+
+    def pickups(self, nearest=12, *, category="all"):
+        """Untaken power-ups, including new drops. See battle/gifts.c."""
+        _integer("nearest", nearest, 1, 299)
+        if category not in CATEGORIES:
+            raise ValueError("Unknown pickup category")
+        found = []
+        for t in json.loads(self._ask(PICKUPS)):
+            k = t["kind"]
+            group = ("repair" if k in (11, 16, 17, 18) else "energy" if k in (19, 20, 21) else
+                     "weapon" if k in (0, 2, 3, 4, 5, 9, 12, 13, 14, 15) else "part" if 23 <= k <= 30 else "other")
+            if category in ("all", group):
+                found.append({**_place(self._state["ship"], t), "category": group,
+                              "kind": PICKUP_NAMES[k] if 0 <= k < len(PICKUP_NAMES) else str(k),
+                              "radius": round(t["size"] / 65536, 3)})
+        return state.nearby(found, nearest, None)
+
+    def route(self, *, objective=None, actor=None, pickup=None, gate=None):
         """One navigation hint from the campaign pilot. No inputs or time pass."""
-        if objective is not None and actor is not None:
-            raise ValueError("Pick an objective or an actor, not both")
+        if sum(arg is not None for arg in (objective, actor, pickup)) > 1:
+            raise ValueError("Choose only one objective, actor or pickup")
         kind, index = 0, 0
         if objective is not None:
             kind, index = 1, _integer("objective", objective, 0, state.MAX_OBJECTIVES - 1)
         if actor is not None:
             kind, index = 2, _integer("actor", actor, 0, 0x7fffffff)
-        raw = json.loads(self._ask(ROUTE, struct.pack("<2I", kind, index)))
+        if pickup is not None:
+            kind, index = 3, _integer("pickup", pickup, 0, 298)
+        request = struct.pack("<2I", kind, index)
+        if gate is not None:
+            if not isinstance(gate, (list, tuple)) or len(gate) != 3:
+                raise ValueError("Supply the gate returned by route")
+            request += struct.pack("<3I", *(_integer("gate", v, 0, top) for v, top in zip(gate, (32767, 65535, 8))))
+        raw = json.loads(self._ask(ROUTE, request))
         ship = self._state["ship"]
 
         def leg(at):
@@ -221,8 +277,11 @@ class StandaloneGame(Session):
 
         action = ("no_route" if "next" not in raw else "shoot_switch" if raw["opens"] else
                   "wait_at_point" if raw["waits"] else "fly")
-        return {"frame": self._state["frame"], "objective": raw["goal"] if raw["goal"] >= 0 else None,
+        return {"frame": self._state["frame"], **({"pickup": pickup} if pickup is not None else {}),
+                "objective": raw["goal"] if raw["goal"] >= 0 else None,
                 "actor": raw["actor"] if raw["actor"] >= 0 else None, "destination": leg(raw["at"]),
+                **({"gate": raw["gate"]} if "gate" in raw else {}),
+                **({"detour": leg(raw["detour"])} if "detour" in raw else {}),
                 "terrain_line_of_sight": bool(raw["sees"]), "action": action,
                 "next": leg(raw["next"]) if "next" in raw else None, "leg_clear": bool(raw.get("clear")),
                 "floor_y": round(raw["below"] / 65536, 2),
@@ -345,6 +404,16 @@ class StandaloneGame(Session):
     def recording(self):
         """A JSON-compatible flight plan, with a reference hash at every pause."""
         return deepcopy({**self._start, "steps": self._steps})
+
+    def recording_page(self, offset=0, limit=400):
+        """Copy a bounded slice, so a long flight need not fit into one message."""
+        total = len(self._steps)
+        _integer("offset", offset, 0, total)
+        _integer("limit", limit, 1, 400)
+        end = min(offset + limit, total)
+        return {"header": deepcopy(self._start), "steps": deepcopy(self._steps[offset:end]),
+                "offset": offset, "next_offset": end if end < total else None, "total_steps": total,
+                "frame": self._state["frame"], "data_hash": self._state["data_hash"]}
 
     @classmethod
     def replay(cls, host, game, recording, *, state_only=False, frame=None):

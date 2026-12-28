@@ -77,7 +77,9 @@ paths or pick another executable.
 | `ohb_state` | Inspect the paused ship, weapon, ammo, objective, lock, view, controls, mission outcome and flight hash. |
 | `ohb_mission` | List the objectives, current coordinates, remaining targets, optional and completion flags. |
 | `ohb_things` | List nearby live actors. Set `nearest`, `within` in map units or `flying` to narrow it down. |
-| `ohb_route` | Ask the mission pilot for a waypoint or door switch on the way to an objective or actor. |
+| `ohb_radar` | Read active contacts with aim points, velocity and weapon effectiveness, plus hostile bolts and missiles. |
+| `ohb_pickups` | Find uncollected supplies, weapon parts and mission items. |
+| `ohb_route` | Ask for a waypoint or door switch on the way to an objective, live actor or pickup. |
 | `ohb_view` | Read the paused renderer as PNG. Optional `crop` is [x, y, width, height] in the original picture. Optional `width` reduces the crop. Large replies are reduced to fit the client. |
 | `ohb_save`, `ohb_restore` | Keep or return to a pause in slot 1–4, default 1. A restore also returns to that point in the input history. Other slots remain usable. |
 | `ohb_events` | Find event ticks on the active branch, for example the first damage or a missile lock. |
@@ -150,11 +152,38 @@ type, ask to stop on it as you fly. The default page holds up to 24 ticks.
 If `next_after` is a number, pass it as `after` for the next page. The index
 follows restores and replay branches. Python exposes it as `flight.events()`.
 
+### Aim and resupply
+
+`ohb_radar` reports the current tick and two lists ordered by 3D distance.
+`nearest` limits each list to 1–64 entries, by default eight. As with
+`ohb_things`, the individual `distance` field is horizontal. Use
+`hypot(distance, height)` for slant range. Use world units per second for
+`velocity` and seconds for the remaining projectile lifetime.
+
+- `contacts` includes active, uncloaked actors. Check `friendly` before
+  firing. Use `armed: true` to limit the list to positive reload times.
+  `reload_seconds` is the weapon interval. A weapon can be ready now.
+  Bolt damage is a percentage of full hull before shields. A zero
+  `multipliers.cannon`, `.laser` or `.missile` means immunity to that weapon.
+- `aim` points to the first applicable weak spot or the model's bounding
+  centre. A multipart model can have gaps. `terrain_visible` checks terrain
+  up to the target's cell. Other actors and the target's own box can
+  still interfere. Aiming and firing are separate controls.
+- `projectiles` includes moving hostile missiles and bolts. Some can miss
+  or hit a wall. The ship's `incoming` alert refers to a missile lock.
+
+Pass `category` to `ohb_pickups` to narrow the search to `repair`, `energy`,
+`weapon`, `part` or `other` (including message pods). The default is `all`.
+Each result has an index and collection radius. Recheck after flying or
+destroying a target. Some items appear only when an enemy drops them.
+The `action` on certain objectives clarifies the older kind names, for
+example `drop_beacon` on a `restore` objective.
+
 ### Ask for a route
 
 Use `ohb_route` with no arguments for the current goal. Pass `objective` from
-`ohb_mission` to plan ahead, or `actor` from `ohb_things` for a specific living
-actor. Both take an index, including zero. Each actor reports the level's
+`ohb_mission` to plan ahead, `actor` from `ohb_things` or `ohb_radar`, or
+`pickup` from `ohb_pickups`. Each takes one index, including zero. Each actor reports the level's
 `friendly` flag. State includes `last_hit` for the last actor struck and `target`
 for missile lock. The built-in pilot may choose the
 nearest surviving target of a group, while the cockpit points to the first.
@@ -169,6 +198,12 @@ the immediate `next` point. Each point includes a relative bearing and a
   terrain, including boxes and cave walls. `leg_clear` tests the ship's width
   on the way to the next point, including nearby solid objects. `floor_y` and
   `ceiling_y` are heights at the ship. An open sky gives a null ceiling.
+- A switch can be a long way from its door. Pass the returned `gate` array
+  unchanged on the next request, then use the new reply's `gate`, if any.
+  Drop it when changing destinations or restoring a different branch.
+  The reference keeps the search on a switch detour even when the ship
+  has flown away from the door. A blocked leg may include a `detour`
+  point to try around a local obstacle. Recheck moving terrain as you fly.
 - This is one look with the [mission pilot](../src/engine/flight/bot.c).
   Check again as the ship, enemies and doors move. A clear line for a shot
   can still leave too little room to fly through. The query never steers,
@@ -217,6 +252,16 @@ translates its typed observations and RGB replies for MCP. There is no raw
 address reader on this backend. This interface covers direct campaign flights.
 Title screens, dialog clicks, recomp span tests and raw memory reads still
 belong to the recompiled backend.
+
+### Long flights
+
+If the input history is too long for one reply, call `ohb_recording` with
+`{"offset": 0}`. While paused, request each `next_offset` until it is null.
+The optional `limit` is 1–400 steps per page. Check that `frame`, `data_hash`
+and `total_steps` stay the same. Save the fields of `header` with one
+`steps` array containing all the pages' steps in order. Name the resulting
+file at server launch to replay it without sending a large request.
+Omit the recording to verify the active branch in place.
 
 ### Named recordings
 

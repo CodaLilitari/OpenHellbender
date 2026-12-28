@@ -23,10 +23,10 @@ import zlib
 
 if __package__:
     from .ohb_agent import MODES, STARTS, Game, Refused
-    from .standalone_agent import CAMERAS, EVENTS, FORMAT, HZ, PICTURES, SLOTS, StandaloneGame, recording_frames
+    from .standalone_agent import CAMERAS, CATEGORIES, EVENTS, FORMAT, HZ, PICTURES, SLOTS, StandaloneGame, recording_frames
 else:
     from ohb_agent import MODES, STARTS, Game, Refused
-    from standalone_agent import CAMERAS, EVENTS, FORMAT, HZ, PICTURES, SLOTS, StandaloneGame, recording_frames
+    from standalone_agent import CAMERAS, CATEGORIES, EVENTS, FORMAT, HZ, PICTURES, SLOTS, StandaloneGame, recording_frames
 
 VERSION = "2.1.0"
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
@@ -316,7 +316,8 @@ class StandaloneTools(Tools):
     instructions = (
         "Fly the standalone OpenHellbender campaign in a private, muted simulation. ohb_start begins a mission at tick zero. "
         "Only ohb_step advances time. Hold accelerate for a second, then steer with turn and pitch. The throttle stays put. "
-        "A positive objective bearing means turn right. ohb_things lists nearby actors. Tap a weapon or missile_lock, hold fire. "
+        "A positive objective bearing means turn right. Use ohb_radar for live threats and ohb_pickups for repairs. "
+        "Tap a weapon or missile_lock, hold fire. "
         "Use ohb_route for the next waypoint or switch, and until on ohb_step to pause on a lock or hit. "
         "Save with ohb_save and branch with ohb_restore. Export the current input history with ohb_recording. "
         "Find event ticks with ohb_events, then inspect one with ohb_review without losing progress. "
@@ -400,12 +401,31 @@ class StandaloneTools(Tools):
     def ohb_view(self, crop=None, width=0):
         return self.picture(crop=crop, width=width)
 
+    @tool("Scan the battle", "Active, uncloaked contacts with aim points, weapon multipliers, terrain visibility "
+          "and velocities. Also lists hostile bolts and missiles. Each list is nearest first in three dimensions. "
+          "Velocities are world units per second, bolt damage is percent before shields. Never advances the game.",
+          reads=True, catalog=STANDALONE_TOOLS, nearest=number("At most this many per list.", 1, 64, 8),
+          armed={"type": "boolean", "default": False, "description": "Only contacts with a positive weapon reload time."})
+    def ohb_radar(self, nearest, armed):
+        return self.playing().radar(nearest, armed=armed)
+
+    @tool("Find pickups", "Available supplies and mission items ordered by 3D distance. "
+          "Fly through one to collect it. Use its index as pickup on ohb_route.",
+          reads=True, catalog=STANDALONE_TOOLS, nearest=number("Maximum results.", 1, 299, 12),
+          category=choice("Type of pickup.", CATEGORIES, "all"))
+    def ohb_pickups(self, nearest, category):
+        return {"pickups": self.playing().pickups(nearest, category=category)}
+
     @tool("Plan a route", "Ask the campaign pilot for a waypoint toward the active objective, a numbered objective, "
-          "or a living actor. Includes terrain sight, clearance, local floor and ceiling and door hints. No time passes.",
+          "actor or pickup. Includes terrain sight, clearance, local floor and ceiling and door hints. No time passes.",
           reads=True, catalog=STANDALONE_TOOLS, objective=number("An index from ohb_mission.", 0, 49),
-          actor=number("An index from ohb_things. Omit objective.", 0, 0x7fffffff))
-    def ohb_route(self, objective=None, actor=None):
-        return self.playing().route(objective=objective, actor=actor)
+          actor=number("An index from ohb_things or ohb_radar. Omit objective and pickup.", 0, 0x7fffffff),
+          pickup=number("An index from ohb_pickups. Omit objective and actor.", 0, 298),
+          gate={"type": "array", "minItems": 3, "maxItems": 3, "items": number("Gate reference.", 0, 65535),
+                "description": "Pass back the last gate for this destination to follow a switch detour. "
+                               "Drop it on a new goal, restore or change of destination."})
+    def ohb_route(self, objective=None, actor=None, pickup=None, gate=None):
+        return self.playing().route(objective=objective, actor=actor, pickup=pickup, gate=gate)
 
     @tool("Save checkpoint", "Remember this pause in memory, replacing any previous save in this slot.",
           catalog=STANDALONE_TOOLS, slot=SLOT)
@@ -427,12 +447,18 @@ class StandaloneTools(Tools):
     def ohb_events(self, after, limit, types):
         return self.playing().events(after=after, limit=limit, types=types)
 
-    @tool("Export inputs", "Return a portable JSON recording of the active branch with per-step flight hashes.",
-          catalog=STANDALONE_TOOLS, reads=True)
-    def ohb_recording(self):
-        recording = self.playing().recording()
+    @tool("Export inputs", "Return a portable recording of the active branch. For a long flight, set offset=0 and "
+          "repeat with next_offset until null. Keep the flight paused. Combine the header and concatenated steps "
+          "into one recording before replay.", catalog=STANDALONE_TOOLS, reads=True,
+          offset=number("Zero-based step index. Supply this for a page.", 0, 3600 * HZ),
+          limit=number("Steps per page. Implies offset=0 if omitted.", 1, 400))
+    def ohb_recording(self, offset=None, limit=None):
+        game = self.playing()
+        if offset is not None or limit is not None:
+            return game.recording_page(offset or 0, limit or 400)
+        recording = game.recording()
         if len(json.dumps(recording)) > PICTURE_BYTES:
-            raise ValueError("Recording too large for an MCP message. Replay it in place, or record long runs with Python")
+            raise ValueError("Recording too large for one MCP message. Start with offset=0 or replay in place")
         return recording
 
     @tool("Inspect a past tick", "Replay the current input history up to frame in a temporary flight. Check the "

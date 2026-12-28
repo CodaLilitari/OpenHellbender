@@ -246,7 +246,7 @@ static int looks(OhbBot *o, OhbWays *ways, const OhbFlight *f, const OhbSolids *
             o->tries = 0;
         }
         if (how == 2) { o->opens = o->close = 1, o->tries++; return 1; }
-        if (how < 0) { o->door.cell = -1; return 0; }      /* another way, when he looks again */
+        if (how < 0) { o->door.cell = -1; return -1; }      /* another way, when he looks again */
         if (how) way = there;
     }
     int k = 0;
@@ -261,13 +261,17 @@ static int looks(OhbBot *o, OhbWays *ways, const OhbFlight *f, const OhbSolids *
     return 1;
 }
 
+static int around(const OhbSolids *all, const int32_t at[3], const int32_t to[3], int32_t out[3]);
 /* The same destinations, terrain tests and doors, with neither steering
  * nor a live bot. A fresh search also sees quakes since the last query. */
-int ohb_bot_guide(const OhbFlight *f, int32_t goal, int32_t actor, OhbGuide *out) {
+int ohb_bot_guide(const OhbFlight *f, int32_t goal, int32_t actor, int32_t pickup, const OhbDoor *gate, OhbGuide *out) {
     const OhbBattle *b = &f->scene->battle;
     const int32_t *at = f->ship.at;
     Wants w = { 0 };
-    if (actor >= 0) {
+    if (pickup >= 0) {
+        if (goal >= 0 || actor >= 0 || pickup >= b->gifts || b->gift[pickup].kind < 0) return 0;
+        memcpy(w.at, b->gift[pickup].at, sizeof w.at);
+    } else if (actor >= 0) {
         if (goal >= 0 || actor >= b->actors.actors || !is_whole(&b->actors.actor[actor])) return 0;
         attacks(f, actor, &w);
     } else {
@@ -278,15 +282,29 @@ int ohb_bot_guide(const OhbFlight *f, int32_t goal, int32_t actor, OhbGuide *out
     if (!ways) return 0;
     OhbBot o;
     ohb_bot_begin(&o, 1, 0);
+    if (gate) o.door = *gate;
     const OhbSolids all = ohb_scene_solids(f->scene);
     out->actor = actor;
     memcpy(out->at, w.at, sizeof out->at);
     out->sees = in_sight(&all, at, w.at);
-    out->found = looks(&o, ways, f, &all, at, &w);
+    /* A switch unreachable from this side bars that edge for the next
+     * search. The multiplayer pilot keeps the map until the next tick.
+     * A one-shot query would forget it and try that edge forever. */
+    int result = 0;
+    for (int i = 0; i < 8; i++) {
+        result = looks(&o, ways, f, &all, at, &w);
+        if (result >= 0) break;
+    }
+    out->found = result > 0;
     ohb_ways_end(ways);
     memcpy(out->next, o.next, sizeof out->next);
     out->clear = out->found && fits(&all, at, o.next);
     out->waits = o.waits, out->opens = o.opens;
+    out->gate = o.door;
+    /* A wreck can block the next grid point, even with a good route
+     * through the level. Leave the decision to turn aside to the caller. */
+    memcpy(out->around, at, sizeof out->around);
+    out->detour = out->found && !out->clear && !out->opens && around(&all, at, o.next, out->around);
     return 1;
 }
 

@@ -184,6 +184,10 @@ class Flight(unittest.TestCase):
             self.assertFalse(route["terrain_line_of_sight"])
             self.assertTrue(route["leg_clear"])
             self.assertLess(route["next"]["distance"], route["destination"]["distance"])
+            later = g.route(objective=7)
+            self.assertEqual(len(later["gate"]), 3)
+            self.assertEqual(later, g.route(objective=7, gate=later["gate"]))
+            self.assertEqual(route, g.route())
             self.assertLess(route["floor_y"], first["ship"]["y"])
             self.assertIsNone(route["ceiling_y"])
             with self.assertRaises(ValueError):
@@ -198,6 +202,64 @@ class Flight(unittest.TestCase):
             self.assertNotEqual(g.route()["next"], route["next"])
             g.restore()
             self.assertEqual(g.route(), route)
+
+    def test_radar(self):
+        # The final mission starts in a firefight. Do not mutate actor
+        # parts, resample AI, or advance the game to gather information.
+        with self.flight(mission=23) as g:
+            before = g.state()
+            g.save()
+            radar = g.radar(64, armed=True)
+            self.assertGreater(len(radar["contacts"]), 1)
+            self.assertTrue(all(t["reload_seconds"] > 0 for t in radar["contacts"]))
+            self.assertTrue(all(len(t["velocity"]) == 3 for t in radar["contacts"]))
+            self.assertEqual(radar["contacts"][:2], g.radar(2, armed=True)["contacts"])
+            self.assertEqual(before, g.state())
+            g.step(frames=80, buttons=["accelerate"])
+            observed = g.radar(64)
+            self.assertEqual(observed["frame"], 80)
+            bolt = observed["projectiles"][0]
+            self.assertFalse(bolt["missile"])
+            self.assertTrue(0 < bolt["seconds_left"] < 2)
+            g.step(frames=1)
+            later = g.radar(64)["projectiles"][0]
+            self.assertEqual(bolt["velocity"], later["velocity"])
+            self.assertAlmostEqual(bolt["seconds_left"] - later["seconds_left"], 1 / 60, delta=.001)
+            for k, speed in zip("xyz", bolt["velocity"]):
+                self.assertAlmostEqual(later[k] - bolt[k], speed / 60, delta=.11)
+            g.restore()
+            self.assertEqual(radar, g.radar(64, armed=True))
+            g.step(frames=80, buttons=["accelerate"])
+            self.assertEqual(observed, g.radar(64))
+            with self.assertRaises(ValueError):
+                g.radar(65)
+            with self.assertRaises(ValueError):
+                g.radar(armed=1)
+
+    def test_pickups(self):
+        with self.flight(mission=3) as g:
+            before = g.recording()
+            goal = next(q for q in g.objectives() if q.get("action") == "collect_message")
+            pod = next(q for q in g.pickups(299, category="other") if q["kind"] == "message")
+            self.assertGreater(pod["radius"], 0)
+            self.assertNotIn(pod, g.pickups(category="repair"))
+            route = g.route(pickup=pod["index"])
+            self.assertEqual(route["pickup"], pod["index"])
+            self.assertIsNone(route["actor"])
+            self.assertIsNone(route["objective"])
+            self.assertEqual(route["destination"], g.route(objective=goal["index"])["destination"])
+            for k in "xyz":
+                self.assertEqual(route["destination"][k], pod[k])
+            with self.assertRaises(ValueError):
+                g.pickups(category="alligator")
+            with self.assertRaises(ValueError):
+                g.route(actor=1, pickup=0)
+            with self.assertRaises(Refused):
+                g.route(pickup=298)
+            for bad in ([], [0, 0, -1], [0, 0, 9], [32768, 0, 0], [0, 65536, 0]):
+                with self.assertRaises(ValueError):
+                    g.route(gate=bad)
+            self.assertEqual(before, g.recording())
 
     def test_rewind(self):
         # Cut through a tap with a mouse delta. The containing step's hash
@@ -405,7 +467,8 @@ class Flight(unittest.TestCase):
 
     def test_mcp(self):
         base = {"ohb_start", "ohb_step", "ohb_state", "ohb_things", "ohb_mission", "ohb_log", "ohb_stop",
-                "ohb_save", "ohb_restore", "ohb_recording", "ohb_replay", "ohb_route", "ohb_review", "ohb_events"}
+                "ohb_save", "ohb_restore", "ohb_recording", "ohb_replay", "ohb_route", "ohb_review", "ohb_events",
+                "ohb_radar", "ohb_pickups"}
         for pictures in ([False] if NO_GPU else [False, True]):
             extra = [] if pictures else ["--no-gpu"]
             if HOST.stem.lower() != "openhellbender" or not pictures:
@@ -431,6 +494,12 @@ class Flight(unittest.TestCase):
                 self.assertIn("moving_terrain", start["step_events"])
                 self.assertFalse(start["ship"]["moving_terrain"] or start["ship"]["crushed"])
                 self.assertEqual(call("ohb_route"), call("ohb_route", objective=1))
+                self.assertEqual(call("ohb_radar", nearest=1)["frame"], 0)
+                self.assertIn("pickups", call("ohb_pickups", category="repair"))
+                for tool, options in (("ohb_route", {"gate": [0, 0, 999]}), ("ohb_route", {"gate": [0]}),
+                                      ("ohb_radar", {"armed": "yes"}), ("ohb_pickups", {"category": "bad"})):
+                    with self.assertRaises(ToolError):
+                        call(tool, **options)
                 with self.assertRaises(ToolError):
                     call("ohb_route", objective=1, actor=0)
                 self.assertEqual(start["pictures"], pictures)
@@ -471,6 +540,17 @@ class Flight(unittest.TestCase):
                     with self.assertRaises(ToolError):
                         call("ohb_view", crop=[600, 0, 80, 80])
                 recording = call("ohb_recording")
+                page = call("ohb_recording", limit=1)
+                last = call("ohb_recording", offset=page["next_offset"])
+                self.assertEqual(last["offset"], 1)
+                self.assertIsNone(last["next_offset"])
+                self.assertEqual(last["total_steps"], 2)
+                self.assertEqual(last["data_hash"], expected["data_hash"])
+                self.assertEqual({**page["header"], "steps": page["steps"] + last["steps"]}, recording)
+                with self.assertRaises(ToolError):
+                    call("ohb_recording", offset=3)
+                with self.assertRaises(ToolError):
+                    call("ohb_recording", limit=401)
                 report = call("ohb_review", frame=42, nearest=2)
                 self.assertEqual((report["frame"], len(report["things"])), (42, 2))
                 self.assertEqual((report["verified_steps"], report["verified_through"]), (2, 67))

@@ -12,6 +12,7 @@
 #include "bot.h"
 #include "keep.h"
 #include "ui_sdl.h"
+#include "../engine/math/way.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -20,7 +21,7 @@
 #include <io.h>
 #endif
 
-enum { ADVANCE = 1, PICTURE, THINGS, GOALS, SAVE, RESTORE, ROUTE, SLOTS = 4, WORDS = 11 };
+enum { ADVANCE = 1, PICTURE, THINGS, GOALS, SAVE, RESTORE, ROUTE, RADAR, PICKUPS, SLOTS = 4, WORDS = 11 };
 
 typedef struct {
     OhbControls controls;
@@ -124,21 +125,102 @@ static int list(const OhbBattle *b, int goals) {
     return send_json(out);
 }
 
-/* Current objective, a numbered objective, or an actor. The reply is
+/* Actor positions alone do not tell us whether a shot can hit. Use the
+ * scene's active list (battle/scene.c), and the same local axes, weak
+ * spots and multipart exception as ohb_actor_at. Never run a hit test:
+ * hitting a part, even in a query, can change the battle. */
+static void contact(SDL_IOStream *out, const OhbBattle *b, const OhbActor *a) {
+    const OhbActorType *t = ohb_actor_type(&b->actors, a);
+    const int parts = b->host.has_parts(b->host.who, t);
+    const int spot = t->spots && a->state != OHB_STATE_SHUT && !parts;
+    int32_t aim[3], v[3] = { 0 };
+    for (int i = 0; i < 3; i++) {
+        aim[i] = a->at[i];
+        for (int j = 0; j < 3; j++) {
+            aim[i] = ohb_add(aim[i], mul16(a->axis[i][j], t->middle[j]));
+            v[i] = ohb_add(v[i], mul16(a->axis[i][j], a->velocity[j]));
+        }
+    }
+    if (spot) ohb_actor_aim_at(b, a, aim);
+    SDL_IOprintf(out, "{\"thing\":");
+    thing(out, &b->actors, (int)(a - b->actors.actor));
+    SDL_IOprintf(out, ",\"aim\":[%d,%d,%d],\"velocity\":[%d,%d,%d],\"lane\":%d,\"spot\":%d,\"parts\":%d",
+                 aim[0], aim[1], aim[2], v[0], v[1], v[2], ohb_ways_sees(&b->ground, b->ship.at, aim), spot, parts);
+    SDL_IOprintf(out, ",\"reload\":%d,\"bolt\":%d,\"damage\":%d,\"cannon\":%d,\"laser\":%d,\"missile\":%d}",
+                 t->reload, t->bolt, t->damage, t->cannon, t->laser, t->missile);
+}
+static void projectile(SDL_IOStream *out, int first, const int32_t *at, const int32_t axis[3][3],
+                       int32_t speed, int32_t life, int missile) {
+    SDL_IOprintf(out, "%s{\"at\":[%d,%d,%d],\"velocity\":[%d,%d,%d],\"life\":%d,\"missile\":%d}",
+                 first ? "" : ",", at[0], at[1], at[2], mul16(axis[0][2], speed), mul16(axis[1][2], speed),
+                 mul16(axis[2][2], speed), life, missile);
+}
+static int radar(const OhbBattle *b) {
+    SDL_IOStream *out = SDL_IOFromDynamicMem();
+    if (!out) return refuse("No memory for radar");
+    SDL_IOprintf(out, "{\"contacts\":[");
+    int n = 0;
+    for (int i = 0; i < b->actors.nears; i++) {
+        const OhbActor *a = ohb_actor_near(&b->actors, i);
+        if (!a->near || a->hidden || a->state == OHB_STATE_FALLS || !alive(&b->actors, (int)(a - b->actors.actor))) continue;
+        if (n++) SDL_WriteU8(out, ',');
+        contact(out, b, a);
+    }
+    SDL_IOprintf(out, "],\"incoming\":[");
+    n = 0;
+    for (int i = 0; i < b->shots; i++) {
+        const OhbShot *s = &b->shot[i];
+        if (s->owner > 0 && s->speed && s->damage) projectile(out, !n++, s->at, s->axis, s->speed, s->life, 0);
+    }
+    for (int i = 0; i < b->missiles; i++) {
+        const OhbMissile *m = &b->missile[i];
+        if (m->owner <= 0 || !m->speed) continue;
+        int32_t axis[3][3];
+        ohb_ship_axes(axis, m->angle);
+        projectile(out, !n++, m->at, axis, m->speed, SDL_max(0, m->life - m->age), 1);
+    }
+    SDL_IOprintf(out, "]}");
+    return send_json(out);
+}
+static int pickups(const OhbBattle *b) {
+    SDL_IOStream *out = SDL_IOFromDynamicMem();
+    if (!out) return refuse("No memory for pickups");
+    SDL_WriteU8(out, '[');
+    int n = 0;
+    for (int i = 0; i < b->gifts; i++) {
+        const OhbGift *g = &b->gift[i];
+        if (g->kind < 0) continue;
+        SDL_IOprintf(out, "%s{\"index\":%d,\"kind\":%d,\"at\":[%d,%d,%d],\"size\":%d}",
+                     n++ ? "," : "", i, g->kind, g->at[0], g->at[1], g->at[2], g->size);
+    }
+    SDL_WriteU8(out, ']');
+    return send_json(out);
+}
+
+/* Current objective, a numbered objective, actor or pickup. The reply is
  * advice only. None of the search or the pilot's memory survives it. */
-static int route(const OhbFlight *f, const uint32_t *w) {
+static int route(const OhbFlight *f, const uint32_t *w, int resume) {
     const OhbBattle *b = &f->scene->battle;
-    if (w[0] > 2 || (!w[0] && w[1]) || w[1] > INT32_MAX) return refuse("Invalid route request");
-    const int goal = w[0] == 2 ? -1 : w[0] == 1 ? (int)w[1] : b->now;
+    if (w[0] > 3 || (!w[0] && w[1]) || w[1] > INT32_MAX) return refuse("Invalid route request");
+    const int goal = w[0] >= 2 ? -1 : w[0] == 1 ? (int)w[1] : b->now;
     const int actor = w[0] == 2 ? (int)w[1] : -1;
     OhbGuide g;
-    if (!ohb_bot_guide(f, goal, actor, &g)) return refuse("Cannot plan a route. Choose a mission objective or live actor");
+    const int pickup = w[0] == 3 ? (int)w[1] : -1;
+    OhbDoor gate;
+    if (resume) {
+        const uint32_t cells = OHB_CELLS * OHB_CELLS;
+        if (w[2] >= 2 * cells || w[3] >= 4 * cells || w[4] > 8) return refuse("Invalid gate reference");
+        gate = (OhbDoor){ (int32_t)w[2], (int32_t)w[3], (int32_t)w[4] - 1 };
+    }
+    if (!ohb_bot_guide(f, goal, actor, pickup, resume ? &gate : NULL, &g)) return refuse("Cannot plan a route. Choose an objective, live actor or available pickup");
     SDL_IOStream *out = SDL_IOFromDynamicMem();
     if (!out) return refuse("No memory for the route");
     const int32_t *at = f->ship.at;
     SDL_IOprintf(out, "{\"goal\":%d,\"actor\":%d,\"at\":[%d,%d,%d],\"sees\":%d,\"below\":%d,\"above\":%d",
                  goal, g.actor, g.at[0], g.at[1], g.at[2], g.sees,
                  ohb_below(&b->ground, at[0], at[1], at[2]), ohb_above(&b->ground, at[0], at[1], at[2]));
+    if (g.gate.cell >= 0) SDL_IOprintf(out, ",\"gate\":[%d,%d,%d]", g.gate.cell, g.gate.before, g.gate.by + 1);
+    if (g.detour) SDL_IOprintf(out, ",\"detour\":[%d,%d,%d]", g.around[0], g.around[1], g.around[2]);
     if (g.found) SDL_IOprintf(out, ",\"next\":[%d,%d,%d],\"clear\":%d,\"waits\":%d,\"opens\":%d",
                               g.next[0], g.next[1], g.next[2], g.clear, g.waits, g.opens);
     SDL_WriteU8(out, '}');
@@ -393,7 +475,9 @@ static int session(Agent *g) {
         if (op == ADVANCE && size == sizeof w) ok = advance(g, w);
         else if (op == PICTURE && size == 20) ok = picture(g, w);
         else if ((op == THINGS || op == GOALS) && !size) ok = list(&a->now->scene->battle, op == GOALS);
-        else if (op == ROUTE && size == 8) ok = route(a->now, w);
+        else if (op == RADAR && !size) ok = radar(&a->now->scene->battle);
+        else if (op == PICKUPS && !size) ok = pickups(&a->now->scene->battle);
+        else if (op == ROUTE && (size == 8 || size == 20)) ok = route(a->now, w, size == 20);
         else if ((op == SAVE || op == RESTORE) && size == 4) ok = checkpoint(g, op == SAVE, w[0]);
         else ok = refuse("Unknown agent request or wrong size");
     }

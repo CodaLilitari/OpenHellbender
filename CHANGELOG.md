@@ -12,6 +12,8 @@ All notable changes to this project are documented here. The format follows
   route guidance, event stops, live actors, pictures, checkpoints and verified input replay.
   Agents can find event ticks, inspect a past frame or take over a recorded flight.
   State-only sessions work without a graphics device.
+- Standalone agents can aim with radar, find repair drops, follow a switch
+  route around a closed gate and export long recordings a page at a time.
 - **[Final picture](docs/standalone.md#final-picture)** offers Clear for steadier detail
   in flight and Lifted to brighten shadows too. **[HD audio](docs/sound.md#hd-audio)**
   improves resampling across the standalone mixer and supports a private sound pack
@@ -141,6 +143,9 @@ All notable changes to this project are documented here. The format follows
   older logs; their picture hashes still hold.
 
 ### Fixed
+- Standalone route guidance tries another approach when a gate's switch
+  is unreachable from this side. In Hoth 2 a reachable base could show
+  no route for all three targets.
 - The [cockpit](src/standalone/view.c) shows the current objective's distance and
   bearing immediately on entering a solo flight and on changing objectives.
 - New [single-player saves](docs/saves.md) keep the link between a switch and the
