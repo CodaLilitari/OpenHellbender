@@ -2,6 +2,24 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
+## Solo MCP checkpoint, 28 December 2026
+
+- **Separate launches** — All 23 missions reported a solo win on difficulty
+  1 through the Windows standalone MCP. Fresh replays checked 112,636 input
+  steps over 2,873,453 ticks on the builds used during the run. Mission 22
+  ended at tick 204539 with hash `f6cd2e8d48bc0cc7`.
+- **Carried equipment** — The pilot continued through mission 14 with
+  `ohb_next_mission`, retrying from checkpoints as needed. The last win
+  was Jurasic 3, tick 210234, hash `8a6cf67355a639c0`. The 14-leg input
+  file has SHA-256 `6233f8ba9339dd54b25d0b5fba9a4a20b489ed1bed91dc8dccc99a0a6e78387a`.
+  The engine reported these wins during play. The assembled run still
+  needs a fresh replay. Resume from that win before starting mission 15.
+- The flights used normal controls, including time spent recharging, with
+  no wingmen or forced outcomes. Input files stay outside Git. The
+  [verification tool](../tools/verify_missions.py) checks individual wins
+  or a **complete** 23-leg campaign. Full Windows and Linux replay checks
+  on the latest navigation revision are still pending.
+
 ## Campaign continuation, 28 December 2026
 
 [Continue a win](agent.md#continue-the-campaign) with `ohb_next_mission`.
