@@ -82,8 +82,12 @@ device and keeps no recordings.
 The [campaign runner](../tools/test_own_campaign.py) takes the program or launcher path
 and then the game folder. It flies a private game with an autopilot and three wingmen.
 Record the entire output, the data hashes and the build revision. Compare the per-mission
-results as well as the last line. The baseline for the same data and settings at
-`005eb8c` is `23 wins in 868949 steps, last sum 380c78b2`.
+results as well as the last line. The baseline for the same data and settings since the
+[pilots' changes of 29 December](handoff.md#wingmen-who-got-stuck-29-december-2026) is
+`23 wins in 878958 steps, ship flown again, last sum 2bfb6c73`. Any change to how the game plays or how
+the pilots fly moves it. When it does, also fly each mission twelve times with the
+[mission pilots](handoff.md#repeating-the-checks) (`test_bots`, with `0 4 60 3 0 1 12`, 25 minutes). None should
+be left at `goes on` after the hour.
 
 ```sh
 python3 -B tools/test_own_playback.py "../ohb/Play OpenHellbender.sh" "$GAME"

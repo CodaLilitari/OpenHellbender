@@ -106,7 +106,7 @@ all, so whatever one step of it does is done: a gate opens, a guardian wakes, th
 The host runs [each bot](../src/engine/flight/bot.c) and sends its controls with the players' controls
 ([`settle`](../src/engine/net/session.c)). Pilots use the same controls as players. They steer by
 [rooms and passages](../src/engine/world/ways.c), including in `NETLVL2`. They can wait for a gate or leave the route
-to shoot a switch. If a bot loses the route entirely it can ask for a fresh ship at most twice per mission, while another
+to shoot a switch. If a bot loses the route entirely or cannot get off a wall it can ask for a fresh ship at most twice per mission, while another
 pilot is flying. Ships destroyed in a fight still follow the usual rules. See [the tests and their limits](handoff.md#mission-bots).
 
 ## Between the machines
