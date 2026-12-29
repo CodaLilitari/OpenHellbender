@@ -5,15 +5,17 @@
  * the next (world/ways.c), with the doors as they are at the beginning. It
  * needs the player's files:
  *
- *   test_bots GAME.POD STARTUP.POD [MISSION, 0 for all [PILOTS [MINUTES [SKILL [SECONDS [LEADERS]]]]]]
+ *   test_bots GAME.POD STARTUP.POD [MISSION, 0 for all [PILOTS [MINUTES [SKILL [SECONDS [LEADERS [TIMES]]]]]]]
  *   test_bots GAME.POD STARTUP.POD MISSION ways
  *   test_bots GAME.POD STARTUP.POD NETLVL2 [PILOTS [MINUTES [SKILL]]]
  *
  * SECONDS: so often it says where each of them is. LEADERS: only so many go for
  * the objectives, and the others stay with them, as they would with players.
- * A zero runs all of them independently. Each mission starts fresh. The
- * return code reports errors running the test. Read the outcome per level
- * for a win, a defeat or the end of the allotted minutes.
+ * A zero runs all of them independently. Each mission starts fresh. TIMES: so
+ * often, with other luck each time. One flight proves little: what they do
+ * at one corner changes all that comes after it. The return code reports
+ * errors running the test. Read the outcome per level for a win, a defeat or
+ * the end of the allotted minutes, which is mostly a pilot who got stuck.
  */
 #include "campaign.h"
 #include "bot.h"
@@ -30,6 +32,7 @@ static OhbWorld    g_world;
 static OhbScene    g_scene;
 static OhbFlight   g_flight;
 static OhbCampaign g_campaign;
+static int         g_won, g_lost, g_open;
 
 /* The nearest of the leaders who flies, or -1. */
 static int leader(int pilot, int leaders) {
@@ -62,7 +65,7 @@ static void visit(Trip *trip, int pilot, uint8_t seen[OHB_CELLS][OHB_CELLS], int
     uint8_t *here = &seen[ohb_cell(at[2])][ohb_cell(at[0])];
     if (at[1] < 0 && !*here) *here = 1, (*cells)++;
 }
-static int flies(OhbWays *ways, int level, int pilots, int minutes, int skill, int seconds, int leaders) {
+static int flies(OhbWays *ways, int level, int pilots, int minutes, int skill, int seconds, int leaders, int time) {
     const int arena = level < 0;
     const OhbRules rules = { arena ? OHB_EACH : OHB_TOGETHER, 0, 0, 1996, 1 };
     Trip trip[OHB_PILOTS] = { 0 };
@@ -73,7 +76,7 @@ static int flies(OhbWays *ways, int level, int pilots, int minutes, int skill, i
     OhbBot bot[OHB_PILOTS];
     int steps = 0, was = -1, done = 0, all = 0, lost = 0, kills = 0, given_up = 0;
     if (!ohb_match_begin(&g_flight, &g_world, &g_scene, &rules)) return 0;
-    for (int i = 0; i < pilots; i++) ohb_bot_begin(&bot[i], 77 + (uint32_t)i, skill);
+    for (int i = 0; i < pilots; i++) ohb_bot_begin(&bot[i], 77 + (uint32_t)i + 1000 * (uint32_t)time, skill);
     for (; steps < minutes * 3600 && !g_flight.several.over; steps++) {
         for (int i = 0; i < pilots; i++) {
             if (g_scene.pilot[i].here) ask[i] = ohb_bot_asks(&bot[i], ways, &g_flight, i, i < leaders || !leaders ? -1 : leader(i, leaders));
@@ -99,6 +102,7 @@ static int flies(OhbWays *ways, int level, int pilots, int minutes, int skill, i
         return 1;
     }
     for (int i = 0; i < b->goals; i++) if (!b->goal[i].optional && b->goal[i].aim != OHB_SYNC && b->goal[i].aim != OHB_START) all++, done += b->goal[i].done;
+    ++*(!g_flight.several.over ? &g_open : b->failed ? &g_lost : &g_won);
     printf("%2d %-9s %s after %d s, %d of %d done, %d destroyed, %d ships lost, %d given up", level + 1, g_campaign.level[level].level, !g_flight.several.over ? "goes on" : b->failed ? "FAILED" : "won", steps / 60, done, all, kills, lost, given_up);
     if (!g_flight.several.over || b->failed) printf(": %s", b->goal[g_scene.pilot[0].now].text);
     putchar('\n');
@@ -128,17 +132,17 @@ static int looks(OhbWays *ways, int level) {
     return 1;
 }
 static int usage(void) {
-    fprintf(stderr, "test_bots GAME.POD STARTUP.POD [MISSION [PILOTS [MINUTES [SKILL [SECONDS [LEADERS]]]]]]\n"
+    fprintf(stderr, "test_bots GAME.POD STARTUP.POD [MISSION [PILOTS [MINUTES [SKILL [SECONDS [LEADERS [TIMES]]]]]]]\n"
                     "test_bots GAME.POD STARTUP.POD MISSION ways\n"
                     "test_bots GAME.POD STARTUP.POD NETLVL2 [PILOTS [MINUTES [SKILL]]]\n");
     return 2;
 }
 int main(int argc, char **argv) {
-    int number[6] = { 0, 4, 15, 3, 0, 0 };               /* the mission, pilots, minutes, skill, seconds, leaders */
+    int number[7] = { 0, 4, 15, 3, 0, 0, 1 };            /* the mission, pilots, minutes, skill, seconds, leaders, times */
     const int arena = argc > 3 && !strcmp(argv[3], "NETLVL2"), paths = argc > 4 && !strcmp(argv[4], "ways");
-    const int most[] = { OHB_LEVELS, OHB_PILOTS, INT_MAX / 3600, 3, INT_MAX / 60, OHB_PILOTS };
+    const int most[] = { OHB_LEVELS, OHB_PILOTS, INT_MAX / 3600, 3, INT_MAX / 60, OHB_PILOTS, 1000 };
     OhbPod game, startup;
-    if (argc < 3 || argc > (arena ? 7 : paths ? 5 : 9) || (arena && paths)) return usage();
+    if (argc < 3 || argc > (arena ? 7 : paths ? 5 : 10) || (arena && paths)) return usage();
     for (int i = arena; i < argc - 3 - paths; i++) {
         char *end;
         errno = 0;
@@ -146,12 +150,12 @@ int main(int argc, char **argv) {
         if (errno || end == argv[i + 3] || *end || value < 0 || value > most[i]) return usage();
         number[i] = (int)value;
     }
-    if (number[1] < 1 + arena || !number[2] || number[5] > number[1]) return usage();
+    if (number[1] < 1 + arena || !number[2] || number[5] > number[1] || !number[6]) return usage();
     if (!ohb_pod_open(&game, argv[1])) return fprintf(stderr, "Cannot open %s\n", argv[1]), 1;
     if (!ohb_pod_open(&startup, argv[2])) { ohb_pod_close(&game); return fprintf(stderr, "Cannot open %s\n", argv[2]), 1; }
     int ok = 1;
     if (!arena) ohb_campaign_load(&g_campaign, &game);
-    for (int l = arena ? -1 : 0; ok && l < (arena ? 0 : OHB_LEVELS); l++) {
+    for (int l = arena ? -1 : 0; ok && l < (arena ? 0 : OHB_LEVELS); l++) for (int time = 0; ok && time < number[6]; time++) {
         const char *missing = NULL;
         if (number[0] && number[0] != l + 1) continue;
         const char *name = arena ? "NETLVL2" : g_campaign.level[l].level;
@@ -163,11 +167,12 @@ int main(int argc, char **argv) {
         }
         /* Each level starts at step one, including "0 ways". */
         OhbWays *ways = ohb_ways_new();
-        ok = ways && (paths ? looks(ways, l) : flies(ways, l, number[1], number[2], number[3], number[4], number[5]));
+        ok = ways && (paths ? looks(ways, l) : flies(ways, l, number[1], number[2], number[3], number[4], number[5], time));
         if (!ok) fprintf(stderr, "Could not start %s\n", name);
         fflush(stdout);
         ohb_ways_end(ways), ohb_scene_end(&g_scene), ohb_world_free(&g_world);
     }
+    if (g_won + g_lost + g_open > 1) printf("%d flights: %d won, %d lost, %d not over\n", g_won + g_lost + g_open, g_won, g_lost, g_open);
     ohb_campaign_free(&g_campaign), ohb_pod_close(&game), ohb_pod_close(&startup);
     return ok ? 0 : 1;
 }

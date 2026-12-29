@@ -269,13 +269,18 @@ static void place(int32_t at[3], int room, int32_t y) { at[0] = ohb_less(x_of(ro
 int ohb_ways_sees(const OhbHeights *h, const int32_t from[3], const int32_t to[3]) {
     const OhbSolids all = { *h, NULL, 0 };
     const OhbBlock *box = &(to[1] < 0 ? h->cave_box : h->box)[ohb_cell(to[2])][ohb_cell(to[0])];
+    const int32_t low = box->bottom * 256, high = box->top * 256;
     const int parts = ohb_far(from, to) / (6 * UNIT) + 1;
     int32_t at[3] = { from[0], from[1], from[2] }, there[3];
     for (int k = 1; k <= parts; k++) {
         for (int i = 0; i < 3; i++) there[i] = ohb_add(from[i], (int32_t)((int64_t)ohb_less(to[i], from[i]) * k / parts));
         OhbHit hit = { .when = UNIT };
         ohb_trace(&all, at, there, OHB_SOLID_ALL, &hit);
-        if (hit.hit) return box->bottom * 256 <= to[1] && to[1] <= box->top * 256 && hit.cell[0] == ohb_cell(to[0]) && hit.cell[1] == ohb_cell(to[2]);
+        /* The hill over a cave is in the same cell as the box down
+         * there. What counts is how high it was hit, as in quakes.c,
+         * with a little for what the trace rounds. */
+        if (hit.hit) return low <= to[1] && to[1] <= high && low - UNIT / 64 <= hit.at[1] && hit.at[1] <= high + UNIT / 64 &&
+                            hit.cell[0] == ohb_cell(to[0]) && hit.cell[1] == ohb_cell(to[2]);
         memcpy(at, there, sizeof at);
     }
     return 1;

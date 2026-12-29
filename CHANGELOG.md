@@ -148,6 +148,10 @@ All notable changes to this project are documented here. The format follows
   older logs; their picture hashes still hold.
 
 ### Fixed
+- [Bots in missions](docs/multiplayer.md#missions-together) no longer stay for good over a hill with a switch
+  buried in it, behind a ledge that their guns do not clear, behind a friend who does not move or pressed on
+  a building. They keep their shots off the switches that close a room on everybody in it. Agents
+  are no longer told to shoot through a hill, either.
 - Standalone route guidance tries another approach when a gate's switch
   is unreachable from this side. In Hoth 2 a reachable base could show
   no route for all three targets.

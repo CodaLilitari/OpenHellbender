@@ -2,6 +2,50 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
+## Wingmen who got stuck, 29 December 2026
+
+The [campaign with three wingmen](../tools/test_own_campaign.py) was still to be repeated on the
+latest navigation (`10c9a23`). It stopped for good in mission 19. The pilot stood over a hill at
+(427, 25, −364) and shot at a switch in the cave below it until the time was up. Then
+[`test_bots`](../tools/test_bots.c) flew every mission twelve times over, each time with other luck,
+and showed three more places like it, and one way to lose the whole team at once.
+
+- **A switch under a hill.** What ends a line of sight was compared by its map cell alone, and the hill over a
+  cave is in the same cell as the box in it. [`ohb_ways_sees`](../src/engine/world/ways.c) now
+  compares the height too, as [`ohb_quakes_shot`](../src/engine/world/quakes.c) does for a bolt. `ohb_route`
+  takes its advice for agents from there.
+- **Shots that hit nothing.** With little energy the guns fire half a unit below the line of sight and hit a ledge that it clears.
+  Or a friend stands there and the pilot holds his fire. After ten seconds without effect, or a little over three
+  without a shot, he goes to another place near by, one from which the guns bear if there is any
+  (`elsewhere` in [`bot.c`](../src/engine/flight/bot.c)).
+- **Pressed on a building.** A ship that touches a wall can end up where it moves neither on nor along
+  it, by the original's own rules ([`collide.c`](../src/engine/world/collide.c)). Stuck at the same corner for the third
+  time, the pilot turns straight off it (`away`). After nine times he asks for another ship.
+- **Rooms that close.** Some switches bring floor and roof together on everybody in the room. Two are in mission 23, at
+  (228, −51, 460) and (244, −50, 388). The pilots knew only about floors, only for the one who shot, and only when choosing a
+  target. Now they look along the nose before each shot, for all who are in the room (`trap`).
+
+| 23 missions, each from scratch, at most an hour | `8c427af` | Now |
+| --- | --- | --- |
+| Leader and three wingmen, 12 times: `0 4 60 3 0 1 12` | 263 won, 3 lost, 10 stuck | 273 won, 3 lost, none stuck |
+| Four on their own, 6 times: `0 4 60 3 0 0 6` | 135 won, 3 stuck | 138 won |
+| Two of skill 2, 6 times: `0 2 60 2 0 1 6` | 103 won, 22 lost, 13 stuck | 113 won, 24 lost, 1 stuck |
+
+The arguments go to `test_bots` after the two archives. The middle column takes the new `test_bots.c` with the
+engine of `8c427af`. A mission is lost when nobody flies any more, which happens to two pilots more easily
+than to four, or when three friends are destroyed.
+
+The campaign ends with `23 wins in 878958 steps, ship flown again, last sum 2bfb6c73`, with the same 195
+lines from the Linux build (GCC 13.3) and the Windows build (zig 0.17.1) under Wine 9.0. Nyx shot
+down all four at once in mission 22, and they won it at the second try. The test allows that twice now.
+It is one flight, and what a pilot does at one corner changes all that comes after it. To judge a change to the
+pilots, fly each mission many times.
+
+**Still open:** a route knows the ground, the boxes and the doors, but no buildings. In mission 18 one fills a corridor at
+(230, −60, −316). Getting past it takes a pilot up to a minute, and the stuck flight in the table is somebody who
+never did (`18 2 60 2 0 1 6`, the fourth). Rooms with a building in them should cost more in
+[`ways.c`](../src/engine/world/ways.c), for the bots and for `ohb_route`.
+
 ## Solo MCP checkpoint, 28 December 2026
 
 - **Separate launches** — All 23 missions reported a solo win on difficulty
@@ -316,7 +360,8 @@ and [the local autopilot](../src/standalone/fight.c).
 - [`ways.c`](../src/engine/world/ways.c) follows the quake links in [`quakes.c`](../src/engine/world/quakes.c).
   A place refers to a quake in the same table. A number can cross between tables. An already struck switch may set a door moving later.
   A route to a switch excludes the gate it opens. A nearer shutter needing its own shot can interrupt that route.
-- [`bot.c`](../src/engine/flight/bot.c) keeps up to four such detours. A pilot can keep moving over a rising gate,
+- [`bot.c`](../src/engine/flight/bot.c) keeps up to four such detours. What it does when it gets nowhere has [its own
+  section](#wingmen-who-got-stuck-29-december-2026). A pilot can keep moving over a rising gate,
   change height after a repeated sidestep around a wreck, and brake under a low roof. Pilots check the firing line for
   friendly ships, including during a weapon change. The lower barrels of the Valkyrie can hit a ledge where the sight is clear.
   See [`guns`](../src/engine/battle/weapons.c) and `over_ledge`. A pilot who has lost the route can ask for a new ship at most twice
@@ -397,12 +442,12 @@ openhellbender --game /path/to/game --host Practice --together --level MORBOS --
 ```
 
 [`test_own_campaign.py`](../tools/test_own_campaign.py) runs this command and fails if the game stops early,
-repeats a mission, finishes with fewer than four pilots or fails to report the last sample. From the checkout run
+loses more than two missions on the way, finishes with fewer than four pilots or fails to report the last sample. From the checkout run
 `python3 tools/test_own_campaign.py ../own/openhellbender /path/to/game`. This needs a graphics device even
 without a window. The script prints the results for comparison. It allows different winning times.
 
 [The lobby](../src/standalone/lobby.c) carries the local autopilot and three host bots to the next mission.
-On Windows and Linux the team won all 23 without a retry and the program exited with status 0.
+On 26 December the team won all 23 on Windows and Linux without a retry and the program exited with status 0.
 All 184 lines from the game agreed after normalising line endings. The last mission result was
 `ship2 won at step 56620 (total 868949)`. The last periodic checksum was `380c78b2` at step 56,580 of that mission.
 The total includes 22 transitions of 600 steps each. The longest flights were `roid4` (Tricerius Asteroid Belt)

@@ -27,6 +27,9 @@ typedef struct {
     int32_t  was[3], stuck;                              /* where he was a while ago, and for how long he has hardly moved */
     int32_t  given_up;                                   /* ships he has asked to replace in this flight */
     int32_t  around[3], leaving;                         /* a short detour past a hull or a tight corner */
+    int32_t  aside;                                      /* he leaves for a better place to shoot from, whatever he sees from here */
+    int32_t  vain, left;                                 /* for how long he has stood there and shot for nothing, or held his fire; and what is left of what he shoots at */
+    int32_t  jam[3], jams;                               /* where he was stuck, and how often in a row */
     int32_t  lost;                                       /* ... and has known no way */
 } OhbBot;
 
