@@ -83,8 +83,8 @@ The [campaign runner](../tools/test_own_campaign.py) takes the program or launch
 and then the game folder. It flies a private game with an autopilot and three wingmen.
 Record the entire output, the data hashes and the build revision. Compare the per-mission
 results as well as the last line. The baseline for the same data and settings since
-[ships no longer stick to slopes](handoff.md#ships-that-stuck-to-slopes-29-december-2026) is
-`23 wins in 822856 steps, last sum 96a15e90`. Any change to how the game plays or how
+[all sizes are the original's](handoff.md#sizes-of-what-has-parts-29-december-2026) is
+`23 wins in 867531 steps, last sum d4636138`. Any change to how the game plays or how
 the pilots fly moves it. When it does, also fly each mission twelve times with the
 [mission pilots](handoff.md#repeating-the-checks) (`test_bots`, with `0 4 60 3 0 1 12`, 20 minutes). None should
 be left at `goes on` after the hour, and all together should get nowhere for no more than 0.3% of the time.

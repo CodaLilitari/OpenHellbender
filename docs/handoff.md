@@ -2,6 +2,26 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
+## Sizes of what has parts, 29 December 2026
+
+Pterodactyls, walkers, towers, radar dishes: models that are put together from parts (`MODELS\*.TXT`) were up to 1/680 of a unit
+larger or smaller in our own program than in the original. That is nothing to see. But in mission 14 a missile
+that goes after a pterodactyl hit it a third of a second later than it does there.
+
+- **What it was.** The original measures them in whole numbers of the model's file, mostly 8192nds of a unit, and cuts what is left over
+  (`0x46D760`, `0x467870`, `0x4681D0`). Ours went by floats. [`box_of_parts`](../src/engine/data/model.c) does it as the original does.
+  Its boxes, middles and radii are the original's to the last bit, in all 23 missions.
+- **How it came to light.** By the same comparison as [the slopes](#ships-that-stuck-to-slopes-29-december-2026): both go on from the same saved flight.
+- **The test for it had been broken.** [`test_world_data.py`](../tools/test_world_data.py) compares what we read with the original's memory. It did not build any more
+  since 23 December, and allowed for 100/65536. It builds, and allows for nothing in sizes now.
+
+The [campaign with three wingmen](../tools/test_own_campaign.py) ends with `23 wins in 867531 steps, last sum d4636138` now,
+the same 170 lines from the Linux and the Windows build. With a leader and three wingmen, each mission from scratch and
+twelve times over (`0 4 60 3 0 1 12`), 275 of 276 flights are won (276 before), and the pilots get nowhere for 0.25% of the time, as before.
+A ship more or less is chance. The sizes are too small a change to show there.
+
+What was said about [recordings and other programs](#ships-that-stuck-to-slopes-29-december-2026) counts for this step as well: `OHB_FLIGHTS_VERSION` is 6.
+
 ## Ships that stuck to slopes, 29 December 2026
 
 In our own program a ship that flew into a hill could stay there for good, with its engine running. The recompiled game and
@@ -26,7 +46,7 @@ original slid up the hill.
 | Two of skill 2: `0 2 60 2 0 1 6` | 111 won, 27 lost, 0.26% | 114 won, 24 lost, 0.25% |
 
 A flight of the first row is over 24 seconds sooner, and 3 ships are given up in all of them where it was 15.
-The [campaign with three wingmen](../tools/test_own_campaign.py) ends with `23 wins in 822856 steps, last sum 96a15e90`,
+The [campaign with three wingmen](../tools/test_own_campaign.py) ended with `23 wins in 822856 steps, last sum 96a15e90`,
 the same 178 lines from the Linux and the Windows build, in 17 minutes less than before.
 
 **Agents** get better advice at a ledge. The [Morbos pilot](../tools/fly_morbos.py) came by another way and
@@ -38,7 +58,7 @@ bots [know this already](#wingmen-who-got-stuck-29-december-2026). Now
 
 - Recordings from before stop at the first step that differs, those of [the solo campaign](#the-whole-campaign-solo-29-december-2026) and all
   23 separate wins among them. They still play on `7750eb6`. **Still open:** to fly the solo campaign again, on this.
-- Programs from before and after this do not fly together (`OHB_FLIGHTS_VERSION` 5). They say so in the lobby.
+- Programs from before and after this do not fly together (`OHB_FLIGHTS_VERSION`). They say so in the lobby.
 - Saved games go on as they are.
 
 ## The whole campaign solo, 29 December 2026
@@ -218,9 +238,9 @@ python3 -B tools/test_own_campaign.py PROGRAM DIR
   same renderer. Drivers can disagree on pixels even when the inputs and
   flight hashes match.
 - The [Morbos pilot](../tools/fly_morbos.py) flew alone at difficulty 1 on
-  Windows and Linux. Since [ships slide along every slope](#ships-that-stuck-to-slopes-29-december-2026) both
-  give 2,859 decisions, victory at tick 25,281,
-  39.6% hull and flight hash `9018501e92bbf730`. Eight restores at moving
+  Windows and Linux. With the engine of [29 December](#sizes-of-what-has-parts-29-december-2026) both
+  give 2,925 decisions, victory at tick 25,792,
+  32.9% hull and flight hash `c9ffb91de0d38df9`. Eight restores at moving
   terrain reproduced every subsequent hash. The separate [campaign
   test](../tools/test_own_campaign.py) uses the engine pilot and three wingmen.
 - Watch the switch after a reload in the tunnels. A missing door link
