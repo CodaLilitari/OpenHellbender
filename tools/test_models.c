@@ -2,7 +2,8 @@
  * test_models.c - models of our own making through the engine's reader of the
  * original's display lists (src/engine/data/model.c): faces with a texture in
  * the light, a picture that changes and glows, a face with colours of the
- * palette, lists that part at a plane and jump. No game files.
+ * palette, lists that part at a plane and jump. And how big one is that is put
+ * together from parts. No game files.
  */
 #undef NDEBUG                                            /* a release build must not leave the tests out */
 #ifndef _WIN32
@@ -105,8 +106,29 @@ static void parts(void) {
     ohb_model_free(&m);
 }
 
+/* Two parts, one of them turned by an eighth, and the whole of it by a quarter. The original reckons in the numbers of the file, an 8192nd
+ * of a unit here, and cuts what is left over: 707 of them to a side, where 707.8 are right. */
+static void put_together(void) {
+    static const char text[] = "x\n1, 65536\nx\n1\nx\nwall.raw\nx\n0, 0, 16384\nx\n10, 20, 30\nx\n8192\nx\n2\n"
+        "x\nx\nx\n0, 0, 0\nx\n0, 0, 8192\nx\n0, 0, 0\nx\n-1, 100, 0\nx\n-1, -1, -1\nx\n1, 1, 1\nx\n3, 1\nx\n1001, 0, 0\n0, 300, 0\n-1001, 0, 0\nx\n0\n"
+        "3, 0, 0, 65536, 0, 0, 0, 0, 1, 0, 0, 2, 0, 0\n"
+        "x\nx\nx\n0, 0, 0\nx\n0, 0, 0\nx\n5, -400, 7\nx\n0, 100, 0\nx\n-1, -1, -1\nx\n1, 1, 1\nx\n3, 1\nx\n0, 0, 0\n0, 1, 0\n1, 0, 0\nx\n0\n"
+        "3, 0, 0, 65536, 0, 0, 0, 0, 1, 0, 0, 2, 0, 0\n";
+    List l = { .n = 0 };
+    int32_t low[3], high[3], middle[3], reach[3];
+    name(&l, text, (int)(sizeof text + 3) / 4 * 4);
+    OhbModel m = load("F.TXT", &l);
+    assert(m.parts == 2 && m.points == 6 && m.angle);
+    const int32_t size = ohb_model_box(&m, low, high, middle, reach);
+    /* 707 to each side and as much ahead, and the whole's own place added; the other part is the lowest. */
+    static const int32_t box[4][3] = { { -697, -380, -677 }, { 717, 320, 737 }, { 13, -129, 27 }, { 717, 320, 737 } };
+    for (int a = 0; a < 3; a++) assert(low[a] == box[0][a] * 8 && high[a] == box[1][a] * 8 && middle[a] == box[2][a] * 8 && reach[a] == box[3][a] * 8);
+    assert(size == 1076 * 8);
+    ohb_model_free(&m);
+}
+
 int main(void) {
-    in_the_light(), changes(), colours(), parts();
+    in_the_light(), changes(), colours(), parts(), put_together();
     puts("models: ok");
     return 0;
 }

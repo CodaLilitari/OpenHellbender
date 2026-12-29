@@ -155,6 +155,8 @@ All notable changes to this project are documented here. The format follows
 - Ships in OpenHellbender's own engine no longer [stick to some slopes](docs/handoff.md#ships-that-stuck-to-slopes-29-december-2026).
   They slide along them, as in the original. Flights recorded before this do not replay on it, and
   a program from before cannot join one from after it.
+- Things that are put together from parts, such as walkers and radar dishes, are [exactly as big](docs/handoff.md#sizes-of-what-has-parts-29-december-2026)
+  as in the original.
 - [Bots in missions](docs/multiplayer.md#missions-together) fly round buildings, or over them, instead of into them.
   Once one pilot has found the way out of a tunnel, the others follow. A mission is no longer lost
   because all of them asked for another ship at the same moment.
