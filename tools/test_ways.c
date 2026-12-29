@@ -46,13 +46,23 @@ static void passage(void) {
     b->bottom -= 32;
     ohb_ways_look(ways, &h, &w.quakes, 120);
     CHECK(!ohb_ways_find(ways, &h, &w.quakes, from, to, &way));
+    /* An open door counts for more, as long as it can close. */
+    OhbQuake door = { .x = 7, .z = ROW, .layer = 2, .on = 1, .by = OHB_BY_A_SHOT, .whom = { -1 }, .low = -70 * 256, .high = -10 * 256 };
+    const OhbQuakes one = { .box = &door, .boxes = 1 };
+    b->bottom = -70 * 256, b->top = -40 * 256;
+    ohb_ways_look(ways, &h, &one, 180);
+    CHECK(ohb_ways_find(ways, &h, &one, from, to, &way) && way.far > 72 && way.door.cell < 0);
+    door.on = 0;
+    ohb_ways_look(ways, &h, &one, 240);
+    CHECK(ohb_ways_find(ways, &h, &one, from, to, &way) && way.far == 72);
+    *b = wall;
 
     /* The two worlds meet only where there is no ground and no ceiling. */
     const int32_t sky[3] = HERE(3, 30);
     CHECK(!ohb_ways_find(ways, &h, &w.quakes, sky, from, &way));
     for (int z = ROW; z <= ROW + 1; z++) for (int x = 3; x <= 4; x++)
         w.terrain.ground[z][x].height = w.terrain.cave[z][x].ceiling = 0;
-    ohb_ways_look(ways, &h, &w.quakes, 180);
+    ohb_ways_look(ways, &h, &w.quakes, 300);
     CHECK(ohb_ways_find(ways, &h, &w.quakes, sky, from, &way));
     CHECK(ohb_ways_find(ways, &h, &w.quakes, from, sky, &way));
     ohb_ways_end(ways), ohb_world_free(&w);
@@ -76,6 +86,118 @@ static void checkpoint(void) {
     w.terrain.cave_box[ROW][7] = wall;
     ohb_ways_look(ways, &h, &w.quakes, 60);
     CHECK(!ohb_ways_checkpoint(ways, &h, &w.quakes, from, to, &way));
+    ohb_ways_end(ways), ohb_world_free(&w);
+}
+
+/* What stands about, upright, turned by so much of a circle. */
+static OhbObstacle stands(int x, int z, int low, int high, int wide, uint16_t turned) {
+    OhbObstacle o = { .at = { x * UNIT, low * UNIT, z * UNIT }, .low = { -wide * UNIT, 0, -wide * UNIT }, .high = { wide * UNIT, (high - low) * UNIT, wide * UNIT }, .radius = wide * 3 * UNIT / 2 };
+    ohb_ship_axes(o.axis, (const int32_t[3]){ 0, 0, turned });
+    return o;
+}
+/* A ship on that way, with all of its two units, touches none of it. */
+static int is_clear(const OhbWay *way, const int32_t at[3], const OhbObstacle *it) {
+    const OhbSolids all = { ohb_heights(&w.terrain), it, 1 };
+    for (int k = 0; k < way->points; k++) for (int c = 0; c < 8; c++) {
+        int32_t a[3], b[3];
+        for (int i = 0; i < 3; i++) {
+            const int32_t off = c >> i & 1 ? UNIT * 15 / 16 : -UNIT * 15 / 16;
+            a[i] = (k ? way->point[k - 1][i] : at[i]) + off, b[i] = way->point[k][i] + off;
+        }
+        OhbHit hit = { .when = UNIT };
+        ohb_trace(&all, a, b, OHB_SOLID_THINGS, &hit);
+        if (hit.hit) return 0;
+    }
+    return 1;
+}
+/* A building in the hall. The way leads round it where there is one,
+ * over it or under it where there is room, and else through it: it may
+ * fall. */
+static void building(void) {
+    hall();
+    OhbWays *ways = ohb_ways_new();
+    const OhbHeights h = ohb_heights(&w.terrain);
+    OhbWay way;
+    CHECK(ways && ohb_ways_look(ways, &h, &w.quakes, 0) && !ohb_ways_look(ways, &h, &w.quakes, 30) && ohb_ways_look(ways, &h, &w.quakes, 60));
+    const int x = 7 * 8 + 4, z = ROW * 8 + 4;
+    /* From wall to wall, and from the floor to the roof. */
+    const OhbObstacle full = stands(x, z, -40, -9, 4, 0);
+    ohb_ways_about(ways, &full, 1);
+    CHECK(ohb_ways_find(ways, &h, &w.quakes, from, to, &way) && way.far > 72 && !is_clear(&way, from, &full));
+    ohb_ways_about(ways, &full, 0);
+    CHECK(ohb_ways_find(ways, &h, &w.quakes, from, to, &way) && way.far == 72);
+    /* Low ones, and one that hangs from the roof. The last is turned
+     * by an eighth, and only its corner reaches the middle. */
+    const OhbObstacle some[] = { stands(x, z, -40, -24, 4, 0), stands(x, z, -26, -9, 4, 0), stands(x - 5, z - 5, -40, -20, 5, 0x2000) };
+    for (int i = 0; i < 3; i++) {
+        int32_t least = 0, most = -40 * UNIT;
+        CHECK(!is_clear(&way, from, &some[i]));
+        ohb_ways_about(ways, &some[i], 1);
+        CHECK(ohb_ways_find(ways, &h, &w.quakes, from, to, &way) && is_clear(&way, from, &some[i]));
+        for (int k = 0; k < way.points; k++) least = way.point[k][1] < least ? way.point[k][1] : least, most = way.point[k][1] > most ? way.point[k][1] : most;
+        CHECK(i == 1 ? least <= -27 * UNIT : most >= -23 * UNIT);
+        ohb_ways_about(ways, &full, 0);
+        CHECK(ohb_ways_find(ways, &h, &w.quakes, from, to, &way) && way.far == 72);
+    }
+    /* With a second lane beside the first he does not climb up to the roof. */
+    const OhbObstacle high = stands(x, z, -40, -14, 4, 0);
+    ohb_ways_about(ways, &high, 1);
+    CHECK(ohb_ways_find(ways, &h, &w.quakes, from, to, &way) && is_clear(&way, from, &high));
+    for (int k = 2; k <= 14; k++) w.terrain.cave_box[ROW + 1][k] = empty;
+    ohb_ways_look(ways, &h, &w.quakes, 120);
+    for (int i = 0; i < 2; i++) {
+        const OhbObstacle *it = i ? &full : &high;     /* nothing new stands there at first, but the level is another */
+        ohb_ways_about(ways, it, 1);
+        CHECK(ohb_ways_find(ways, &h, &w.quakes, from, to, &way) && way.far == 88 && is_clear(&way, from, it));
+        for (int k = 0; k < way.points; k++) CHECK(way.point[k][1] == from[1]);
+    }
+    /* One in either lane: from the one to the other and back. The second
+     * was there before that lane was. */
+    const OhbObstacle both[2] = { full, stands(x + 16, z + 8, -40, -9, 4, 0) };
+    for (int k = 2; k <= 14; k++) w.terrain.cave_box[ROW + 1][k] = wall;
+    ohb_ways_look(ways, &h, &w.quakes, 180), ohb_ways_about(ways, both, 2);
+    for (int k = 2; k <= 14; k++) w.terrain.cave_box[ROW + 1][k] = empty;
+    ohb_ways_look(ways, &h, &w.quakes, 240), ohb_ways_about(ways, both, 2);
+    CHECK(ohb_ways_find(ways, &h, &w.quakes, from, to, &way) && way.far == 88 && is_clear(&way, from, &both[0]) && is_clear(&way, from, &both[1]));
+    ohb_ways_end(ways), ohb_world_free(&w);
+}
+/* A ledge under a roof that comes down right behind it. There is room
+ * for a ship on either side and none in between. The long way round is
+ * the shorter one then, and where there is no other, it is a way still. */
+static void ledge(void) {
+    hall();
+    OhbWays *ways = ohb_ways_new();
+    const OhbHeights h = ohb_heights(&w.terrain);
+    OhbWay way;
+    CHECK(ways);
+    for (int x = 2; x < 8; x++) w.terrain.cave_box[ROW][x] = (OhbBlock){ .bottom = -40 * 256, .top = -20 * 256 };
+    for (int z = ROW; z <= ROW + 1; z++) for (int x = 8; x < OHB_CELLS; x++) w.terrain.cave[z][x].ceiling = x == 8 ? -16 * 256 : -30 * 256;
+    const int32_t high[3] = HERE(3, -17), low[3] = HERE(12, -35);
+    ohb_ways_look(ways, &h, &w.quakes, 0);
+    CHECK(ohb_ways_find(ways, &h, &w.quakes, high, low, &way) && way.far > 200);
+    for (int z = ROW + 1; z <= ROW + 6; z++) w.terrain.cave_box[z][4] = w.terrain.cave_box[z][10] = empty;
+    for (int x = 5; x < 10; x++) w.terrain.cave_box[ROW + 6][x] = empty;
+    ohb_ways_look(ways, &h, &w.quakes, 60);
+    CHECK(ohb_ways_find(ways, &h, &w.quakes, high, low, &way) && way.far == 72 + 96);
+    ohb_ways_end(ways), ohb_world_free(&w);
+}
+/* He is beside a ridge, a hand's breadth under the roof. One can see
+ * over it, but no ship gets there. */
+static void ridge(void) {
+    hall();
+    OhbWays *ways = ohb_ways_new();
+    const OhbHeights h = ohb_heights(&w.terrain);
+    OhbWay way;
+    CHECK(ways);
+    w.terrain.cave[ROW][4].floor = w.terrain.cave[ROW + 1][5].floor = -23 * 128;
+    const int32_t here[3] = { 4 * TILE + 7 * UNIT - UNIT / 4, -11 * UNIT - UNIT / 4, ROW * TILE + 5 * UNIT / 4 }, beyond[3] = HERE(3, -25);
+    CHECK(ohb_ways_sees(&h, (const int32_t[3]){ beyond[0], here[1], beyond[2] }, here));
+    ohb_ways_look(ways, &h, &w.quakes, 0);
+    CHECK(!ohb_ways_find(ways, &h, &w.quakes, here, beyond, &way));
+    for (int z = ROW + 1; z <= ROW + 6; z++) w.terrain.cave_box[z][2] = w.terrain.cave_box[z][10] = empty;
+    for (int x = 3; x < 10; x++) w.terrain.cave_box[ROW + 6][x] = empty;
+    ohb_ways_look(ways, &h, &w.quakes, 60);
+    CHECK(ohb_ways_find(ways, &h, &w.quakes, here, beyond, &way) && way.points && way.point[0][0] == 5 * TILE + TILE / 2);
     ohb_ways_end(ways), ohb_world_free(&w);
 }
 
@@ -308,6 +430,18 @@ static void shutters(void) {
     ohb_ways_look(ways, &h, &all, 60);
     CHECK(ohb_ways_open(ways, &h, &all, &outer, from, at, &way) == -1);
     CHECK(outer.cell == ROW * OHB_CELLS + 11);
+    /* There is no way through it from there, till it moves, or in
+     * another flight. */
+    #define LOOK(now) (ohb_ways_look(ways, &h, &all, now) && ohb_ways_find(ways, &h, &all, inside, to, &way) && way.door.cell == outer.cell)
+    CHECK(!LOOK(200) && !LOOK(260));
+    q[3].by = OHB_BY_A_SHOT, q[3].whom[0] = -1;
+    CHECK(!LOOK(320));
+    q[3].state = OHB_QUAKE_DOWN;
+    CHECK(LOOK(380));
+    q[3].state = OHB_QUAKE_STILL, q[3].by = OHB_BY_A_NUMBER, q[3].whom[0] = 2;
+    CHECK(ohb_ways_open(ways, &h, &all, &outer, from, at, &way) == -1);
+    CHECK(!LOOK(440) && LOOK(0));
+    #undef LOOK
     ohb_ways_end(ways), ohb_world_free(&w);
 }
 
@@ -379,6 +513,87 @@ static void wreck(void) {
     CHECK(bot.leaving && abs(bot.around[1] - from[1]) >= 8 * UNIT);
     CHECK(!bot.given_up);
     ohb_ways_end(ways), ohb_scene_end(&s), ohb_world_free(&w);
+}
+
+/* A ramp in the corner of the cell is between him and the way out. He
+ * goes by the middle of the cell, and on from there. */
+static void corner(void) {
+    hall();
+    ohb_made_up_mission(&w);
+    const OhbHeights h = ohb_heights(&w.terrain);
+    const OhbRules rules = { OHB_TOGETHER, 0, 0, 1996, 1 };
+    OhbAsk ask[OHB_PILOTS] = { { .here = 1 } };
+    OhbWays *ways = ohb_ways_new();
+    OhbWay way;
+    OhbBot bot;
+    CHECK(ways && ohb_match_begin(&f, &w, &s, &rules));
+    ohb_match_step(&f, ask);
+    ohb_bot_begin(&bot, 777, 3);
+    w.terrain.cave[ROW][4].floor = -16 * 256;
+    const int32_t here[3] = { 3 * TILE + 5 * UNIT, -28 * UNIT, ROW * TILE + 5 * UNIT / 4 };
+    s.pilot[0].now = 1, s.battle.actors.nears = 0, s.solids = 0;
+    memcpy(s.goal[1].at, to, sizeof to);
+    ohb_ship_place(&f.several.ship[0], here, (const int32_t[3]){ 0, 0, 0x4000 });
+    f.several.steps = 8;
+    ohb_bot_asks(&bot, ways, &f, 0, -1);
+    CHECK(ohb_ways_find(ways, &h, &w.quakes, here, (const int32_t[3]){ to[0], here[1], to[2] }, &way) && way.room == ROW * OHB_CELLS + 3);
+    CHECK(way.middle[0] == from[0] && way.middle[2] == from[2] && !memcmp(bot.next, way.middle, sizeof bot.next));
+    ohb_ship_place(&f.several.ship[0], way.middle, (const int32_t[3]){ 0, 0, 0x4000 });
+    f.several.steps += 8;
+    ohb_bot_asks(&bot, ways, &f, 0, -1);
+    CHECK(bot.next[0] > way.middle[0] + 3 * UNIT && bot.next[2] == from[2]);
+    ohb_ways_end(ways), ohb_scene_end(&s), ohb_world_free(&w);
+}
+
+/* Out in the open a tower is in his way. He flies over it, and comes
+ * down behind it. Not where something hangs over what he wants. */
+static void tower(void) {
+    ohb_made_up(&w), ohb_made_up_mission(&w);
+    for (int z = 0; z < OHB_CELLS; z++) for (int x = 0; x < OHB_CELLS; x++) w.terrain.ground[z][x].height = 256, w.terrain.box[z][x] = empty;
+    CHECK(ohb_flight_begin(&f, &w, &s, 1, NULL));
+    OhbGift *gift = &s.battle.gift[0];
+    OhbGuide guide;
+    s.battle.gifts = 1, *gift = (OhbGift){ { 40 * UNIT, 5 * UNIT, 4 * UNIT }, 0, UNIT, 0 };
+    s.solid[0] = stands(26, 4, 0, 30, 4, 0), s.solids = 1;
+    ohb_ship_place(&f.ship, (const int32_t[3]){ 20 * UNIT, 5 * UNIT, 4 * UNIT }, (const int32_t[3]){ 0, 0, 0x4000 });
+    /* Right before the wall: up it first, and then across. */
+    CHECK(ohb_bot_guide(&f, -1, -1, 0, NULL, &guide) && guide.found && guide.clear);
+    CHECK(guide.next[0] == f.ship.at[0] && guide.next[1] > 32 * UNIT && guide.next[2] == f.ship.at[2]);
+    ohb_ship_place(&f.ship, guide.next, (const int32_t[3]){ 0, 0, 0x4000 });
+    CHECK(ohb_bot_guide(&f, -1, -1, 0, NULL, &guide) && guide.clear && guide.next[0] == gift->at[0] && guide.next[1] > 32 * UNIT);
+    ohb_ship_place(&f.ship, guide.next, (const int32_t[3]){ 0, 0, 0x4000 });
+    CHECK(ohb_bot_guide(&f, -1, -1, 0, NULL, &guide) && guide.clear && !memcmp(guide.next, gift->at, sizeof guide.next));
+    /* From above he would not get to it now. */
+    s.solid[1] = stands(40, 4, 9, 12, 4, 0), s.solids = 2;
+    ohb_ship_place(&f.ship, (const int32_t[3]){ 20 * UNIT, 5 * UNIT, 4 * UNIT }, (const int32_t[3]){ 0, 0, 0x4000 });
+    CHECK(ohb_bot_guide(&f, -1, -1, 0, NULL, &guide) && guide.found && !guide.clear && !memcmp(guide.next, gift->at, sizeof guide.next));
+    /* To what is in its way the ship is a cube that never turns. Past an
+     * edge that is 1.2 units off it gets straight ahead, but not aslant. */
+    s.solid[0] = stands(12, 6, 0, 30, 2, 0), s.solids = 1;
+    ohb_ship_place(&f.ship, (const int32_t[3]){ 44 * UNIT / 5, 5 * UNIT, 0 }, (const int32_t[3]){ 0, 0, 0 });
+    CHECK(ohb_bot_clearance(&f, (const int32_t[3]){ 0, 0, 16 * UNIT }) == UNIT);
+    ohb_ship_place(&f.ship, (const int32_t[3]){ 3 * UNIT / 10, 5 * UNIT, 0 }, (const int32_t[3]){ 0, 0, 0x2000 });
+    CHECK(ohb_bot_clearance(&f, (const int32_t[3]){ 16 * UNIT, 0, 16 * UNIT }) < 3 * UNIT / 4);
+    ohb_scene_end(&s), ohb_world_free(&w);
+}
+
+/* One of them has found the way out of the caves, and that is done for
+ * all. Whoever is down there still has to get out, too. */
+static void left_behind(void) {
+    hall();
+    ohb_made_up_mission(&w);
+    CHECK(ohb_flight_begin(&f, &w, &s, 1, NULL));
+    for (int z = ROW; z <= ROW + 1; z++) for (int x = 3; x <= 4; x++) w.terrain.ground[z][x].height = w.terrain.cave[z][x].ceiling = 0;
+    const int32_t here[3] = HERE(9, -25);
+    OhbGoal *goal = s.battle.goal;
+    OhbGuide guide;
+    s.battle.goals = 5;
+    goal[1].aim = OHB_WAY_DOWN, goal[2].aim = goal[4].aim = OHB_CHECKPOINT, goal[3].aim = OHB_WAY_UP;
+    for (int i = 1; i < 5; i++) goal[i].at[0] = to[0], goal[i].at[1] = 20 * UNIT, goal[i].at[2] = to[2];
+    ohb_ship_place(&f.ship, here, (const int32_t[3]){ 0, 0, 0 });
+    CHECK(ohb_bot_guide(&f, 2, -1, -1, NULL, &guide) && guide.found && guide.at[1] == here[1] && guide.next[0] > here[0]);
+    CHECK(ohb_bot_guide(&f, 4, -1, -1, NULL, &guide) && guide.found && guide.at[1] > 0 && guide.next[0] < here[0]);
+    ohb_scene_end(&s), ohb_world_free(&w);
 }
 
 /* His sight clears the ledge and his guns do not. Then a friend stands
@@ -547,6 +762,21 @@ static void pilot(void) {
         }
     }
     CHECK(requests == 2);
+    /* Both of them see no way. When nobody flies the mission is lost:
+     * the second waits until the first one is back. */
+    OhbBot both[2];
+    for (int i = 0; i < 2; i++) ohb_bot_begin(&both[i], 777 + (uint32_t)i, 3), f.several.ship[i] = *ship, s.pilot[i].now = 1;
+    int gone = 0, asked[2] = { 0 };
+    both[0].lost = both[1].lost = 1000;
+    for (int i = 0; i < 3000; i++, f.several.steps++) {
+        int asks = 0;
+        for (int k = 0; k < 2; k++) if (ohb_bot_asks(&both[k], ways, &f, k, -1).does & OHB_ASKS_ANOTHER) asks |= 1 << k, asked[k]++;
+        CHECK(asks < 3 && (!asks || ohb_flies(&s.battle, asks & 1)));
+        if (asks) gone = 300, s.pilot[asks >> 1].arms.hull = 0;
+        if (gone && !--gone) s.pilot[0].arms.hull = s.pilot[1].arms.hull = UNIT;
+    }
+    CHECK(asked[0] && asked[1]);
+    s.pilot[0].arms.hull = s.pilot[1].arms.hull = UNIT;
     ohb_bot_begin(&bot, 777, 3);
     s.pilot[1].arms.hull = 0;
     for (int i = 0; i < 150; i++, f.several.steps += 8) CHECK(!(ohb_bot_asks(&bot, ways, &f, 0, -1).does & OHB_ASKS_ANOTHER));
@@ -588,7 +818,7 @@ static void pilot(void) {
     ohb_ways_end(ways), ohb_scene_end(&s), ohb_world_free(&w);
 }
 int main(void) {
-    passage(), checkpoint(), gate(), relays(), overhead(), buried(), shutters(), bypass(), wreck(), in_vain(), press(), pressed(), pilot();
+    passage(), checkpoint(), building(), ledge(), ridge(), gate(), relays(), overhead(), buried(), shutters(), bypass(), wreck(), corner(), tower(), left_behind(), in_vain(), press(), pressed(), pilot();
     puts("ways, doors and pilots passed");
     return 0;
 }

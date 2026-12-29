@@ -150,7 +150,12 @@ All notable changes to this project are documented here. The format follows
   older logs; their picture hashes still hold.
 
 ### Fixed
-- [Bots in missions](docs/multiplayer.md#missions-together) no longer stay for good over a hill with a switch
+- [Bots in missions](docs/multiplayer.md#missions-together) fly round buildings, or over them, instead of into them.
+  Once one pilot has found the way out of a tunnel, the others follow. A mission is no longer lost
+  because all of them asked for another ship at the same moment.
+- [Route guidance for agents](docs/agent.md#ask-for-a-route) knows the buildings, too, and `leg_clear` and `ohb_clearance`
+  test the hull as it is in collisions. A diagonal leg could be called clear and end in a corner.
+- Bots no longer stay for good over a hill with a switch
   buried in it, behind a ledge that their guns do not clear, behind a friend who does not move or pressed on
   a building. They keep their shots off the switches that close a room on everybody in it. Agents
   are no longer told to shoot through a hill, either.

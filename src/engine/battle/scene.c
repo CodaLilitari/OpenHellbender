@@ -188,13 +188,6 @@ static void actor(OhbScene *s, int n) {
     if (ohb_actor_type(&s->battle.actors, a)->turn + a->quick[1] <= 0) a->quick[1] /= 2;
     ohb_ship_axes(a->axis, a->angle);
 }
-/* What the ship and its shots meet in their way. */
-static void stands(OhbScene *s, const OhbActor *a, const OhbActorType *t) {
-    OhbObstacle *o = &s->solid[s->solids++];
-    const int ruin = a->state == OHB_STATE_RUIN;
-    memcpy(o->at, a->at, sizeof o->at), memcpy(o->axis, a->axis, sizeof o->axis);
-    memcpy(o->low, ruin ? t->ruin_low : t->low, sizeof o->low), memcpy(o->high, ruin ? t->ruin_high : t->high, sizeof o->high), o->radius = ruin ? t->ruin_size : t->size;
-}
 /* All of them, one after the other: those near enough do something, and only then are they there for the others and for shots (0x406650). */
 static int in_reach(const OhbScene *s, const OhbActor *a) {
     const OhbBattle *b = &s->battle;
@@ -216,7 +209,7 @@ static void things(OhbScene *s, int only_look) {
         if (!only_look && b->pilot) ohb_as(b, ohb_nearest(b, a->at, -1));   /* he is the one that it has to do with */
         if (!only_look) ohb_actor_step(b, a);
         a->near = 1, s->near[all->nears++] = (uint32_t)i;
-        if (!t->kind || t->kind == 9) stands(s, a, t);
+        if (ohb_actor_solid(t)) s->solid[s->solids++] = ohb_actor_box(a, t);   /* for the ship, and for shots */
     }
     ohb_as(b, -1);
 }
@@ -229,7 +222,7 @@ void ohb_scene_again(OhbScene *s) {
         memcpy(s->was[i].at, a->at, sizeof a->at), memcpy(s->was[i].angle, a->angle, sizeof a->angle);
         if (!a->near) continue;
         s->near[all->nears++] = (uint32_t)i;
-        if (!t->kind || t->kind == 9) stands(s, a, t);
+        if (ohb_actor_solid(t)) s->solid[s->solids++] = ohb_actor_box(a, t);
     }
 }
 /* What lies there from the beginning, each two of its sizes over the ground (0x426540). */

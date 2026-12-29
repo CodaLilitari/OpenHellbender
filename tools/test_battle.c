@@ -266,6 +266,7 @@ static void kept(void) {
     for (size_t i = n / 2; i < n; i++) past += b[i] != 0xA5;
     CHECK(!past);                                        /* no more than there is room for */
     world = g_w, world.quakes.box = loaded, world.terrain.ground[3][20].height = 10 * 256, memset(world.changes, 0, sizeof world.changes);
+    world.shape = malloc((size_t)g_w.shapes * sizeof *world.shape), memcpy(world.shape, g_w.shape, (size_t)g_w.shapes * sizeof *world.shape);   /* a list of its own: it grows, and may move then */
     CHECK(ohb_flight_begin(&f, &world, &scene, 1, NULL) && ohb_keep_back(&f, a, n) && world.changes[0][1] == 1 && world.terrain.ground[3][20].height == 5 * 256);
     CHECK(loaded[1].watches == 0 && loaded[1].ways == 2 && loaded[1].lit == 0);
     world.terrain.box[3][18].bottom = g_w.terrain.box[3][18].bottom = 1;
@@ -285,7 +286,7 @@ static void kept(void) {
     CHECK(!ohb_keep_back(&f, a, m - 1));
     a[0] ^= 1;
     CHECK(!ohb_keep_back(&f, a, m));
-    ohb_scene_end(&scene), free(a), free(b);
+    ohb_scene_end(&scene), free(a), free(b), free(world.shape);
     g_w.quakes = world.quakes = (OhbQuakes){ 0 };
 }
 

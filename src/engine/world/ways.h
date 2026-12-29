@@ -8,11 +8,13 @@
  * or there is none: in the caves, and on the ground, where there is always room
  * above. From there one gets to the cells on its four sides, where the middle
  * of that side is high enough. Where the ground is open one gets from the one
- * to the other.
+ * to the other. Where a building stands on the way, there is still one, but it
+ * counts for longer: he may get past the building, or it may fall.
  */
 #ifndef OHB_WAYS_H
 #define OHB_WAYS_H
 
+#include "collide.h"
 #include "quakes.h"
 #include "ground.h"
 
@@ -20,8 +22,11 @@ typedef struct OhbWays OhbWays;
 OhbWays *ohb_ways_new(void);                             /* NULL without memory */
 void     ohb_ways_end(OhbWays *w);
 /* How the level is, with every door open that a shot opens, or that opens by itself. Now: a count of steps; it looks once in a second of them, and no more
- * often. Doors that open when something is done are ways from then on. */
-void     ohb_ways_look(OhbWays *w, const OhbHeights *h, const OhbQuakes *q, uint32_t now);
+ * often. Doors that open when something is done are ways from then on. 1 when it has looked. */
+int      ohb_ways_look(OhbWays *w, const OhbHeights *h, const OhbQuakes *q, uint32_t now);
+/* What stands about, all over the level: buildings, and what is left of them. To be told after each look that was one. The ways lead round that, or over it. */
+enum { OHB_STANDING = 512 };                             /* as many as it can take in; the game's levels have up to 255 */
+void     ohb_ways_about(OhbWays *w, const OhbObstacle *thing, int things);
 
 typedef struct {
     int32_t cell;                                        /* z * 128 + x, and 16384 more when it is on the ground; or -1: none */
@@ -30,6 +35,7 @@ typedef struct {
 typedef struct {
     int32_t far;                                         /* so many units, about */
     int32_t points, point[24][3];                        /* where to fly to, one after the other: as many as there is room for, or up to a door that is shut now; else the last is the place asked for */
+    int32_t room, middle[3];                             /* the one that it begins in, and its middle: from there one gets to the first point, if from anywhere. -1 when he is in none */
     OhbDoor door;
 } OhbWay;
 /* From a place to another, with the doors as they are now. 0 when there is no way. */
