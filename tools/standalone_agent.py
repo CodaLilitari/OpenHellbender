@@ -338,6 +338,7 @@ class StandaloneGame(Session):
                 **({"detour": leg(raw["detour"])} if "detour" in raw else {}),
                 "terrain_line_of_sight": bool(raw["sees"]), "action": action,
                 "next": leg(raw["next"]) if "next" in raw else None, "leg_clear": bool(raw.get("clear")),
+                **({"guns_clear": bool(raw["bears"])} if action == "shoot_switch" else {}),
                 "floor_y": round(raw["below"] / 65536, 2),
                 "ceiling_y": None if raw["above"] == 256 * 65536 else round(raw["above"] / 65536, 2)}
 

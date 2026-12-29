@@ -185,6 +185,7 @@ class Flight(unittest.TestCase):
             self.assertEqual(route, g.route(objective=first["objective"]["index"]))
             self.assertIn(route["actor"], first["objective"]["targets"])
             self.assertEqual(route["action"], "fly")
+            self.assertNotIn("guns_clear", route)
             self.assertFalse(route["terrain_line_of_sight"])
             self.assertTrue(route["leg_clear"])
             self.assertLess(route["next"]["distance"], route["destination"]["distance"])
@@ -361,8 +362,17 @@ class Flight(unittest.TestCase):
             self.skipTest("Use --all-missions for a complete flight")
         with Client("--engine", "standalone", "--host", HOST, "--game", GAME, "--no-gpu") as c:
             call = c.call
-            end = fly(call)
+            switches = []
+
+            def watched(name, **request):
+                reply = call(name, **request)
+                if reply.get("action") == "shoot_switch":
+                    switches.append(reply["guns_clear"])
+                return reply
+
+            end = fly(watched)
             self.assertEqual(end["end"], "won")
+            self.assertIn(True, switches)
             first = call("ohb_recording")
             call("ohb_save")
             start = call("ohb_next_mission")

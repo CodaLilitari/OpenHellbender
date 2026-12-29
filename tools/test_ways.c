@@ -485,6 +485,36 @@ static void bypass(void) {
     ohb_ways_end(ways), ohb_scene_end(&s), ohb_world_free(&w);
 }
 
+/* An agent's ship hovers where its sight clears a ledge and its guns do not.
+ * The guide says where to aim to get over it, and whether that will do. */
+static void over_ledge(void) {
+    hall();
+    ohb_made_up_mission(&w);
+    OhbBlock *row = w.terrain.cave_box[ROW];
+    row[10] = wall, row[4] = (OhbBlock){ .bottom = -31 * 256, .top = -19 * 256 };
+    OhbQuake q[] = {
+        { .x = 4, .z = ROW, .layer = 2, .on = 1, .by = OHB_BY_A_SHOT, .whom = { -1 }, .number = 1, .bottom_now = -31 * 256, .top_now = -19 * 256 },
+        { .x = 10, .z = ROW, .layer = 2, .on = 1, .by = OHB_BY_A_NUMBER, .whom = { 1 }, .often = OHB_ONCE,
+          .bottom_now = -40 * 256, .top_now = -10 * 256, .low = -70 * 256, .high = -10 * 256 }
+    };
+    CHECK(ohb_flight_begin(&f, &w, &s, 1, NULL));
+    const OhbQuakes saved = w.quakes;
+    w.quakes = (OhbQuakes){ .box = q, .boxes = 2 };
+    ohb_ship_place(&f.ship, (const int32_t[3])HERE(8, -25), (const int32_t[3]){ 0, 0, 0 });
+    memcpy(s.battle.goal[1].at, to, sizeof to);
+    const int32_t middle[3] = HERE(4, -25);
+    OhbGuide guide;
+    CHECK(ohb_bot_guide(&f, 1, -1, -1, NULL, &guide) && guide.found && guide.opens && guide.bears && !memcmp(guide.next, middle, sizeof middle));
+    row[6] = (OhbBlock){ .bottom = wall.bottom, .top = -25 * 256 - 64 };
+    CHECK(ohb_bot_guide(&f, 1, -1, -1, NULL, &guide) && guide.found && guide.opens && guide.bears);
+    CHECK(guide.next[0] == middle[0] && guide.next[1] == -22 * UNIT + UNIT / 2 && guide.next[2] == middle[2]);
+    /* What hangs from the roof behind the ledge is in the way of that, too. */
+    row[5] = (OhbBlock){ .bottom = -25 * 256 + 64, .top = wall.top };
+    CHECK(ohb_bot_guide(&f, 1, -1, -1, NULL, &guide) && guide.found && guide.opens && !guide.bears && !memcmp(guide.next, middle, sizeof middle));
+    w.quakes = saved;
+    ohb_scene_end(&s), ohb_world_free(&w);
+}
+
 /* A wreck occupies the first point of the route, with room above
  * and below. Repeating the same sidestep cannot get us into it. */
 static void wreck(void) {
@@ -818,7 +848,7 @@ static void pilot(void) {
     ohb_ways_end(ways), ohb_scene_end(&s), ohb_world_free(&w);
 }
 int main(void) {
-    passage(), checkpoint(), building(), ledge(), ridge(), gate(), relays(), overhead(), buried(), shutters(), bypass(), wreck(), corner(), tower(), left_behind(), in_vain(), press(), pressed(), pilot();
+    passage(), checkpoint(), building(), ledge(), ridge(), gate(), relays(), overhead(), buried(), shutters(), bypass(), over_ledge(), wreck(), corner(), tower(), left_behind(), in_vain(), press(), pressed(), pilot();
     puts("ways, doors and pilots passed");
     return 0;
 }

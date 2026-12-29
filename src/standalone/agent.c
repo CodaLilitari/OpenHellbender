@@ -221,8 +221,8 @@ static int route(const OhbFlight *f, const uint32_t *w, int resume) {
                  ohb_below(&b->ground, at[0], at[1], at[2]), ohb_above(&b->ground, at[0], at[1], at[2]));
     if (g.gate.cell >= 0) SDL_IOprintf(out, ",\"gate\":[%d,%d,%d]", g.gate.cell, g.gate.before, g.gate.by + 1);
     if (g.detour) SDL_IOprintf(out, ",\"detour\":[%d,%d,%d]", g.around[0], g.around[1], g.around[2]);
-    if (g.found) SDL_IOprintf(out, ",\"next\":[%d,%d,%d],\"clear\":%d,\"waits\":%d,\"opens\":%d",
-                              g.next[0], g.next[1], g.next[2], g.clear, g.waits, g.opens);
+    if (g.found) SDL_IOprintf(out, ",\"next\":[%d,%d,%d],\"clear\":%d,\"waits\":%d,\"opens\":%d,\"bears\":%d",
+                              g.next[0], g.next[1], g.next[2], g.clear, g.waits, g.opens, g.bears);
     SDL_WriteU8(out, '}');
     return send_json(out);
 }

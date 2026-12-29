@@ -43,8 +43,8 @@ OhbAsk ohb_bot_asks(OhbBot *bot, OhbWays *ways, const OhbFlight *f, int pilot, i
  * has no memory between looks. Pass the returned gate to continue
  * toward its switch even as the detour takes us away from the door. */
 typedef struct {
-    int32_t actor, at[3], next[3];                       /* destination, and the next leg or switch */
-    int     found, sees, clear, waits, opens;
+    int32_t actor, at[3], next[3];                       /* destination, and the next leg, or where to aim to hit the switch */
+    int     found, sees, clear, waits, opens, bears;     /* bears: from here the guns get to that switch */
     OhbDoor gate;
     int     detour;
     int32_t around[3];
