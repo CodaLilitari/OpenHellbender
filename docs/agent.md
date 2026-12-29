@@ -203,9 +203,14 @@ the immediate `next` point. Each point includes a relative bearing and a
   wait for a door. `shoot_switch` gives a switch or door to aim at. Look
   up or down if `pitch_delta` is large. Fire and recheck before moving.
   `no_route` leaves `next` empty. A later objective may still be gated.
+- Routes lead round buildings and ruins, or over or under them where there is
+  room. Out in the open the next point can be straight above the ship, to get
+  over something. Climb first.
 - `terrain_line_of_sight` tests the line to the destination against the
-  terrain, including boxes and cave walls. `leg_clear` tests the ship's width
-  on the way to the next point, including nearby solid objects. `floor_y` and
+  terrain, including boxes and cave walls. `leg_clear` tests the whole hull
+  on the way to the next point, including nearby solid objects. The hull is a
+  cube of two units along the map's axes, however the ship is turned, so that
+  it needs up to 1.4 times the room on a diagonal leg. `floor_y` and
   `ceiling_y` are heights at the ship. An open sky gives a null ceiling.
 - A switch can be a long way from its door. Pass the returned `gate` array
   unchanged on the next request, then use the new reply's `gate`, if any.
@@ -229,7 +234,7 @@ then up and down, all out to 32 units.
 
 The reply contains `frame` and `probes` in request order. Each has the original
 `offset`, `clear` for the whole segment and `free` in world units. The estimate
-uses the first obstruction on the centre ray and four corner rays, including
+uses the first obstruction on the centre ray and the rays from the hull's eight corners, including
 terrain and solid objects. It ignores momentum and the time it takes to turn.
 Recheck before crossing a moving door. Like `flight.clearance()` in Python, it
 leaves the flight paused.

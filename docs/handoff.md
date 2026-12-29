@@ -23,6 +23,50 @@ wingmen. What was left of the equipment went along from each win into the next. 
   flown again to have such a proof. The search took between one and twenty minutes for a mission, on one core. The run, its 23
   legs, the pilots and the search are with Andrei, outside Git.
 
+## Buildings on the way, 29 December 2026
+
+A route knew the ground, the boxes and the doors, and led straight through whatever stood in between. In mission 18
+a building stands in the middle of a hall at (230, −60, −316), with room on either side of it, and four pilots
+lost a minute and a half there in every flight, all together. [`test_bots`](../tools/test_bots.c) counts such
+time now, and says where it was lost.
+
+- **Routes know what stands about**, buildings and ruins alike ([`ohb_ways_about`](../src/engine/world/ways.c)). A passage with
+  one in it counts for 8, 24 or 48 units more, the less height it leaves, and the points of the way lead over it or
+  under it, with the climb before it. None is closed: where a building fills the only corridor it can still fall.
+- **No ship gets through** some passages. Where a roof comes down right behind a ledge there is room on
+  either side of the edge and none in between. They count for 160 units more. Most are in mission 10.
+- **Off the middle of a cell**, with the first point of the way out of reach, a pilot goes by the middle first. In a corner that
+  is no room, a way begins at a room that a ship gets to. A line of sight was enough before, over a ridge too.
+- **The hull is a cube** that never turns ([`ohb_collide`](../src/engine/world/collide.c)), so aslant it takes up to 1.4
+  times as much room. The pilots, and `leg_clear` and `ohb_clearance` for agents, asked for a square that turns with the way.
+  A leg could be called clear and end in a corner for good.
+- **Out in the open** he goes over what is in his way (`over_it` in [`bot.c`](../src/engine/flight/bot.c)).
+- **Left behind in the caves.** Once one of them has found the way out, that is done for all. The others looked for the
+  next checkpoint under the ground then, saw no way, and gave up their ships at the same moment. With nobody flying
+  the mission had failed. Now they follow (`is_outside`), and only one at a time gives up a ship, while all others fly.
+- **The look at the level** that comes once a second took up to 6 ms here, and takes 0.1 when nothing has moved.
+
+| 23 missions, each from scratch, at most an hour | Before, `6a8fb03` | Now |
+| --- | --- | --- |
+| Leader and three wingmen: `0 4 60 3 0 1 12` | 137 won, 1 lost, got nowhere 0.64% of the time | 274 won, 2 lost, 0.27% |
+| Four on their own: `0 4 60 3 0 0 12` | 138 won, 0.67% | 276 won, 0.27% |
+| Two of skill 2: `0 2 60 2 0 1 6` | 113 won, 24 lost, 1 stuck, 1.42% | 111 won, 27 lost, none stuck, 0.26% |
+
+The arguments go to `test_bots` after the two archives. The middle column takes the new `test_bots.c` with the older engine, and six flights of
+each mission in every row. In mission 18 the leader's four go from 147 seconds a flight to 11, and win three and a half minutes sooner.
+
+Got nowhere: seconds in which a pilot wants to go on, with no door to wait for and no target before him, and has come
+less than two units in the last two. It says more about a change than wins do, and sooner.
+
+The [campaign with three wingmen](../tools/test_own_campaign.py) ends with `23 wins in 883152 steps, last sum ca6e66ae`,
+the same 183 lines from the Linux and the Windows build, and no mission had to be flown again. The
+[solo campaign](#the-whole-campaign-solo-29-december-2026) and the 23 separate launches replay as before on
+this code, tick for tick: nothing of the flight itself has changed.
+
+**Still open:** what is left is spread thin. The worst place, (−420, −41, −159) in mission 19, took 58 seconds from
+four pilots in twelve flights. Two pilots alone still lose one mission in five, mostly 19 to 22, with hardly any time
+lost on the way. What they need there is to fight better.
+
 ## Wingmen who got stuck, 29 December 2026
 
 The [campaign with three wingmen](../tools/test_own_campaign.py) was still to be repeated on the
@@ -62,10 +106,8 @@ down all four at once in mission 22, and they won it at the second try. The test
 It is one flight, and what a pilot does at one corner changes all that comes after it. To judge a change to the
 pilots, fly each mission many times.
 
-**Still open:** a route knows the ground, the boxes and the doors, but no buildings. In mission 18 one fills a corridor at
-(230, −60, −316). Getting past it takes a pilot up to a minute, and the stuck flight in the table is somebody who
-never did (`18 2 60 2 0 1 6`, the fourth). Rooms with a building in them should cost more in
-[`ways.c`](../src/engine/world/ways.c), for the bots and for `ohb_route`.
+The stuck flight in the table is somebody who never got past a building in mission 18. That has [its own
+section](#buildings-on-the-way-29-december-2026) now.
 
 ## Campaign continuation, 28 December 2026
 
@@ -317,10 +359,10 @@ it does, how to build it, how it is made, and what was checked.
 - **After a change to a shader:** `sh src/standalone/shaders/spv.sh`, with glslang 15.1.0;
   what it makes is committed.
 
-**On Andrei's PC**, 23 December, at `3bdb3fe`, without a window: built there in 80 seconds, missions 1, 6 and 19 drawn on his RTX 5070 Ti with the
-HD pack, each in less than a second and the ship where it is here. The recompiled game's three scripts gave the logs of [the references](#the-64-bit-program-on-windows-21-and-22-december-2026) there, and two flights on the card ended as they should.
-It lies in `OpenHellbender\build-standalone-windows`. The standalone program is [built outside the checkout](../tools/build_windows.py) since, so `Build our own OpenHellbender.cmd`
-in his game folder would build a new one elsewhere and go on opening the old one. Change its path first. The [installer](install.md#windows-package) is the other way.
+**On Andrei's PC**, 29 December, at `6a8fb03`, without a window: built there from nothing in three and a half minutes, and missions 1, 6 and 19 drawn on his RTX 5070 Ti with the
+HD pack, each in less than a second and the ship where it is here. The recompiled game's three scripts gave the logs of [the references](#the-64-bit-program-on-windows-21-and-22-december-2026) there on the 23rd, and two flights on the card ended as they should.
+`Build our own OpenHellbender.cmd` in his game folder brings the checkout up to date, builds beside it in `build-standalone-windows`, and points the shortcut `Our own OpenHellbender` there. It starts in
+the checkout, where the pack is (`textures\hd`). The build of the 23rd, inside the checkout, is deleted. The [installer](install.md#windows-package) is the other way.
 
 As of 23 December, a real window, a controller, two physical machines and listening tests were still open. See the newer Windows smoke test above.
 
@@ -364,12 +406,12 @@ and [the local autopilot](../src/standalone/fight.c).
 - [`ways.c`](../src/engine/world/ways.c) follows the quake links in [`quakes.c`](../src/engine/world/quakes.c).
   A place refers to a quake in the same table. A number can cross between tables. An already struck switch may set a door moving later.
   A route to a switch excludes the gate it opens. A nearer shutter needing its own shot can interrupt that route.
-- [`bot.c`](../src/engine/flight/bot.c) keeps up to four such detours. What it does when it gets nowhere has [its own
-  section](#wingmen-who-got-stuck-29-december-2026). A pilot can keep moving over a rising gate,
+- [`bot.c`](../src/engine/flight/bot.c) keeps up to four such detours. What it does [about buildings](#buildings-on-the-way-29-december-2026)
+  and [when it gets nowhere](#wingmen-who-got-stuck-29-december-2026) has its own sections. A pilot can keep moving over a rising gate,
   change height after a repeated sidestep around a wreck, and brake under a low roof. Pilots check the firing line for
   friendly ships, including during a weapon change. The lower barrels of the Valkyrie can hit a ledge where the sight is clear.
   See [`guns`](../src/engine/battle/weapons.c) and `over_ledge`. A pilot who has lost the route can ask for a new ship at most twice
-  per mission, provided another ship is still flying.
+  per mission, one pilot at a time and while all the others fly.
 - For a timed checkpoint in a tunnel the pilot looks for a reachable point inside the 40-unit horizontal circle.
   [`points` and `step`](../src/engine/battle/goals.c) test this distance for `OHB_CHECKPOINT`. An `OHB_WAY_UP`
   also checks height. A win in mission 23 can register at the last checkpoint inside the tunnel.
@@ -395,7 +437,8 @@ fly 0 ways
 
 Each mission starts from scratch on difficulty 1, with four skill-3 pilots, seeds 77 through 80 and at most 20 simulated
 minutes. The last argument counts leaders. Zero sends each pilot after the objectives. One sends the other three with
-a single leader. Look for `won` in the output. `goes on` means time ran out in the test. A zero exit status means
+a single leader. Look for `won` in the output. `goes on` means time ran out in the test. The last lines say for how long
+they [got nowhere](#buildings-on-the-way-29-december-2026), and where that cost the most. A zero exit status means
 the runs completed. Some victories, including a jump, leave objectives unmarked. The game decides victory in
 [`mission`](../src/engine/flight/match.c).
 
