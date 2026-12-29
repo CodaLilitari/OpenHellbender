@@ -285,8 +285,8 @@ a list of the lamps that reach each cell, with the edge as soft as the original'
 - **The battle**: every call of 15 of the original's functions made twice, by its code and by ours, from the
   same memory, in all 23 missions, with random weapons, places and targets: the same memory after each.
   They call the others ([replacements.md](replacements.md#the-battle)). The things' beginnings, 1,758 kinds and 7,542 things, against the
-  original's memory in all levels: models' boxes and middles are the same to the bit, but for the 57 models
-  of moving parts, which are within 1/600 of a unit. Without game files, CTest's `battle`.
+  original's memory in all levels: models' boxes and middles are [the same to the bit](handoff.md#sizes-of-what-has-parts-29-december-2026).
+  Without game files, CTest's `battle`.
 - **What the things do**: every call of `0x40BB00`, twice as well, in all 23 missions
   ([replacements.md](replacements.md#the-things)). Which cells of the caves one can fly through, against the original's memory in
   all levels: the same. Without game files, CTest's `things`.

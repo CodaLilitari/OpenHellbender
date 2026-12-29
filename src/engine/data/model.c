@@ -3,6 +3,8 @@
 #include "lines.h"
 #include "../math/angle.h"
 #include "../math/fixed.h"
+#include "../math/trig.h"
+#include "../math/way.h"
 
 #include <ctype.h>
 #include <math.h>
@@ -387,42 +389,76 @@ void ohb_model_point(const OhbModel *m, int n, double seconds, int32_t out[3]) {
         for (int i = 0; i < 3; i++) out[i] = (int32_t)(p.at[i] * 65536.0f);
     } else if (!m->angle && n >= 0 && n < m->points) for (int i = 0; i < 3; i++) out[i] = (int32_t)((int64_t)m->point[n][i] * 65536 / m->divisor);
 }
-int32_t ohb_model_box(const OhbModel *m, int32_t low[3], int32_t high[3], int32_t middle[3], int32_t reach[3]) {
-    double sum = 0;
-    if (m->angle) {
-        float l[3] = { 0 }, h[3] = { 0 };
-        double all[3] = { 0 };
-        int n = 0;
-        for (int i = 0; i < m->parts; i++) {
-            const OhbPose p = ohb_model_pose(m, i, 0);
-            for (int k = 0; k < m->part[i].points; k++, n++) {
-                const int32_t *at = m->point[m->part[i].first_point + k];
-                for (int a = 0; a < 3; a++) {
-                    const float v = p.at[a] + ((float)at[0] * p.axis[0][a] + (float)at[1] * p.axis[1][a] + (float)at[2] * p.axis[2][a]) * m->scale;
-                    if (!n || v < l[a]) l[a] = v;
-                    if (!n || v > h[a]) h[a] = v;
-                    all[a] += (double)v;
-                }
+/* How a part lies in the first frame, in doubles that are cut to floats on the way, and where its middle is (0x467870). */
+static void lies(const int32_t angle[3], const int32_t at[3], float row[3][4]) {
+    double s[3], c[3];
+    for (int i = 0; i < 3; i++) {
+        const double turn = (double)(float)angle[i] * 9.58737992401123e-05;
+        s[i] = ohb_fsin(turn), c[i] = ohb_fcos(turn), row[i][3] = (float)((double)(float)at[i] * 0.00390625);
+    }
+    const float ss = (float)(s[2] * s[1]), cc = (float)(c[2] * c[1]), sc = (float)(s[2] * c[1]), cs = (float)(c[2] * s[1]);
+    row[0][0] = (float)((double)ss * s[0] + (double)cc), row[0][1] = (float)((double)sc * s[0] - (double)cs), row[0][2] = (float)(s[2] * c[0]);
+    row[1][0] = (float)(s[1] * c[0]), row[1][1] = (float)(c[1] * c[0]), row[1][2] = (float)-s[0];
+    row[2][0] = (float)((double)cs * s[0] - (double)sc), row[2][1] = (float)(s[0] * (double)cc + (double)ss), row[2][2] = (float)(c[2] * c[0]);
+}
+/* How all of it lies, 16.16 (0x4681D0). */
+static void whole_lies(const int32_t angle[3], int32_t row[3][3]) {
+    const OhbSinCos p = ohb_angle((uint32_t)angle[0]), b = ohb_angle((uint32_t)angle[1]), h = ohb_angle((uint32_t)angle[2]);
+    const int32_t both = mul16(p.sine, b.sine), one = mul16(b.cosine, p.sine);
+    row[0][0] = mul16(h.cosine, b.cosine) + mul16(both, h.sine), row[0][1] = mul16(-h.cosine, b.sine) + mul16(one, h.sine), row[0][2] = mul16(p.cosine, h.sine);
+    row[1][0] = mul16(p.cosine, b.sine), row[1][1] = mul16(p.cosine, b.cosine), row[1][2] = -p.sine;
+    row[2][0] = mul16(-h.sine, b.cosine) + mul16(both, h.cosine), row[2][1] = mul16(b.sine, h.sine) + mul16(h.cosine, one), row[2][2] = mul16(p.cosine, h.cosine);
+}
+/* One with parts, in the numbers of its file, which are cut to units last: that much coarser it is, and so is the original (0x46D760). */
+static int32_t box_of_parts(const OhbModel *m, int32_t low[3], int32_t high[3], int32_t middle[3], int32_t reach[3]) {
+    int32_t whole[3][3], n = 0;
+    uint32_t sum[3] = { 0 };
+    double far = 0;
+    whole_lies(m->whole_angle, whole);
+    for (int a = 0; a < 3; a++) low[a] = INT32_MAX, high[a] = INT32_MIN;
+    for (int i = 0; i < m->parts; i++) {
+        const size_t first = (size_t)i * (size_t)m->frames;
+        float row[3][4];
+        lies(m->angle[first], m->middle[first], row);
+        for (int k = 0; k < m->part[i].points; k++, n++) {
+            const int32_t *at = m->point[m->part[i].first_point + k];
+            const double x = (double)at[0] * 0.00390625, y = (double)at[1] * 0.00390625, z = (double)at[2] * 0.00390625;
+            int32_t p[3];
+            for (int a = 0; a < 3; a++) p[a] = ohb_whole((((double)row[a][1] * y + (double)row[a][2] * z) + (double)row[a][0] * x + (double)row[a][3]) * 256.0);
+            for (int a = 0; a < 3; a++) {
+                const int32_t v = (int32_t)((uint32_t)mul16(p[0], whole[a][0]) + (uint32_t)mul16(p[1], whole[a][1]) + (uint32_t)mul16(p[2], whole[a][2]) + (uint32_t)m->whole_middle[a]);
+                if (v < low[a]) low[a] = v;
+                if (v > high[a]) high[a] = v;
+                sum[a] += (uint32_t)v;
             }
-        }
-        for (int a = 0; a < 3; a++) low[a] = (int32_t)(l[a] * 65536.0f), high[a] = (int32_t)(h[a] * 65536.0f), middle[a] = n ? (int32_t)(all[a] / n * 65536.0) : 0;
-    } else {
-        const int32_t scale = 0x7FFFFFFF / (m->divisor ? m->divisor : 65536) * 2;
-        for (int a = 0; a < 3; a++) {
-            int32_t least = m->points ? INT32_MAX : 0, most = m->points ? INT32_MIN : 0;
-            float all = 0;
-            for (int i = 0; i < m->points; i++) {
-                const int32_t v = m->point[i][a];
-                if (v < least) least = v;
-                if (v > most) most = v;
-                all = (float)((double)v + (double)all);
-            }
-            low[a] = mul16(least, scale), high[a] = mul16(most, scale), middle[a] = m->points ? mul16((int32_t)(all / (float)m->points), scale) : 0;
         }
     }
+    #define UNITS(v) (int32_t)((int64_t)(v) * 0x10000 / m->divisor)
+    for (int a = 0; a < 3 && n; a++) far += (double)high[a] * high[a];
+    const int32_t size = UNITS(ohb_whole(sqrt(far)));
     for (int a = 0; a < 3; a++) {
+        reach[a] = n ? UNITS(high[a] < 0 ? -(int64_t)high[a] : high[a]) : 0, middle[a] = n ? UNITS((int32_t)sum[a] / n) : 0;
+        low[a] = n ? UNITS(low[a]) : 0, high[a] = n ? UNITS(high[a]) : 0;
+    }
+    #undef UNITS
+    return size;
+}
+int32_t ohb_model_box(const OhbModel *m, int32_t low[3], int32_t high[3], int32_t middle[3], int32_t reach[3]) {
+    if (m->angle) return box_of_parts(m, low, high, middle, reach);
+    const int32_t scale = 0x7FFFFFFF / (m->divisor ? m->divisor : 65536) * 2;
+    double sum = 0;
+    for (int a = 0; a < 3; a++) {
+        int32_t least = m->points ? INT32_MAX : 0, most = m->points ? INT32_MIN : 0;
+        float all = 0;
+        for (int i = 0; i < m->points; i++) {
+            const int32_t v = m->point[i][a];
+            if (v < least) least = v;
+            if (v > most) most = v;
+            all = (float)((double)v + (double)all);
+        }
+        low[a] = mul16(least, scale), high[a] = mul16(most, scale), middle[a] = m->points ? mul16((int32_t)(all / (float)m->points), scale) : 0;
         const int32_t up = abs(high[a]), down = abs(low[a]);
-        reach[a] = m->angle || up > down ? up : down;
+        reach[a] = up > down ? up : down;
         sum += (double)reach[a] * reach[a];
     }
     return (int32_t)sqrt(sum);

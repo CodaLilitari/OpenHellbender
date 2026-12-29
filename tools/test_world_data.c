@@ -87,9 +87,7 @@ static void terrain(const OhbTerrain *t, const OhbAnimations *a) {
     cells("boxes", t->box, 0x675FA0, 18, 17);
     cells("caves", t->cave, 0x6BDFB0, 12, 11);
     cells("boxes in the caves", t->cave_box, 0x6EDFC0, 18, 17);
-    g_checked++;                                         /* the lamps' own textures come after the level's */
-    if (t->textures > dword(0x75ACD4) && ++g_wrong) printf("  textures: %d, the game has %d\n", t->textures, dword(0x75ACD4));
-    for (int i = 0; i < t->textures; i++) {
+    for (int i = 0; i < t->listed; i++) {                /* the level's own: after them come those of lamps and switches, as each program first needs them */
         const char *game = (const char *)at(0x753CD8 + 24 * (uint32_t)i);
         int shown = 0;                                   /* one of the pictures of an animation */
         for (int k = 0; k < a->animations; k++)
@@ -134,12 +132,14 @@ static void things(OhbWorld *w, const char *memory) {
         words("sound", k->sound[0], p + 0x21C), words("sound", k->sound[1], p + 0x230);
         number("path", k->path, part(p, 0x244)), number("friendly", k->friendly, part(p, 0x254));
         words("escaped", k->escaped, p + 0x258), words("destroyed", k->destroyed, p + 0x278);
-        const int shape = ohb_world_shape(w, k->model);
-        float low[3], high[3];
-        if (shape >= 0) {
-            nearly("radius", k->model, ohb_model_bounds(&w->shape[shape].model, low, high), part(p, 0x98), 100);
-            nearly("radius", k->model, (float)k->radius / 65536.0f, part(p, 8), 100);
-            for (int j = 0; j < 3; j++) nearly("low", k->model, low[j], part(p, 0x74 + 4 * j), 100), nearly("high", k->model, high[j], part(p, 0x80 + 4 * j), 100);
+        if (ohb_world_shape(w, k->model) >= 0) number(k->model, k->radius, part(p, 8));
+        for (int ruin = 0; ruin < 2; ruin++) {           /* how big: low, high and middle, how far it is to a corner, and to each side, which goes by the kind but for a ruin */
+            const char *name = ruin ? k->ruin : k->model;
+            const int shape = ohb_world_shape(w, name);
+            int32_t box[13];
+            if (shape < 0) continue;
+            box[9] = ohb_model_box(&w->shape[shape].model, box, box + 3, box + 6, box + 10);
+            for (int j = 0; j < (ruin ? 13 : 10); j++) number(name, box[j], part(p, 0x74 + 52 * ruin + 4 * j));
         }
     }
     int moved = 0;                                       /* what flies or drives has left its place by now */
