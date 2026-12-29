@@ -95,8 +95,12 @@ again to learn the link. Multiplayer snapshots keep their existing format.
 
 ## What was checked
 
-- [`tools/test_original.py`](../tools/test_original.py), with the recompiled game: @@BOTH@@
-- [`tools/test_original.c`](../tools/test_original.c), with the game's files: @@DAMAGED@@
+- [`tools/test_original.py`](../tools/test_original.py), with the recompiled game, in all 23 missions, twice with other luck. It flies about
+  at random for 20 seconds and saves with its own `Ctrl+S`. Our program takes that up and gives it back to the byte, and both go on for two
+  seconds with nobody at the stick. Then 20 seconds of our own go the other way. In 88 of 92 such comparisons the two ships are at the same place
+  to a thousandth of a unit, with the same hull. In the other four a hit had jolted one or both.
+- [`tools/test_original.c`](../tools/test_original.c), with the game's files: a save of each mission, and eight copies of each that are damaged on
+  purpose, with sanitizers. Of these 184, 66 are taken, and nothing falls over with them.
 - [SDL file tests](../tools/test_standalone_host.c) include checksums, renamed files, cancelled
   writes and saves beyond the first page. [Menu tests](../tools/test_menu.c) exercise keeping
   and replacing a save by name. See the [release checks](release-checks.md) to run them.

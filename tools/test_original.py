@@ -16,7 +16,8 @@ SECONDS, 20 of them, and saves with its own Ctrl+S. Then
 After two seconds the two ships have to be within a quarter of a unit, with the
 same things alive and one in twenty of them elsewhere at the most. What goes by
 chance differs: a hit jolts the ship some way or other, and then only the things
-count.
+count. So does what a save does not have, such as the clock by which the parts of
+some things move, a pterodactyl's wings for one: those are left out.
 """
 import os
 import random

@@ -146,6 +146,8 @@ static int beside(int argc, char **argv) {
         int alive[2] = { 0, 0 }, hurt = 0, moved = 0;
         for (int k = 0; k < a->actors.actors; k++) {
             const OhbActor *p = &a->actors.actor[k], *q = &b->actors.actor[k];
+            /* What has parts is hit by where these are, and they move by a clock that is not in the file. */
+            if (a->host.has_parts(a->host.who, ohb_actor_type(&a->actors, p))) continue;
             alive[0] += p->toughness > 0, alive[1] += q->toughness > 0, hurt += p->toughness != q->toughness;
             moved += p->toughness > 0 && q->toughness > 0 && far(p->at, q->at) > 0.25;
         }

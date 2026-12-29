@@ -21,8 +21,8 @@ file](saves.md#what-is-in-it), how a player finds them and what was checked is i
 ## Sizes of what has parts, 29 December 2026
 
 Pterodactyls, walkers, towers, radar dishes: models that are put together from parts (`MODELS\*.TXT`) were up to 1/680 of a unit
-larger or smaller in our own program than in the original. That is nothing to see. But in mission 14 a missile
-that goes after a pterodactyl hit it a third of a second later than it does there.
+larger or smaller in our own program than in the original. That is nothing to see. But in mission 14 a pterodactyl
+flew that much higher over a box, and a missile after it went another way within a second.
 
 - **What it was.** The original measures them in whole numbers of the model's file, 903 to 13,107 of which make a unit, and cuts what is left
   over (`0x46D760`, `0x467870`, `0x4681D0`). Ours went by floats. [`box_of_parts`](../src/engine/data/model.c) does it as the original does.
