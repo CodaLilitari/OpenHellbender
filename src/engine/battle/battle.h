@@ -349,6 +349,9 @@ void ohb_actor_pushed(OhbBattle *b, OhbActor *a, const int32_t at[3], const int3
 OhbActor *ohb_actors_hit(OhbBattle *b, const int32_t at[3], int32_t damage, int32_t weapon);
 OhbActor *ohb_ward_hit(OhbBattle *b, const int32_t at[3], int32_t damage, int32_t weapon);
 void ohb_actor_corner(const OhbBattle *b, const OhbActor *a, const OhbActorType *t, int32_t n, int32_t out[3]);   /* where a corner of its model is (0x406BF0) */
+/* The box about it, as it stands there, whole or a ruin; and whether that is in the way of whoever flies there. */
+OhbObstacle ohb_actor_box(const OhbActor *a, const OhbActorType *t);
+int  ohb_actor_solid(const OhbActorType *t);
 /* Where a missile or a gun aims at one (0x40CD70). */
 void ohb_actor_aim_at(const OhbBattle *b, const OhbActor *a, int32_t out[3]);
 /* Whom the others are after, once the ship has moved: it, where one last saw it; or the one that it is to keep safe (0x424EC0). */

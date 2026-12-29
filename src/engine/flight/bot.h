@@ -2,8 +2,8 @@
  * bot.h - a pilot for a fight of several (match.h) who is a program: for
  * practice, for company in a mission, and for the tests. He asks for what a
  * player could ask for, and goes by what flies and stands about him; whoever is
- * cloaked he does not see. In caves he finds his way (../world/ways.h), and
- * shoots at what opens a door that is in it.
+ * cloaked he does not see. In caves he finds his way (../world/ways.h), round
+ * the buildings there too, and shoots at what opens a door that is in it.
  */
 #ifndef OHB_BOT_H
 #define OHB_BOT_H
@@ -31,6 +31,7 @@ typedef struct {
     int32_t  vain, left;                                 /* for how long he has stood there and shot for nothing, or held his fire; and what is left of what he shoots at */
     int32_t  jam[3], jams;                               /* where he was stuck, and how often in a row */
     int32_t  lost;                                       /* ... and has known no way */
+    int32_t  been;                                       /* the room that he has been in the middle of, as long as he is in it; or -1 */
 } OhbBot;
 
 void   ohb_bot_begin(OhbBot *bot, uint32_t chance, int32_t skill);

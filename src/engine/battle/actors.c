@@ -14,6 +14,14 @@ void ohb_actor_corner(const OhbBattle *b, const OhbActor *a, const OhbActorType 
     b->host.corner(b->host.who, t, n, c);
     for (int i = 0; i < 3; i++) out[i] = a->at[i] + mul16(c[2], a->axis[i][2]) + mul16(c[1], a->axis[i][1]) + mul16(c[0], a->axis[i][0]);
 }
+OhbObstacle ohb_actor_box(const OhbActor *a, const OhbActorType *t) {
+    const int ruin = a->state == OHB_STATE_RUIN;
+    OhbObstacle o;
+    memcpy(o.at, a->at, sizeof o.at), memcpy(o.axis, a->axis, sizeof o.axis);
+    memcpy(o.low, ruin ? t->ruin_low : t->low, sizeof o.low), memcpy(o.high, ruin ? t->ruin_high : t->high, sizeof o.high), o.radius = ruin ? t->ruin_size : t->size;
+    return o;
+}
+int ohb_actor_solid(const OhbActorType *t) { return !t->kind || t->kind == 9; }
 void ohb_actor_aim_at(const OhbBattle *b, const OhbActor *a, int32_t out[3]) {
     const OhbActorType *t = ohb_actor_type(&b->actors, a);
     if (t->spots) ohb_actor_corner(b, a, t, t->spot[0], out); else place(out, a->at);
@@ -100,10 +108,7 @@ void ohb_actor_pushed(OhbBattle *b, OhbActor *a, const int32_t at[3], const int3
         [59] = 1, [60] = 1, [61] = 1, [64] = 1 };
     const OhbActorType *t = ohb_actor_type(&b->actors, a);
     if ((uint32_t)t->kind > 64 || !feels[t->kind]) return;
-    const int ruin = a->state == OHB_STATE_RUIN;
-    OhbObstacle o;
-    memcpy(o.at, a->at, sizeof o.at), memcpy(o.axis, a->axis, sizeof o.axis);
-    memcpy(o.low, ruin ? t->ruin_low : t->low, sizeof o.low), memcpy(o.high, ruin ? t->ruin_high : t->high, sizeof o.high), o.radius = ruin ? t->ruin_size : t->size;
+    const OhbObstacle o = ohb_actor_box(a, t);
     const OhbSolids only = { b->ground, &o, 1 };
     OhbHit hit = { .when = 0x10000 };
     ohb_trace(&only, was, at, OHB_SOLID_THINGS, &hit);

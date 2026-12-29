@@ -5,7 +5,7 @@
 #include <math.h>
 #include <string.h>
 
-enum { UNIT = 0x10000, SEES = 75 /* units */, NEAR = 12, FOES = 12, LOST = 80 /* looks, 8 steps each */, TRIES = 500, GIVE_UP = 2, VAIN = 600 /* steps */, JAMS = 8 };
+enum { UNIT = 0x10000, NEARLY = UNIT * 19 / 20 /* half a ship */, SEES = 75 /* units */, NEAR = 12, FOES = 12, LOST = 80 /* looks, 8 steps each */, TRIES = 500, GIVE_UP = 2, VAIN = 600 /* steps */, JAMS = 8 };
 
 static uint32_t chance(OhbBot *o, uint32_t of) {         /* 0 to of - 1 */
     o->chance ^= o->chance << 13, o->chance ^= o->chance >> 17, o->chance ^= o->chance << 5;
@@ -13,7 +13,7 @@ static uint32_t chance(OhbBot *o, uint32_t of) {         /* 0 to of - 1 */
 }
 void ohb_bot_begin(OhbBot *o, uint32_t from, int32_t skill) {
     memset(o, 0, sizeof *o);
-    o->chance = from ? from : 1, o->skill = skill < 0 ? 0 : skill > 3 ? 3 : skill, o->after = o->door.cell = -1;
+    o->chance = from ? from : 1, o->skill = skill < 0 ? 0 : skill > 3 ? 3 : skill, o->after = o->door.cell = o->been = -1;
 }
 
 /* ---- what is in the way ------------------------------------------------ */
@@ -50,17 +50,12 @@ static int in_sight(const OhbSolids *all, const int32_t from[3], const int32_t t
     way_to(from, to, way);
     return open_for(all, from, way, OHB_SOLID_ALL & ~OHB_SOLID_THINGS, &hit) >= 1;
 }
-/* His ship fits through from where it is: four of its corners, as they look from there. */
+/* His ship fits through from where it is: all its corners do. To the level it is a cube that never turns (collide.c), and so it takes more room aslant. */
 static float corners(const OhbSolids *all, const int32_t from[3], const float way[3], float clear, int distance) {
-    const float flat = sqrtf(way[0] * way[0] + way[2] * way[2]), size = length(way) + 0.001f;
-    const float x = flat > 0.1f ? way[2] / flat : 1, z = flat > 0.1f ? -way[0] / flat : 0;                /* to the right of it, */
-    const float up[3] = { -way[1] / size * -z, flat / size, -way[1] / size * x };                         /* and up */
-    for (int k = 0; k < 4; k++) {
-        const float a = k & 1 ? 0.95f : -0.95f, b = k & 2 ? 0.95f : -0.95f;
-        const float off[3] = { x * a + up[0] * b, up[1] * b, z * a + up[2] * b };
+    for (int k = 0; k < 8; k++) {
         int32_t at[3];
         OhbHit hit;
-        for (int i = 0; i < 3; i++) at[i] = ohb_add(from[i], (int32_t)(off[i] * UNIT));
+        for (int i = 0; i < 3; i++) at[i] = ohb_add(from[i], k >> i & 1 ? NEARLY : -NEARLY);
         const float part = open_for(all, at, way, OHB_SOLID_ALL, &hit);
         if (part < clear) {
             if (!distance) return 0;
@@ -200,6 +195,11 @@ static int32_t foe(const OhbFlight *f, const OhbSolids *all, const int32_t at[3]
     }
     return -1;
 }
+/* They were told to leave the caves before that one. Whoever did so first did it for all of them. */
+static int is_outside(const OhbBattle *b, int32_t goal) {
+    while (--goal > 0 && b->goal[goal].aim != OHB_WAY_UP && b->goal[goal].aim != OHB_WAY_DOWN) {}
+    return goal > 0 && b->goal[goal].aim == OHB_WAY_UP;
+}
 /* What he is to do himself: where that is, and whether to shoot there. Of several things it is the nearest. */
 static int32_t to_do(const OhbFlight *f, int32_t goal, const int32_t at[3], Wants *w) {
     const OhbBattle *b = &f->scene->battle;
@@ -216,7 +216,7 @@ static int32_t to_do(const OhbFlight *f, int32_t goal, const int32_t at[3], Want
     /* A checkpoint is a circle on the map (goals.c, points). Even a
      * marker inside a tunnel can carry the height of the ground above.
      * Stay on this side of the roof until told to leave the tunnel. */
-    if (g->aim == OHB_CHECKPOINT && at[1] < 0) w->at[1] = at[1], w->checkpoint = g->time > 0;
+    if (g->aim == OHB_CHECKPOINT && at[1] < 0 && !(w->at[1] >= 0 && is_outside(b, goal))) w->at[1] = at[1], w->checkpoint = g->time > 0;
     if (g->aim == OHB_WAY_UP || (g->aim == OHB_CHECKPOINT && w->at[1] >= 0)) {                       /* over the roofs, too */
         const int32_t low = ohb_below(&h, w->at[0], OHB_OPEN, w->at[2]);
         w->at[1] = (low < 0 ? 0 : low) + 14 * UNIT;
@@ -250,8 +250,44 @@ static void over_hills(const OhbHeights *h, const int32_t at[3], const int32_t t
     }
     next[0] = ohb_add(at[0], (int32_t)(way[0] / flat * 40 * UNIT)), next[2] = ohb_add(at[2], (int32_t)(way[2] / flat * 40 * UNIT)), next[1] = high + 20 * UNIT;
 }
-/* Where he flies to just now, to get there: as far on the way as his ship fits through straight. */
-static int looks(OhbBot *o, OhbWays *ways, const OhbFlight *f, const OhbSolids *all, const int32_t at[3], const Wants *w) {
+/* Out in the open he goes over what is in his way, straight up first if need be. 0 when he would not get there from above either, or not see what he wants to
+ * shoot at. */
+static int over_it(const OhbSolids *all, const int32_t at[3], const int32_t to[3], int shoots, int32_t next[3]) {
+    float way[3], it[3];
+    way_to(at, to, way);
+    const float flat = sqrtf(way[0] * way[0] + way[2] * way[2]) + 0.001f;
+    int32_t high = at[1] > to[1] ? at[1] : to[1];
+    if (at[1] < 0 || to[1] < 0) return 0;
+    for (int i = 0; i < all->things; i++) {
+        const OhbObstacle *t = &all->thing[i];
+        way_to(at, t->at, it);
+        const float ahead = (it[0] * way[0] + it[2] * way[2]) / flat, aside = fabsf(it[0] * way[2] - it[2] * way[0]) / flat, far = (float)t->radius / UNIT + 2;
+        if (ahead > -far && ahead < flat + far && aside < far && t->at[1] + t->high[1] > high) high = t->at[1] + t->high[1];
+    }
+    for (int k = 0; k <= 16; k++) {
+        const int32_t top = ohb_below(&all->ground, ohb_add(at[0], (int32_t)(way[0] * (float)k / 16 * UNIT)), OHB_OPEN, ohb_add(at[2], (int32_t)(way[2] * (float)k / 16 * UNIT)));
+        if (top > high) high = top;
+    }
+    const int32_t above[3] = { to[0], high + 3 * UNIT, to[2] }, here[3] = { at[0], high + 3 * UNIT, at[2] };
+    if (shoots ? !in_sight(all, above, to) : !fits(all, above, to)) return 0;
+    memcpy(next, fits(all, at, above) ? above : here, sizeof above);
+    return 1;
+}
+/* The level as it is now, and all that stands about there, near or not. A guardian is only there while they are after him. */
+static void sees_ways(OhbWays *ways, const OhbFlight *f, const OhbHeights *h) {
+    const OhbActors *all = &f->scene->battle.actors;
+    OhbObstacle thing[OHB_STANDING];
+    int things = 0;
+    if (!ohb_ways_look(ways, h, &f->world->quakes, f->several.steps)) return;
+    for (int32_t i = 0; i < all->actors && things < OHB_STANDING; i++) {
+        const OhbActor *a = &all->actor[i];
+        const OhbActorType *t = ohb_actor_type(all, a);
+        if (a->toughness > 0 && ohb_actor_solid(t) && !t->guardian) thing[things++] = ohb_actor_box(a, t);
+    }
+    ohb_ways_about(ways, thing, things);
+}
+/* Where he flies to just now, to get there: as far on the way as his ship fits through straight. Steers: he is asked again and again, and knows where he has been. */
+static int looks(OhbBot *o, OhbWays *ways, const OhbFlight *f, const OhbSolids *all, const int32_t at[3], const Wants *w, int steers) {
     const OhbQuakes *q = &f->world->quakes;
     const OhbHeights h = all->ground;
     OhbWay way;
@@ -259,7 +295,7 @@ static int looks(OhbBot *o, OhbWays *ways, const OhbFlight *f, const OhbSolids *
     if (at[1] >= 0 && w->at[1] >= 0) over_hills(&h, at, w->at, w->shoots ? 45 : 60, o->next); else memcpy(o->next, w->at, sizeof o->next);
     if (o->lost <= LOST) o->lost++;
     if (!ways || w->sees || fits(all, at, w->at)) { o->lost = 0, o->door.cell = -1; return 1; }
-    ohb_ways_look(ways, &h, q, f->several.steps);
+    sees_ways(ways, f, &h);
     /* A second switch on the way to the first is a detour. As soon
      * as that opens, resume the trip to the first switch, instead of
      * flying all the way back to its door to ask where the switch is. */
@@ -271,7 +307,10 @@ static int looks(OhbBot *o, OhbWays *ways, const OhbFlight *f, const OhbSolids *
     const int mark = w->checkpoint && ohb_ways_checkpoint(ways, &h, q, at, w->at, &way);
     if (!mark && !ohb_ways_find(ways, &h, q, at, w->at, &way)) { o->door.cell = -1; return 0; }
     o->lost = 0;
-    if (!mark && o->door.cell < 0 && way.door.cell < 0 && way.points == 1) return 1;
+    if (!mark && o->door.cell < 0 && way.door.cell < 0 && way.points == 1) {
+        if (!memcmp(o->next, w->at, sizeof o->next)) over_it(all, at, w->at, w->shoots, o->next);
+        return 1;
+    }
     if (o->door.cell < 0 && way.door.cell >= 0 && way.points < 14) o->door = way.door, o->depth = o->tries = 0;   /* near enough to get through it once it is open */
     if (o->door.cell >= 0) {
         OhbWay there;
@@ -287,10 +326,18 @@ static int looks(OhbBot *o, OhbWays *ways, const OhbFlight *f, const OhbSolids *
     }
     int k = 0;
     while (k + 1 < way.points && fits(all, at, way.point[k + 1])) k++;
-    /* The first point can be in a wreck. Pass it if the next part of
-     * the path is in plain sight beside the wreck. */
-    if (!k && way.points && !fits(all, at, way.point[0]))
+    if (way.room != o->been) o->been = -1;
+    if (!k && way.points && !fits(all, at, way.point[0])) {
+        /* The first point can be in a wreck. Pass it if the next part of
+         * the path is in plain sight beside the wreck. */
         for (int i = 2; i < way.points && i < 8; i++) if (fits(all, at, way.point[i])) k = i;
+        /* He is off to one side, and touches the rock maybe. From the
+         * middle of this cell there is a way to that point. */
+        if (!k && steers && way.room >= 0 && o->been < 0) {
+            if (ohb_far(at, way.middle) < UNIT) o->been = way.room;
+            else { memcpy(o->next, way.middle, sizeof o->next), o->close = 1; return 1; }
+        }
+    }
     /* He is at this point and gets no farther: the next one is behind
      * a building's edge that leaves no room for his whole ship. On to
      * it all the same, along the wall or on a detour. */
@@ -298,6 +345,7 @@ static int looks(OhbBot *o, OhbWays *ways, const OhbFlight *f, const OhbSolids *
     if (!way.points) { memcpy(o->next, at, sizeof o->next), o->waits = 1; return 1; }
     o->waits = way.door.cell >= 0 && k == way.points - 1;
     if (at[1] >= 0 && ohb_far(at, way.point[k]) > 60 * UNIT) over_hills(&h, at, way.point[k], 60, o->next); else memcpy(o->next, way.point[k], sizeof o->next), o->close = 1;
+    if (o->close && !fits(all, at, o->next)) over_it(all, at, way.point[k], 0, o->next);
     return 1;
 }
 
@@ -332,7 +380,7 @@ int ohb_bot_guide(const OhbFlight *f, int32_t goal, int32_t actor, int32_t picku
      * A one-shot query would forget it and try that edge forever. */
     int result = 0;
     for (int i = 0; i < 8; i++) {
-        result = looks(&o, ways, f, &all, at, &w);
+        result = looks(&o, ways, f, &all, at, &w, 0);
         if (result >= 0) break;
     }
     out->found = result > 0;
@@ -508,7 +556,7 @@ OhbAsk ohb_bot_asks(OhbBot *o, OhbWays *ways, const OhbFlight *f, int pilot, int
     const int together = b->sides == OHB_TOGETHER;
     OhbAsk a = { 0, 0, 0, OHB_ASKS_LEVEL, 0, 0 };
     if (me->arms.hull <= 0) {                            /* another ship, soon */
-        o->after = o->door.cell = -1, o->depth = 0;
+        o->after = o->door.cell = o->been = -1, o->depth = 0;
         o->veers = o->stuck = o->leaving = o->aside = o->vain = o->jams = o->lost = o->since = o->sees = 0;
         if (!chance(o, 40)) a.does |= OHB_ASKS_FIRE;
         return a;
@@ -559,7 +607,7 @@ OhbAsk ohb_bot_asks(OhbBot *o, OhbWays *ways, const OhbFlight *f, int pilot, int
     }
     if (fresh) o->sees = (int32_t)w.shoots && in_sight(&all, ship->at, w.at);
     w.sees = o->sees && w.shoots;
-    if (fresh || !o->since) looks(o, ways, f, &all, ship->at, &w);
+    if (fresh || !o->since) looks(o, ways, f, &all, ship->at, &w, 1);
     /* Leave room to pull up over a stationary gun. Beneath a low
      * roof, brake to shoot as he would in a cave. */
     const int32_t roof = ohb_above(&all.ground, ship->at[0], ship->at[1], ship->at[2]);
@@ -655,12 +703,12 @@ OhbAsk ohb_bot_asks(OhbBot *o, OhbWays *ways, const OhbFlight *f, int pilot, int
     if ((tunnel || (far > 160 && !under && ahead > 0.9f)) && free >= 1 && me->arms.ammunition[OHB_ARM_TURBO][0] > 0x2000)
         a.does |= OHB_ASKS_TURBO;
     /* A ship left behind a gate may rejoin the others at the start. A bad
-     * route must never cost the team a ship every ten seconds for ever. */
-    if (together && (o->lost > LOST || o->jams > JAMS) && o->given_up < GIVE_UP) {
-        for (int i = 0; i < OHB_PILOTS; i++) if (i != pilot && ohb_flies(b, i)) {
-            a.does |= OHB_ASKS_ANOTHER, o->lost = o->jams = 0, o->given_up++;
-            break;
-        }
+     * route must never cost the team a ship every ten seconds for ever.
+     * One after the other: when nobody flies, the mission has failed. */
+    if (together && (o->lost > LOST || o->jams > JAMS) && o->given_up < GIVE_UP && f->several.steps % OHB_PILOTS == (uint32_t)pilot) {
+        int others = 0, gone = 0;
+        for (int i = 0; i < OHB_PILOTS; i++) if (i != pilot && b->pilot[i].here) others++, gone += !ohb_flies(b, i);
+        if (others && !gone) a.does |= OHB_ASKS_ANOTHER, o->lost = o->jams = 0, o->given_up++;
     }
     if ((straight || opens) && !holds && !o->leaving) {
         const int escort = together && b->goal[me->now].aim == OHB_ESCORT;

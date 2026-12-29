@@ -8,7 +8,7 @@
 #include <string.h>
 
 enum { M = OHB_CELLS - 1, CELLS = OHB_CELLS * OHB_CELLS, UNIT = 0x10000, CELL = 8 * UNIT, HALF = CELL / 2, HIGH = 2 * UNIT + UNIT / 32 /* a ship's two, and less than 1/16 to spare */, WIDE = UNIT /* half of one */, OFF = 2 * UNIT /* the floor, where there is room */,
-       ROOMS = 4 * CELLS, KEPT = 10, ENDS = 11 * 11 * 2, NO_WAY = 0xFFFF, STRAIGHT = 2, ASLANT = 3, UP = 3, DOOR = 12 /* what it costs, 4 units each */,
+       ROOMS = 4 * CELLS, KEPT = 10, ENDS = 11 * 11 * 2, NO_WAY = 0xFFFF, STRAIGHT = 2, ASLANT = 3, UP = 3, DOOR = 12, TIGHT = 40 /* what it costs, 4 units each */,
        SHOT = 50 * UNIT /* from no farther one shoots at a switch */ };
 enum { UNDER = 0 /* the box in a cell of the caves */, ABOVE, ROOFED /* under the box that stands on the ground, or hangs over it */, OUT /* and above that */ };
 static const int8_t k_x[8] = { 1, 0, -1, 0, 1, -1, -1, 1 }, k_z[8] = { 0, 1, 0, -1, 1, 1, -1, -1 };   /* the four sides, and the corners */
@@ -22,12 +22,21 @@ typedef struct {
 struct OhbWays {
     uint32_t as, used;                                   /* how often the ways have changed, and the last time that one of the fields was asked for */
     uint32_t now, looked;                                /* when that was looked at, and that it was at all */
+    uint64_t sum;                                        /* of all heights then */
+    int       freed;                                     /* a door has moved that was barred */
     OhbGround ground[OHB_CELLS][OHB_CELLS];              /* as open as it can be */
     OhbBlock  box[OHB_CELLS][OHB_CELLS], cave_box[OHB_CELLS][OHB_CELLS];
     OhbCave   cave[OHB_CELLS][OHB_CELLS];
     uint8_t   door[2 * CELLS];                           /* that is more than it is now, in the caves and on the ground: 1 by itself, 2 by a shot */
     uint8_t   leads[ROOMS];                              /* a bit for each room beside one: twice the side, and 1 for the one above the box there. From OUT to OUT: always */
-    uint8_t   barred[ROOMS];                             /* the same bits, for doors that cannot be opened from there */
+    uint8_t   barred[ROOMS];                             /* the same bits, for doors that cannot be opened from there, */
+    uint8_t   tight[ROOMS];                              /* and where a ship hardly gets through, if at all */
+    uint16_t  past[ROOMS];                               /* two for each of them: how much something stands in the way there, k_past. */
+    OhbObstacle thing[OHB_STANDING];                     /* That is one of these; */
+    int       things;
+    uint8_t   about[CELLS];                              /* some are near; */
+    uint64_t  stood;                                     /* and how the level was when they were looked at last, */
+    uint32_t  stood_as;
     uint8_t   up[CELLS];                                 /* it is open to the sky: 4, 1 for the room in the caves that is, and 2 for the one on the ground */
     Field     field[KEPT];
     uint16_t  line[ROOMS];                               /* while one of them is made, */
@@ -70,6 +79,16 @@ static Span between(const OhbHeights *h, int room, int side, int other) {
     const int32_t x = (x_of(room) + (k_x[side] > 0)) * CELL + (k_x[side] ? 0 : HALF), z = (z_of(room) + (k_z[side] > 0)) * CELL + (k_z[side] ? 0 : HALF);
     const Span a = span_at(h, room, x, z, side), b = span_at(h, other, x, z, side);
     return (Span){ a.low > b.low ? a.low : b.low, a.high < b.high ? a.high : b.high };
+}
+/* No ship gets through the middle of that side. Right before it, one reaches into the next cell already, and right behind it, it is not out of this one yet:
+ * past the edge of a box, for one, where a roof comes down. */
+static int is_tight(const OhbHeights *h, int room, int side, int other, Span s) {
+    const int32_t x = (x_of(room) + (k_x[side] > 0)) * CELL + (k_x[side] ? 0 : HALF), z = (z_of(room) + (k_z[side] > 0)) * CELL + (k_z[side] ? 0 : HALF);
+    for (int off = -WIDE; off <= WIDE && s.high - s.low < CELL; off += 2 * WIDE) {    /* higher ones never are */
+        const Span a = span_at(h, room, x + k_x[side] * off, z + k_z[side] * off, -1), b = span_at(h, other, x + k_x[side] * off, z + k_z[side] * off, -1);
+        if (!fits((Span){ a.low > b.low ? a.low : b.low, a.high < b.high ? a.high : b.high })) return 1;
+    }
+    return 0;
 }
 static int solid(const OhbHeights *h, int room) {        /* rock, or a wall that fills the cell */
     int shut = 0;
@@ -149,6 +168,7 @@ static int same_gate(const OhbQuakes *q, int door, int other) {
 static OhbHeights opened(const OhbWays *w) {
     return (OhbHeights){ (const OhbGround (*)[OHB_CELLS])w->ground, (const OhbBlock (*)[OHB_CELLS])w->box, (const OhbCave (*)[OHB_CELLS])w->cave, (const OhbBlock (*)[OHB_CELLS])w->cave_box };
 }
+static void frees(OhbWays *w, int room, int ways) { if (w->barred[room] & ways) w->barred[room] &= (uint8_t)~ways, w->freed = 1; }
 static void open_all(OhbWays *w, const OhbHeights *h, const OhbQuakes *q) {
     const OhbHeights is = opened(w);
     memcpy(w->ground, h->ground, sizeof w->ground), memcpy(w->box, h->box, sizeof w->box), memcpy(w->cave, h->cave, sizeof w->cave), memcpy(w->cave_box, h->cave_box, sizeof w->cave_box);
@@ -172,9 +192,8 @@ static void open_all(OhbWays *w, const OhbHeights *h, const OhbQuakes *q) {
         if (o->state != OHB_QUAKE_STILL) {
             /* A door that sinks into the ground is crossed from the room
              * above it. It can bar the way out as well as the way in. */
-            w->barred[room] = w->barred[room + CELLS] = 0;
-            for (int k = 0; k < 8; k++)
-                w->barred[room_of(x_of(room) + k_x[k >> 1], z_of(room) + k_z[k >> 1], (out ? ROOFED : UNDER) + (k & 1))] &= (uint8_t)~(3 << ((k >> 1 ^ 2) * 2));
+            frees(w, room, 255), frees(w, room + CELLS, 255);
+            for (int k = 0; k < 8; k++) frees(w, room_of(x_of(room) + k_x[k >> 1], z_of(room) + k_z[k >> 1], (out ? ROOFED : UNDER) + (k & 1)), 3 << ((k >> 1 ^ 2) * 2));
         }
         if (!by) continue;
         OhbBlock *b = &(out ? w->box : w->cave_box)[z_of(room)][x_of(room)], best = *b;
@@ -199,24 +218,125 @@ static uint8_t up_from(const OhbHeights *h, int cell) {
     if (!is_open(h, cell) || !fits(middle(h, cell | (above ? ABOVE : UNDER) << 14)) || !fits(middle(h, cell | (below ? ROOFED : OUT) << 14))) return 0;
     return (uint8_t)(4 | above | (below ? 0 : 2));
 }
-void ohb_ways_look(OhbWays *w, const OhbHeights *h, const OhbQuakes *q, uint32_t now) {
+/* All the heights in one number, much the quickest way to see that nothing has changed. */
+static uint64_t heights(const OhbWays *w) {
+    uint64_t sum = 0xCBF29CE484222325u;
+    for (int z = 0; z < OHB_CELLS; z++) for (int x = 0; x < OHB_CELLS; x++) {
+        const OhbBlock *box = &w->box[z][x], *in = &w->cave_box[z][x];
+        const OhbCave *cave = &w->cave[z][x];
+        sum = (sum ^ ((uint64_t)(uint16_t)box->bottom << 48 | (uint64_t)(uint16_t)box->top << 32 | (uint64_t)(uint16_t)in->bottom << 16 | (uint16_t)in->top)) * 0x100000001B3u;
+        sum = (sum ^ ((uint64_t)(uint16_t)w->ground[z][x].height << 32 | (uint64_t)(uint16_t)cave->floor << 16 | (uint16_t)cave->ceiling)) * 0x100000001B3u;
+        sum ^= sum >> 29;
+    }
+    return sum;
+}
+int ohb_ways_look(OhbWays *w, const OhbHeights *h, const OhbQuakes *q, uint32_t now) {
     const OhbHeights is = opened(w);
-    if (w->looked && now >= w->now && now - w->now < 60) return;
-    uint8_t leads[ROOMS] = { 0 }, up[CELLS] = { 0 }, here[ROOMS] = { 0 }, doors[2 * CELLS];
+    if (w->looked && now >= w->now && now - w->now < 60) return 0;
+    uint8_t leads[ROOMS] = { 0 }, tight[ROOMS] = { 0 }, up[CELLS] = { 0 }, here[ROOMS] = { 0 }, doors[2 * CELLS];
+    const uint64_t sum = w->sum;
+    const int same = w->looked && now >= w->now;
     memcpy(doors, w->door, sizeof doors);
     if (now < w->now) memset(w->barred, 0, sizeof w->barred);                         /* another flight */
-    w->now = now, w->looked = 1;
+    w->now = now, w->looked = 1, w->freed = 0;
     open_all(w, h, q);
+    w->sum = heights(w);
+    if (same && !w->freed && sum == w->sum && !memcmp(doors, w->door, sizeof doors)) return 1;
     for (int room = 0; room < ROOMS; room++) here[room] = (uint8_t)(!solid(&is, room) && fits(middle(&is, room)));
     for (int cell = 0; cell < CELLS; cell++) up[cell] = up_from(&is, cell);
     for (int room = 0; room < ROOMS; room++) for (int side = 0; here[room] && side < 2; side++) for (int above = 0; above < 2; above++) {
         const int other = room_of(x_of(room) + k_x[side], z_of(room) + k_z[side], (layer_of(room) & 2) + above);
-        if (!here[other] || (layer_of(room) == OUT && above) || !fits(between(&is, room, side, other))) continue;
-        leads[room] |= (uint8_t)(1 << (side * 2 + above)), leads[other] |= (uint8_t)(1 << (side * 2 + 4 + (layer_of(room) & 1)));
+        if (!here[other] || (layer_of(room) == OUT && above)) continue;
+        const Span s = between(&is, room, side, other);
+        const uint8_t to = (uint8_t)(1 << (side * 2 + above)), back = (uint8_t)(1 << (side * 2 + 4 + (layer_of(room) & 1)));
+        if (!fits(s)) continue;
+        leads[room] |= to, leads[other] |= back;
+        if (is_tight(&is, room, side, other, s)) tight[room] |= to, tight[other] |= back;
     }
     for (int room = 0; room < ROOMS; room++) leads[room] &= (uint8_t)~w->barred[room];
-    if (w->as && !memcmp(doors, w->door, sizeof doors) && !memcmp(leads, w->leads, sizeof leads) && !memcmp(up, w->up, sizeof up)) return;
-    memcpy(w->leads, leads, sizeof leads), memcpy(w->up, up, sizeof up), w->as++;
+    if (w->as && !memcmp(doors, w->door, sizeof doors) && !memcmp(leads, w->leads, sizeof leads) && !memcmp(tight, w->tight, sizeof tight) && !memcmp(up, w->up, sizeof up)) return 1;
+    memcpy(w->leads, leads, sizeof leads), memcpy(w->tight, tight, sizeof tight), memcpy(w->up, up, sizeof up), w->as++;
+    return 1;
+}
+
+/* ---- what stands about ------------------------------------------------- */
+enum { NEAR = 16, FREE = 8 * UNIT };
+static const uint8_t k_past[4] = { 0, 2, 6, 12 };        /* what it costs to pass where something stands, and leaves much room over it or under, or a little, or none */
+static void middle_at(int room, int32_t at[2]) { at[0] = x_of(room) * CELL + HALF, at[1] = z_of(room) * CELL + HALF; }
+static void side_at(int room, int side, int32_t at[2]) { middle_at(room, at), at[0] += k_x[side] * HALF, at[1] += k_z[side] * HALF; }
+/* From where to where it takes the height on a stretch, for a ship with that in its middle. They all stand upright. */
+static int takes(const OhbObstacle *t, const int32_t from[2], const int32_t to[2], Span *is) {
+    const int32_t a[2] = { ohb_less(from[0], t->at[0]), ohb_less(from[1], t->at[2]) }, b[2] = { ohb_add(a[0], ohb_less(to[0], from[0])), ohb_add(a[1], ohb_less(to[1], from[1])) };
+    float in = 0, out = 1;
+    for (int i = 0; i < 3; i += 2) {
+        const int32_t x = t->axis[0][i], z = t->axis[2][i], wide = abs(x) + abs(z);   /* WIDE of it, however it is turned */
+        const int32_t p = (int32_t)(((int64_t)a[0] * x + (int64_t)a[1] * z) / UNIT), q = (int32_t)(((int64_t)b[0] * x + (int64_t)b[1] * z) / UNIT), low = t->low[i] - wide, high = t->high[i] + wide;
+        if (p <= low ? q <= low : p >= high && q >= high) return 0;
+        if (p == q) continue;
+        const float one = (float)(low - p) / (float)(q - p), other = (float)(high - p) / (float)(q - p);
+        in = fmaxf(in, fminf(one, other)), out = fminf(out, fmaxf(one, other));
+    }
+    *is = (Span){ t->at[1] + t->low[1], t->at[1] + t->high[1] };
+    return in < out;
+}
+/* Those that can be in the way in a cell, and on the way out of it. */
+typedef struct { const OhbObstacle *thing[NEAR]; int things; } Near;
+static Near near_to(const OhbWays *w, int cell) {
+    Near all = { { NULL }, 0 };
+    int32_t at[2];
+    middle_at(cell, at);
+    for (int i = 0; w->about[cell] && i < w->things && all.things < NEAR; i++) {
+        const OhbObstacle *t = &w->thing[i];
+        const int32_t far = t->radius + CELL + WIDE;
+        if (abs(ohb_less(at[0], t->at[0])) < far && abs(ohb_less(at[1], t->at[2])) < far) all.thing[all.things++] = t;
+    }
+    return all;
+}
+/* What they leave of a height on that stretch: the part that is nearest to y, of those with room for a ship. 0 when none of them is there, 1 when some are, and
+ * -1 when there is no such part: then all of it. */
+static int leaves(const Near *near, const int32_t from[2], const int32_t to[2], int32_t y, Span *s) {
+    Span is[NEAR], best = *s;
+    int n = 0;
+    int32_t least = -1;
+    for (int i = 0; i < near->things; i++) n += takes(near->thing[i], from, to, &is[n]) && is[n].low < s->high && is[n].high > s->low;
+    for (int k = -1; k < n; k++) {                       /* from the floor up, or from the top of one of them */
+        Span room = { k < 0 ? s->low : is[k].high, s->high };
+        for (int i = 0; i < n; i++) if (is[i].high > room.low && is[i].low < room.high) room.high = is[i].low;
+        const int32_t off = y < room.low ? room.low - y : y > room.high ? y - room.high : 0;
+        if (room.low >= s->low && fits(room) && (least < 0 || off < least)) least = off, best = room;
+    }
+    *s = best;
+    return !n ? 0 : least < 0 ? -1 : 1;
+}
+/* How much they are in the way there: one of k_past. */
+static int in_way(const Near *near, const int32_t from[2], const int32_t to[2], Span s) {
+    const int is = leaves(near, from, to, s.low, &s);
+    return !is ? 0 : is < 0 ? 3 : s.high - s.low < FREE ? 2 : 1;
+}
+void ohb_ways_about(OhbWays *w, const OhbObstacle *thing, int things) {
+    const OhbHeights is = opened(w);
+    uint16_t past[ROOMS] = { 0 };
+    if (things > OHB_STANDING) things = OHB_STANDING;
+    if (things == w->things && w->stood == w->sum && w->stood_as == w->as && !memcmp(w->thing, thing, (size_t)things * sizeof *thing)) return;
+    memset(w->about, 0, sizeof w->about), memcpy(w->thing, thing, (size_t)things * sizeof *thing), w->things = things;
+    for (int i = 0; i < things; i++) {
+        const int r = (thing[i].radius + WIDE) / CELL + 1, x = ohb_cell(thing[i].at[0]), z = ohb_cell(thing[i].at[2]);
+        for (int k = -r; k <= r; k++) for (int n = -r; n <= r; n++) w->about[room_of(x + n, z + k, 0)] = 1;
+    }
+    for (int cell = 0; cell < CELLS; cell++) if (w->about[cell]) {
+        const Near near = near_to(w, cell);
+        for (int layer = UNDER; near.things && layer < OUT; layer++) for (int k = 0; k < 4; k++) {    /* two of its sides; the others are its neighbours' */
+            const int room = cell | layer << 14, side = k >> 1, other = room_of(x_of(room) + k_x[side], z_of(room) + k_z[side], (layer & 2) + (k & 1)), back = (side ^ 2) * 2 + (layer & 1);
+            if (!(w->leads[room] >> k & 1) && !(w->leads[other] >> back & 1)) continue;
+            int32_t from[2], half[2], to[2];
+            middle_at(room, from), side_at(room, side, half), middle_at(other, to);
+            const Span s = between(&is, room, side, other);
+            const int a = in_way(&near, from, half, s), b = in_way(&near, half, to, s), how = a > b ? a : b;
+            past[room] |= (uint16_t)(how << 2 * k), past[other] |= (uint16_t)(how << 2 * back);
+        }
+    }
+    if (memcmp(past, w->past, sizeof past)) memcpy(w->past, past, sizeof past), w->as++;
+    w->stood = w->sum, w->stood_as = w->as;
 }
 
 /* ---- how far ----------------------------------------------------------- */
@@ -239,7 +359,8 @@ static int next(const OhbWays *w, int room, int back, int *way, int *cost) {
         }
         const int other = room_of(x_of(room) + k_x[k >> 1], z_of(room) + k_z[k >> 1], (layer & 2) + (k & 1)), a = door_of(w, room), b = door_of(w, other);
         if (!(back ? w->leads[other] >> ((k >> 1 ^ 2) * 2 + (layer & 1)) & 1 : w->leads[room] >> k & 1)) continue;
-        *cost = STRAIGHT + (layer_of(room) == ROOFED || layer_of(other) == ROOFED) + (!a == !b ? 0 : a + b == 2 ? DOOR / 2 : DOOR / 4);   /* the same both ways: half a door in, and half of it out */
+        *cost = STRAIGHT + (layer_of(room) == ROOFED || layer_of(other) == ROOFED) + (!a == !b ? 0 : a + b == 2 ? DOOR / 2 : DOOR / 4) /* the same both ways: half a door in, and half of it out */
+              + (w->tight[room] >> k & 1) * TIGHT + k_past[w->past[room] >> 2 * k & 3];
         return other;
     }
     return -1;
@@ -289,8 +410,24 @@ static int is_there(const OhbWays *w, int room) {       /* one gets to it from s
     const int up = w->up[cell_of(room)], layer = layer_of(room);
     return layer == OUT || w->leads[room] || (up && (layer == (up & 1) || (layer == ROOFED && !(up & 2))));
 }
-/* The room that a place is in, or that it is not far off; or, where there is none, those that one can see it from, as near as there are any; and else simply
- * the nearest. How many. */
+/* A ship gets there: each of its corners does. */
+static int comes(const OhbHeights *h, const int32_t from[3], const int32_t to[3]) {
+    const OhbSolids all = { *h, NULL, 0 };
+    const int parts = ohb_far(from, to) / (6 * UNIT) + 1;
+    for (int c = 0; c < 8; c++) {
+        int32_t at[3], there[3];
+        for (int k = 0; k <= parts; k++) {
+            OhbHit hit = { .when = UNIT };
+            for (int i = 0; i < 3; i++) there[i] = ohb_add(ohb_add(from[i], (int32_t)((int64_t)ohb_less(to[i], from[i]) * k / parts)), c >> i & 1 ? WIDE * 15 / 16 : -WIDE * 15 / 16);
+            if (k) ohb_trace(&all, at, there, OHB_SOLID_ALL, &hit);
+            if (hit.hit) return 0;
+            memcpy(at, there, sizeof at);
+        }
+    }
+    return 1;
+}
+/* The room that a place is in, or that it is not far off; or, where there is none, those that a ship comes there from, or that one can see it from, as near as
+ * there are any; and else simply the nearest. How many. */
 static int rooms_at(const OhbWays *w, const OhbHeights *h, const int32_t at[3], uint16_t *found, int most) {
     const int out = at[1] >= 0 ? ROOFED : UNDER;
     int n = 0, other = -1;
@@ -302,13 +439,14 @@ static int rooms_at(const OhbWays *w, const OhbHeights *h, const int32_t at[3], 
         if (is_there(w, room) && fits(s) && off < least) least = off, found[0] = (uint16_t)room, n = 1;
     }
     if (n) return n;
+    for (int how = 0; how < 2 && !n; how++)              /* a ship first, and then a line of sight */
     for (int ring = 1; ring < 6 && !n; ring++) for (int k = -ring; k <= ring; k++) for (int i = -ring; i <= ring; i += k == -ring || k == ring ? 1 : 2 * ring) for (int above = 1; above >= 0; above--) {
         const int room = room_of(ohb_cell(at[0]) + i, ohb_cell(at[2]) + k, out + above);
         const Span s = middle(h, room);
         int32_t from[3];
         if (!is_there(w, room)) continue;
         place(from, room, at[1] < s.low + UNIT ? s.low + UNIT : at[1] > s.high - UNIT ? s.high - UNIT : at[1]);
-        if (fits(s) && n < most && ohb_ways_sees(h, from, at)) found[n++] = (uint16_t)room;
+        if (fits(s) && n < most && (how ? ohb_ways_sees(h, from, at) : comes(h, from, at))) found[n++] = (uint16_t)room;
         else if (other < 0) other = room;
     }
     if (!n && other >= 0) found[n++] = (uint16_t)other;
@@ -415,6 +553,35 @@ static int checkpoint_rooms(const OhbWays *w, const OhbHeights *h, const int32_t
     }
     return n;
 }
+/* The points from the middle of a room by one of its sides to the middle of the next, from a height y on; and how high that is. Over what stands there, or under
+ * it: he gets to that height before it, and not on the way. */
+static int32_t onward(const OhbWays *w, const OhbHeights *h, int room, int side, int best, int32_t y, OhbWay *way) {
+    const Near near = near_to(w, cell_of(room));
+    int32_t from[2], half[2], to[2], at[3];
+    Span s = between(h, room, side, best);
+    middle_at(room, from), side_at(room, side, half), middle_at(best, to);
+    int past = leaves(&near, from, half, y, &s) > 0;
+    int32_t was = y;
+    place(at, room, y = within(s, y));
+    if (layer_of(room) == OUT || (past && abs(y - was) > UNIT)) add(way, at);
+    if (k_x[side]) at[0] = ohb_add(at[0], k_x[side] * HALF); else at[2] = ohb_add(at[2], k_z[side] * HALF);
+    add(way, at);
+    s = middle(h, best), past = leaves(&near, half, to, y, &s) > 0;
+    was = y, y = within(s, y);
+    if (past && abs(y - was) > UNIT) at[1] = y, add(way, at);
+    place(at, best, y), add(way, at);
+    return y;
+}
+/* The middle of a room, as near to that height as one can fly there. 0 when something fills it. */
+static int middle_of(const OhbWays *w, const OhbHeights *h, int room, int32_t y, int32_t at[3]) {
+    const Near near = near_to(w, cell_of(room));
+    int32_t there[2];
+    Span s = middle(h, room);
+    middle_at(room, there);
+    const int free = leaves(&near, there, there, y, &s) >= 0;
+    place(at, room, within(s, y));
+    return free;
+}
 enum Arrival { TO_POINT, TO_CHECKPOINT, LEVEL_SHOT, STEEP_SHOT };
 static int find(OhbWays *w, const OhbHeights *h, const OhbQuakes *q, const int32_t from[3], const int32_t to[3], int avoid, enum Arrival goal, OhbWay *way) {
     const int box = goal == LEVEL_SHOT || goal == STEEP_SHOT;
@@ -423,14 +590,15 @@ static int find(OhbWays *w, const OhbHeights *h, const OhbQuakes *q, const int32
     const int ends = goal == TO_CHECKPOINT ? checkpoint_rooms(w, h, to, there) :
                      box ? rooms_about(w, h, to, there, ENDS, goal == LEVEL_SHOT) : rooms_at(w, h, to, there, ENDS);
     int32_t at[3], y = from[1];
-    way->points = 0, way->door = (OhbDoor){ -1, 0, -1 }, way->far = ohb_far(from, to) / UNIT;
+    way->points = 0, way->door = (OhbDoor){ -1, 0, -1 }, way->far = ohb_far(from, to) / UNIT, way->room = -1;
     if (!starts || !ends) return 0;
     if (ends == 1 && layer_of(here[0]) == OUT && layer_of(there[0]) == OUT) { add(way, to); return 1; }
     const Field *f = field_to(w, there, ends, avoid);
     int room = here[0], was = 0;
     for (int i = 1; i < starts; i++) if (f->far[here[i]] < f->far[room]) room = here[i];
     if (f->far[room] == NO_WAY) return 0;
-    if (cell_of(room) != cell_of(room_of(ohb_cell(from[0]), ohb_cell(from[2]), 0))) place(at, room, y = within(middle(h, room), y)), add(way, at);   /* he is in a corner: out of it first */
+    if (cell_of(room) != cell_of(room_of(ohb_cell(from[0]), ohb_cell(from[2]), 0))) middle_of(w, h, room, y, at), y = at[1], add(way, at);            /* he is in a corner: out of it first */
+    else if (layer_of(room) != OUT && middle_of(w, h, room, y, way->middle)) way->room = room;
     way->far = f->far[room] * 4;
     for (; f->far[room]; was = 1) {
         int best = -1, least = NO_WAY;
@@ -440,7 +608,7 @@ static int find(OhbWays *w, const OhbHeights *h, const OhbQuakes *q, const int32
         }
         if (best < 0 || f->far[best] >= f->far[room]) return 0;
         const int layer = layer_of(room), then = layer_of(best);
-        if (way->points >= POINTS - 3) return 1;
+        if (way->points >= POINTS - 4) return 1;
         if (layer == OUT && then == OUT) { room = best; continue; }
         if (layer == OUT && was) place(at, room, clear(h, then == ROOFED ? room : best)), add(way, at);                                             /* down from the sky */
         int by = -1;                                     /* up or down, where the ground is open */
@@ -453,14 +621,7 @@ static int find(OhbWays *w, const OhbHeights *h, const OhbQuakes *q, const int32
         if (by < 0) {
             place(at, room, y = then < ROOFED ? -2 * UNIT : 3 * UNIT), add(way, at);
             if (then == OUT) place(at, room, y = clear(h, room)), add(way, at);
-        } else {
-            const int side = by >> 1;
-            y = within(between(h, room, side, best), y);
-            if (layer == OUT) place(at, room, y), add(way, at);
-            place(at, room, y);
-            if (k_x[side]) at[0] = ohb_add(at[0], k_x[side] * HALF); else at[2] = ohb_add(at[2], k_z[side] * HALF);
-            add(way, at), place(at, best, y = within(middle(h, best), y)), add(way, at);
-        }
+        } else y = onward(w, h, room, by >> 1, best, y, way);
         room = best;
     }
     if (box) {                                           /* to where one sees it from */
