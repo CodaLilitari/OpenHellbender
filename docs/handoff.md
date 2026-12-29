@@ -8,8 +8,8 @@ Pterodactyls, walkers, towers, radar dishes: models that are put together from p
 larger or smaller in our own program than in the original. That is nothing to see. But in mission 14 a missile
 that goes after a pterodactyl hit it a third of a second later than it does there.
 
-- **What it was.** The original measures them in whole numbers of the model's file, mostly 8192nds of a unit, and cuts what is left over
-  (`0x46D760`, `0x467870`, `0x4681D0`). Ours went by floats. [`box_of_parts`](../src/engine/data/model.c) does it as the original does.
+- **What it was.** The original measures them in whole numbers of the model's file, 903 to 13,107 of which make a unit, and cuts what is left
+  over (`0x46D760`, `0x467870`, `0x4681D0`). Ours went by floats. [`box_of_parts`](../src/engine/data/model.c) does it as the original does.
   Its boxes, middles and radii are the original's to the last bit, in all 23 missions.
 - **How it came to light.** By the same comparison as [the slopes](#ships-that-stuck-to-slopes-29-december-2026): both go on from the same saved flight.
 - **The test for it had been broken.** [`test_world_data.py`](../tools/test_world_data.py) compares what we read with the original's memory. It did not build any more
