@@ -152,6 +152,9 @@ All notable changes to this project are documented here. The format follows
   older logs; their picture hashes still hold.
 
 ### Fixed
+- The [recompiled edition](docs/recompiled.md) can be set up again. Since pcrecomp's branch took over its upstream's
+  changes on 27 December, both setup scripts refused it as too old, and the 64-bit program did not link.
+  They now take the pcrecomp that was tested.
 - Ships in OpenHellbender's own engine no longer [stick to some slopes](docs/handoff.md#ships-that-stuck-to-slopes-29-december-2026).
   They slide along them, as in the original. Flights recorded before this do not replay on it, and
   a program from before cannot join one from after it.

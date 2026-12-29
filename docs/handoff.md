@@ -2,6 +2,37 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
+## Paused here, 29 December 2026
+
+Andrei asked for a pause. Everything is merged, and nothing runs. To go on, in this order:
+
+1. **[The solo campaign again](#ships-that-stuck-to-slopes-29-december-2026)**, on the repaired ships. Missions 1 and 2 are won
+   again, at ticks 25792 and 205115, the second one with what was left from the first. Mission 3 is next. The search
+   now lets a pilot fill up on energy before a fight. Without that, none got through mission 2's first cave.
+2. **His PC** has our own program of that morning (`6a8fb03`), so without the slopes and the original's saves, and the 64-bit
+   recompiled one of 23 December. `Build our own OpenHellbender.cmd` and `Build OpenHellbender 64-bit.cmd` in his game folder bring
+   them up to date. Each run needs his yes.
+3. [The list](#next).
+
+## The recompiled edition and the newer toolkit, 29 December 2026
+
+pcrecomp's `win32hle-d3d-dx3` took over its upstream's main on 27 December (`f96fb48`, and three fixes up to `25c2fa8`).
+From then on nobody could set up the [recompiled edition](recompiled.md). Our own program was never affected: it has
+nothing of the toolkit.
+
+- **What was wrong.** Both setup scripts looked for lines that had gone, and called the toolkit too old. Past that, the 64-bit program did
+  not link: the toolkit has `recomp_eh_push` and `recomp_eh_pop` now, and [our host](../src/portable/main.c) had stand-ins for them.
+- **So that it stays right.** The scripts take the commit that was tested, instead of whatever the branch has. It is in
+  [`launcher.json`](../launcher/launcher.json), and there alone. After a change to the toolkit: lift again, run
+  [`check_catalog.py`](../tools/check_catalog.py) and the reference flights, then raise it.
+- **9,070 functions** instead of 9,362. [The others](bringup.md#1-the-lift) were no functions, or nobody calls them.
+- **The same game.** On Linux the [reference flights](#the-64-bit-program-on-windows-21-and-22-december-2026) in software, in
+  Direct3D, in widescreen and without movies, and the sweep of all 23 missions, have the pictures, the data and the messages that they had with
+  the older toolkit. So do the first two in the 64-bit Windows program, under Wine. `setup-recompiled.sh` was run from a fresh clone with
+  no toolkit beside it.
+- **Still open:** the 32-bit Windows program, which needs Visual Studio, and `setup.ps1` as a whole. Here its new
+  lines were run by themselves. The agents' tests have not been run with this toolkit either.
+
 ## The original's saved games, 29 December 2026
 
 Flights that the game of 1996 has saved go on in our own program, and those of the recompiled one. [What is in such a
@@ -464,12 +495,8 @@ In this order, which is [Andrei's](roadmap.md):
    changes: whether the ground's tiles still meet, faces and signs that the model
    has spoilt (a pack may leave names out), what a loading level costs. `Make HD
    textures.cmd` in his game folder brings the pack up to date after a new export.
-4. **pcrecomp's own main**, merged into `win32hle-d3d-dx3`. On 17 December it
-   took our pull requests #283 to #285 and fixed #286 and #288. Seven files
-   conflict. With its `disasm32` at `5c61db4`, `tools/catalog.py` finds 9,070
-   functions in the retail executable instead of 9,362, so the catalog, the lift
-   and the numbers that quote them all change: a pull request of its own, with
-   the replays compared across it.
+4. **The recompiled edition on real Windows** with [the newer toolkit](#the-recompiled-edition-and-the-newer-toolkit-29-december-2026):
+   both setups from a fresh copy, the 32-bit one with Visual Studio, and the agents' tests.
 
 ## Mission bots
 

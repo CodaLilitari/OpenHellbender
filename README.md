@@ -132,7 +132,7 @@ are in the place of the Windows 95 windows:
 ## Recompilation and replacement status
 
 - **Runs today (the recomp, extended):** from a fresh clone it catalogs and
-  lifts the game (9,362 functions, 0 errors) and builds natively on Windows
+  lifts the game (9,070 functions, 0 errors) and builds natively on Windows
   and Linux. Every mission and the ending can be reached (checked by skipping
   ahead with the game's own cheat), and movies, Redbook CD audio from a disc
   image (or the game's `.MOD` music), saves, scaling to any window size,

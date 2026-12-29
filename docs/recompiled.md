@@ -31,12 +31,14 @@ SHA-256 `0044f711594744450040cefe7fee14a1e0f2c1136434fe54a680e99ea9424a5b`.
 
 ### The setup scripts
 
-The recompiled setup scripts clone `CodaLilitari/pcrecomp` (`win32hle-d3d-dx3` by
-default: `hellbender-linux-needs` and the DirectX 2 and 3 layer; override with
-`PCRECOMP_URL` / `PCRECOMP_BRANCH`), verify required
-runtime symbols, link the game folder, catalog, lift, build, and create a
+The recompiled setup scripts clone `CodaLilitari/pcrecomp` (its branch
+`win32hle-d3d-dx3`: sp00nznet's toolkit with the DirectX 2 and 3 layer) at the commit
+that this version was tested with, which [launcher.json](../launcher/launcher.json) names. The
+branch moves on by itself; `PCRECOMP_URL` / `PCRECOMP_BRANCH` take the newest of
+theirs. A pcrecomp that is there already is only checked, for being too old. Then
+the scripts link the game folder, catalog, lift, build, and create a
 launcher shortcut. Setup reuses the function catalog and lift after a successful
-run with matching inputs. It always runs incremental CMake configuration and
+run with matching inputs, the toolkit's own scripts among them. It always runs incremental CMake configuration and
 build. Use `--force` on Linux or `-Force` on Windows to regenerate both steps.
 If the two Hellbender projects are neighbours, set `PCRECOMP` separately for
 each one so they use the intended toolkit branches.
@@ -112,8 +114,10 @@ python3 run_lift.py
 build-linux/hellbender --run
 ```
 
-The last line of `run_lift.py` should read `9362 functions in the dispatch
-table, lift errors 0, unimplemented instructions 0`. Running any of them
+The last line of `run_lift.py` should read `9070 functions in the dispatch
+table, lift errors 0, unimplemented instructions 0`, with the pcrecomp that this version was
+tested with ([launcher.json](../launcher/launcher.json) has the commit). `python3 tools/check_catalog.py`
+says whether anything that the game can call is missing. Running any of them
 without `--run` maps and binds the image (0 unresolved imports), then exits.
 
 Where the system has no SDL3 packages (Windows, Ubuntu 24.04), the build fetches

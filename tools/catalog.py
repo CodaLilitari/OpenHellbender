@@ -74,9 +74,10 @@ def main():
     if not os.path.exists(a.exe):
         sys.exit('no %s (game/ is your Hellbender folder: README, Getting Started)' % a.exe)
     cat = os.path.join(WORK, a.name + '.functions.json')
-    # Old catalogs can predate the ret imm16 fix or belong to a different install.
+    # Another executable, or another toolkit, finds other functions.
     stamp = Path(cat + '.sha256')
-    key = hashlib.sha256(Path(a.exe).read_bytes() + Path(__file__).read_bytes()).hexdigest()
+    made_by = [Path(__file__), Path(PCR, 'tools', 'cpp', 'rtti.py'), *sorted(Path(PCR, 'tools', 'disasm').glob('*.py'))]
+    key = hashlib.sha256(b''.join(p.read_bytes() for p in (Path(a.exe), *made_by))).hexdigest()
     if not a.force and os.path.exists(cat) and stamp.exists() and stamp.read_text() == key:
         print('catalog already there (--force redoes it)')
         return 0

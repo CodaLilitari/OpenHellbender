@@ -58,28 +58,28 @@ if [ ${#need[@]} -gt 0 ]; then
   fail "install those, then run ./setup-recompiled.sh again."
 fi
 
-# The toolkit: PCRECOMP, else ../pcrecomp (cloned there if it is missing).
+# The toolkit: PCRECOMP, else ../pcrecomp. If it is missing it is cloned there,
+# at the commit that this version was tested with (launcher/launcher.json),
+# since the branch moves on by itself. PCRECOMP_URL or PCRECOMP_BRANCH take
+# the newest of theirs.
+TESTED=$(python3 -c "import json; print(json.load(open('launcher/launcher.json'))['sources'][0]['ref'])")
+OWN_TOOLKIT=${PCRECOMP_URL:-}${PCRECOMP_BRANCH:-}
 PCRECOMP=${PCRECOMP:-$(cd .. && pwd)/pcrecomp}
 PCRECOMP_URL=${PCRECOMP_URL:-https://github.com/CodaLilitari/pcrecomp}
 PCRECOMP_BRANCH=${PCRECOMP_BRANCH:-win32hle-d3d-dx3}
 if [ ! -d "$PCRECOMP/runtime/win32hle" ]; then
   say "  cloning pcrecomp ($PCRECOMP_URL @ $PCRECOMP_BRANCH) into $PCRECOMP"
   git clone -q --depth 1 -b "$PCRECOMP_BRANCH" "$PCRECOMP_URL" "$PCRECOMP" || fail "could not clone pcrecomp into $PCRECOMP"
+  if [ -z "$OWN_TOOLKIT" ]; then
+    git -C "$PCRECOMP" fetch -q --depth 1 origin "$TESTED" && git -C "$PCRECOMP" reset -q --hard "$TESTED" || fail "pcrecomp has no commit $TESTED"
+  fi
 fi
-grep -q u_TranslateMDISysAccel "$PCRECOMP/runtime/win32hle/user32.c" \
-  && grep -q wout_retire "$PCRECOMP/runtime/win32hle/winmm.c" \
-  && grep -q hle_ui_present_frame "$PCRECOMP/runtime/win32hle/ui_paint.c" \
-  && grep -q hle_smack_register "$PCRECOMP/runtime/win32hle/smack.c" \
-  && grep -q hle_dplay1_set_bind "$PCRECOMP/runtime/win32hle/dplay1_sp.c" \
-  && grep -q cdda_open "$PCRECOMP/runtime/cdda/cdda.c" \
-  && grep -q hle_d3d_render_size "$PCRECOMP/runtime/win32hle/d3d.c" \
-  && grep -q hle_d3d_render_wide "$PCRECOMP/runtime/win32hle/d3d.c" \
-  && grep -q hle_d3d_composite_hook "$PCRECOMP/runtime/win32hle/d3d.c" \
-  && grep -q ini_keyline "$PCRECOMP/runtime/win32hle/kernel32_ext.c" \
-  && [ -f "$PCRECOMP/runtime/win32hle/hle_sdl.h" ] \
-  && grep -q p_MessageBox "$PCRECOMP/runtime/win32hle/user32.c" \
-  && grep -q hle_d3d_layer_hook "$PCRECOMP/runtime/win32hle/win32hle.h" \
-  || fail "$PCRECOMP is missing required win32hle/cdda support (ui_paint, smack, dplay1_sp, cdda, DirectX 3's d3d with enhanced/widescreen rendering, the in-place .ini writer, SDL3, message boxes, drawing on the graphics card): update it to $PCRECOMP_BRANCH (git -C $PCRECOMP pull) or set PCRECOMP"
+# The last changes that this needs, by a line of each: the fork's own, and what it took over on 27 December 2026.
+for line in hle_screen_scan_code hle_eh_throw; do
+  grep -qs $line "$PCRECOMP/runtime/win32hle/win32hle.h" \
+    || fail "the pcrecomp at $PCRECOMP is too old, or another branch than $PCRECOMP_BRANCH. Update it (git -C $PCRECOMP pull), or set PCRECOMP"
+done
+[ "$(git -C "$PCRECOMP" rev-parse HEAD 2>/dev/null)" = "$TESTED" ] || say "  not the pcrecomp that this was tested with, which is $TESTED"
 export PCRECOMP
 say "  pcrecomp: $PCRECOMP"
 
