@@ -46,6 +46,14 @@ exhaustive `.reloc` audit (section L17) added `0xc2 xx 00` (`ret imm16`)
 boundary detection, bringing the catalog to **9,362** functions (`1,631`
 padded data pointers) and **100% live callable coverage**.
 
+Since 29 December it is **9,070**. pcrecomp's `disasm32` no longer takes the
+executable's own tables for pointers, nor starts anything inside a
+switch's table. 296 starts went and 4 came. Nobody calls any of those 296, and
+only one has an address pointing at it, `0x4C3BAF`, from a function that nobody
+calls either. [`tools/check_catalog.py`](../tools/check_catalog.py) looks at
+all 35,013 direct calls and jumps and at every address in the executable:
+nothing that can be called is missing, before or after.
+
 ## 2. The host (Windows)
 
 `src/runtime/host.c` is a small `runtime/native32` host. The engine's own

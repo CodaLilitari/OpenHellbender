@@ -825,13 +825,6 @@ static void on_host_exit(int code) {
 
 /* ---- faults, the watchdog, scripted keys and shots ----------------------- */
 
-static __thread recomp_ehframe_t *t_frames;
-void recomp_eh_push(recomp_ehframe_t *f) { f->prev = t_frames; t_frames = f; }
-void recomp_eh_pop(recomp_ehframe_t *f) {
-    for (recomp_ehframe_t *p = t_frames; p; p = p->prev)
-        if (p == f) { t_frames = f->prev; return; }
-}
-
 void recomp_not_lifted(uint32_t va) {
     fprintf(stderr, "\n[not-lifted] sub_%08X  (called from 0x%08X)\n", va, g_cur_func);
     hle_exit(2);

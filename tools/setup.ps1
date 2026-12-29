@@ -115,6 +115,9 @@ function Need-Git($for) {
   if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Fail "Git did not install. Install Git for Windows yourself." }
 }
 
+# At the commit that this version was tested with (launcher\launcher.json), since
+# the branch moves on by itself. PCRECOMP_URL or PCRECOMP_BRANCH take the newest of theirs.
+$Tested = (Get-Content -Raw (Join-Path $Root 'launcher\launcher.json') | ConvertFrom-Json).sources[0].ref
 $PcrecompUrl = if ($env:PCRECOMP_URL) { $env:PCRECOMP_URL } else { 'https://github.com/CodaLilitari/pcrecomp' }
 $PcrecompBranch = if ($env:PCRECOMP_BRANCH) { $env:PCRECOMP_BRANCH } else { 'win32hle-d3d-dx3' }
 if (-not (Test-Path (Join-Path $Toolkit 'tools\lift\lift32.py'))) {
@@ -122,29 +125,19 @@ if (-not (Test-Path (Join-Path $Toolkit 'tools\lift\lift32.py'))) {
   Need-Git 'pcrecomp'
   if (-not (Ask "  Download it now (git, about 20 MB)?")) { Fail "pcrecomp is required at $Toolkit." }
   Run "Cloning pcrecomp ($PcrecompUrl @ $PcrecompBranch)" @('git', 'clone', '--depth', '1', '-b', $PcrecompBranch, $PcrecompUrl, $Toolkit)
+  if (-not $env:PCRECOMP_URL -and -not $env:PCRECOMP_BRANCH) {
+    Run "Fetching the version that was tested" @('git', '-C', $Toolkit, 'fetch', '--depth', '1', 'origin', $Tested)
+    Run "Taking it" @('git', '-C', $Toolkit, 'reset', '--hard', $Tested)
+  }
 }
-# The toolkit changes this game needs, each found by a line it adds.
-$need = @(@('the headless desktop', 'runtime\native32\native32.c', 'native32_headless'),
-          @('the shared module loader', 'runtime\native32\modules32.c', 'native32_modules_map'),
-          @('the shared presenter', 'cmake\pcrecomp_present.cmake', 'pcrecomp_present'),
-          @('the shared lift driver', 'tools\lift\drive32.py', 'lift_image'),
-          @('the RTTI seeds', 'tools\cpp\rtti.py', '--seeds'),
-          @('the headless paint (#254)', 'runtime\native32\codepage.c', 'g_headless_funcs'),
-          @('the MCI CD audio player', 'runtime\native32\mcicd32.c', 'native32_cdaudio'),
-          @('the CDDA BIN/CUE mixer', 'runtime\cdda\cdda.c', 'cdda_open'),
-          @('the DirectPlay 1.0 SP', 'runtime\native32\dplay1_sp.c', 'dplay1_sp_set_bind'),
-          @('the native32 Win11 stack fix', 'runtime\native32\native32.c', 'is_in_place_arg'))
-if ($X64) { $need += @(@('win32hle on Windows', 'runtime\win32hle\win\socket.c', 'WSAStartup'),
-                       @('the message boxes', 'runtime\win32hle\user32.c', 'p_MessageBox'),
-                       @('drawing on the graphics card', 'runtime\win32hle\win32hle.h', 'hle_d3d_layer_hook')) }
-function Missing { @($need | Where-Object {
-  $f = Join-Path $Toolkit $_[1]
-  -not ((Test-Path $f) -and (Select-String -Path $f -Pattern $_[2] -SimpleMatch -Quiet)) } | ForEach-Object { $_[0] }) }
-$missing = Missing
-if ($missing) {
-  Fail "your pcrecomp at $Toolkit is missing $($missing -join ', '). Update it to $PcrecompBranch (git -C `"$Toolkit`" checkout $PcrecompBranch; git -C `"$Toolkit`" pull), or point PCRECOMP at a checkout that has it."
+# The last changes that this needs, by a line of each: the fork's own, and what it took over on 27 December 2026.
+$header = Join-Path $Toolkit 'runtime\win32hle\win32hle.h'
+foreach ($line in 'hle_screen_scan_code', 'hle_eh_throw') {
+  if (-not ((Test-Path $header) -and (Select-String -Path $header -Pattern $line -SimpleMatch -Quiet))) {
+    Fail "your pcrecomp at $Toolkit is too old, or another branch than $PcrecompBranch. Update it (git -C `"$Toolkit`" checkout $PcrecompBranch; git -C `"$Toolkit`" pull), or point PCRECOMP at a checkout that has it."
+  }
 }
-Say "  pcrecomp: $Toolkit"
+Say "  pcrecomp: $Toolkit (tested with $($Tested.Substring(0, 7)))"
 
 # Visual Studio 2022/18 or its Build Tools, with the C++ x86 compiler; CMake and
 # Ninja ship inside that workload, so build.cmd needs nothing else.

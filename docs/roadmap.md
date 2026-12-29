@@ -23,7 +23,7 @@ OpenHellbender starts further along that path than OpenOutwars did. OpenOutwars 
 
 ## Phase 1: map the executable (started)
 
-The recomp's catalog finds every function (9,362 entries in the dispatch table, from 620 seeds in the RTTI of the game's C++ classes and the code they reach) and lifts each to C. What it does not do is name them: that is the [symbol map](../symbols/hellbender_retail.csv), in OpenOutwars' five-field format ([AGENTS.md](../AGENTS.md#symbols)). It starts with the joystick code found while adding mouse flying: `0x45BDE0` looks up `joyGetPosEx` on `winmm.dll`, and `0x45BF90` reads the stick through it in flight.
+The recomp's catalog finds every function (9,070 entries in the dispatch table, from 620 seeds in the RTTI of the game's C++ classes and the code they reach) and lifts each to C. What it does not do is name them: that is the [symbol map](../symbols/hellbender_retail.csv), in OpenOutwars' five-field format ([AGENTS.md](../AGENTS.md#symbols)). It starts with the joystick code found while adding mouse flying: `0x45BDE0` looks up `joyGetPosEx` on `winmm.dll`, and `0x45BF90` reads the stick through it in flight.
 
 Next: the renderer's functions (Phase 3 needs them first), the input and the mission loop, then the rest by subsystem.
 
