@@ -152,13 +152,13 @@ def main():
     parts = [(int(line.split()[0], 16), int(line.split()[1])) for line in subprocess.run([test, "parts"], capture_output=True, text=True, check=True).stdout.splitlines()]
     bad = []
     for mission in range(first, last + 1):
-        for attempt in range(5):                        # he may crash, or get stuck: then with other luck
+        for attempt in range(5):                        # he may crash, or get stuck: then with other luck, and not for so long
             chance = random.Random(f"{seed} {mission} {attempt}")
             theirs = Recompiled(host, game, mission, parts)
             folder = theirs.game.temp.name
             saved, ours = os.path.join(folder, "saved.hel"), os.path.join(folder, "ours.hel")
             try:
-                theirs.fly(chance, seconds)
+                theirs.fly(chance, max(seconds * (5 - attempt) // 5, 1))
                 theirs.save(saved)
                 whole = subprocess.run([test, *pods, saved], capture_output=True, text=True)
                 print(f"mission {mission}: {whole.stdout.strip().split(': ', 1)[-1]}", flush=True)
