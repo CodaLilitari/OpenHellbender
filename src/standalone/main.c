@@ -128,10 +128,17 @@ static void save_flight(App *a, const char *name) {
     tells_him(a, save(a, name, a->level, a->armed ? &a->arms : NULL, a->now) ? "Game saved" : "The game could not be saved", 3);
 }
 static void after_films(App *a);
+/* What comes of a save that is taken up again. */
+static void loaded(App *a, AppLoaded is, int has_flight) {
+    if (is == APP_FLIES_ON) { ohb_audio_level(a->audio, a->now->world), fly_on(a); return; }
+    if (is != APP_BEGINS) { open_menu(a, OHB_MENU_TITLE); return; }
+    a->then = THEN_FLY, after_films(a);
+    if (has_flight) tells_him(a, "That flight cannot go on: the mission begins again", 8);
+}
 static void load(App *a, int i, int quick) {
-    size_t size;
-    void *kept;
-    if (!ohb_saves_read(&a->host.saves, i, &kept, &size)) {
+    const int has_flight = i >= 0 && i < a->host.saves.saves && a->host.saves.save[i].flight;
+    const AppLoaded is = app_load(a, &a->host.saves, i);
+    if (is == APP_DAMAGED) {
         const char *why = i < 0 ? "No quick save yet" : "That save is damaged or no longer available";
         if (quick) tells_him(a, why, 4);
         else {
@@ -141,16 +148,7 @@ static void load(App *a, int i, int quick) {
         a->last = 0;
         return;
     }
-    const OhbSaved s = a->host.saves.save[i];
-    /* A mission checkpoint has no scene to restore later. Start it with the saved rules. */
-    a->host.difficulty = s.difficulty;
-    a->args.difficulty = -1;
-    const int flies = kept && app_take_off(a, s.level, s.armed ? &s.arms : NULL, kept, size);
-    SDL_free(kept);
-    if (!flies && !app_take_off(a, s.level, s.armed ? &s.arms : NULL, NULL, 0)) { open_menu(a, OHB_MENU_TITLE); return; }
-    if (flies) { ohb_audio_level(a->audio, a->now->world), fly_on(a); return; }
-    a->then = THEN_FLY, after_films(a);
-    if (s.flight) tells_him(a, "That flight cannot go on: the mission begins again", 8);
+    loaded(a, is, has_flight);
 }
 
 static void film(App *a, const char *name) { if (a->host.films) ohb_films_add(&a->films, name); }
@@ -457,8 +455,8 @@ static int with_window(App *a) {
         after_films(a);
         if (!app_fight_begins(a)) SDL_Log("%s", a->party.why);
     } else if (!a->args.film) {
-        if (a->args.level && app_take_off(a, a->args.level, NULL, NULL, 0)) a->then = THEN_FLY;
-        after_films(a);
+        if (a->args.level && !a->args.load && app_take_off(a, a->args.level, NULL, NULL, 0)) a->then = THEN_FLY;
+        if (a->args.load) loaded(a, app_load_file(a, a->args.load), 0); else after_films(a);
     }
     while (!a->quit) {
         SDL_Event e;
@@ -536,6 +534,7 @@ static int SDLCALL run_app(int argc, char **argv) {
     if (argc == 2 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h"))) {
         puts("OpenHellbender (standalone)\n"
              "  openhellbender [--game FOLDER] [--level MORBOS]\n"
+             "  --load FILE                       go on from a save: a .ohb, or a .hel of the original game\n"
              "  --picture original|clear|lifted   finish the world before the cockpit\n"
 #ifdef OHB_HAVE_WEBP
              "  --cinematics original|enhanced|remastered   set movie presentation\n"

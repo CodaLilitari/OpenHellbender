@@ -73,7 +73,7 @@ if(HELLBENDER_GEOMETRY_ONLY)
     # archive checks. All of them must agree about fixed point wrap and rounding.
     set(MATCH ${FLOWN} src/engine/data/pod.c src/engine/data/lines.c src/engine/data/level.c
       src/engine/data/terrain.c src/engine/data/art.c src/engine/data/things.c src/engine/data/model.c src/engine/data/objectives.c
-      src/engine/data/paths.c src/engine/data/pickups.c src/engine/math/angle.c src/engine/math/projection.c src/engine/math/trig.c)
+      src/engine/data/paths.c src/engine/data/pickups.c src/engine/data/hel.c src/engine/math/angle.c src/engine/math/projection.c src/engine/math/trig.c)
     set(FLIGHT_INCLUDES src/engine/battle src/engine/data src/engine/flight src/engine/math src/engine/world tools)
     add_library(ohb_test_flights STATIC ${MATCH} src/engine/data/campaign.c)
     target_include_directories(ohb_test_flights PUBLIC ${FLIGHT_INCLUDES})
@@ -87,7 +87,7 @@ if(HELLBENDER_GEOMETRY_ONLY)
       add_test(NAME ${test} COMMAND test_${test})
     endforeach()
     # These need the player's own archives. Build only when explicitly requested.
-    foreach(test IN ITEMS bots keep flight campaign)
+    foreach(test IN ITEMS bots keep flight campaign original)
       add_executable(test_${test} EXCLUDE_FROM_ALL tools/test_${test}.c)
       target_link_libraries(test_${test} PRIVATE ohb_test_flights)
     endforeach()

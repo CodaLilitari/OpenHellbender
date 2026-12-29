@@ -37,6 +37,7 @@ From a [source checkout with the build dependencies](docs/install.md#linux), run
 
 Choose **New game** at the title. Steer with the mouse or arrows, use **X** and **Z** for the throttle,
 and **Esc** to skip a film or pause. **F5** makes a quick save and **F9** restores it.
+Flights that you saved in 1996 are in **Load game**, too.
 See [controls and options](docs/standalone.md#build-and-run), [saves](docs/saves.md) and
 [multiplayer](docs/multiplayer.md).
 
@@ -69,7 +70,8 @@ Use `--no-gpu` on the server for state-only flight. The player needs no Python t
 The [optional recompiled edition](docs/recompiled.md) keeps the original game running for
 comparison, DirectPlay and [retail memory inspection](docs/agent.md#recompiled-edition). It needs the original executable.
 Use **Setup-64bit.cmd**, **Setup-Recompiled.cmd** (32-bit), or **./setup.sh --recompiled**.
-It has its own settings and save format.
+It has its own settings and saves as the game of 1996 does. The standalone engine
+[goes on from those saves](docs/saves.md#from-the-original-game), but not the other way round.
 
 ## How the engine is being recovered
 

@@ -40,7 +40,7 @@ option(OHB_STANDALONE_TESTS "Exercise the SDL controls and save files without ga
 if(OHB_STANDALONE_TESTS)
   enable_testing()
   add_executable(test_standalone_host tools/test_standalone_host.c
-    src/standalone/input.c src/standalone/saves.c src/engine/data/controls.c
+    src/standalone/input.c src/standalone/saves.c src/engine/data/controls.c src/engine/data/hel.c
     src/engine/flight/ship.c src/engine/math/angle.c src/engine/math/projection.c src/engine/math/trig.c)
   add_executable(test_standalone_films tools/test_standalone_films.c
     src/standalone/films.c src/standalone/movie_pack.c src/engine/data/film.c src/engine/data/film_scale.c)

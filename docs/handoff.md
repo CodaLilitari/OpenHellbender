@@ -2,11 +2,27 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
+## The original's saved games, 29 December 2026
+
+Flights that the game of 1996 has saved go on in our own program, and those of the recompiled one. [What is in such a
+file](saves.md#what-is-in-it), how a player finds them and what was checked is in [saves.md](saves.md#from-the-original-game).
+
+- **Where it is.** [`hel.c`](../src/engine/data/hel.c) knows where each piece of the original's memory is in the file.
+  [`original.c`](../src/engine/flight/original.c) brings them into a flight that has just begun. [`saves.c`](../src/standalone/saves.c)
+  lists the files, and `app_load` in [`flying.c`](../src/standalone/flying.c) goes on from either kind.
+- **Both ways.** The same code writes a flight of ours into such a file (`ohb_original_put`). That is for the tests alone:
+  the recompiled game takes it up, and has to go on as we do.
+- **The same frames.** A ship that slides along a hill comes to another place with shorter steps. So
+  [`test_original.py`](../tools/test_original.py) gives our flight the lengths of the original's own frames. That is how
+  [the slopes](#ships-that-stuck-to-slopes-29-december-2026) and [the sizes](#sizes-of-what-has-parts-29-december-2026) came to light.
+- **Still open:** nobody has tried a file that was saved in 1996. All of ours come from the recompiled game, whose code
+  for this is the original's. If you have one, `openhellbender --load FILE` tells.
+
 ## Sizes of what has parts, 29 December 2026
 
 Pterodactyls, walkers, towers, radar dishes: models that are put together from parts (`MODELS\*.TXT`) were up to 1/680 of a unit
-larger or smaller in our own program than in the original. That is nothing to see. But in mission 14 a missile
-that goes after a pterodactyl hit it a third of a second later than it does there.
+larger or smaller in our own program than in the original. That is nothing to see. But in mission 14 a pterodactyl
+flew that much higher over a box, and a missile after it went another way within a second.
 
 - **What it was.** The original measures them in whole numbers of the model's file, 903 to 13,107 of which make a unit, and cuts what is left
   over (`0x46D760`, `0x467870`, `0x4681D0`). Ours went by floats. [`box_of_parts`](../src/engine/data/model.c) does it as the original does.
@@ -413,6 +429,7 @@ it does, how to build it, how it is made, and what was checked.
 - **Tests without game files** include CTest's `world`, `battle`, `things`, `goals`, `match`, `ways`, `net`, `display`, `models`, `sound` and `film`.
   **With game files** use `tools/test_flight.c` (random flight in every world), `test_campaign.c` (all missions won), `test_bots.c` ([mission pilots](#mission-bots)),
   `test_keep.c` (a flight that is saved, and one that goes on from there),
+  `test_original.py` ([the original's saves](#the-originals-saved-games-29-december-2026), both ways with the recompiled game),
   `test_world_data.py` (the readers against the original's memory), `test_traces.py` and
   `test_quakes.py` (collisions, and ground that moves, against the original's code, on a build with
   `-DHELLBENDER_TEST_TRACES=ON` or `-DHELLBENDER_TEST_QUAKES=ON`).
@@ -447,9 +464,7 @@ In this order, which is [Andrei's](roadmap.md):
    changes: whether the ground's tiles still meet, faces and signs that the model
    has spoilt (a pack may leave names out), what a loading level costs. `Make HD
    textures.cmd` in his game folder brings the pack up to date after a new export.
-4. **The original's saved games** in our own program: `data\*.hel` is a header of 0x70 bytes, then the blocks of the list at `0x675C90`, `0x675C84` of them, and what `0x41E890`
-   writes. Since our records are its to the byte, most of it only has to find its place.
-5. **pcrecomp's own main**, merged into `win32hle-d3d-dx3`. On 17 December it
+4. **pcrecomp's own main**, merged into `win32hle-d3d-dx3`. On 17 December it
    took our pull requests #283 to #285 and fixed #286 and #288. Seven files
    conflict. With its `disasm32` at `5c61db4`, `tools/catalog.py` finds 9,070
    functions in the retail executable instead of 9,362, so the catalog, the lift

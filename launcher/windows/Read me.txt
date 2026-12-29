@@ -16,6 +16,8 @@ Setup copies GAME.POD, STARTUP.POD and optionally the Story movies into
 game\system. It never runs the CD's setup program. No retail executable,
 Python, compiler, or Internet connection is required. To add movies later,
 run "Play OpenHellbender.exe" --setup in this folder.
+Flights that you have saved in the original game are copied to game\data.
+Load game lists them after your new ones.
 
 Choose New game at the title. Esc skips a movie or pauses a flight.
 Use the mouse or arrows to steer and X and Z for the throttle. Settings

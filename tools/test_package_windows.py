@@ -23,6 +23,7 @@ LICENSES = {'licenses/' + name + '.txt' for name in (
     'libwebp', 'libwebp-patents', 'FreeType-BDF', 'FreeType-PCF', 'zlib', 'HarfBuzz', 'FreeType-hash')}
 FILES = LICENSES | {ENGINE, PLAYER, 'Read me.txt', 'LICENSE', 'LICENSE-MIT', 'LICENSE-ADDENDUM.md', 'NOTICE'}
 GAME = {'game/system/GAME.POD', 'game/system/STARTUP.POD'}
+SAVE, SAVE_BYTES = 'game/data/Ace 1.HEL', 1342616   # src/engine/data/hel.h
 
 
 def hashes(folder):
@@ -49,6 +50,12 @@ class PackageTest(unittest.TestCase):
         (self.source / 'Story').mkdir()
         (self.source / 'Story/Intro.smk').write_bytes(silent_movie())
         (self.source / 'Story/OTHER.SMK').write_bytes(b'unused')
+        # The original's saves lie beside its system folder. All are as long.
+        self.saves = self.cd / 'HELLBEND/DATA'
+        self.saves.mkdir()
+        (self.saves / 'Ace 1.HEL').write_bytes(bytes(SAVE_BYTES))
+        (self.saves / 'SHORT.HEL').write_bytes(bytes(SAVE_BYTES - 1))
+        (self.saves / 'NOTES.HELP').write_bytes(bytes(SAVE_BYTES))
 
     def command(self, program, *args, ok=True):
         system = Path(os.environ['SystemRoot'])
@@ -87,7 +94,7 @@ class PackageTest(unittest.TestCase):
         self.assertTrue(Path(ready[0]).samefile(self.target / PLAYER), ready[0])
         self.assertEqual(hashes(self.cd), original)
         actual = hashes(self.target)
-        self.assertEqual(set(actual), FILES | GAME | {RECEIPT, 'game/system/Story/INTRO.SMK'})
+        self.assertEqual(set(actual), FILES | GAME | {RECEIPT, SAVE, 'game/system/Story/INTRO.SMK'})
         with zipfile.ZipFile(PACKAGE / PORTABLE) as z:
             for key in z.namelist():
                 self.assertEqual(actual[key], hashlib.sha256(z.read(key)).hexdigest())
@@ -103,7 +110,7 @@ class PackageTest(unittest.TestCase):
         self.assertIn('GAME.POD', self.install('--game-dir', small, ok=False))
         self.assertFalse(self.target.exists())
         self.install('--game-dir', small, '--disc-dir', self.cd, '--no-movies')
-        self.assertEqual(set(hashes(self.target)), FILES | GAME | {RECEIPT})
+        self.assertEqual(set(hashes(self.target)), FILES | GAME | {RECEIPT, SAVE})
 
     def test_invalid_or_incomplete(self):
         (self.source / 'GAME.POD').write_bytes(b'broken')
@@ -143,6 +150,20 @@ class PackageTest(unittest.TestCase):
         with (self.source / 'GAME.POD').open('ab') as f:
             f.write(b'different')
         self.assertIn('differs', self.install('--game-dir', self.source, ok=False))
+        self.assertEqual(before, hashes(self.target))
+
+    def test_saves_of_the_original(self):
+        # Its system folder alone is chosen. A save that is here already stays.
+        self.install('--game-dir', self.source, '--no-movies')
+        kept = self.target / SAVE
+        self.assertEqual(kept.stat().st_size, SAVE_BYTES)
+        kept.write_bytes(b'kept')
+        (self.saves / 'Later.hel').write_bytes(b'x' * SAVE_BYTES)
+        self.install('--game-dir', self.source, '--no-movies')
+        self.assertEqual(kept.read_bytes(), b'kept')
+        self.assertEqual((self.target / 'game/data/Later.hel').read_bytes(), b'x' * SAVE_BYTES)
+        before = hashes(self.target)
+        self.install()
         self.assertEqual(before, hashes(self.target))
 
     def test_unrelated_folder_and_modified_files(self):

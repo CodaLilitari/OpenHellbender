@@ -61,6 +61,8 @@ python3 -B tools/test_setup.py
 3. Check a mission checkpoint against a different title difficulty. Try naming a save after
    an existing one and cancel the replacement. In a disposable copy, damage the checksum
    of a quick save and verify that `F9` leaves the current flight intact.
+   Put a [`.hel` of the original game](saves.md#from-the-original-game) into its `DATA` folder, go on from it with **Load game**, and
+   save under a new name. The `.hel` should be unchanged and offered neither for saving over nor for deleting.
 4. Check the default and remapped controls on physical hardware. Run windowed and
    full screen. Try changing focus, disconnecting a controller and losing the sound
    device. When focus returns, the solo flight should still be paused. Resume and check

@@ -50,6 +50,7 @@ taken](screenshots/README.md#openhellbenders-own-program))
 - **[The story](films.md)**: all 32 films in their places, before the campaign, between the worlds and at its end, and the two
   scenes that the game flies by itself, down to the ship as a mission begins and off into space from the jump zone. `Esc` goes past one.
 - **[Saved games](saves.md)**: the flight as it is, with a picture of it, by name or with `F5` (`F9` goes back to it), and the campaign's place by itself.
+  Those of the [original game](saves.md#from-the-original-game) go on, too.
 - **The ship can be lost**: when its hull is gone it falls, or is gone at once, and then the mission is
   over. Four levels of difficulty, in **New game**.
 - **[One hears it](sound.md)**: weapons, explosions, doors and whoever flies past, from where they are; thunder, some time
@@ -130,6 +131,7 @@ stay beside the program when possible.
 | `--help` | show the basic launch options, including where to put the archives |
 | `--check-game` | check the two archive directories and all 23 mission entries, then exit without opening video or audio |
 | `--level NAME` | begin there and not at the title: `MORBOS`, `HOTH2`, `SHIP`, ... |
+| `--load FILE` | go on from this save, a `.ohb` or a [`.hel` of the original game](saves.md#from-the-original-game) |
 | `--size 1920x1080` | the window's size, or the picture's |
 | `--sight 4`, `--antialias 4`, `--textures hd` | for this run, not the settings'; a pack's name or folder, or `smooth` for the game's own textures |
 | `--picture original`, `--picture clear`, `--picture lifted` | choose the [final picture](#final-picture) |

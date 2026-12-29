@@ -54,6 +54,7 @@ typedef struct {
     char name[64];                                       /* the player's */
     char place[80];                                      /* "Kresh, mission 2 of 3" */
     char when[48];                                       /* "yesterday, 23:41" */
+    int  theirs;                                         /* another program's: one can go on from it, but not save over it or do away with it */
 } OhbSave;
 
 typedef struct {

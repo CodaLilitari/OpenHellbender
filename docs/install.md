@@ -38,7 +38,8 @@ A local build or an Actions artifact is separate from a tagged release.
    [Controls and command-line options](standalone.md#build-and-run) cover the game itself.
 
 Setup copies the two archives to `game\system` and optionally up to 32 named Smacker
-movies into `game\system\Story`. Expect about 55 MiB for the archives and 340 MiB
+movies into `game\system\Story`. Flights that the original has saved (`DATA\*.HEL`) go to `game\data`,
+where [Load game](saves.md#from-the-original-game) finds them. One that is there already stays as it is. Expect about 55 MiB for the archives and 340 MiB
 with all the movies. Allow room for a temporary copy while installing. It checks the archive directories and the 23 level
 entries with the engine's [own reader](../src/standalone/main.c). This detects missing
 or malformed indexes. It cannot vouch for every asset in them.

@@ -163,8 +163,7 @@ static int armed(const OhbArms *a, int32_t things, int several) {
     return in(a->weapon, 0, OHB_WEAPONS) && in(a->weapon_before, 0, OHB_WEAPONS) && (in(a->target, -1, things) || (several && in(a->target, OHB_RIVAL, OHB_RIVAL + OHB_PILOTS))) &&
            in(a->spread, 0, 5) && in(a->pick, 0, things + 1);
 }
-/* Every number that something is looked up by. */
-static int sound(const OhbFlight *f) {
+int ohb_flight_sound(const OhbFlight *f) {
     const OhbScene *s = f->scene;
     const OhbBattle *b = &s->battle;
     const OhbWorld *w = f->world;
@@ -207,7 +206,7 @@ static int sound(const OhbFlight *f) {
 int ohb_keep_back(OhbFlight *f, const uint8_t *from, size_t size) {
     Keeper k = { NULL, from, 0, size, 0, 0, 0 };
     all(&k, f);
-    return !k.bad && k.at == size && sound(f) && (ohb_scene_again(f->scene), 1);
+    return !k.bad && k.at == size && ohb_flight_sound(f) && (ohb_scene_again(f->scene), 1);
 }
 
 /* ---- several who fly */
@@ -223,7 +222,7 @@ int ohb_match_keep_back(OhbFlight *f, OhbKept what, const uint8_t *from, size_t 
     Keeper k = { NULL, from, 0, size, 0, 1, what == OHB_SAME_FLIGHT };
     ohb_as(&s->battle, -1);
     all(&k, f);
-    const int ok = !k.bad && k.at == size && sound(f);
+    const int ok = !k.bad && k.at == size && ohb_flight_sound(f);
     for (int i = 0; i < OHB_PILOTS; i++) s->pilot[i].player.rate = f->several.ship[i].rate;
     if (ok) ohb_scene_again(s), ohb_match_look(f, s->local);
     return ok;

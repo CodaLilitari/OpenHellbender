@@ -46,6 +46,7 @@ static void turn_off(OhbRow *r, const char *why) {
 static int has(const OhbMenu *m, OhbMenuPart part) { return !m->host->has || m->host->has(m->host->ctx, part); }
 static int fits(const OhbMenu *m, int i) { return i >= 0 && i < m->rows && m->row[i].kind != K_HEADING && m->row[i].kind != K_SPACE; }   /* a row to stand on */
 
+static int get_save(const OhbMenuHost *h, int i, OhbSave *s) { memset(s, 0, sizeof *s); return h->save(h->ctx, i, s); }
 static const char *said_of_save(const OhbSave *s, char *out, size_t n) {
     snprintf(out, n, "%s%sSaved as \"%s\", %s.", s->place, s->place[0] ? ". " : "", s->name, s->when);
     return out;
@@ -61,7 +62,7 @@ static void build(OhbMenu *m) {
     char text[240];
     m->rows = m->tabs = 0;
     if (!m->depth) return;
-    int saves = h->save(h->ctx, 0, &save);
+    int saves = get_save(h, 0, &save);
     switch (TOP->screen) {
     case S_TITLE:
         if (saves) add(m, K_SIGN, R_CONTINUE, "Continue", said_of_save(&save, text, sizeof text));
@@ -126,11 +127,13 @@ static void build(OhbMenu *m) {
         } else add(m, K_SAVE, R_FRESH, "New save", "Keep this flight beside the others.");
         /* fall through */
     case S_LOAD:
-        for (int i = 0; i < OHB_MENU_ROWS - 2 && h->save(h->ctx, i, &save); i++) {
+        for (int i = 0; i < OHB_MENU_ROWS - 2 && get_save(h, i, &save); i++) {
+            if (TOP->screen == S_SAVE && save.theirs) continue;
             OhbRow *r = add(m, K_SAVE, R_SAVES + i, save.name,
                             TOP->screen == S_SAVE ? "Save over this one." : m->kind == OHB_MENU_PAUSE ? "Leave this flight and go back to that one." : "Fly on from here.");
             snprintf(r->shown, sizeof r->shown, "%s", save.place);
             snprintf(r->button, sizeof r->button, "%s", save.when);
+            r->value = save.theirs;
         }
         break;
     case S_SETTINGS: {
@@ -161,7 +164,7 @@ static void build(OhbMenu *m) {
         break;
     }
     case S_ASK:
-        if (h->save(h->ctx, TOP->page, &save)) said_of_save(&save, text, sizeof text), snprintf(m->asked, sizeof m->asked, "%s", save.name);
+        if (get_save(h, TOP->page, &save)) said_of_save(&save, text, sizeof text), snprintf(m->asked, sizeof m->asked, "%s", save.name);
         else text[0] = m->asked[0] = 0;
         add(m, K_SIGN, R_YES, k_ask[TOP->what].yes, k_ask[TOP->what].yes_help ? k_ask[TOP->what].yes_help : text);
         add(m, K_SIGN, R_NO, k_ask[TOP->what].no, k_ask[TOP->what].no_help);
@@ -175,8 +178,9 @@ static void build(OhbMenu *m) {
 /* "kresh 2", then "kresh 2 b". */
 static char low(char c) { return c >= 'A' && c <= 'Z' ? (char)(c + 32) : c; }
 static int named_save(const OhbMenuHost *h, const char *name, OhbSave *s) {
-    for (int i = 0; h->save(h->ctx, i, s); i++) {
+    for (int i = 0; get_save(h, i, s); i++) {
         size_t k = 0;
+        if (s->theirs) continue;
         while (name[k] && low(name[k]) == low(s->name[k])) k++;
         if (!name[k] && !s->name[k]) return i;
     }
@@ -352,7 +356,7 @@ static void choose(OhbMenu *m, int i) {
             OhbSave left;
             h->forget(h->ctx, TOP->page);
             back(m);
-            if (TOP->screen == S_LOAD && !h->save(h->ctx, 0, &left)) back(m);
+            if (TOP->screen == S_LOAD && !get_save(h, 0, &left)) back(m);
         } else done(m, k_ask[TOP->what].todo, TOP->page);
         break;
     case R_NO:          back(m); if (m->depth && TOP->screen == S_PAUSE) done(m, OHB_DO_RESUME, 0); break;
@@ -366,7 +370,7 @@ static void choose(OhbMenu *m, int i) {
     }
 }
 static int forgets(const OhbMenu *m, int i) {            /* a save, and one can do away with it */
-    return i >= 0 && i < m->rows && m->host->forget && m->row[i].kind == K_SAVE && m->row[i].id >= R_SAVES && m->row[i].id < R_THEIRS;
+    return i >= 0 && i < m->rows && m->host->forget && m->row[i].kind == K_SAVE && m->row[i].id >= R_SAVES && m->row[i].id < R_THEIRS && !m->row[i].value;
 }
 static void turn_page(OhbMenu *m, int by) {
     if (TOP->screen != S_SETTINGS || !m->tabs) return;

@@ -1,8 +1,8 @@
 # Saved games of our own program
 
 [OpenHellbender's own program](standalone.md) saves a flight just as it is, and goes on with it: every thing, shot and
-spark, doors on their way, lamps, the weather, and what chance will bring. The recompiled game saves as the original does, into
-`data\*.hel`; the two do not read each other's yet.
+spark, doors on their way, lamps, the weather, and what chance will bring. Flights that [the game of 1996 has
+saved](#from-the-original-game) go on in it, too.
 
 | | |
 | --- | --- |
@@ -12,6 +12,7 @@ spark, doors on their way, lamps, the weather, and what chance will bring. The r
 | "Automatic" | written as a new campaign begins and after each mission that is won: the next one, with the arms that he has |
 | **Continue**, in the title | the newest of all of them |
 | `Del` (`X` on a controller), in a list of them | deletes one, after a question |
+| `openhellbender --load FILE` | on from that one, without the menus |
 
 They are in the folder `saves` beside the program, or, where nothing can be written there, in the one that the system has for such things
 (`%APPDATA%\OpenHellbender`, `~/.local/share/OpenHellbender`), as `openhellbender.ini` is.
@@ -24,6 +25,37 @@ asks before replacing that save, including when only the capitalization differs.
 [Loading](../src/standalone/main.c) checks the whole file before changing the flight.
 A broken quick save leaves the current flight running. Try **Load game** and choose another save.
 If a checkpoint is good, its difficulty applies from the start of the mission.
+
+## From the original game
+
+The game of 1996 and the [recompiled edition](recompiled.md) save with `Ctrl+S` into `NAME.hel`. **Load game** has these flights after our
+own, the newest 40, with "(original game)" beside the mission. It finds them in the `DATA` folder beside the game's
+files, or beside the folder `system` that they are in. The [Windows setup](install.md#bring-your-game-files) brings them along
+from your old copy. You can also put them into our `saves`.
+
+One goes on from there as it was: the ship and everything around it, what is done, weapons, energy, open doors, broken
+lamps, a guardian's tune. We only read these files. They cannot be saved over or deleted here, and what
+you save from then on is one of ours. **Continue** takes one only when there is none of ours.
+
+Three things are not in such a file:
+
+- **How fast the ship was.** It begins at rest and speeds up to its throttle by itself.
+- **What you had as the mission began.** If you start the mission again, you have what you had in the save.
+- **A picture.**
+
+### What is in it
+
+Every file has 1,342,616 bytes ([`hel.c`](../src/engine/data/hel.c)):
+
+| Bytes | |
+| --- | --- |
+| 0 to 111 | the pilot's name and callsign (20 bytes each), `hellbender`, at 60 the file with E.V.E.'s voice, at 100 the mission from 0 on, its world and which of that world's missions it is, from 1 on |
+| 112 to 1,244,311 | 69 pieces of the original's memory, in the order of the list that `0x41E420` makes: 500 things of 404 bytes, shots, rockets, blasts, pickups, the ship, objectives, lamps, sparks, the map, waves, doors, and many single numbers |
+| 1,244,312 to the end | three times 128 × 128 heights of two bytes, by columns: the ground, and the floors and ceilings of the caves (`0x41E890`) |
+
+`0x41EA80` writes it, and `0x41E9E0` reads it into a mission that has just begun. Our records of a flight are the original's to
+the byte, so [`original.c`](../src/engine/flight/original.c) mostly has to find each one's place. A file of another size or
+level, or one in which a number points at nothing that the level has, is refused.
 
 ## A file
 
@@ -63,6 +95,12 @@ again to learn the link. Multiplayer snapshots keep their existing format.
 
 ## What was checked
 
+- [`tools/test_original.py`](../tools/test_original.py), with the recompiled game, in all 23 missions, twice with other luck. It flies about
+  at random for 20 seconds and saves with its own `Ctrl+S`. Our program takes that up and gives it back to the byte, and both go on for two
+  seconds with nobody at the stick. Then 20 seconds of our own go the other way. In 88 of 92 such comparisons the two ships are at the same place
+  to a thousandth of a unit, with the same hull. In the other four a hit had jolted one or both.
+- [`tools/test_original.c`](../tools/test_original.c), with the game's files: a save of each mission, and eight copies of each that are damaged on
+  purpose, with sanitizers. Of these 184, 66 are taken, and nothing falls over with them.
 - [SDL file tests](../tools/test_standalone_host.c) include checksums, renamed files, cancelled
   writes and saves beyond the first page. [Menu tests](../tools/test_menu.c) exercise keeping
   and replacing a save by name. See the [release checks](release-checks.md) to run them.
@@ -71,5 +109,6 @@ again to learn the link. Multiplayer snapshots keep their existing format.
   From then on both do the same, and every second what is kept of them is compared: 20 and 60 seconds before and after, three different ways, not a byte otherwise.
 - The same with bytes that are damaged on purpose, 40 times in each world, with sanitizers: about half are refused, and nothing falls over with the others.
 - CTest's [battle](../tools/test_battle.c) does it without game files. It also
-  checks a switch watching box zero, an unknown link and an out-of-range link.
+  checks a switch watching box zero, an unknown link and an out-of-range link, and
+  makes up a file of the original's, goes on from it, and has 15 wrong ones refused.
 - In a window: a quick save, another one by name, back to each, on from the title, and one with a changed byte.
