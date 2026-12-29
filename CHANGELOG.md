@@ -18,7 +18,9 @@ All notable changes to this project are documented here. The format follows
 - Pilots can find a switch overhead when the easier firing position lies
   beyond the door it opens.
 - After a solo win, [continue the campaign](docs/agent.md#continue-the-campaign)
-  with the same equipment, review an earlier mission or replay the whole run.
+  with the same equipment, review an earlier mission or replay the whole run. All 23
+  missions have been won in one such run, and the guide says
+  [how to spend the hour](docs/agent.md#spend-the-hour-well) that each allows.
 - **[Final picture](docs/standalone.md#final-picture)** offers Clear for steadier detail
   in flight and Lifted to brighten shadows too. **[HD audio](docs/sound.md#hd-audio)**
   improves resampling across the standalone mixer and supports a private sound pack

@@ -234,6 +234,27 @@ terrain and solid objects. It ignores momentum and the time it takes to turn.
 Recheck before crossing a moving door. Like `flight.clearance()` in Python, it
 leaves the flight paused.
 
+### Spend the hour well
+
+A mission may take an hour of flight. In that time hull and ship energy each come back by
+0.11 points a second, 6.6 a minute, or about four times the whole hull in all
+([`ohb_player_step`](../src/engine/battle/player.c)). Nothing is gained above 100.
+
+- **Rest when hurt**, out of sight, and stop resting for the hull once it is full. `ohb_step` with
+  3,600 frames and `until: ["damage", "incoming", "moving_terrain"]` waits a minute and
+  wakes you when somebody comes.
+- **Shields first.** Full ones halve what a hit does, half full ones take a quarter off, and
+  each hit costs them 3 points. `power_to_shields` moves up to 12.5 points of ship energy,
+  and what does not fit goes back. The earlier in a mission, the more hits it softens.
+- **Guns** fire four bolts at a time with more than 50% weapon energy, two with less and one
+  with none. A bolt costs the same either way. The turbo refuels from this energy, too.
+- **Cloak, then move.** While you hold it missiles lose you, and everything else aims at the
+  spot where you vanished ([`ohb_quarry`](../src/engine/battle/actors.c)). It takes 3 points of
+  ship energy a second.
+- **Leave with everything full.** The hull is mended for the next mission. Shields,
+  energy and ammunition are not. When only the jump is left, wait near it for what the
+  hour still gives, move it into shields and guns, and jump then.
+
 ### Python and replay
 
 ```python

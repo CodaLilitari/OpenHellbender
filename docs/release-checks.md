@@ -109,6 +109,20 @@ solo and with three pilots. That driver moves ships directly to their targets an
 can restore their hulls. Use it to check mission completion and handoffs. Use the
 launcher campaign above to check flying the route.
 
+## Replaying the solo campaign
+
+With recordings of solo wins, [verify_missions.py](agent.md#continue-the-campaign) flies them again
+and fails at the first step that differs. No graphics device is needed. Run it on the final build of either system.
+
+```sh
+python3 -B tools/verify_missions.py --host ../ohb/openhellbender --game "$GAME" --campaign RUN.json
+python3 -B tools/verify_missions.py --host ../ohb/openhellbender --game "$GAME" --recordings RUNS
+```
+
+The run of [29 December](handoff.md#the-whole-campaign-solo-29-december-2026) ends with hash `d2fdadbb99fdaa47`
+at tick 154072 of mission 23 and takes about three minutes to replay. A change to how the game plays, meant or not,
+shows here first.
+
 ## Joining a game in progress
 
 On Linux, the [late join test](../tools/test_own_join.py) starts a timed cooperative
