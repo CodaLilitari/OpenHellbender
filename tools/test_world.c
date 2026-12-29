@@ -94,6 +94,43 @@ static void slides(void) {
     CHECK(!ohb_collide(trace, &s, at3, was3, &hit) && at3[2] == 41 * UNIT);
 }
 
+/* A ship that flies into a slope comes along on it, whichever way it flies and however long its steps are. It looks from its middle to its corners. Where
+ * the slope rises by a cell's side in x and z together, one of those ways goes along with it: that crosses the ground nowhere near, and was
+ * once taken for something in the way at once. The ship stayed where it was then, for good. */
+static void slopes(void) {
+    static OhbTerrain hill;
+    const OhbSolids s = { ohb_heights(&hill), NULL, 0 };
+    for (int rise = 0; rise <= 16; rise++) {             /* half units a cell in x; and in z what is left of 8 units */
+        const double slope[2] = { rise / 16.0, (16 - rise) / 16.0 }, out = sqrt(1 + slope[0] * slope[0] + slope[1] * slope[1]);   /* its normal is (-slope, 1, -slope) / out */
+        int stays = 0, slow = 0;
+        for (int z = 0; z < OHB_CELLS; z++) for (int x = 0; x < OHB_CELLS; x++) {
+            const int far[2] = { x < 58 ? 0 : x > 70 ? 12 : x - 58, z < 58 ? 0 : z > 70 ? 12 : z - 58 };
+            hill.ground[z][x].height = (int16_t)((rise * far[0] + (16 - rise) * far[1]) * 128);
+        }
+        for (int turn = 0; turn < 36; turn++) for (int down = 5; down < 60; down += 18) for (int steps = 20; steps <= 120; steps += 50) {
+            const double a = turn * 3.14159265358979 / 18, d = down * 3.14159265358979 / 180, way[3] = { cos(d) * sin(a), -sin(d), cos(d) * cos(a) };
+            const double into = (way[0] * slope[0] - way[1] + way[2] * slope[1]) / out, along = sqrt(1 - into * into);   /* how much of its way is into the slope, and along it */
+            int32_t at[3] = { 512 * UNIT, 0, 512 * UNIT };
+            if (into < 0.05 || along < 0.4) continue;
+            at[1] = ohb_ground_at(&s.ground, at[0], at[2]) + 2 * UNIT;
+            const int32_t first[3] = { at[0], at[1], at[2] };
+            int still = 0;
+            for (int i = 0; i < steps; i++) {            /* a second at 16 units */
+                const int32_t was[3] = { at[0], at[1], at[2] };
+                OhbHit hit;
+                for (int k = 0; k < 3; k++) at[k] += (int32_t)(16 * way[k] * UNIT / steps);
+                ohb_collide(trace, (void *)&s, at, was, &hit);
+                still = memcmp(at, was, sizeof at) ? 0 : still + 1;
+                if (still == 3) stays++;
+            }
+            const double x = (double)(at[0] - first[0]) / UNIT, y = (double)(at[1] - first[1]) / UNIT, z = (double)(at[2] - first[2]) / UNIT;
+            if (sqrt(x * x + y * y + z * z) < 14 * along) slow++;
+        }
+        if (stays || slow) printf("a slope of %.1f and %.1f units a cell: %d ships stay, %d are slow\n", rise / 2.0, (16 - rise) / 2.0, stays, slow);
+        CHECK(!stays && !slow);
+    }
+}
+
 static void lamps(void) {
     static char name[2][16] = { "GRASS.RAW", "LAMP.RAW" };
     OhbLampKind kind = { { "lamp.raw", "dark.raw", "broken.raw" }, 4 * UNIT, UNIT, 2 * UNIT, UNIT, OHB_SHINES_AHEAD | OHB_SHINES_NEAR, 1, 0, 1 };
@@ -212,7 +249,7 @@ static void flight(void) {
 
 int main(void) {
     make();
-    heights(), hits(), slides(), lamps(), quakes(), flight();
+    heights(), hits(), slides(), slopes(), lamps(), quakes(), flight();
     puts(g_failed ? "world: FAILED" : "world: ok");
     return g_failed;
 }

@@ -1,6 +1,7 @@
 /* collide.c - see collide.h */
 #include "collide.h"
 #include "../math/fixed.h"
+#include "../math/way.h"
 
 #include <math.h>
 #include <string.h>
@@ -14,23 +15,17 @@ static int32_t less(int32_t a, int32_t b) { return wrap((uint32_t)a - (uint32_t)
 static int32_t add(int32_t a, int32_t b) { return ohb_signed32((uint32_t)a + (uint32_t)b); }
 static int32_t dot(const int32_t a[3], int32_t x, int32_t y, int32_t z) { return add(add(mul16(a[0], x), mul16(a[1], y)), mul16(a[2], z)); }
 
-/* The original's way from a double to 32 bits, toward 0. What does not fit, it cuts; we are not sure then. */
-static int32_t whole(double v, int *sure) {
-    if (!(v > -2147483649.0 && v < 2147483648.0)) { *sure = 0; return -1; }
-    return (int32_t)v;
-}
-
 /* ---- the ground, and the caves' floor and ceiling: two triangles a cell */
 static int32_t corner(const OhbHeights *h, int layer, int x, int z) {
     x &= M, z &= M;
     return (layer == OHB_HIT_GROUND ? h->ground[z][x].height : layer == OHB_HIT_FLOOR ? h->cave[z][x].floor : h->cave[z][x].ceiling) * 256;
 }
-static void unit(int32_t out[3], int32_t x, int32_t y, int32_t z, int *sure) {   /* 0x42BB80 */
+static void unit(int32_t out[3], int32_t x, int32_t y, int32_t z) {   /* 0x42BB80 */
     const double a = x, b = y, c = z, length = sqrt(b * b + a * a + c * c);
-    out[0] = whole(a / length * 65535.0, sure), out[1] = whole(b / length * 65535.0, sure), out[2] = whole(c / length * 65535.0, sure);
+    out[0] = ohb_whole(a / length * 65535.0), out[1] = ohb_whole(b / length * 65535.0), out[2] = ohb_whole(c / length * 65535.0);
 }
 /* 0x41B0B0, 0x41B3C0 and 0x41B6D0. */
-static void normal_of(const OhbHeights *h, int layer, int cx, int cz, int half, int32_t out[3], int *sure) {
+void ohb_normal(const OhbHeights *h, int layer, int cx, int cz, int half, int32_t out[3]) {
     #define AT(x, z) corner(h, layer, cx + (x), cz + (z))
     int32_t x, z;
     if ((cx ^ cz) & 1) {
@@ -41,11 +36,7 @@ static void normal_of(const OhbHeights *h, int layer, int cx, int cz, int half, 
         else      x = AT(0, 1) - AT(1, 1), z = AT(0, 0) - AT(0, 1);
     }
     #undef AT
-    if (layer == OHB_HIT_CEILING) unit(out, -x, -CELL, -z, sure); else unit(out, x, CELL, z, sure);
-}
-void ohb_normal(const OhbHeights *h, int layer, int cx, int cz, int half, int32_t out[3]) {
-    int sure = 1;
-    normal_of(h, layer, cx, cz, half, out, &sure);
+    if (layer == OHB_HIT_CEILING) unit(out, -x, -CELL, -z); else unit(out, x, CELL, z);
 }
 static int on_triangle(int cx, int cz, int half, const int32_t at[3]) {          /* 0x428E30 */
     if (cell(at[0]) != cx || cell(at[2]) != cz) return 0;
@@ -53,13 +44,14 @@ static int on_triangle(int cx, int cz, int half, const int32_t at[3]) {         
     if ((cx ^ cz) & 1) return (ONE - fx > fz) == half;
     return fz == fx || (fz < fx) == half;
 }
-/* When the way crosses the plane through a point, 0 to ONE, or -1; and where (0x428F30). */
+/* When the way crosses the plane through a point, 0 to ONE, or -1; and where (0x428F30). A way that goes nearly along the plane crosses it so
+ * far off that the number does not fit into 32 bits. The original goes on with the low ones, which hardly ever say that it is on the way. */
 static int32_t cross(const int32_t from[3], const int32_t to[3], const int32_t point[3], const int32_t normal[3], int32_t at[3], int *sure) {
     const int32_t dx = less(to[0], from[0]), dy = add(to[1], -from[1]), dz = less(to[2], from[2]);
     const int32_t along = dot(normal, dx, dy, dz);
     if (!along) { *sure = 0; return -1; }                /* it says 0, and nothing of where */
     const int32_t above = dot(normal, less(from[0], point[0]), add(from[1], -point[1]), less(from[2], point[2]));
-    const int32_t when = -whole((double)above / (double)along * 65536.0, sure);
+    const int32_t when = -ohb_whole((double)above / (double)along * 65536.0);
     if (when < 0 || when > ONE) return -1;
     const double part = (double)when * (1.0 / 65536.0);
     at[0] = add(from[0], (int32_t)((double)dx * part)), at[1] = add(from[1], (int32_t)((double)dy * part)), at[2] = add(from[2], (int32_t)((double)dz * part));
@@ -74,7 +66,7 @@ static void triangle(const OhbHeights *h, const int32_t from[3], const int32_t t
     point[2] = add(wrap((uint32_t)cz * CELL), half ? THIRD : OTHER);
     point[1] = layer == OHB_HIT_GROUND ? ohb_ground_at(h, point[0], point[2]) : layer == OHB_HIT_FLOOR ? ohb_floor_at(h, point[0], point[2])
              : ohb_ceiling_at(h, point[0], point[2]);
-    normal_of(h, layer, cx, cz, half, normal, sure);
+    ohb_normal(h, layer, cx, cz, half, normal);
     const int32_t when = cross(from, to, point, normal, at, sure);
     if (when < 0 || !on_triangle(cx, cz, half, at) || when >= hit->when) return;
     hit->hit = 1, hit->when = when, hit->what = layer, hit->half = half, hit->cell[0] = cx, hit->cell[1] = cz;
@@ -82,7 +74,7 @@ static void triangle(const OhbHeights *h, const int32_t from[3], const int32_t t
 }
 
 /* ---- boxes: from outside, through one of three sides (0x4295D0) */
-static int box(const int32_t from[3], const int32_t to[3], const int32_t low[3], const int32_t high[3], OhbHit *hit, int *sure) {
+static int box(const int32_t from[3], const int32_t to[3], const int32_t low[3], const int32_t high[3], OhbHit *hit) {
     static const uint8_t side[3][2] = { { 2, 3 }, { 4, 5 }, { 1, 0 } };           /* 0x502880 */
     static const int32_t normal[6][3] = { { 0, 0, -65535 }, { 0, 0, 65535 }, { 65535, 0, 0 }, { -65535, 0, 0 }, { 0, 65535, 0 }, { 0, -65535, 0 } };
     int32_t d[3], plane[3] = { 0 }, when[3], at[3];
@@ -97,7 +89,7 @@ static int box(const int32_t from[3], const int32_t to[3], const int32_t low[3],
     if (is[0] == WITHIN && is[1] == WITHIN && is[2] == WITHIN) return 0;
     for (int i = 0; i < 3; i++) {
         const int32_t far = i == 1 ? add(plane[1], -from[1]) : less(plane[i], from[i]);
-        when[i] = is[i] == WITHIN || !d[i] ? -1 : whole((double)far / (double)d[i] * 65536.0, sure);
+        when[i] = is[i] == WITHIN || !d[i] ? -1 : ohb_whole((double)far / (double)d[i] * 65536.0);
         if (when[first] < when[i]) first = i;
     }
     if (when[first] < 0 || when[first] >= ONE || hit->when <= when[first]) return 0;
@@ -110,10 +102,10 @@ static int box(const int32_t from[3], const int32_t to[3], const int32_t low[3],
     memcpy(hit->normal, normal[hit->side], sizeof hit->normal), memcpy(hit->at, at, sizeof at);
     return 1;
 }
-static void block(const OhbBlock *b, const int32_t from[3], const int32_t to[3], int cx, int cz, int what, OhbHit *hit, int *sure) {   /* 0x4294C0 */
+static void block(const OhbBlock *b, const int32_t from[3], const int32_t to[3], int cx, int cz, int what, OhbHit *hit) {   /* 0x4294C0 */
     const int32_t low[3] = { wrap((uint32_t)cx * CELL), b->bottom * 256, wrap((uint32_t)cz * CELL) };
     const int32_t high[3] = { wrap((uint32_t)(cx + 1) * CELL), b->top * 256, wrap((uint32_t)(cz + 1) * CELL) };
-    if (b->bottom != b->top && box(from, to, low, high, hit, sure)) hit->what = what, hit->cell[0] = cx, hit->cell[1] = cz;
+    if (b->bottom != b->top && box(from, to, low, high, hit)) hit->what = what, hit->cell[0] = cx, hit->cell[1] = cz;
 }
 
 /* Where a cave's floor and ceiling meet, there is a wall: two units of it
@@ -137,7 +129,7 @@ static void wall(const OhbHeights *h, const int32_t from[3], const int32_t to[3]
         if (floor < low[1]) low[1] = floor;
         if (top > high[1]) high[1] = top;
     }
-    if (box(from, to, low, high, hit, sure)) hit->what = OHB_HIT_CAVE_BOX, hit->cell[0] = cx, hit->cell[1] = cz;
+    if (box(from, to, low, high, hit)) hit->what = OHB_HIT_CAVE_BOX, hit->cell[0] = cx, hit->cell[1] = cz;
 }
 
 /* ---- a cell, and everything (0x428790, 0x4279B0) */
@@ -149,7 +141,7 @@ static void look(const OhbHeights *h, const int32_t from[3], const int32_t to[3]
     const int open = hole(h, cx, cz);
     if (from[1] >= 0 || to[1] >= 0) {
         if (!open && at & OHB_SOLID_GROUND) for (int half = 0; half < 2; half++) triangle(h, from, to, cx, cz, OHB_HIT_GROUND, half, hit, sure);
-        if (at & OHB_SOLID_BOXES) block(&h->box[cz][cx], from, to, cx, cz, OHB_HIT_BOX, hit, sure);
+        if (at & OHB_SOLID_BOXES) block(&h->box[cz][cx], from, to, cx, cz, OHB_HIT_BOX, hit);
     }
     if (from[1] >= 0 && to[1] >= 0) return;
     if (at & OHB_SOLID_CAVE_WALLS) wall(h, from, to, cx, cz, hit, sure);
@@ -157,7 +149,7 @@ static void look(const OhbHeights *h, const int32_t from[3], const int32_t to[3]
         if (!open) for (int half = 0; half < 2; half++) triangle(h, from, to, cx, cz, OHB_HIT_CEILING, half, hit, sure);
         for (int half = 0; half < 2; half++) triangle(h, from, to, cx, cz, OHB_HIT_FLOOR, half, hit, sure);
     }
-    if (at & OHB_SOLID_CAVE_BOXES) block(&h->cave_box[cz][cx], from, to, cx, cz, OHB_HIT_CAVE_BOX, hit, sure);
+    if (at & OHB_SOLID_CAVE_BOXES) block(&h->cave_box[cz][cx], from, to, cx, cz, OHB_HIT_CAVE_BOX, hit);
 }
 /* Where it begins, where it ends, and the two beside them when those meet at a corner. */
 int ohb_trace_cells(const int32_t from[3], const int32_t to[3], int out[4][2]) {
@@ -180,7 +172,7 @@ int ohb_trace_meets(const int32_t from[3], const int32_t to[3], const int32_t at
     #undef IN
     return 0;
 }
-static void thing(const OhbObstacle *t, const int32_t from[3], const int32_t to[3], OhbHit *hit, int *sure) {   /* 0x427BE0 */
+static void thing(const OhbObstacle *t, const int32_t from[3], const int32_t to[3], OhbHit *hit) {   /* 0x427BE0 */
     int32_t a[3], b[3], in[2][3];
     if (!ohb_trace_meets(from, to, t->at, t->radius)) return;
     for (int i = 0; i < 3; i++) a[i] = less(from[i], t->at[i]), b[i] = less(to[i], t->at[i]);
@@ -188,7 +180,7 @@ static void thing(const OhbObstacle *t, const int32_t from[3], const int32_t to[
         const int32_t axis[3] = { t->axis[0][i], t->axis[1][i], t->axis[2][i] };
         in[0][i] = dot(axis, a[0], a[1], a[2]), in[1][i] = dot(axis, b[0], b[1], b[2]);
     }
-    if (!box(in[0], in[1], t->low, t->high, hit, sure)) return;
+    if (!box(in[0], in[1], t->low, t->high, hit)) return;
     for (int i = 0; i < 3; i++) a[i] = hit->at[i], b[i] = hit->normal[i];
     for (int i = 0; i < 3; i++)
         hit->at[i] = wrap((uint32_t)t->at[i] + (uint32_t)dot(t->axis[i], a[0], a[1], a[2])), hit->normal[i] = dot(t->axis[i], b[0], b[1], b[2]);
@@ -199,7 +191,7 @@ int ohb_trace(const OhbSolids *s, const int32_t from[3], const int32_t to[3], ui
     int c[4][2], sure = 1;
     const int n = ohb_trace_cells(from, to, c);
     for (int i = 0; i < n; i++) look(&s->ground, from, to, c[i][0], c[i][1], at, hit, &sure);
-    for (int i = 0; at & OHB_SOLID_THINGS && i < s->things; i++) thing(&s->thing[i], from, to, hit, &sure);
+    for (int i = 0; at & OHB_SOLID_THINGS && i < s->things; i++) thing(&s->thing[i], from, to, hit);
     return sure;
 }
 

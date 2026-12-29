@@ -207,6 +207,8 @@ where those meet, and a box about each building. The ship is a cube of two units
 was, eight ways to where its corners want to be, and it slides along what they hit. In the original's
 answers a stack's leftovers have a say when a way goes along a plane (level flight over level
 ground, say). There ours finds nothing, and in the recompiled game the original's code answers.
+A way that goes very nearly along one meets it too far off for 32 bits. The original goes on with the low ones, and so do we:
+until 29 December ours took it for a wall right there, and ships [stuck to some slopes](handoff.md#ships-that-stuck-to-slopes-29-december-2026).
 
 ### What moves
 
@@ -273,8 +275,8 @@ a list of the lamps that reach each cell, with the edge as soft as the original'
   differs, and in the others only ground, boxes and flying things that have moved by then.
 - **The flight:** the recompiled game with the engine's ship, heights and collisions in it ends the
   reference flights with the same data, and so do 120 random steps in two missions.
-- **The collisions:** 5.2 million random ways in all 23 missions, 286,000 of which hit something: the
-  original's 14 numbers every time (`tools/test_traces.py`). 7% were ones where its stack answers.
+- **The collisions:** 3.6 million random ways in all 23 missions, 181,000 of which hit something: the
+  original's 14 numbers every time (`tools/test_traces.py`). 4% were ones where its stack answers.
 - **What moves:** 1,849 quakes in all 23 missions, for 103,500 steps with random shots among them: the
   same map, quakes and sounds as the original's after each ([replacements.md](replacements.md#quakes)).
 - **Eleven hours of flight at random** through all worlds (`tools/test_flight.c`): the ship was never

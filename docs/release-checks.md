@@ -82,9 +82,9 @@ device and keeps no recordings.
 The [campaign runner](../tools/test_own_campaign.py) takes the program or launcher path
 and then the game folder. It flies a private game with an autopilot and three wingmen.
 Record the entire output, the data hashes and the build revision. Compare the per-mission
-results as well as the last line. The baseline for the same data and settings since the
-[pilots know the buildings](handoff.md#buildings-on-the-way-29-december-2026) is
-`23 wins in 883152 steps, last sum ca6e66ae`. Any change to how the game plays or how
+results as well as the last line. The baseline for the same data and settings since
+[ships no longer stick to slopes](handoff.md#ships-that-stuck-to-slopes-29-december-2026) is
+`23 wins in 822856 steps, last sum 96a15e90`. Any change to how the game plays or how
 the pilots fly moves it. When it does, also fly each mission twelve times with the
 [mission pilots](handoff.md#repeating-the-checks) (`test_bots`, with `0 4 60 3 0 1 12`, 20 minutes). None should
 be left at `goes on` after the hour, and all together should get nowhere for no more than 0.3% of the time.
@@ -120,8 +120,9 @@ python3 -B tools/verify_missions.py --host ../ohb/openhellbender --game "$GAME" 
 ```
 
 The run of [29 December](handoff.md#the-whole-campaign-solo-29-december-2026) ends with hash `d2fdadbb99fdaa47`
-at tick 154072 of mission 23 and takes about three minutes to replay. A change to how the game plays, meant or not,
-shows here first.
+at tick 154072 of mission 23 and takes about three minutes to replay, on `7750eb6` and before. Since
+[ships no longer stick to slopes](handoff.md#ships-that-stuck-to-slopes-29-december-2026) it stops in mission 1, and a new
+one has yet to be flown. A change to how the game plays, meant or not, shows here first.
 
 ## Joining a game in progress
 
