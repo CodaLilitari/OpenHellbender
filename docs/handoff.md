@@ -2,6 +2,27 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
+## The whole campaign solo, 29 December 2026
+
+All 23 missions are won in a row with one ship, through the standalone MCP, on difficulty 1 and without
+wingmen. What was left of the equipment went along from each win into the next. This finishes the checkpoint of 28 December.
+
+- **The run** has 136,493 input steps over 3,615,399 ticks, 16 hours and 44 minutes of flight. Coda flew missions 1 to
+  14 and Red 15 to 23, from the win at tick 210234 of mission 14. The last one, mission 23, ended at tick 154072 with
+  100% hull and hash `d2fdadbb99fdaa47`. The file has 13,400,552 bytes and SHA-256
+  `52bd67a639450c77f77b0bd8792fba4599ce8e755fcff368f57dec88b77102de`.
+- **Replayed from its first tick** with [`verify_missions.py --campaign`](../tools/verify_missions.py) on `8c427af` and again on
+  `2029ffc`, by the Linux build (GCC 13.3) and the Windows one (Clang, zig 0.17.1). All report the same 23 wins, line for line.
+  The Windows program ran under Wine 9.0. Real Windows has seen Coda's flights, but not yet this file.
+- **The 23 separate launches** of 28 December gave the same ticks and hashes again on both builds: 112,636 steps, 2,873,453 ticks.
+- **How 15 to 23 were flown.** With ordinary controls and the MCP's own instruments. Coda's pilots won 15 to 18. From 19 on
+  several of them tried from each checkpoint for the next thing to be done. The one with the most hull, shields, energy
+  and time left went on, and the next checkpoint was his. Going back like that leaves no trace in the file. What it
+  taught about spending the hour is in the [agent guide](agent.md#spend-the-hour-well).
+- **If a change moves the flight**, even by one bit, these files stop at the first step that differs, and the campaign has to be
+  flown again to have such a proof. The search took between one and twenty minutes for a mission, on one core. The run, its 23
+  legs, the pilots and the search are with Andrei, outside Git.
+
 ## Wingmen who got stuck, 29 December 2026
 
 The [campaign with three wingmen](../tools/test_own_campaign.py) was still to be repeated on the
@@ -45,24 +66,6 @@ pilots, fly each mission many times.
 (230, −60, −316). Getting past it takes a pilot up to a minute, and the stuck flight in the table is somebody who
 never did (`18 2 60 2 0 1 6`, the fourth). Rooms with a building in them should cost more in
 [`ways.c`](../src/engine/world/ways.c), for the bots and for `ohb_route`.
-
-## Solo MCP checkpoint, 28 December 2026
-
-- **Separate launches** — All 23 missions reported a solo win on difficulty
-  1 through the Windows standalone MCP. Fresh replays checked 112,636 input
-  steps over 2,873,453 ticks on the builds used during the run. Mission 22
-  ended at tick 204539 with hash `f6cd2e8d48bc0cc7`.
-- **Carried equipment** — The pilot continued through mission 14 with
-  `ohb_next_mission`, retrying from checkpoints as needed. The last win
-  was Jurasic 3, tick 210234, hash `8a6cf67355a639c0`. The 14-leg input
-  file has SHA-256 `6233f8ba9339dd54b25d0b5fba9a4a20b489ed1bed91dc8dccc99a0a6e78387a`.
-  The engine reported these wins during play. The assembled run still
-  needs a fresh replay. Resume from that win before starting mission 15.
-- The flights used normal controls, including time spent recharging, with
-  no wingmen or forced outcomes. Input files stay outside Git. The
-  [verification tool](../tools/verify_missions.py) checks individual wins
-  or a **complete** 23-leg campaign. Full Windows and Linux replay checks
-  on the latest navigation revision are still pending.
 
 ## Campaign continuation, 28 December 2026
 
@@ -219,8 +222,8 @@ Start from the [release checklist](release-checks.md). The
 [Windows workflow on the standalone merge](https://github.com/CodaLilitari/OpenHellbender/actions/runs/51976307678)
 built the package and then stopped before upload. The [package test](../tools/test_package_windows.py)
 compared a short Windows temporary path to an expanded one. It now checks that the
-reported launcher and the expected one refer to the same file. A successful hosted run
-on the candidate is still needed.
+reported launcher and the expected one refer to the same file. The hosted run has passed since, on
+`454fd50` and [on `8c427af`](https://github.com/CodaLilitari/OpenHellbender/actions/runs/52254401162), and kept the installer and the portable ZIP.
 
 - [Saves](saves.md) stay in the existing format. The [host](../src/standalone/saves.c)
   checks the header and contents before loading. [Continue](../src/standalone/main.c)
@@ -316,7 +319,8 @@ it does, how to build it, how it is made, and what was checked.
 
 **On Andrei's PC**, 23 December, at `3bdb3fe`, without a window: built there in 80 seconds, missions 1, 6 and 19 drawn on his RTX 5070 Ti with the
 HD pack, each in less than a second and the ship where it is here. The recompiled game's three scripts gave the logs of [the references](#the-64-bit-program-on-windows-21-and-22-december-2026) there, and two flights on the card ended as they should.
-It lies in `OpenHellbender\build-standalone-windows`, with his settings and saves beside the program, so that folder stays. `Build our own OpenHellbender.cmd` in his game folder brings it up to date.
+It lies in `OpenHellbender\build-standalone-windows`. The standalone program is [built outside the checkout](../tools/build_windows.py) since, so `Build our own OpenHellbender.cmd`
+in his game folder would build a new one elsewhere and go on opening the old one. Change its path first. The [installer](install.md#windows-package) is the other way.
 
 As of 23 December, a real window, a controller, two physical machines and listening tests were still open. See the newer Windows smoke test above.
 
