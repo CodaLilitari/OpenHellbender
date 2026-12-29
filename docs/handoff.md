@@ -2,6 +2,45 @@
 
 Where the work stands and what to pick up next. The [roadmap](roadmap.md) says why; this file says what, in order. Update it in the same commit as the work it describes.
 
+## Ships that stuck to slopes, 29 December 2026
+
+In our own program a ship that flew into a hill could stay there for good, with its engine running. The recompiled game and
+our program went on from the same moment of the same flight in mission 1, and in the fourth frame ours stood still where the
+original slid up the hill.
+
+- **What it was.** A ship looks from its middle to where its eight corners want to be
+  ([`ohb_collide`](../src/engine/world/collide.c)). On a slope that rises by a cell's side, 8 units, in x and z together, one of
+  those ways goes along with the ground. It meets the ground's plane so far off that the number does not fit into 32 bits. The original
+  goes on with the low ones (`0x4ABDDC`), and finds nothing in the way. `cross` gave up with −1, and turned that into 1: something in the way at once.
+- **How many slopes.** One in thirty: 3.6% of the ground in the 23 worlds that is not level, and 3.1% of the caves' floors and ceilings.
+- **The recompiled game never had it.** Where our code said that it was not sure, the original's answered.
+  Its [reference flights](#the-64-bit-program-on-windows-21-and-22-december-2026) and the sweep of all missions have the pictures and
+  the data that they had, but for [the padding](replacements.md#the-world) in two frames.
+- **Now** `collide.c` takes the low bits too, and is left with 4% of random ways where a stack's leftovers decide, of 7% before. All others are
+  the original's to the byte ([`test_traces.py`](../tools/test_traces.py)). CTest's `world` slides ships along 17 such slopes, from all sides.
+
+| 23 missions, each from scratch, at most an hour | Before, `7750eb6` | Now |
+| --- | --- | --- |
+| Leader and three wingmen: `0 4 60 3 0 1 12` | 274 won, 2 lost, got nowhere 0.27% of the time | 276 won, 0.25% |
+| Four on their own: `0 4 60 3 0 0 12` | 276 won, 0.27% | 276 won, 0.24% |
+| Two of skill 2: `0 2 60 2 0 1 6` | 111 won, 27 lost, 0.26% | 114 won, 24 lost, 0.25% |
+
+A flight of the first row is over 24 seconds sooner, and 3 ships are given up in all of them where it was 15.
+The [campaign with three wingmen](../tools/test_own_campaign.py) ends with `23 wins in 822856 steps, last sum 96a15e90`,
+the same 178 lines from the Linux and the Windows build, in 17 minutes less than before.
+
+**Agents** get better advice at a ledge. The [Morbos pilot](../tools/fly_morbos.py) came by another way and
+hovered in front of a switch that he could see over a ledge. His bolts fly half a unit lower and hit the ledge, forever. The
+bots [know this already](#wingmen-who-got-stuck-29-december-2026). Now
+`ohb_route` aims at the switch's upper half there, and says whether the guns get to it (`guns_clear`, [agents](agent.md#ask-for-a-route)).
+
+**What does not go on.** Every flight that touches a slope is another one now.
+
+- Recordings from before stop at the first step that differs, those of [the solo campaign](#the-whole-campaign-solo-29-december-2026) and all
+  23 separate wins among them. They still play on `7750eb6`. **Still open:** to fly the solo campaign again, on this.
+- Programs from before and after this do not fly together (`OHB_FLIGHTS_VERSION` 5). They say so in the lobby.
+- Saved games go on as they are.
+
 ## The whole campaign solo, 29 December 2026
 
 All 23 missions are won in a row with one ship, through the standalone MCP, on difficulty 1 and without
@@ -20,7 +59,7 @@ wingmen. What was left of the equipment went along from each win into the next. 
   and time left went on, and the next checkpoint was his. Going back like that leaves no trace in the file. What it
   taught about spending the hour is in the [agent guide](agent.md#spend-the-hour-well).
 - **If a change moves the flight**, even by one bit, these files stop at the first step that differs, and the campaign has to be
-  flown again to have such a proof. The search took between one and twenty minutes for a mission, on one core. The run, its 23
+  flown again to have such a proof. That has [happened](#ships-that-stuck-to-slopes-29-december-2026): they play on `7750eb6` and before. The search took between one and twenty minutes for a mission, on one core. The run, its 23
   legs, the pilots and the search are with Andrei, outside Git.
 
 ## Buildings on the way, 29 December 2026
@@ -46,7 +85,7 @@ time now, and says where it was lost.
   the mission had failed. Now they follow (`is_outside`), and only one at a time gives up a ship, while all others fly.
 - **The look at the level** that comes once a second took up to 6 ms here, and takes 0.1 when nothing has moved.
 
-| 23 missions, each from scratch, at most an hour | Before, `6a8fb03` | Now |
+| 23 missions, each from scratch, at most an hour | Before, `6a8fb03` | `7750eb6` |
 | --- | --- | --- |
 | Leader and three wingmen: `0 4 60 3 0 1 12` | 137 won, 1 lost, got nowhere 0.64% of the time | 274 won, 2 lost, 0.27% |
 | Four on their own: `0 4 60 3 0 0 12` | 138 won, 0.67% | 276 won, 0.27% |
@@ -58,13 +97,13 @@ each mission in every row. In mission 18 the leader's four go from 147 seconds a
 Got nowhere: seconds in which a pilot wants to go on, with no door to wait for and no target before him, and has come
 less than two units in the last two. It says more about a change than wins do, and sooner.
 
-The [campaign with three wingmen](../tools/test_own_campaign.py) ends with `23 wins in 883152 steps, last sum ca6e66ae`,
-the same 183 lines from the Linux and the Windows build, and no mission had to be flown again. The
-[solo campaign](#the-whole-campaign-solo-29-december-2026) and the 23 separate launches replay as before on
-this code, tick for tick: nothing of the flight itself has changed.
+The [campaign with three wingmen](../tools/test_own_campaign.py) ended with `23 wins in 883152 steps, last sum ca6e66ae` on
+that code, the same 183 lines from the Linux and the Windows build, and no mission had to be flown again. The
+[solo campaign](#the-whole-campaign-solo-29-december-2026) and the 23 separate launches replayed as before,
+tick for tick: nothing of the flight itself had changed.
 
-**Still open:** what is left is spread thin. The worst place, (−420, −41, −159) in mission 19, took 58 seconds from
-four pilots in twelve flights. Two pilots alone still lose one mission in five, mostly 19 to 22, with hardly any time
+**Still open:** what is left is spread thin. The worst place, (−420, −41, −159) in mission 19, takes 89 seconds from
+four pilots in twelve flights. Two pilots alone still lose one mission in six, nearly half of them in 19 to 22, with hardly any time
 lost on the way. What they need there is to fight better.
 
 ## Wingmen who got stuck, 29 December 2026
@@ -84,7 +123,7 @@ and showed three more places like it, and one way to lose the whole team at once
   without a shot, he goes to another place near by, one from which the guns bear if there is any
   (`elsewhere` in [`bot.c`](../src/engine/flight/bot.c)).
 - **Pressed on a building.** A ship that touches a wall can end up where it moves neither on nor along
-  it, by the original's own rules ([`collide.c`](../src/engine/world/collide.c)). Stuck at the same corner for the third
+  it. On hills that was [our own mistake](#ships-that-stuck-to-slopes-29-december-2026). Stuck at the same corner for the third
   time, the pilot turns straight off it (`away`). After nine times he asks for another ship.
 - **Rooms that close.** Some switches bring floor and roof together on everybody in the room. Two are in mission 23, at
   (228, −51, 460) and (244, −50, 388). The pilots knew only about floors, only for the one who shot, and only when choosing a
@@ -179,8 +218,9 @@ python3 -B tools/test_own_campaign.py PROGRAM DIR
   same renderer. Drivers can disagree on pixels even when the inputs and
   flight hashes match.
 - The [Morbos pilot](../tools/fly_morbos.py) flew alone at difficulty 1 on
-  Windows and Linux. Both gave 2,843 decisions, victory at tick 25,201,
-  52.4% hull and flight hash `20cffab6a903bce4`. Eight restores at moving
+  Windows and Linux. Since [ships slide along every slope](#ships-that-stuck-to-slopes-29-december-2026) both
+  give 2,859 decisions, victory at tick 25,281,
+  39.6% hull and flight hash `9018501e92bbf730`. Eight restores at moving
   terrain reproduced every subsequent hash. The separate [campaign
   test](../tools/test_own_campaign.py) uses the engine pilot and three wingmen.
 - Watch the switch after a reload in the tunnels. A missing door link

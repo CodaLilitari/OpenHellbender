@@ -203,6 +203,9 @@ the immediate `next` point. Each point includes a relative bearing and a
   wait for a door. `shoot_switch` gives a switch or door to aim at. Look
   up or down if `pitch_delta` is large. Fire and recheck before moving.
   `no_route` leaves `next` empty. A later objective may still be gated.
+- With `shoot_switch` comes `guns_clear`: whether your bolts get to `next` from here. They
+  can fly half a unit below your sight and hit a ledge that it clears. `next` is
+  already the switch's upper half where that helps. If `guns_clear` is false, climb or try another angle.
 - Routes lead round buildings and ruins, or over or under them where there is
   room. Out in the open the next point can be straight above the ship, to get
   over something. Climb first.

@@ -162,17 +162,17 @@ At 24 seconds the ship stands on its pad, and the throttle opens at 25. Exit cod
 These nine are the engine's `src/engine/world` and `src/engine/flight`, which [OpenHellbender's own
 program](standalone.md) flies with too. Two of them hand a case back to the original's code:
 
-- `trace` where the original goes by what its stack held: a way along a plane, one so short that
-  its numbers overflow, and a cave's cell that is shut in two opposite corners
-  (`ohb_trace` says so).
+- `trace` where the original goes by what its stack held: a way along a plane, and a cave's cell
+  that is shut in two opposite corners (`ohb_trace` says so).
 - `ship_step` for the pointer, a twist grip, a throttle lever, the autopilot, and `Ctrl`.
 
 Checked: the scripts in software, Direct3D, widescreen and without films have the logs they had
 ([traces.md](traces.md)). So does the sweep of the 23 missions, but for four bytes in 11 of its 33,617
 frames, each the first of a mission: the padding at `0x62D5E4`, which the original copies from
-its stack, unwritten, and which therefore shows what ran before. 60 random steps in each of two
+its stack, unwritten, and which therefore shows what ran before. Since `trace` [answers more
+itself](handoff.md#ships-that-stuck-to-slopes-29-december-2026), on 29 December, two more frames differ there. 60 random steps in each of two
 missions gave the same data in every frame with these nine as with the originals. And for `trace`,
-5.2 million random ways in all 23 missions had the same answer, all 14 numbers of it
+3.6 million random ways in all 23 missions had the same answer, all 14 numbers of it
 (`tools/test_traces.py`, on a build with `-DHELLBENDER_TEST_TRACES=ON`).
 
 ### Quakes

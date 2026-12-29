@@ -349,7 +349,22 @@ static int looks(OhbBot *o, OhbWays *ways, const OhbFlight *f, const OhbSolids *
     return 1;
 }
 
+/* With one or two bolts the Valkyrie fires half a unit below the
+ * sight (weapons.c, guns). A pilot can see the switch while both
+ * guns hit a ledge. If the upper half is clear from the height of
+ * the guns, this says where to aim to hit that. */
+static int over_ledge(const OhbHeights *h, const int32_t at[3], const int32_t it[3], int32_t aim[3]) {
+    /* The bolts fly beside the line of sight and land lower, too. */
+    const int32_t low[3] = { at[0], at[1] - UNIT / 2, at[2] }, lands[3] = { it[0], it[1] - UNIT / 2, it[2] };
+    if (ohb_ways_sees(h, low, lands)) return 0;
+    const OhbBlock *box = &(it[1] < 0 ? h->cave_box : h->box)[ohb_cell(it[2])][ohb_cell(it[0])];
+    const int32_t high[3] = { it[0], it[1] + (box->top * 256 - it[1]) / 2, it[2] };
+    if (box->bottom * 256 >= it[1] || high[1] <= it[1] || !ohb_ways_sees(h, low, high)) return 0;
+    aim[0] = high[0], aim[1] = high[1] + UNIT / 2, aim[2] = high[2];
+    return 1;
+}
 static int around(const OhbSolids *all, const int32_t at[3], const int32_t to[3], int again, int32_t out[3]);
+static int bears(const OhbSolids *all, const int32_t at[3], const int32_t it[3], int box);
 /* The same destinations, terrain tests and doors, with neither steering
  * nor a live bot. A fresh search also sees quakes since the last query. */
 int ohb_bot_guide(const OhbFlight *f, int32_t goal, int32_t actor, int32_t pickup, const OhbDoor *gate, OhbGuide *out) {
@@ -385,9 +400,10 @@ int ohb_bot_guide(const OhbFlight *f, int32_t goal, int32_t actor, int32_t picku
     }
     out->found = result > 0;
     ohb_ways_end(ways);
-    memcpy(out->next, o.next, sizeof out->next);
     out->clear = out->found && fits(&all, at, o.next);
     out->waits = o.waits, out->opens = o.opens;
+    if (!o.opens || !over_ledge(&all.ground, at, o.next, out->next)) memcpy(out->next, o.next, sizeof out->next);
+    out->bears = out->found && o.opens && bears(&all, at, out->next, 1);
     out->gate = o.door;
     /* A wreck can block the next grid point, even with a good route
      * through the level. Leave the decision to turn aside to the caller. */
@@ -472,19 +488,6 @@ static int harms_friend(const OhbBattle *b, const OhbShip *ship, const int32_t t
         if (far < wide || (!missiles && ahead > 0 && ahead < 150 && far * far - ahead * ahead < wide * wide)) return 1;
     }
     return 0;
-}
-/* With one or two bolts the Valkyrie fires half a unit below the
- * sight (weapons.c, guns). A pilot can see the switch while both
- * guns hit a ledge. After two seconds of trying, see if the upper
- * half is clear from the height of the guns. */
-static void over_ledge(const OhbHeights *h, const int32_t at[3], const int32_t it[3], float way[3]) {
-    /* The bolts fly beside the line of sight and land lower, too. */
-    const int32_t low[3] = { at[0], at[1] - UNIT / 2, at[2] }, lands[3] = { it[0], it[1] - UNIT / 2, it[2] };
-    if (ohb_ways_sees(h, low, lands)) return;
-    const OhbBlock *box = &(it[1] < 0 ? h->cave_box : h->box)[ohb_cell(it[2])][ohb_cell(it[0])];
-    const int32_t high[3] = { it[0], it[1] + (box->top * 256 - it[1]) / 2, it[2] };
-    if (box->bottom * 256 < it[1] && high[1] > it[1] && ohb_ways_sees(h, low, high))
-        way[1] = (float)(high[1] - low[1]) / UNIT;
 }
 /* From there his guns get to it, with whatever energy he has: from either side, and low. */
 static int bears(const OhbSolids *all, const int32_t at[3], const int32_t it[3], int box) {
@@ -625,8 +628,9 @@ OhbAsk ohb_bot_asks(OhbBot *o, OhbWays *ways, const OhbFlight *f, int pilot, int
     else if (straight) {                                 /* where it will be when a bolt gets there */
         for (int i = 0; i < 3; i++) way[i] = there[i] + (float)w.velocity[i] / UNIT * far / 128;
     } else way_to(ship->at, o->next, way);
-    if (opens && o->tries > 15 && me->arms.weapon == OHB_ARM_VALKYRIE && me->arms.weapon_energy <= 0x8000)
-        over_ledge(&all.ground, ship->at, o->next, way);
+    int32_t aim[3];                                      /* two seconds of trying with little energy */
+    if (opens && o->tries > 15 && me->arms.weapon == OHB_ARM_VALKYRIE && me->arms.weapon_energy <= 0x8000 && over_ledge(&all.ground, ship->at, o->next, aim))
+        way_to(ship->at, aim, way);
     if (o->since % 45 == 1) for (int i = 0; i < 2; i++) o->aim[i] = ((float)chance(o, 2001) / 1000.0f - 1.0f) * k_can[o->skill].off;
 
     const float size = length(way) + 0.001f, ahead = along(ship, way, 2) / size, right = along(ship, way, 0) / size, up = along(ship, way, 1) / size;
