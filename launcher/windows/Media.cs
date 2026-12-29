@@ -1,4 +1,5 @@
-// The retail installer can leave GAME.POD and the films on the disc.
+// The retail installer can leave GAME.POD and the films on the disc. The flights
+// that the original has saved are in DATA beside its system folder.
 // Probe just the known locations. Never run the CD's setup or write to the source.
 using System;
 using System.Collections.Generic;
@@ -9,7 +10,7 @@ namespace OpenHellbender {
         internal string Source = "", Disc = "";
         internal string Game, Startup;
         internal long ArchiveBytes, FilmBytes;
-        internal readonly List<string> Films = new List<string>();
+        internal readonly List<string> Films = new List<string>(), Saves = new List<string>();
         internal bool Ready { get { return Game != null && Startup != null; } }
 
         // Keep unrelated files out of game/system/Story, even if they have an SMK extension.
@@ -18,6 +19,8 @@ namespace OpenHellbender {
             "EYRIE1 HELL INTRO IOWAH1 IOWAHDIE IOWBRF KRESH1 KRESHBRF KRESHDIE MORBBRF " +
             "MORBIN MORBOS1 MSLOGO SHIV1IN SHIV1OUT SHIV2DIE SHIV2OUT SNOWBRF SNOWIN " +
             "SNOWOUT TRI YOUDIE").Split(' ');
+
+        const long SaveBytes = 1342616;                       // all of its saves are as long (src/engine/data/hel.h)
 
         static IEnumerable<string> Folders(string root) {
             if (String.IsNullOrEmpty(root) || !Directory.Exists(root)) yield break;
@@ -28,6 +31,19 @@ namespace OpenHellbender {
                 yield return Path.Combine(dir, "system");
                 yield return Path.Combine(dir, "data");
             }
+            string chosen = Path.GetFullPath(root).TrimEnd('\\', '/');
+            if (String.Equals(Path.GetFileName(chosen), "system", StringComparison.OrdinalIgnoreCase))
+                yield return Path.Combine(Path.GetDirectoryName(chosen), "data");
+        }
+
+        void LookForSaves(string dir, HashSet<string> seen) {
+            string[] files;
+            try { files = Directory.GetFiles(dir, "*.hel"); }
+            catch (IOException) { return; }
+            catch (UnauthorizedAccessException) { return; }
+            foreach (string file in files)                    // the pattern finds NAME.HELP, too
+                if (String.Equals(Path.GetExtension(file), ".hel", StringComparison.OrdinalIgnoreCase) &&
+                    new FileInfo(file).Length == SaveBytes && seen.Add(Path.GetFileName(file).ToUpperInvariant())) Saves.Add(file);
         }
 
         void Look(string path, HashSet<string> seen) {
@@ -37,6 +53,7 @@ namespace OpenHellbender {
                     Game = Path.Combine(dir, "GAME.POD");
                 if (Startup == null && File.Exists(Path.Combine(dir, "STARTUP.POD")))
                     Startup = Path.Combine(dir, "STARTUP.POD");
+                LookForSaves(dir, seen);
                 string story = Path.Combine(dir, "Story");
                 if (!Directory.Exists(story)) continue;
                 foreach (string name in Movies) {
@@ -60,7 +77,8 @@ namespace OpenHellbender {
 
         internal string Describe() {
             if (Ready) return "Both archives found. " +
-                (Films.Count == 0 ? "Movies are optional." : Films.Count + (Films.Count == 1 ? " movie available." : " movies available."));
+                (Films.Count == 0 ? "Movies are optional." : Films.Count + (Films.Count == 1 ? " movie available." : " movies available.")) +
+                (Saves.Count == 0 ? "" : " " + Saves.Count + (Saves.Count == 1 ? " saved flight." : " saved flights."));
             if (Startup != null) return "Add the disc folder below for GAME.POD.";
             if (Game != null) return "Add a folder containing STARTUP.POD.";
             return "Choose a folder with GAME.POD and STARTUP.POD.";

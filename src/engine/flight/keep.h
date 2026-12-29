@@ -18,5 +18,7 @@ size_t ohb_keep(const OhbFlight *f, uint8_t *out, size_t room);
  * something is missing, or a number in them points at nothing that the level has: nothing can be done with the flight and its world then
  * but to end them. */
 int    ohb_keep_back(OhbFlight *f, const uint8_t *bytes, size_t size);
+/* Every number in it by which something is looked up points at something that is there: for a flight that comes out of a file. */
+int    ohb_flight_sound(const OhbFlight *f);
 
 #endif

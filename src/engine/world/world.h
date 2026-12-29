@@ -66,6 +66,8 @@ void ohb_world_weather(OhbWorld *w, const int32_t eye[3], int32_t seconds);     
 void ohb_world_shot(OhbWorld *w, const int32_t at[3], int32_t weapon);
 /* One of the things to do is done, by its number: what waits for that begins (0x410C60). */
 void ohb_world_objective(OhbWorld *w, int32_t number);
+/* A box that moves is put where its quake says it is, and a switch's sides show whether what it watches has moved: 1, 0, or -1 as they are (0x4125C0). */
+void ohb_world_box(OhbWorld *w, OhbQuake *box, int lit);
 int  ohb_world_firsts(OhbWorld *w);                      /* once its quakes are there (ohb_world_load does it): 0 without memory */
 /* A patch as it is now, or as it was: put back, it has changed when it was another one. */
 void ohb_world_patch(const OhbWorld *w, int x, int z, OhbPatch *out);

@@ -107,6 +107,13 @@ static void face(void *who, OhbQuake *q, int on) {
     for (int i = 0; i < 4 && t >= 0; i++) b->texture[i] = (uint16_t)t;
     changed(w, q, 1);
 }
+void ohb_world_box(OhbWorld *w, OhbQuake *q, int lit) {
+    OhbBlock *b = &(q->layer == 1 ? w->terrain.box : w->terrain.cave_box)[q->z & (OHB_CELLS - 1)][q->x & (OHB_CELLS - 1)];
+    const int gone = q->breaks && !q->on && !q->bottom_now && !q->top_now && q->layer != 1;   /* shot, in the caves: see OhbQuake's breaks */
+    const int16_t bottom = (int16_t)(gone ? OHB_NO_CAVE_BOX : q->bottom_now), top = (int16_t)(gone ? OHB_NO_CAVE_BOX : q->top_now);
+    if (b->bottom != bottom || b->top != top) b->bottom = bottom, b->top = top, changed(w, q, 1);
+    if (lit >= 0) q->lit = -1, face(w, q, lit);
+}
 void ohb_world_quakes(OhbWorld *w, const int32_t (*ship)[3], int ships, int32_t seconds) {
     const OhbQuakeHost host = { w, heard, face, burst };
     const OhbEarth e = ohb_earth(&w->terrain);

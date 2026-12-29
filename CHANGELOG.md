@@ -63,6 +63,8 @@ All notable changes to this project are documented here. The format follows
   the arrow to the objective; one can look to the sides and back. And a map of each world and its caves (`M`).
 - **[Saved games](docs/saves.md)** in our own program: a flight just as it is, with a picture, from the pause or with `F5`, back with `F9`; the campaign's
   place is kept by itself, and **Continue** in the title goes on.
+- **[Your saves of 1996](docs/saves.md#from-the-original-game)** go on in our own program. **Load game** lists the original's `DATA\*.HEL`
+  after its own, those of the recompiled edition too. `--load FILE` goes on from any save without the menus.
 - **[The films](docs/films.md)** in our own program: all 32 in their places, read with our own code, and the two scenes that the game flies by
   itself, as a mission begins and as the ship leaps away from the jump zone. `Esc` goes past one; **Settings > Picture > Films** leaves them out.
 - **[Sound](docs/sound.md)** in our own program: weapons, explosions, doors and thunder from where they are, each
@@ -168,6 +170,7 @@ All notable changes to this project are documented here. The format follows
   no route for all three targets.
 - The [cockpit](src/standalone/view.c) shows the current objective's distance and
   bearing immediately on entering a solo flight and on changing objectives.
+- In a list of more than 48 saves the pictures of the last two no longer end up in the cockpit.
 - New [single-player saves](docs/saves.md) keep the link between a switch and the
   door it monitors. Its indicator continues to change after a reload.
 - [Saved games](docs/saves.md) now start checkpoints at the saved difficulty. Continue finds

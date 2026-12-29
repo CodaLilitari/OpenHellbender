@@ -52,7 +52,7 @@ static MadeUp g_made[] = {
     { 4, OHB_SET_BUTTON, "All keys as they were", "Every key and button as the game came with them.", NULL, 0, 0, NULL },
 };
 enum { MADE_UP = sizeof g_made / sizeof *g_made };
-static int g_made_key[MADE_UP], g_made_button[MADE_UP], g_made_saves = 5, g_made_now = 8, g_made_difficulty = 1, g_made_sets, g_made_objectives = 6, g_made_at = 2;
+static int g_made_key[MADE_UP], g_made_button[MADE_UP], g_made_saves = 5, g_made_theirs /* after those: another program's */, g_made_now = 8, g_made_difficulty = 1, g_made_sets, g_made_objectives = 6, g_made_at = 2;
 static OhbCampaign g_made_campaign;
 
 static const char *made_page(void *ctx, int page) {
@@ -103,7 +103,8 @@ static int made_save(void *ctx, int index, OhbSave *out) {
     static const char *const when[] = { "today, 21:14", "yesterday, 23:41", "20 December, 18:02", "14 December, 09:30", "14 December, 08:55" };
     static const int level[] = { 9, 9, 7, 4, 1 };
     OhbMission m;
-    if (index < 0 || index >= g_made_saves) return 0;
+    if (index < 0 || index >= g_made_saves + g_made_theirs) return 0;
+    out->theirs = index >= g_made_saves;
     made_mission(ctx, level[index % 5], &m);
     snprintf(out->name, sizeof out->name, "%s", names[index % 5]);
     snprintf(out->place, sizeof out->place, "%s, mission %d of %d", m.planet, m.part, m.parts);

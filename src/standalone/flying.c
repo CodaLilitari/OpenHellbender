@@ -2,6 +2,7 @@
 #include "app.h"
 #include "instruments.h"
 #include "keep.h"
+#include "original.h"
 
 #include <string.h>
 
@@ -33,7 +34,9 @@ int app_take_off(App *a, const char *level, const OhbArms *arms, const void *kep
         app_land(a);
         return 0;
     }
-    if (kept && !ohb_keep_back(&a->flight, (const uint8_t *)kept, size)) { app_land(a); return 0; }
+    OhbHel its;
+    const int original = kept && size == OHB_HEL_SIZE && ohb_hel_read(&its, (const uint8_t *)kept);
+    if (kept && !(original ? ohb_original_back : ohb_keep_back)(&a->flight, (const uint8_t *)kept, size)) { app_land(a); return 0; }
     a->armed = arms != NULL, a->arms = has, SDL_strlcpy(a->level, level, sizeof a->level);
     if (a->args.placed) {                                /* the ship begins somewhere else */
         const int32_t at[3] = { (int32_t)(a->args.start[0] * 65536.0f), (int32_t)(a->args.start[1] * 65536.0f), (int32_t)(a->args.start[2] * 65536.0f) };
@@ -49,6 +52,29 @@ int app_take_off(App *a, const char *level, const OhbArms *arms, const void *kep
     SDL_Log("%s: %s", level, SDL_GetError());
     app_land(a);
     return 0;
+}
+
+AppLoaded app_load(App *a, const OhbSaves *from, int i) {
+    size_t size;
+    void *kept;
+    if (!ohb_saves_read(from, i, &kept, &size)) return APP_DAMAGED;
+    OhbSaved s = from->save[i];
+    if (s.by != OHB_SAVED_HERE) {                        /* it does not say what he had as the mission began: should that begin again, he has what he has now */
+        OhbOriginal its;
+        if (!ohb_original_read(&its, (const uint8_t *)kept, size)) { SDL_free(kept); return APP_DAMAGED; }
+        s.difficulty = its.difficulty, s.arms = its.arms, s.armed = 1;
+    }
+    a->host.difficulty = s.difficulty, a->args.difficulty = -1;   /* the save's own rules, for a checkpoint too, which has no scene to restore later */
+    const int flies = kept && app_take_off(a, s.level, s.armed ? &s.arms : NULL, kept, size);
+    SDL_free(kept);
+    return flies ? APP_FLIES_ON : app_take_off(a, s.level, s.armed ? &s.arms : NULL, NULL, 0) ? APP_BEGINS : APP_GROUNDED;
+}
+AppLoaded app_load_file(App *a, const char *path) {
+    static OhbSaves one;
+    one.campaign = &a->host.campaign;
+    const AppLoaded is = ohb_saves_take(&one, path) ? app_load(a, &one, 0) : APP_DAMAGED;
+    if (is == APP_DAMAGED) SDL_Log("%s is no save, or a damaged one", path);
+    return is;
 }
 
 /* What the weapons' controls ask for, of those that are held and those that have just gone down. */

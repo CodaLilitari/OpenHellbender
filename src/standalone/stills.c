@@ -102,7 +102,7 @@ int app_without_window(App *a) {
     if (g->frames && !page.frames) { SDL_Log("Cannot open frame output: %s", SDL_GetError()); return 1; }
     int ok = 0;
     const int others = g->host || g->join;
-    if (others ? !fight(a, &page) : !app_take_off(a, g->level ? g->level : a->host.campaign.level[0].level, NULL, NULL, 0)) goto done;
+    if (others ? !fight(a, &page) : g->load ? app_load_file(a, g->load) < APP_FLIES_ON : !app_take_off(a, g->level ? g->level : a->host.campaign.level[0].level, NULL, NULL, 0)) goto done;
     if (!others) ohb_audio_level(a->audio, a->now->world);
     OhbControls c = { { 0 }, 0, 0, 0, 0, 0, a->input.level, 1 };
     const char *said = NULL;

@@ -82,6 +82,7 @@ int app_options(Args *a, int argc, char **argv) {
         if (!strcmp(k, "--autopilot")) { a->autopilot = 1; continue; }
         if (IS("--game")) a->game = s;
         else if (IS("--level")) a->level = s;
+        else if (IS("--load")) a->load = s;
         else if (IS("--shot")) a->shot = s;
         else if (IS("--wav")) a->wav = s;
         else if (IS("--film")) a->film = s;

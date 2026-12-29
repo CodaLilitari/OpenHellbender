@@ -2,12 +2,14 @@
  * test_battle.c - a flight that shoots (src/engine/battle, src/engine/flight) in a
  * world made up here: what a weapon does to a thing, a missile that goes after
  * one, mines, the energy, the turbo, the cloak, a ship that is lost, the
- * scenes that the game flies by itself, and a flight that is kept in bytes.
+ * scenes that the game flies by itself, a flight that is kept in bytes, and
+ * one that goes on from a file of the original's.
  * No game files; ctest runs it (HELLBENDER_GEOMETRY_ONLY).
  */
 #include "cinema.h"
 #include "keep.h"
 #include "map.h"
+#include "original.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -290,9 +292,137 @@ static void kept(void) {
     g_w.quakes = world.quakes = (OhbQuakes){ 0 };
 }
 
+/* A flight written into a file of the original's, and another that goes on from there. The file is made up, too: it has what the original
+ * would have written of the same level, and what we do not know of it stays as it was. */
+static uint8_t *g_file;
+static void number(uint32_t address, int32_t is) {
+    const size_t at = ohb_hel_at(address, sizeof is);
+    CHECK(at);
+    memcpy(g_file + at, &is, sizeof is);
+}
+static OhbQuake g_boxes[2], g_wave;
+static OhbLamp g_lamp;
+/* In a world of its own, as its files have it. */
+static int goes_on(OhbFlight *f, OhbScene *scene, OhbWorld *world, size_t size) {
+    static OhbQuake box[2], ground;
+    static OhbLamp lamp;
+    memcpy(box, g_boxes, sizeof box), ground = g_wave, lamp = g_lamp;
+    *world = g_w, world->quakes = (OhbQuakes){ &ground, box, 1, 2 }, world->lamps.lamp = &lamp;
+    world->terrain.ground[3][40].height = 10 * 256;
+    world->shape = malloc((size_t)g_w.shapes * sizeof *world->shape), memcpy(world->shape, g_w.shape, (size_t)g_w.shapes * sizeof *world->shape);
+    CHECK(ohb_flight_begin(f, world, scene, 1, NULL));
+    memset(world->changes, 0, sizeof world->changes);
+    return ohb_original_back(f, g_file, size);
+}
+static void over(OhbScene *scene, OhbWorld *world) { ohb_scene_end(scene), free(world->shape); }
+static int refused(void) {
+    static OhbWorld world;
+    static OhbScene scene;
+    OhbFlight f;
+    const int is = !goes_on(&f, &scene, &world, OHB_HEL_SIZE);
+    over(&scene, &world);
+    return is;
+}
+static void theirs(void) {
+    static OhbWorld world;
+    static OhbScene scene;
+    static OhbPatch first[2];
+    static OhbLampKind kind = { .shines = OHB_SHINES_AHEAD | OHB_SHINES_NEAR, .toughness = 3 };
+    const OhbControls c = { { 0, UNIT / 3, 0, 0, 0, 0 }, 0, 0, 0, 1, 0, 1, 1 };
+    OhbFlight f;
+    OhbOriginal is;
+    /* A box that has gone up, the switch that watches it, a wave, and a lamp that shines two ways. */
+    g_boxes[0] = (OhbQuake){ .layer = 1, .x = 18, .z = 3, .x1 = 18, .z1 = 3, .lit = -1, .watches = -1, .on = 1, .high = 20 * 256, .bottom_now = 0, .top_now = 5 * 256 };
+    g_boxes[1] = (OhbQuake){ .layer = 1, .x = 19, .z = 3, .x1 = 19, .z1 = 3, .on = 1, .is_switch = 1, .lit = -1, .watches = -1 };
+    g_wave = (OhbQuake){ .layer = 0, .x = 40, .z = 3, .x1 = 40, .z1 = 3, .on = 1, .high = 5 * 256 };
+    g_lamp = (OhbLamp){ .x = 7, .z = 9, .layer = OHB_HIT_BOX, .side = 2, .left = 3 };
+    begin();
+    strcpy(g_w.file.heights, "MADEUP.RAW"), strcpy(g_w.file.music, "MADEUP.HMI");
+    g_w.terrain.ground[3][20].height = 10 * 256;
+    ohb_world_patch(&g_w, 1, 0, &first[0]), ohb_world_patch(&g_w, 2, 0, &first[1]), g_w.first = first, g_w.firsts = 2;
+    OhbQuake box[2], wave = g_wave;
+    OhbLamp lamp = g_lamp;
+    memcpy(box, g_boxes, sizeof box);
+    g_w.quakes = (OhbQuakes){ &wave, box, 1, 2 }, g_w.lamps = (OhbLamps){ &kind, &lamp, 1, 1 };
+    choose(OHB_ARM_VIPER);
+    for (int i = 0; i < 200; i++) ohb_flight_step(&g_f, &c, &(OhbTriggers){ .fire = 1 }, STEP);
+    g_w.terrain.ground[3][40].height = 5 * 256, wave.state = OHB_QUAKE_TOP, wave.since = 4242, wave.ways = 1;
+    box[0].bottom_now = 15 * 256, box[0].top_now = 20 * 256, box[0].state = OHB_QUAKE_TOP, box[0].ways = 1, box[1].watches = 0, box[1].lit = 1;
+    g_w.terrain.box[3][18] = (OhbBlock){ .bottom = 15 * 256, .top = 20 * 256 };
+    lamp.blinks = 1, lamp.state = OHB_LAMP_OFF, lamp.since = 777, lamp.left = 1;
+    strcpy(g_s.music, "GUARD.HMI"), g_s.headlight = 1;
+
+    CHECK(ohb_hel_at(0x782030u, 202000) == OHB_HEL_HEAD && ohb_hel_at(0x5B3830u, 64) == 243904 && ohb_hel_at(0x505394u, 4) == OHB_HEL_HEIGHTS - 4 && !ohb_hel_at(0x505394u, 8) && !ohb_hel_at(0x50C8D8u, 4));
+    g_file = calloc(1, OHB_HEL_SIZE);
+    CHECK(!ohb_original_read(&is, g_file, OHB_HEL_SIZE));
+    strcpy((char *)g_file, "Somebody"), strcpy((char *)g_file + 20, "Nobody"), strcpy((char *)g_file + 40, "hellbender"), g_file[100] = 4, g_file[104] = 2, g_file[108] = 1;
+    memset(g_file + ohb_hel_at(0x5B3664u, 4), 0xAB, 4);   /* no part of our flight */
+    strcpy((char *)g_file + ohb_hel_at(0x666CDCu, 40), "madeup.raw"), strcpy((char *)g_file + ohb_hel_at(0x666E1Cu, 40), "madeup.hmi");
+    number(0x611C18u, 4), number(0x512628u, 1), number(0x781848u, MANY);
+    number(0x75B0E0u + 0xC, 40), number(0x75B0E0u + 0x10, 3), number(0x75B0E0u + 0x14, 40), number(0x75B0E0u + 0x18, 3);
+    for (int i = 0; i < 2; i++) number(0x763D90u + 184u * (uint32_t)i + 0xC, 18 + i), number(0x763D90u + 184u * (uint32_t)i + 0x10, 3);
+    for (uint32_t i = 0; i < 2; i++) number(0x5C13A0u + 80u * i + 0x3C, 9), number(0x5C13A0u + 80u * i + 0x40, 7), number(0x5C13A0u + 80u * i + 0x44, 1), number(0x5C13A0u + 80u * i + 0x48, 2);
+    for (int x = 0; x < OHB_CELLS; x++) for (int z = 0; z < OHB_CELLS; z++) {
+        const int16_t high[3] = { 10 * 256, g_w.terrain.cave[z][x].floor, g_w.terrain.cave[z][x].ceiling };
+        for (int k = 0; k < 3; k++) memcpy(g_file + OHB_HEL_HEIGHTS + (size_t)((k * OHB_CELLS + x) * OHB_CELLS + z) * 2, &high[k], 2);
+    }
+    CHECK(ohb_original_put(&g_f, g_file, OHB_HEL_SIZE));
+    /* Where the original looks for it. A byte of the quakes' state and of the switch's sides stands beside others. */
+    static const struct { uint32_t at; int32_t is; } there[] = {
+        { 0x763D90u, 1 }, { 0x763D90u + 4, OHB_QUAKE_TOP << 16 }, { 0x763D90u + 0x40, 1 }, { 0x763D90u + 0x44, 20 * 256 }, { 0x763D90u + 0x48, 15 * 256 }, { 0x763D90u + 0xB0, -1 }, { 0x763D90u + 184 + 0x8C, 1 << 16 },
+        { 0x763D90u + 184 + 0xB0, 0 }, { 0x75B0E0u + 4, OHB_QUAKE_TOP << 16 }, { 0x75B0E0u + 0x44, 4242 }, { 0x75B0E0u + 0x48, 1 }, { 0x5C13A0u + 0x2C, 2 }, { 0x5C13A0u + 80 + 0x30, 0 }, { 0x5C13A0u + 80 + 0x34, 777 }, { 0x5C13A0u + 0x4C, 1 },
+        { 0x612220u, OHB_ARM_VIPER }, { 0x512624u, 1 }, { 0x5B3664u, (int32_t)0xABABABABu } };
+    for (size_t i = 0; i < sizeof there / sizeof *there; i++) {
+        int32_t it;
+        memcpy(&it, g_file + ohb_hel_at(there[i].at, 4), 4);
+        if (it != there[i].is) printf("0x%X is %d, not %d\n", (unsigned)there[i].at, (int)it, (int)there[i].is), g_failed = 1;
+    }
+    CHECK(!strcmp((const char *)g_file + ohb_hel_at(0x666E1Cu, 40), "GUARD.HMI") && !strcmp((const char *)g_file + ohb_hel_at(0x628390u, 20), "MADEUP.HMI"));
+    CHECK(ohb_original_read(&is, g_file, OHB_HEL_SIZE) && is.head.mission == 4 && is.head.place == 2 && !strcmp(is.head.callsign, "Nobody") && is.difficulty == 1);
+    CHECK(is.arms.weapon == OHB_ARM_VIPER && is.arms.hull == g_s.battle.arms.hull && !memcmp(is.arms.ammunition, g_s.battle.arms.ammunition, sizeof is.arms.ammunition));
+
+    CHECK(goes_on(&f, &scene, &world, OHB_HEL_SIZE));
+    CHECK(!memcmp(f.ship.at, g_f.ship.at, sizeof f.ship.at) && !memcmp(f.ship.angle, g_f.ship.angle, sizeof f.ship.angle) && g_f.ship.velocity[2] && !f.ship.velocity[2]);   /* there, and at rest */
+    for (int i = 0; i < MANY; i++) CHECK(!memcmp(&scene.battle.actors.actor[i], thing(i), sizeof(OhbActor)));
+    CHECK(!memcmp(&scene.battle.arms.ammunition, &g_s.battle.arms.ammunition, sizeof scene.battle.arms.ammunition) && scene.battle.arms.weapon == OHB_ARM_VIPER && scene.headlight && !strcmp(scene.music, "GUARD.HMI"));
+    CHECK(world.terrain.ground[3][40].height == 5 * 256 && world.changes[0][2] == 1 && world.changes[0][1] && world.terrain.box[3][18].bottom == 15 * 256 && world.terrain.box[3][18].top == 20 * 256);
+    CHECK(world.quakes.ground[0].state == OHB_QUAKE_TOP && world.quakes.ground[0].since == 4242 && world.quakes.ground[0].ways == 1);
+    CHECK(world.quakes.box[0].state == OHB_QUAKE_TOP && world.quakes.box[0].top_now == 20 * 256 && world.quakes.box[1].watches == 0 && world.quakes.box[1].lit == 1);
+    CHECK(world.lamps.lamp[0].blinks && world.lamps.lamp[0].state == OHB_LAMP_OFF && world.lamps.lamp[0].since == 777 && world.lamps.lamp[0].left == 1);
+    uint8_t *again = malloc(OHB_HEL_SIZE);
+    memcpy(again, g_file, OHB_HEL_SIZE);
+    CHECK(ohb_original_put(&f, again, OHB_HEL_SIZE) && !memcmp(again, g_file, OHB_HEL_SIZE));
+    over(&scene, &world);
+    /* Another mission's, or one in which something points at nothing. */
+    CHECK(!goes_on(&f, &scene, &world, OHB_HEL_SIZE - 1));
+    over(&scene, &world);
+    static const struct { uint32_t at; int32_t is; } wrong[] = {
+        { 0x666CDCu, 'x' }, { 0x781848u, MANY + 1 }, { 0x75B0E0u + 0xC, 41 }, { 0x75B0E0u + 0x18, 4 }, { 0x763D90u + 184 + 0x10, 4 }, { 0x763D90u + 184 + 0xB0, 2 }, { 0x6283ACu, OHB_GOALS + 1 }, { 0x6283ACu, -1 }, { 0x671980u, OHB_GIFTS + 1 },
+        { 0x6283BCu, 77 }, { 0x612220u, OHB_WEAPONS }, { 0x50E6FCu, MANY }, { 0x512628u, 9 } };
+    for (size_t i = 0; i < sizeof wrong / sizeof *wrong; i++) {
+        number(wrong[i].at, wrong[i].is);
+        if (!refused()) printf("0x%X = %d is taken\n", (unsigned)wrong[i].at, (int)wrong[i].is), g_failed = 1;
+        memcpy(g_file, again, OHB_HEL_SIZE);
+    }
+    CHECK(!refused());
+    g_file[OHB_HEL_HEIGHTS + (100 * OHB_CELLS + 100) * 2 + 1]++;   /* ground that nothing moves */
+    CHECK(refused());
+    memcpy(g_file, again, OHB_HEL_SIZE), number(0x512628u, 4);
+    CHECK(!ohb_original_read(&is, g_file, OHB_HEL_SIZE));
+    memcpy(g_file, again, OHB_HEL_SIZE), number(0x611C18u, 23), g_file[100] = 23;   /* there are no more than 23 missions */
+    CHECK(!ohb_original_read(&is, g_file, OHB_HEL_SIZE));
+    /* A switch that has not looked yet. */
+    memcpy(g_file, again, OHB_HEL_SIZE), box[1].watches = box[1].lit = -1;
+    CHECK(ohb_original_put(&g_f, g_file, OHB_HEL_SIZE) && g_file[ohb_hel_at(0x763D90u + 184 + 0x8E, 1)] == 255);
+    CHECK(goes_on(&f, &scene, &world, OHB_HEL_SIZE) && world.quakes.box[1].lit == -1 && world.quakes.box[1].watches == -1);
+    over(&scene, &world);
+    g_w.quakes = (OhbQuakes){ 0 }, g_w.lamps = (OhbLamps){ 0 }, g_w.terrain.ground[3][40].height = 10 * 256, g_w.terrain.box[3][18] = (OhbBlock){ 0 };
+    free(again), free(g_file);
+}
+
 int main(void) {
     make();
-    beginning(), rockets(), lasers(), missiles(), chosen(), lost(), from_above(), by_itself(), headlight(), kept();
+    beginning(), rockets(), lasers(), missiles(), chosen(), lost(), from_above(), by_itself(), headlight(), kept(), theirs();
     ohb_scene_end(&g_s), free(g_w.shape->model.point), free(g_w.shape);
     puts(g_failed ? "battle: FAILED" : "battle: ok");
     return g_failed;

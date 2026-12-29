@@ -283,6 +283,29 @@ static void pause(void) {
     assert(on("New save"));                              /* there is nothing there to delete */
     ohb_menu_close(&m);
 
+    /* Another program's: one goes on from them, and they stay as they are. */
+    g_made_saves = 2, g_made_theirs = 2, g_made_gone = -1;
+    open(OHB_MENU_TITLE);
+    ohb_menu_go(&m, OHB_DO_LOAD);
+    assert(m.rows == 4);
+    key(OHB_KEY_DOWN, 2), key(OHB_KEY_ERASE, 1);
+    assert(on("iowah 3") && g_made_gone == -1);          /* not even a question */
+    key(OHB_KEY_CHOOSE, 1);
+    assert(take(&i, NULL) == OHB_DO_LOAD && i == 2);
+    open(OHB_MENU_PAUSE);
+    ohb_menu_go(&m, OHB_DO_SAVE);
+    assert(m.rows == 3 && on("New save"));               /* and his own two */
+    key(OHB_KEY_CHOOSE, 1);
+    ohb_menu_type(&m, "iowah 3");
+    key(OHB_KEY_CHOOSE, 1);
+    assert(take(&i, &name) == OHB_DO_SAVE && i == -1 && !strcmp(name, "iowah 3"));   /* a save of his with the same name is another one */
+    g_made_saves = 0;
+    open(OHB_MENU_TITLE);
+    assert(on("Continue"));                              /* where there is no other */
+    key(OHB_KEY_CHOOSE, 1);
+    assert(take(&i, NULL) == OHB_DO_LOAD && i == 0);
+    g_made_saves = saves, g_made_theirs = 0;
+
     open(OHB_MENU_PAUSE);
     ohb_menu_go(&m, OHB_DO_LOAD);
     key(OHB_KEY_CHOOSE, 1);

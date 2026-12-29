@@ -106,8 +106,7 @@ namespace OpenHellbender {
             }
         }
 
-        void Copy(string source, string name) {
-            string relative = SystemDir + name;
+        void Copy(string source, string relative) {
             string path = Path.Combine(stage, relative);
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             using (Stream input = File.OpenRead(source))
@@ -141,15 +140,20 @@ namespace OpenHellbender {
 
         void StageData(Media data) {
             status("Checking the two game archives…");
-            Copy(data.Game, "GAME.POD");
-            Copy(data.Startup, "STARTUP.POD");
+            Copy(data.Game, SystemDir + "GAME.POD");
+            Copy(data.Startup, SystemDir + "STARTUP.POD");
             string check = Player.Check(IsSetup ? stage : target, Path.Combine(stage, "game"));
             if (check != null) throw new IOException("Could not verify the game files.\n" + check);
+            // Flights that the original has saved. One that is here already stays as it is.
+            foreach (string save in data.Saves) {
+                string relative = @"game\data\" + Path.GetFileName(save);
+                if (!File.Exists(Destination(relative))) Copy(save, relative);
+            }
             int i = 0;
             foreach (string film in data.Films) {
-                string name = @"Story\" + Path.GetFileName(film);
+                string name = SystemDir + @"Story\" + Path.GetFileName(film);
                 status("Copying movies  ·  " + (++i) + " / " + data.Films.Count);
-                if (String.Equals(Path.GetFullPath(film), Destination(SystemDir + name), StringComparison.OrdinalIgnoreCase))
+                if (String.Equals(Path.GetFullPath(film), Destination(name), StringComparison.OrdinalIgnoreCase))
                     continue;
                 using (var input = new BinaryReader(File.OpenRead(film))) {
                     if (!CompleteMovie(input))

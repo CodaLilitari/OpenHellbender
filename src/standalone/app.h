@@ -23,7 +23,7 @@ enum { STEPS = 60, STEP = 0x10000 / STEPS, HOLDS = 32 };   /* the flight's steps
 enum { THEN_FLY = -1 };
 
 typedef struct {
-    const char *game, *level, *shot, *textures, *wav, *film, *frames, *sound_pack, *film_pack;
+    const char *game, *level, *load, *shot, *textures, *wav, *film, *frames, *sound_pack, *film_pack;
     int    picture, hd_audio, cinematics;                             /* -1 follows the settings */
     int    w, h, elsewhere, antialias, view, instruments, difficulty, display, placed, objective, map, scene;
     float  sight, tall, run, at[3], look[3], start[4];
@@ -93,6 +93,10 @@ void app_land(App *a);                                   /* the mission's flight
 int  app_lay_out(App *a);                                /* the world that is flown in now, to the card */
 /* A mission begins. arms: his from the one before, or NULL. kept: a flight to go on with, or NULL; 0 when that cannot be. */
 int  app_take_off(App *a, const char *level, const OhbArms *arms, const void *kept, size_t size);
+/* On with a save of that list. BEGINS: its mission begins, since there is no flight in it, or one that cannot go on. */
+typedef enum { APP_DAMAGED /* the save, and nothing else has changed */, APP_GROUNDED /* nothing flies now */, APP_FLIES_ON, APP_BEGINS } AppLoaded;
+AppLoaded app_load(App *a, const OhbSaves *saves, int save);
+AppLoaded app_load_file(App *a, const char *path);       /* ... with any one, by its path */
 OhbTriggers app_triggers(uint64_t held, uint64_t pressed, int back);   /* of a bit for each control. back: Shift, for the objective before */
 int  app_looks(uint64_t held);                           /* where he looks from the ship while he holds one of these: quarter turns to the left */
 void app_tell(App *a);                                   /* what he is to do is written out for him */

@@ -1,6 +1,7 @@
 /* saves.c - see saves.h. A file is some lines of "name=value" and an empty one, the picture (PNG), the flight, and a number that
  * the bytes before it add up to. */
 #include "saves.h"
+#include "hel.h"
 #include "replace.h"
 
 static const char k_first[] = "OpenHellbender save 1";
@@ -42,14 +43,15 @@ static int read_lines(OhbSaved *s, char *text) {
     s->when = when * SDL_NS_PER_SECOND + nanos;
     return line > 0 && s->name[0] && s->level[0] && s->picture >= 0 && s->flight >= 0;
 }
-static SDL_IOStream *open_save(const OhbSaves *s, const char *file) {
+static SDL_IOStream *open_save(const OhbSaves *s, const OhbSaved *k) {
     char path[1200];
-    SDL_snprintf(path, sizeof path, "%s%s", s->folder, file);
+    SDL_snprintf(path, sizeof path, "%s%s", k->by == OHB_ORIGINAL_THERE ? s->data : s->folder, k->file);
     return SDL_IOFromFile(path, "rb");
 }
 static int read_head(const OhbSaves *all, const char *file, OhbSaved *s) {
     char text[HEAD + 1];
-    SDL_IOStream *f = SDL_strlen(file) < sizeof s->file ? open_save(all, file) : NULL;
+    OhbSaved is = { .by = OHB_SAVED_HERE };
+    SDL_IOStream *f = SDL_strlcpy(is.file, file, sizeof is.file) < sizeof is.file ? open_save(all, &is) : NULL;
     if (!f) return 0;
     const size_t n = SDL_ReadIO(f, text, HEAD);
     const Sint64 size = SDL_GetIOSize(f);
@@ -67,16 +69,36 @@ static int read_head(const OhbSaves *all, const char *file, OhbSaved *s) {
     return 1;
 }
 
+/* One of the original's: its name is the file's, and of the rest its head says enough. */
+static int read_original(const OhbSaves *all, const char *folder, const char *file, OhbSavedBy by, OhbSaved *s) {
+    char path[1200];
+    uint8_t head[OHB_HEL_HEAD];
+    SDL_PathInfo info;
+    OhbHel its;
+    SDL_zerop(s);
+    if (SDL_strlcpy(s->file, file, sizeof s->file) >= sizeof s->file) return 0;
+    SDL_snprintf(path, sizeof path, "%s%s", folder, file);
+    SDL_IOStream *f = SDL_GetPathInfo(path, &info) && info.type == SDL_PATHTYPE_FILE && info.size == OHB_HEL_SIZE ? SDL_IOFromFile(path, "rb") : NULL;
+    const size_t n = f ? SDL_ReadIO(f, head, sizeof head) : 0;
+    if (f) SDL_CloseIO(f);
+    if (n != sizeof head || !ohb_hel_read(&its, head)) return 0;
+    SDL_strlcpy(s->name, file, SDL_min(sizeof s->name, SDL_strlen(file) - 3));   /* without ".hel" */
+    SDL_strlcpy(s->level, all->campaign->level[its.mission].level, sizeof s->level);
+    s->by = by, s->difficulty = 1, s->when = info.modify_time, s->flight = OHB_HEL_SIZE, s->header_sum = sum(SUM, head, sizeof head);
+    return s->name[0] && s->level[0];
+}
+
 /* ---- the folder */
 static int SDLCALL newest_first(const void *a, const void *b) {
     const OhbSaved *x = (const OhbSaved *)a, *y = (const OhbSaved *)b;
     return x->when < y->when ? 1 : x->when > y->when ? -1 : SDL_strcmp(x->file, y->file);
 }
 /* Enumeration order is filesystem-dependent. Keep the newest saves even when the
- * folder has more entries than the menu, and never lose F9 or the checkpoint. */
-static void insert(OhbSaves *s, const OhbSaved *item, int limit) {
+ * folder has more entries than the menu, and never lose F9 or the checkpoint.
+ * from: the first that it is sorted in with. */
+static void insert(OhbSaves *s, const OhbSaved *item, int from, int limit) {
     int at = s->saves;
-    while (at && newest_first(item, &s->save[at - 1]) < 0) at--;
+    while (at > from && newest_first(item, &s->save[at - 1]) < 0) at--;
     if (at >= limit) return;
     if (s->saves < limit) s->saves++;
     SDL_memmove(s->save + at + 1, s->save + at, (size_t)(s->saves - at - 1) * sizeof *item);
@@ -90,16 +112,41 @@ void ohb_saves_find(OhbSaves *s, const char *folder) {
     char **file = SDL_GlobDirectory(s->folder, "*.ohb", SDL_GLOB_CASEINSENSITIVE, &n);
     for (int i = 0; file && i < n; i++) {
         if (!read_head(s, file[i], &item)) continue;
-        insert(s, &item, OHB_RECENT);
+        insert(s, &item, 0, OHB_RECENT);
         if (!SDL_strcasecmp(item.name, OHB_QUICK) && (!quick.name[0] || newest_first(&item, &quick) < 0)) quick = item;
         if (!SDL_strcasecmp(item.name, OHB_AUTOMATIC) && (!automatic.name[0] || newest_first(&item, &automatic) < 0)) automatic = item;
     }
     SDL_free(file);
-    if (quick.name[0] && ohb_saves_named(s, OHB_QUICK) < 0) insert(s, &quick, OHB_SAVES);
-    if (automatic.name[0] && ohb_saves_named(s, OHB_AUTOMATIC) < 0) insert(s, &automatic, OHB_SAVES);
+    if (quick.name[0] && ohb_saves_named(s, OHB_QUICK) < 0) insert(s, &quick, 0, OHB_OUR_SAVES);
+    if (automatic.name[0] && ohb_saves_named(s, OHB_AUTOMATIC) < 0) insert(s, &automatic, 0, OHB_OUR_SAVES);
+    const int ours = s->saves;
+    for (int k = 0; k < 2 && s->campaign; k++) {         /* and the original's */
+        const char *in = k ? s->data : s->folder;
+        file = in[0] ? SDL_GlobDirectory(in, "*.hel", SDL_GLOB_CASEINSENSITIVE, &n) : NULL;
+        for (int i = 0; file && i < n; i++) if (read_original(s, in, file[i], k ? OHB_ORIGINAL_THERE : OHB_ORIGINAL_HERE, &item)) insert(s, &item, ours, ours + OHB_THEIR_SAVES);
+        SDL_free(file);
+    }
+}
+/* DATA beside the game's files, or beside the folder called system that they are in. */
+void ohb_saves_data(OhbSaves *s, const char *game) {
+    static const char *const in[] = { "data", "DATA", "Data", "../data", "../DATA", "../Data" };
+    SDL_PathInfo info;
+    for (size_t i = 0; i < SDL_arraysize(in); i++) {
+        SDL_snprintf(s->data, sizeof s->data, "%s/%s/", game, in[i]);
+        if (SDL_GetPathInfo(s->data, &info) && info.type == SDL_PATHTYPE_DIRECTORY) return;
+    }
+    s->data[0] = 0;
+}
+int ohb_saves_take(OhbSaves *s, const char *path) {
+    const char *file = path;
+    for (const char *c = path; *c; c++) if (*c == '/' || *c == '\\') file = c + 1;
+    SDL_strlcpy(s->folder, path, SDL_min(sizeof s->folder, (size_t)(file - path) + 1)), s->data[0] = 0;
+    const size_t n = SDL_strlen(file);
+    const int original = s->campaign && n > 4 && !SDL_strcasecmp(file + n - 4, ".hel");
+    return s->saves = original ? read_original(s, s->folder, file, OHB_ORIGINAL_HERE, &s->save[0]) : read_head(s, file, &s->save[0]);
 }
 int ohb_saves_named(const OhbSaves *s, const char *name) {
-    for (int i = 0; i < s->saves; i++) if (!SDL_strcasecmp(s->save[i].name, name)) return i;
+    for (int i = 0; i < s->saves; i++) if (s->save[i].by == OHB_SAVED_HERE && !SDL_strcasecmp(s->save[i].name, name)) return i;
     return -1;
 }
 
@@ -145,13 +192,14 @@ int ohb_saves_write(OhbSaves *s, const OhbSaved *what, SDL_Surface *picture, con
 int ohb_saves_forget(const OhbSaves *s, int i) {
     char path[1200];
     if (i < 0 || i >= s->saves) return 0;
+    if (s->save[i].by != OHB_SAVED_HERE) { SDL_SetError("%s is the original game's", s->save[i].file); return 0; }
     SDL_snprintf(path, sizeof path, "%s%s", s->folder, s->save[i].file);
     return SDL_RemovePath(path);
 }
 
 /* ---- what is in one */
 static void *piece(const OhbSaves *s, int i, Sint64 from, Sint64 size) {
-    SDL_IOStream *f = i >= 0 && i < s->saves && size > 0 ? open_save(s, s->save[i].file) : NULL;
+    SDL_IOStream *f = i >= 0 && i < s->saves && size > 0 ? open_save(s, &s->save[i]) : NULL;
     void *data = f && size < 1 << 28 && SDL_SeekIO(f, from, SDL_IO_SEEK_SET) == from ? SDL_malloc((size_t)size) : NULL;
     if (data && SDL_ReadIO(f, data, (size_t)size) != (size_t)size) SDL_free(data), data = NULL;
     if (f) SDL_CloseIO(f);
@@ -161,6 +209,13 @@ int ohb_saves_read(const OhbSaves *s, int i, void **flight, size_t *size) {
     *flight = NULL, *size = 0;
     if (i < 0 || i >= s->saves) return 0;
     const OhbSaved *k = &s->save[i];
+    if (k->by != OHB_SAVED_HERE) {                       /* it has no sum. Whether its numbers are sound is for ohb_original_back to say */
+        uint8_t *is = (uint8_t *)piece(s, i, 0, OHB_HEL_SIZE);
+        if (is && sum(SUM, is, OHB_HEL_HEAD) == k->header_sum) { *flight = is, *size = OHB_HEL_SIZE; return 1; }
+        SDL_Log("%s has changed or is damaged", k->file);
+        SDL_free(is);
+        return 0;
+    }
     const Sint64 all = k->from + k->picture + k->flight;
     Uint8 *file = (Uint8 *)piece(s, i, 0, all + 8);
     Uint64 is = 0;

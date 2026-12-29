@@ -199,7 +199,7 @@ static int mission(void *ctx, int i, OhbMission *out) {
     return 1;
 }
 static void show_picture(OhbHost *h, int i) {            /* only of those that are asked about, and once */
-    if (h->pictured[i]) return;
+    if (h->pictured[i] || OHB_PICTURE_SAVE + i >= OHB_PICTURE_COCKPIT) return;   /* the numbers after that are others' */
     h->pictured[i] = 1, ui_sdl_picture(OHB_PICTURE_SAVE + i, NULL, 0, 0);
     SDL_Surface *png = ohb_saves_picture(&h->saves, i), *s = png ? SDL_ConvertSurface(png, SDL_PIXELFORMAT_ARGB8888) : NULL;
     if (s && s->pitch == s->w * 4) ui_sdl_picture(OHB_PICTURE_SAVE + i, (const uint32_t *)s->pixels, s->w, s->h);
@@ -213,6 +213,8 @@ static int save(void *ctx, int i, OhbSave *out) {
     SDL_strlcpy(out->name, s->name, sizeof out->name), SDL_strlcpy(out->place, s->level, sizeof out->place);
     for (int k = 0; k < OHB_LEVELS; k++) if (!SDL_strcasecmp(h->campaign.level[k].level, s->level) && mission(h, k, &m))
         SDL_snprintf(out->place, sizeof out->place, m.parts > 1 ? "%s, mission %d of %d" : "%s", m.planet, m.part, m.parts);
+    out->theirs = s->by != OHB_SAVED_HERE;
+    if (out->theirs) SDL_strlcat(out->place, " (original game)", sizeof out->place);
     ui_sdl_when(s->when, out->when, sizeof out->when);
     show_picture(h, i);
     return 1;
@@ -394,8 +396,8 @@ static void find_home(OhbHost *h) {
 }
 void ohb_host_begin(OhbHost *h, OhbMenuHost *m, OhbInput *input, OhbParty *party, const OhbPod *game, const char *folder, int keeps) {
     h->input = input, h->mission = -1, ohb_lobby_begin(&h->lobby, party, &h->campaign);
-    if (keeps) find_home(h), SDL_snprintf(h->saves.folder, sizeof h->saves.folder, "%ssaves/", h->home), ohb_host_look(h);
-    ohb_campaign_load(&h->campaign, game);
+    ohb_campaign_load(&h->campaign, game), h->saves.campaign = &h->campaign;
+    if (keeps) find_home(h), SDL_snprintf(h->saves.folder, sizeof h->saves.folder, "%ssaves/", h->home), ohb_saves_data(&h->saves, folder), ohb_host_look(h);
     h->sync = 1, h->difficulty = 1, h->set.sight = 400, h->set.antialias = 4;
     h->sounds = 10, h->music = 6, h->speaks = h->words = h->crosshair = h->films = 1;
     SDL_strlcpy(h->set.textures, "auto", sizeof h->set.textures);
